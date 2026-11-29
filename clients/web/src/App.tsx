@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import NativeBackButton from './NativeBackButton'
 import ProtectedRoute from './ProtectedRoute'
 import RegisterPage from './views/RegisterPage'
 import SignInPage from './views/SignInPage'
@@ -24,6 +25,7 @@ export function AppRoutes() {
 
   return (
     <main className="page">
+      <NativeBackButton />
       {showSuccess && (
         <div className="notice" role="status">
           Cuenta creada
