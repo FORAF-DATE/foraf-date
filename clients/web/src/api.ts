@@ -12,9 +12,12 @@ export class ApiRequestError extends Error {
   }
 }
 
+export const CONNECTION_ERROR_MESSAGE =
+  'No pudimos conectar con FORAF-DATE. Revisa tu conexión e inténtalo de nuevo.'
+
 export class ApiConnectionError extends Error {
   constructor() {
-    super('No pudimos conectar con FORAF-DATE. Revisa tu conexión e inténtalo de nuevo.')
+    super(CONNECTION_ERROR_MESSAGE)
     this.name = 'ApiConnectionError'
   }
 }
@@ -79,4 +82,87 @@ export async function registerPatient(
     return { username: data.username }
   }
   return { username: request.username }
+}
+
+export interface PatientSignInRequest {
+  username: string
+  password: string
+}
+
+export interface PatientSignInResponse {
+  token: string
+  username: string
+}
+
+export interface PatientMeResponse {
+  username: string
+}
+
+export async function signInPatient(
+  request: PatientSignInRequest,
+): Promise<PatientSignInResponse> {
+  let response: Response
+  try {
+    response = await fetch(`${baseUrl}/patients/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+    })
+  } catch {
+    throw new ApiConnectionError()
+  }
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response)
+  }
+
+  const data: unknown = await response.json()
+  if (
+    data !== null &&
+    typeof data === 'object' &&
+    'token' in data &&
+    typeof data.token === 'string' &&
+    'username' in data &&
+    typeof data.username === 'string'
+  ) {
+    return { token: data.token, username: data.username }
+  }
+  throw new ApiRequestError('MALFORMED_REQUEST')
+}
+
+export async function getCurrentPatient(token: string): Promise<PatientMeResponse> {
+  let response: Response
+  try {
+    response = await fetch(`${baseUrl}/patients/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  } catch {
+    throw new ApiConnectionError()
+  }
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response)
+  }
+
+  const data: unknown = await response.json()
+  if (
+    data !== null &&
+    typeof data === 'object' &&
+    'username' in data &&
+    typeof data.username === 'string'
+  ) {
+    return { username: data.username }
+  }
+  throw new ApiRequestError('MALFORMED_REQUEST')
+}
+
+export async function signOut(token: string): Promise<void> {
+  try {
+    await fetch(`${baseUrl}/logout`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  } catch {
+    throw new ApiConnectionError()
+  }
 }
