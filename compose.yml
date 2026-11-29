@@ -17,6 +17,24 @@ services:
       timeout: 5s
       retries: 5
 
+  ms-patients-db:
+    image: postgres:16-alpine
+    profiles: [patients]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ms_patients
+      POSTGRES_USER: ${PATIENTS_DB_USER:-ms_patients_user}
+      POSTGRES_PASSWORD: ${PATIENTS_DB_PASSWORD:-}
+    ports:
+      - "127.0.0.1:${PATIENTS_DB_PORT:-5435}:5432"
+    volumes:
+      - ms_patients_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   ms-auth:
     build:
       context: .
@@ -64,3 +82,4 @@ services:
 
 volumes:
   ms_auth_pgdata:
+  ms_patients_pgdata:
