@@ -14,3 +14,6 @@ Thumbs.db
 *.log
 logs/
 .env
+node_modules/
+dist/
+coverage/

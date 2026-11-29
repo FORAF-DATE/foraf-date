@@ -6,6 +6,8 @@ Monorepo for FORAF-DATE, a web, mobile, and desktop platform for managing ophtha
 
 ```text
 foraf-date/
+├── clients/
+│   └── web/           # React web client (Vite + TypeScript)
 ├── services/
 │   ├── ms-auth/       # Authentication microservice (Maven module + wrapper)
 │   │   ├── mvnw, mvnw.cmd
@@ -22,6 +24,28 @@ foraf-date/
 ```
 
 Each directory under `services/` is an independent Maven project (a microservice). `ms-auth` is the first module; `ms-patients` remains a placeholder tracked with `.gitkeep` until its project is created. See `docs/ARCHITECTURE.md` for the architecture and communication paths.
+
+## React Web Client (AUTH-FE-01-01)
+
+`clients/web/` is a Vite + React + TypeScript client for MS-Auth. Node 20.19+ and npm are required. The interface is in Spanish; code identifiers and API field names stay in English. Views live in `src/views/` and tests in `src/tests/`.
+
+```bash
+cd clients/web
+npm install
+npm run dev
+```
+
+Vite reads the repository-root `.env` through `envDir: '../..'`. Keep `VITE_API_BASE_URL` in both root `.env` (local, ignored) and root `.env.example` (versioned); only `VITE_`-prefixed variables are exposed to the browser, so database credentials are not sent to the client. Open `http://localhost:5173/` with MS-Auth running on port 8080. The dev server proxies `/api` to `http://localhost:8080`; registration posts to `/api/auth/patients/registration`.
+
+The registration form validates the same rules as MS-Auth, shows field and form errors in Spanish, keeps the username after a connection failure so the request can be retried, and shows a temporary `Cuenta creada` notice after success. This is the single web front for MS-Auth; future mobile and desktop clients will consume the same backend.
+
+| Script | Purpose |
+|---|---|
+| `npm run dev` | Start the Vite dev server on port 5173 |
+| `npm run build` | Type-check and produce `dist/` |
+| `npm run preview` | Serve the production build |
+| `npm test` | Run Vitest and Testing Library tests |
+| `npm run typecheck` | Run TypeScript without emitting files |
 
 ## Root pom.xml
 
@@ -86,6 +110,24 @@ On Windows use `mvnw.cmd spring-boot:run`. Maven loads `.env` from the repositor
 - With an empty database, Flyway applies `V1__init_auth_schema.sql` and registers the migration in `flyway_schema_history`.
 - When restarting the service with the same Docker volume, Flyway detects the applied migration and startup continues normally.
 - The configuration uses `spring.jpa.hibernate.ddl-auto=validate`; Hibernate does not create or modify the schema.
+
+### Database access
+
+To inspect the local database from inside the container, `POSTGRES_USER` and `POSTGRES_DB` are already available as environment variables there:
+
+```bash
+docker compose exec -it ms-auth-db sh
+psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+```
+
+Useful queries:
+
+```sql
+SELECT id, username, role, status, created_at FROM users;
+SELECT u.username, s.expires_at, s.revoked_at FROM auth_sessions s JOIN users u ON u.id = s.user_id;
+```
+
+Leave `psql` with `\q` and the container shell with `exit`.
 
 ### Health check (Actuator)
 
