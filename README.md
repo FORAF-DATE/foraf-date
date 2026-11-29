@@ -33,9 +33,9 @@ MS-Patients uses Java 21, Spring MVC, and PostgreSQL 16. Flyway creates `patient
 
 ### Local startup
 
-Install Java 21 and start Docker with Compose. From the repository root, create `.env` from `.env.example` if it is missing. Compose reads `.env` automatically. For the JVM, export the same `PATIENTS_DB_PASSWORD` and any overrides from `.env` in the launch terminal.
+Install Java 21 and start Docker with Compose. From the repository root, create `.env` from `.env.example` if it is missing. Compose reads `.env` automatically. Before starting the JVM, export all five MS-Patients variables in the launch terminal, using the values from your local `.env`.
 
-| Variable | Local value or default |
+| Variable | Example local value |
 |---|---|
 | `PATIENTS_DB_HOST` | `localhost` |
 | `PATIENTS_DB_PORT` | `5435` |
@@ -43,10 +43,14 @@ Install Java 21 and start Docker with Compose. From the repository root, create 
 | `PATIENTS_DB_PASSWORD` | Use the same value as PostgreSQL. The example uses `ms_patients_pass`. |
 | `PATIENTS_PORT` | `8081` |
 
-In Bash, run these commands from the repository root, using your local password.
+In Bash, run these commands from the repository root with your local values.
 
 ```bash
+export PATIENTS_DB_HOST=localhost
+export PATIENTS_DB_PORT=5435
+export PATIENTS_DB_USER=ms_patients_user
 export PATIENTS_DB_PASSWORD=ms_patients_pass
+export PATIENTS_PORT=8081
 docker compose up -d --wait ms-patients-db
 cd services/ms-patients
 ./mvnw verify
@@ -56,7 +60,11 @@ java -jar target/ms-patients-1.0.0-SNAPSHOT.jar
 In Windows PowerShell, run the equivalent commands from the repository root.
 
 ```powershell
+$env:PATIENTS_DB_HOST = 'localhost'
+$env:PATIENTS_DB_PORT = '5435'
+$env:PATIENTS_DB_USER = 'ms_patients_user'
 $env:PATIENTS_DB_PASSWORD = 'ms_patients_pass'
+$env:PATIENTS_PORT = '8081'
 docker compose up -d --wait ms-patients-db
 Set-Location services/ms-patients
 .\mvnw.cmd verify
