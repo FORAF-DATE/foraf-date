@@ -4,13 +4,13 @@ Documentation based on the source code currently in the repository (Spring Boot 
 
 ## 1. Overview
 
-FORAF-DATE monorepo with a planned microservices architecture for AWS. Today the only implemented service is `ms-auth`; `ms-patients` is still a placeholder.
+FORAF-DATE monorepo with a planned microservices architecture for AWS. It contains `ms-auth` and the Spring MVC foundation for `ms-patients`.
 
 | Service | Port (config) | Responsibility | Persistence / dependency |
 |---|---:|---|---|
 | `ms-auth` | `8080` | Patient registration, patient and staff sign-in, sign-out, and sessions | PostgreSQL `ms_auth` |
 | `ms-auth-db` | `${DB_PORT}` from `.env` | Local MS-Auth database | `ms_auth_pgdata` volume |
-| `ms-patients` | — | Patients microservice placeholder | `.gitkeep` |
+| `ms-patients` | `8081` (`PATIENTS_PORT`) | Patients microservice foundation | — |
 
 Sources: `compose.yml:1-46`, `pom.xml:26-28`, `services/ms-auth/pom.xml:14`, `README.md:5-24`.
 
@@ -33,7 +33,7 @@ This is the public north-south path. The client calls `ms-auth` directly at `htt
 
 ### 2.2 Service-to-service HTTP
 
-Not implemented yet. `services/ms-patients/` contains only `.gitkeep`, so there are no `ms-auth ↔ ms-patients` calls, `lb://` balancing, or Eureka discovery.
+The services start independently. Service-to-service communication is planned.
 
 ### 2.3 Persistence and Flyway
 
@@ -115,7 +115,7 @@ Only Actuator health is exposed: `/actuator/health` with details always visible 
 ## 6. Current state and notes
 
 1. There is no API Gateway, Eureka, Config Server, Keycloak, RabbitMQ, or OTLP in this repository.
-2. `ms-patients` is a placeholder; there is still no service-to-service communication.
+2. `ms-patients` has a runnable Maven module. Profile operations and service-to-service communication are planned.
 3. `429 RATE_LIMITED` and staff registration are still pending on the backend; staff sign-in is implemented and internal test accounts can be seeded with `AUTH_SEED_ENABLED=true`.
 4. `AUTH-DOC-02` is already v0.8 and defines `POST /api/auth/logout` with `204 No Content`.
 5. `.env.example` is not consumed by Docker or runtime; it only generates `.env` in CI and serves as a local template.

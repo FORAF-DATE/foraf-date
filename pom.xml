@@ -25,5 +25,6 @@
 
     <modules>
         <module>services/ms-auth</module>
+        <module>services/ms-patients</module>
     </modules>
 </project>
