@@ -81,8 +81,8 @@ if (-not [string]::IsNullOrWhiteSpace($ApkUrl)) {
 
     Wait-ForUrl -Url $AppUrl -Method Get
 
-    $webDir = Join-Path $PSScriptRoot 'clients\web'
-    Push-Location -LiteralPath $webDir
+    $androidDir = Join-Path $PSScriptRoot 'clients\android'
+    Push-Location -LiteralPath $androidDir
     try {
         $env:CAPACITOR_SERVER_URL = $AppUrl
         npm run cap:sync
@@ -104,7 +104,6 @@ if (-not [string]::IsNullOrWhiteSpace($ApkUrl)) {
         $env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
     }
 
-    $androidDir = Join-Path $PSScriptRoot 'clients\web\android'
     Push-Location -LiteralPath $androidDir
     try {
         & '.\gradlew.bat' assembleDebug
@@ -115,7 +114,7 @@ if (-not [string]::IsNullOrWhiteSpace($ApkUrl)) {
         Pop-Location
     }
 
-    $apkDir = Join-Path $PSScriptRoot 'clients\web\android\app\build\outputs\apk\debug'
+    $apkDir = Join-Path $PSScriptRoot 'clients\android\app\build\outputs\apk\debug'
     $apk = Join-Path $apkDir 'app-debug.apk'
     if (-not (Test-Path -LiteralPath $apk)) {
         throw "APK not found: $apk"
@@ -123,6 +122,16 @@ if (-not [string]::IsNullOrWhiteSpace($ApkUrl)) {
 
     $ApkUrl = "http://$($ip):$ApkPort/app-debug.apk"
     $listener = Get-NetTCPConnection -LocalPort $ApkPort -State Listen -ErrorAction SilentlyContinue
+    if ($listener) {
+        try {
+            Wait-ForUrl -Url $ApkUrl -Method Head -Attempts 1
+            $listener = $null
+        } catch {
+            $listener | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
+            $listener = $null
+            Start-Sleep -Milliseconds 500
+        }
+    }
     if (-not $listener) {
         $serveArgs = "/c npx --yes serve -l tcp://0.0.0.0:$ApkPort `"$apkDir`""
         Start-Process -FilePath 'cmd.exe' -ArgumentList $serveArgs -WorkingDirectory $PSScriptRoot -WindowStyle Hidden | Out-Null

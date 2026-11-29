@@ -9,7 +9,7 @@ foraf-date/
 ├── clients/
 │   ├── desktop/       # Electron desktop client (Electron + Vite + React, Staff Portal)
 │   ├── web/           # React web client (Vite + TypeScript, PWA)
-│   └── android/       # Capacitor Android wrapper
+│   └── android/       # Capacitor Android wrapper (own config, scripts and deps)
 ├── services/
 │   ├── ms-auth/       # Authentication microservice (Maven module + wrapper)
 │   │   ├── mvnw, mvnw.cmd
@@ -29,7 +29,7 @@ Each directory under `services/` is an independent Maven project (a microservice
 
 ## React Web Client (AUTH-FE-01-01 / AUTH-FE-01-02 / AUTH-FE-01-03 / AUTH-FE-01-04)
 
-`clients/web/` is a Vite + React + TypeScript client for MS-Auth. Node 20.19+ and npm are required. The interface is in Spanish; code identifiers and API field names stay in English. Views live in `src/views/`, unit tests in `src/tests/` and browser tests in `e2e/`.
+`clients/web/` is a Vite + React + TypeScript client for MS-Auth. Node 20.19+ and npm are required. The interface is in Spanish; code identifiers and API field names stay in English. Patient views live in `src/pages/patient/`, routes in `src/routes/`, services in `src/services/`, reusable UI in `src/components/`, API types in `src/types/`, styles in `src/assets/`, unit tests in `tests/` and browser tests in `e2e/`.
 
 ```bash
 cd clients/web
@@ -52,12 +52,10 @@ Sign-in errors use the MS-Auth codes: `INVALID_CREDENTIALS` → `El usuario o la
 | `npm run dev` | Start the Vite dev server on port 5173 |
 | `npm run build` | Type-check and produce `dist/` |
 | `npm run preview` | Serve the production build |
-| `npm test` | Run Vitest and Testing Library tests |
+| `npm test` | Run Vitest and Testing Library tests (29 tests) |
 | `npm run typecheck` | Run TypeScript without emitting files |
 | `npm run e2e` | Run the Playwright browser flow |
 | `npm run e2e:install` | Install Chromium for Playwright |
-| `npm run cap:sync` | Build the SPA and sync the optional Capacitor Android wrapper |
-| `npm run cap:run` | Sync and launch the Capacitor Android wrapper |
 
 ### Browser E2E flow (Playwright)
 
@@ -106,23 +104,33 @@ E2E_BASE_URL=http://localhost:4173 npm run e2e
 
 On PowerShell use `$env:E2E_BASE_URL='http://localhost:4173'; npm run e2e`. Playwright reuses the container because `webServer.url` points at the configured base URL.
 
+All SPA routes (`/`, `/iniciar-sesion`, `/registro`, `/bienvenida` and unknown paths) return `200` with the same `index.html`; redirects are applied client-side and Chromium reports no console errors. The current run passes 29 web unit tests, 24 desktop unit tests and the full Playwright journey.
+
 ### Mobile clients (AUTH-FE-02)
 
 The React client is also installable as a PWA: `clients/web/public/manifest.webmanifest`, the icons in `clients/web/public/icons/` and `clients/web/public/sw.js` enable `Install app` on Chrome Android and `Add to Home Screen` on Safari iOS. The service worker precaches the app shell and excludes `/api/` from caching.
 
 A PWA keeps the same origin as the Nginx `/api/` proxy, so `VITE_API_BASE_URL=/api/auth` works without CORS. On AWS, put CloudFront or an ALB in front of the SPA over HTTPS and route `/api/*` to `ms-auth`; add the public HTTPS origin to `AUTH_CORS_ALLOWED_ORIGINS` only if the API is served from a different domain.
 
-The QR flow uses `clients/android/`, a Capacitor wrapper around that SPA. It uses `applicationId` `org.forafdate.patient`, `minSdkVersion` 24 and `compileSdkVersion`/`targetSdkVersion` 36. Before syncing, set `CAPACITOR_SERVER_URL` to the URL the APK will load; the APK is then a thin container and API changes do not require a new build. The app reuses the React registration, sign-in and sign-out views. The opaque token stays in `sessionStorage`, so a cold start returns to sign-in. Android Back follows the React Router stack: a router push returns to the previous view, and the initial screen exits the app through Capacitor.
+The QR flow uses `clients/android/`, a Capacitor wrapper around that SPA. It owns the Capacitor config, scripts and dependencies, so `clients/web/` only contains the React client. Its `capacitor.config.ts` points `webDir` at `../web/dist` and keeps the native project in the same directory (`android.path: '.'`). It uses `applicationId` `org.forafdate.patient`, `minSdkVersion` 24 and `compileSdkVersion`/`targetSdkVersion` 36. Before syncing, set `CAPACITOR_SERVER_URL` to the URL the APK will load; the APK is then a thin container and API changes do not require a new build. The app reuses the React registration, sign-in and sign-out views. The opaque token stays in `sessionStorage`, so a cold start returns to sign-in. Android Back follows the React Router stack: a router push returns to the previous view, and the initial screen exits the app through Capacitor.
+
+Run these from `clients/android`:
+
+| Script | Purpose |
+|---|---|
+| `npm run build:web` | Type-check and build the SPA consumed by the wrapper |
+| `npm run cap:sync` | Build the SPA and sync the Capacitor Android project |
+| `npm run cap:run` | Sync and launch the Capacitor Android project |
 
 ### One-command APK QR launcher
 
-From PowerShell in the repository root, with Docker, JDK 21 and Android SDK 36 available:
+From PowerShell in the repository root, with Docker, JDK 21, Android SDK 36 and port 8000 available:
 
 ```powershell
 .\start-mobile.ps1
 ```
 
-The script detects the LAN IPv4, starts the full Compose stack, sets `CAPACITOR_SERVER_URL` to the local web URL, syncs Capacitor, builds `app-debug.apk`, serves it on port `8000`, generates the QR at `artifacts/app-qr.png` and opens it. Keep the Android phone on the same Wi-Fi, scan the QR to download the APK, and allow installation from unknown sources. Stop the local stack with `docker compose down` and the APK server with `Stop-Process -Id <PID>` shown by the port listener.
+The script detects the LAN IPv4, starts the full Compose stack, sets `CAPACITOR_SERVER_URL` to the local web URL, syncs Capacitor, builds `app-debug.apk`, serves it on port `8000`, generates the QR at `artifacts/app-qr.png` and opens it. If a stale listener is already using that port and does not serve the current APK, the script replaces it before generating the QR. Keep the Android phone on the same Wi-Fi, scan the QR to download the APK, and allow installation from unknown sources. Stop the local stack with `docker compose down`; stop the APK server with `Stop-Process -Id <PID>` where `<PID>` comes from `Get-NetTCPConnection -LocalPort 8000 -State Listen`.
 
 From the phone, never use `http://localhost:...`: `localhost` is the phone itself, not the PC running Compose. Use the LAN IP printed by the script or an HTTPS domain instead. `10.0.2.2` only applies to the Android emulator. The generated `artifacts/` directory is ignored by Git, so `app-qr.png` is not committed.
 
@@ -142,7 +150,7 @@ With `-ApkUrl`, no Docker, Gradle or local APK server is used. Use `-NoCompose` 
 
 ## Electron Desktop Client (AUTH-FE-03)
 
-`clients/desktop/` is an Electron + Vite + React + TypeScript desktop client designed for internal FORAF-DATE staff (administrators, receptionists, and ophthalmologists) on clinical workstations. Node 20.19+ and npm are required.
+`clients/desktop/` is an Electron + Vite + React + TypeScript desktop client designed for internal FORAF-DATE staff (administrators, receptionists, and ophthalmologists) on clinical workstations. Node 20.19+ and npm are required. The renderer mirrors the web layout: staff views in `src/pages/staff/`, routes in `src/routes/`, services in `src/services/`, reusable UI in `src/components/`, API types in `src/types/`, role helpers in `src/utils/`, styles in `src/assets/` and unit tests in `tests/`. `electron/` keeps the main process and preload scripts, and the renderer uses `HashRouter` for `file://` packaging.
 
 ### Startup instructions
 
