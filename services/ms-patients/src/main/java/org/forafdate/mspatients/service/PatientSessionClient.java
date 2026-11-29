@@ -35,7 +35,7 @@ public class PatientSessionClient {
     public UUID requirePatientAccount(String authorization) {
         if (authorization == null || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)
                 || authorization.substring(7).isBlank()) {
-            throw new ProfileRequestException(HttpStatus.UNAUTHORIZED, "SESSION_REQUIRED");
+            throw new ProfileRequestException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED");
         }
 
         PatientIdentity identity;
@@ -45,18 +45,18 @@ public class PatientSessionClient {
                     .header(HttpHeaders.AUTHORIZATION, authorization)
                     .retrieve()
                     .onStatus(HttpStatus.UNAUTHORIZED::equals, (request, response) -> {
-                        throw new ProfileRequestException(HttpStatus.UNAUTHORIZED, "SESSION_INVALID");
+                        throw new ProfileRequestException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED");
                     })
                     .body(PatientIdentity.class);
         } catch (RestClientException exception) {
-            throw new ProfileRequestException(HttpStatus.SERVICE_UNAVAILABLE, "AUTH_UNAVAILABLE");
+            throw new ProfileRequestException(HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE");
         }
 
         if (identity == null || identity.accountId() == null || identity.role() == null) {
-            throw new ProfileRequestException(HttpStatus.SERVICE_UNAVAILABLE, "AUTH_UNAVAILABLE");
+            throw new ProfileRequestException(HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE");
         }
         if (!"PATIENT".equals(identity.role())) {
-            throw new ProfileRequestException(HttpStatus.UNAUTHORIZED, "SESSION_INVALID");
+            throw new ProfileRequestException(HttpStatus.FORBIDDEN, "FORBIDDEN");
         }
         return identity.accountId();
     }
