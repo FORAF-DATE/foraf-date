@@ -134,6 +134,24 @@ Email and address are optional. The cédula keeps leading zeros and must pass th
 
 The profile and its pending welcome event are written atomically. The event contains the name and normalized WhatsApp number. A dispatcher will deliver it to n8n after commit.
 
+### Edit the current patient profile
+
+Send `PATCH /api/patients/me` with the patient's bearer token and `Content-Type: application/json`. The only editable fields are `mobileNumber`, `contactEmail`, and `address`. Omitted fields keep their current values. Use `null` to clear the optional email or address.
+
+```json
+{ "mobileNumber": "0981234567", "address": null }
+```
+
+A successful edit returns `200` with the same profile shape as `GET /api/patients/me`. Edits preserve the welcome event recorded at creation. The cédula, name, birth date, and account association are read-only. Each request applies all submitted changes together after validation.
+
+| Response | Meaning |
+|---|---|
+| `400 EMPTY_PATCH` | No fields were submitted |
+| `400 INVALID_FIELD` | An unknown field or invalid value was submitted |
+| `403 READ_ONLY_FIELD` | A protected field was submitted |
+| `401 UNAUTHENTICATED` | Missing, invalid, expired, or revoked session |
+| `404 PROFILE_NOT_FOUND` | Valid patient session with no profile |
+
 ## React Web Client
 
 `clients/web/` is a Vite + React + TypeScript client for MS-Auth. Node 20.19+ and npm are required. The interface is in Spanish; code identifiers and API field names stay in English. Patient views live in `src/pages/patient/`, routes in `src/routes/`, services in `src/services/`, reusable UI in `src/components/`, API types in `src/types/`, styles in `src/assets/`, unit tests in `tests/` and browser tests in `e2e/`.

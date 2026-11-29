@@ -57,6 +57,27 @@ public class PatientProfileRepository {
                 .optional();
     }
 
+    public Optional<PatientProfile> updateContactDetails(UUID accountId, String whatsappNumber,
+            boolean changeEmail, String contactEmail, boolean changeAddress, String address) {
+        return jdbc.sql("""
+                UPDATE patient_profiles
+                SET whatsapp_number = coalesce(:whatsappNumber, whatsapp_number),
+                    contact_email = CASE WHEN :changeEmail THEN :contactEmail ELSE contact_email END,
+                    address = CASE WHEN :changeAddress THEN :address ELSE address END,
+                    updated_at = now()
+                WHERE auth_account_id = :accountId
+                RETURNING id, full_name, identification_number, birth_date, whatsapp_number, contact_email, address
+                """)
+                .param("accountId", accountId)
+                .param("whatsappNumber", whatsappNumber)
+                .param("changeEmail", changeEmail)
+                .param("contactEmail", contactEmail)
+                .param("changeAddress", changeAddress)
+                .param("address", address)
+                .query(PatientProfile.class)
+                .optional();
+    }
+
     public record PatientProfile(UUID id, String fullName, String identificationNumber,
             LocalDate birthDate, String whatsappNumber, String contactEmail, String address) {
     }

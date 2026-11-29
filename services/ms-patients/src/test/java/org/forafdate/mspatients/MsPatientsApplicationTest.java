@@ -28,6 +28,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -42,6 +43,7 @@ class MsPatientsApplicationTest {
     private static final UUID AUTH_ACCOUNT_ID = UUID.randomUUID();
     private static final UUID CREATION_ACCOUNT_ID = UUID.randomUUID();
     private static final UUID OTHER_CREATION_ACCOUNT_ID = UUID.randomUUID();
+    private static final UUID EDIT_ACCOUNT_ID = UUID.randomUUID();
     private static final String PROFILE_REQUEST = """
             {"fullName":"  María-José O'Neill  ","identificationNumber":"0100000017",
              "birthDate":"1995-05-10","mobileNumber":"0900000000","address":"  Quito  "}
@@ -168,6 +170,84 @@ class MsPatientsApplicationTest {
                 .contentType(MediaType.APPLICATION_JSON).content(payload));
     }
 
+    @Test
+    void editsOnlySubmittedContactFieldsAndKeepsTheFirstWelcomeSnapshot() throws Exception {
+        create("edit", PROFILE_REQUEST.replace("0100000017", "0100000025"))
+                .andExpect(status().isCreated());
+        jdbc.update("UPDATE patient_profiles SET updated_at = created_at - INTERVAL '1 minute' WHERE auth_account_id = ?",
+                EDIT_ACCOUNT_ID);
+
+        edit("edit", """
+                {"mobileNumber":"0981234567","contactEmail":"new@example.com"}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mobileNumber").value("0981234567"))
+                .andExpect(jsonPath("$.contactEmail").value("new@example.com"))
+                .andExpect(jsonPath("$.address").value("Quito"));
+        edit("edit", """
+                {"contactEmail":null,"address":"  Cuenca  "}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mobileNumber").value("0981234567"))
+                .andExpect(jsonPath("$.contactEmail").isEmpty())
+                .andExpect(jsonPath("$.address").value("Cuenca"));
+        edit("edit", """
+                {"address":null}
+                """).andExpect(status().isOk()).andExpect(jsonPath("$.address").isEmpty());
+
+        edit("edit", """
+                {"mobileNumber":"0900000000","contactEmail":"invalid email"}
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_FIELD"))
+                .andExpect(jsonPath("$.field").value("contactEmail"));
+
+        mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer edit"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fullName").value("María-José O'Neill"))
+                .andExpect(jsonPath("$.identificationNumber").value("0100000025"))
+                .andExpect(jsonPath("$.birthDate").value("1995-05-10"))
+                .andExpect(jsonPath("$.mobileNumber").value("0981234567"));
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM outbox
+                JOIN patient_profiles ON patient_profiles.id = outbox.patient_profile_id
+                WHERE auth_account_id = ? AND payload->>'whatsappNumber' = '+593900000000'
+                  AND updated_at >= patient_profiles.created_at
+                """, Integer.class, EDIT_ACCOUNT_ID));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"fullName", "birthDate", "identificationNumber", "accountId"})
+    void rejectsReadOnlyProfileFields(String field) throws Exception {
+        edit("edit", "{\"%s\":null}".formatted(field))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("READ_ONLY_FIELD"))
+                .andExpect(jsonPath("$.field").value(field));
+    }
+
+    @Test
+    void distinguishesMissingProfileFromRevokedSessionAndRejectsInvalidPatches() throws Exception {
+        String change = "{\"address\":\"Cuenca\"}";
+        edit("absent-profile", change)
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("PROFILE_NOT_FOUND"));
+        edit("revoked", change)
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+        edit("edit", "{}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("EMPTY_PATCH"));
+        edit("edit", "{\"unknownField\":true}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("unknownField"));
+        edit("edit", "{\"mobileNumber\":null}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("mobileNumber"));
+        mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer edit")
+                        .param("accountId", OTHER_CREATION_ACCOUNT_ID.toString()))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    private ResultActions edit(String token, String payload) throws Exception {
+        return mockMvc.perform(patch("/api/patients/me").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(payload));
+    }
+
     private static HttpServer startAuthServer() {
         try {
             HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -186,6 +266,7 @@ class MsPatientsApplicationTest {
                                 case "Bearer absent-profile" -> UUID.randomUUID();
                                 case "Bearer create" -> CREATION_ACCOUNT_ID;
                                 case "Bearer other-create" -> OTHER_CREATION_ACCOUNT_ID;
+                                case "Bearer edit" -> EDIT_ACCOUNT_ID;
                                 default -> AUTH_ACCOUNT_ID;
                             };
                             String role = "Bearer staff".equals(authorization) ? "RECEPTIONIST" : "PATIENT";
