@@ -27,21 +27,64 @@ foraf-date/
 
 Each directory under `services/` is a Maven project that can be built on its own within the checkout. See `docs/ARCHITECTURE.md` for the architecture and communication paths.
 
-## MS-Patients (FOR-99 / FOR-100)
+## MS-Patients (FOR-99 / FOR-100 / FOR-101)
 
 MS-Patients uses Java 21, Spring MVC, and PostgreSQL 16. Flyway creates `patient_profiles` on startup in the `ms_patients` database. The account reference is a UUID matching `ms_auth.users.id` and is unique per profile. Each Ecuadorian cédula is stored as text, checked with modulo 10, unique, and immutable. The profile requires a name, birth date, and normalized WhatsApp number (`+5939XXXXXXXX`). Email and address are optional.
 
-From the repository root, start the database. Set the same local development password for Docker Compose and the application by exporting `PATIENTS_DB_PASSWORD`. The database listens on `localhost:5435` and uses `ms_patients_user` by default.
+### Local startup
+
+Install Java 21 and start Docker with Compose. From the repository root, create `.env` from `.env.example` if it is missing. Compose reads `.env` automatically. Before starting the JVM, export the MS-Patients variables below in the launch terminal, using the values from your local `.env`.
+
+| Variable | Example local value |
+|---|---|
+| `PATIENTS_DB_HOST` | `localhost` |
+| `PATIENTS_DB_PORT` | `5435` |
+| `PATIENTS_DB_NAME` | `ms_patients` |
+| `PATIENTS_DB_USER` | `ms_patients_user` |
+| `PATIENTS_DB_PASSWORD` | Use the same value as PostgreSQL. The example uses `ms_patients_pass`. |
+| `PATIENTS_PORT` | `8081` |
+
+In Bash, run these commands from the repository root with your local values.
 
 ```bash
+export PATIENTS_DB_HOST=localhost
+export PATIENTS_DB_PORT=5435
+export PATIENTS_DB_NAME=ms_patients
+export PATIENTS_DB_USER=ms_patients_user
 export PATIENTS_DB_PASSWORD=ms_patients_pass
+export PATIENTS_PORT=8081
 docker compose up -d --wait ms-patients-db
 cd services/ms-patients
 ./mvnw verify
 java -jar target/ms-patients-1.0.0-SNAPSHOT.jar
 ```
 
-On Windows PowerShell, set `$env:PATIENTS_DB_PASSWORD = 'ms_patients_pass'` and use `.\mvnw.cmd verify`. The verification suite uses Docker and Testcontainers to run Flyway on a fresh PostgreSQL database and exercise the profile constraints. With the JAR running, `curl http://localhost:8081/actuator/health` should return HTTP 200 and `{"status":"UP"}`. Use `PATIENTS_DB_HOST`, `PATIENTS_DB_PORT`, and `PATIENTS_DB_USER` to override the database connection defaults. `PATIENTS_PORT` controls the HTTP port.
+In Windows PowerShell, run the equivalent commands from the repository root.
+
+```powershell
+$env:PATIENTS_DB_HOST = 'localhost'
+$env:PATIENTS_DB_PORT = '5435'
+$env:PATIENTS_DB_NAME = 'ms_patients'
+$env:PATIENTS_DB_USER = 'ms_patients_user'
+$env:PATIENTS_DB_PASSWORD = 'ms_patients_pass'
+$env:PATIENTS_PORT = '8081'
+docker compose up -d --wait ms-patients-db
+Set-Location services/ms-patients
+.\mvnw.cmd verify
+java -jar target/ms-patients-1.0.0-SNAPSHOT.jar
+```
+
+### Health checks
+
+On the first startup with an empty database, Flyway applies migration `V1`. In a second terminal, run `curl -i http://localhost:8081/actuator/health` (use `curl.exe` in Windows PowerShell). Expect HTTP `200` with both `status` and `components.db.status` set to `UP`.
+
+| Endpoint | Checks |
+|---|---|
+| `/actuator/health` | Overall health and PostgreSQL status |
+| `/actuator/health/readiness` | Application readiness and PostgreSQL connectivity |
+| `/actuator/health/liveness` | Application liveness |
+
+If PostgreSQL becomes unavailable after startup, overall health and readiness return HTTP `503` with `components.db.status` set to `DOWN`. The Maven verification suite starts a fresh PostgreSQL 16 container, runs Flyway, and checks the health endpoints and profile constraints.
 
 ## React Web Client (AUTH-FE-01-01 / AUTH-FE-01-02 / AUTH-FE-01-03 / AUTH-FE-01-04)
 
@@ -146,9 +189,11 @@ From PowerShell in the repository root, with Docker, JDK 21, Android SDK 36 and 
 .\start-mobile.ps1
 ```
 
-The script detects the LAN IPv4, starts the full Compose stack, sets `CAPACITOR_SERVER_URL` to the local web URL, syncs Capacitor, builds `app-debug.apk`, serves it on port `8000`, generates the QR at `artifacts/app-qr.png` and opens it. If a stale listener is already using that port and does not serve the current APK, the script replaces it before generating the QR. Keep the Android phone on the same Wi-Fi, scan the QR to download the APK, and allow installation from unknown sources. Stop the local stack with `docker compose down`; stop the APK server with `Stop-Process -Id <PID>` where `<PID>` comes from `Get-NetTCPConnection -LocalPort 8000 -State Listen`.
+The script detects the LAN IPv4, starts the default Compose stack, and reads the published Web port to set `CAPACITOR_SERVER_URL`. It syncs Capacitor, builds `app-debug.apk`, serves it on port `8000`, generates the QR at `artifacts/app-qr.png` and opens it. If that port already serves the APK, the script reuses it. If another service occupies the port, specify a different one with `-ApkPort`. Keep the Android phone on the same Wi-Fi, scan the QR to download the APK, and allow installation from unknown sources. Stop the local stack with `docker compose down`. Stop the APK server with `Stop-Process -Id <PID>` where `<PID>` comes from `Get-NetTCPConnection -LocalPort 8000 -State Listen`.
 
 From the phone, never use `http://localhost:...`: `localhost` is the phone itself, not the PC running Compose. Use the LAN IP printed by the script or an HTTPS domain instead. `10.0.2.2` only applies to the Android emulator. The generated `artifacts/` directory is ignored by Git, so `app-qr.png` is not committed.
+
+If the emulator cannot reach `10.0.2.2`, run `adb reverse tcp:4173 tcp:4173` and set `CAPACITOR_SERVER_URL=http://127.0.0.1:4173` before syncing and running the Android app. Replace `4173` with the published Compose Web port if you changed it. This route uses the active ADB session.
 
 To build the APK against a hosted web URL instead of the local one:
 
@@ -166,7 +211,7 @@ With `-ApkUrl`, no Docker, Gradle or local APK server is used. Use `-NoCompose` 
 
 ## Electron Desktop Client (AUTH-FE-03)
 
-`clients/desktop/` is an Electron + Vite + React + TypeScript desktop client designed for internal FORAF-DATE staff (administrators, receptionists, and ophthalmologists) on clinical workstations. Node 20.19+ and npm are required. The renderer mirrors the web layout: staff views in `src/pages/staff/`, routes in `src/routes/`, services in `src/services/`, reusable UI in `src/components/`, API types in `src/types/`, role helpers in `src/utils/`, styles in `src/assets/` and unit tests in `tests/`. `electron/` keeps the main process and preload scripts, and the renderer uses `HashRouter` for `file://` packaging.
+`clients/desktop/` is an Electron + Vite + React + TypeScript desktop client designed for internal FORAF-DATE staff (administrators, receptionists, and ophthalmologists) on clinical workstations. Node 20.19+ and npm are required. The renderer mirrors the web layout: staff views in `src/pages/staff/`, routes in `src/routes/`, services in `src/services/`, reusable UI in `src/components/`, API types in `src/types/`, role helpers in `src/utils/`, styles in `src/assets/` and unit tests in `tests/`. `electron/` contains the main process, and the renderer uses `HashRouter` for `file://` packaging.
 
 ### Startup instructions
 
@@ -195,8 +240,10 @@ For live development with hot-module replacement (HMR), start the Vite dev serve
 npm run dev
 
 # Terminal 2: Launch Electron pointing to dev server
-npm run electron:start
+VITE_DEV_SERVER_URL=http://localhost:5174 npm run electron:start
 ```
+
+In PowerShell, set `$env:VITE_DEV_SERVER_URL = 'http://localhost:5174'` before running `npm run electron:start`.
 
 ### Environment configuration
 
@@ -274,7 +321,7 @@ A `<module>` entry is added for the remaining services only when each one has it
 cp .env.example .env
 ```
 
-On Windows PowerShell use `Copy-Item .env.example .env`. `.env.example` is only a template for first-time setup and GitHub Actions (`ci.yml:31`); Maven and Docker Compose read `.env` (`services/ms-auth/pom.xml:91`, `compose.yml`). `.env` contains local credentials and is ignored by Git.
+On Windows PowerShell use `Copy-Item .env.example .env`. Docker Compose reads `.env` and injects the database connection at startup. Git and Docker build contexts exclude the local credentials file.
 
 2. Build and start PostgreSQL, MS-Auth and the web frontend from the repository root:
 
@@ -292,14 +339,29 @@ docker compose ps
 
 `ms-auth-db`, `ms-auth` and `web` should be up, with their healthchecks reported as healthy.
 
-4. Optional local Maven run without the MS-Auth container: with PostgreSQL already running, execute:
+4. For a local Maven or JAR run, start PostgreSQL and export `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` in the launch terminal with the values from your local `.env`. For example, in Bash:
 
 ```bash
+export DB_HOST=localhost DB_PORT=5434 DB_NAME=ms_auth DB_USER=ms_auth_user DB_PASSWORD=ms_auth_pass
+docker compose up -d --wait ms-auth-db
 cd services/ms-auth
 ./mvnw spring-boot:run
 ```
 
-On Windows use `mvnw.cmd spring-boot:run`. Maven loads `.env` from the repository root and injects the database connection properties into `application.properties` during resource filtering.
+On Windows PowerShell:
+
+```powershell
+$env:DB_HOST = 'localhost'
+$env:DB_PORT = '5434'
+$env:DB_NAME = 'ms_auth'
+$env:DB_USER = 'ms_auth_user'
+$env:DB_PASSWORD = 'ms_auth_pass'
+docker compose up -d --wait ms-auth-db
+Set-Location services/ms-auth
+.\mvnw.cmd spring-boot:run
+```
+
+Spring reads those variables at startup. With the service running, check `http://localhost:8080/actuator/health` for HTTP 200 and PostgreSQL status `UP`.
 
 ### Flyway Verification
 
