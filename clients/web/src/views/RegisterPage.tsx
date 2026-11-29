@@ -1,4 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { ApiConnectionError, ApiRequestError, registerPatient, type ApiField } from '../api'
 
 type RegistrationValues = Record<ApiField, string>
@@ -213,7 +214,9 @@ export default function RegisterPage({ onRegistered }: RegisterPageProps) {
             </button>
           </form>
 
-          <p className="footer-note">¿Ya tienes cuenta? Iniciar sesión</p>
+          <Link to="/iniciar-sesion" className="footer-note">
+            ¿Ya tienes cuenta? Iniciar sesión
+          </Link>
         </div>
       </div>
     </section>

@@ -1,8 +1,9 @@
 import '@testing-library/jest-dom/vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import App from '../App'
+import { AppRoutes } from '../App'
 
 const fetchMock = vi.fn()
 
@@ -12,6 +13,14 @@ function apiResponse(status: number, body: unknown): Response {
     status,
     json: async () => body,
   } as Response
+}
+
+function renderApp(path = '/registro') {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <AppRoutes />
+    </MemoryRouter>,
+  )
 }
 
 async function fillRegistrationForm(
@@ -34,7 +43,7 @@ describe('Registro de pacientes', () => {
   })
 
   it('muestra los textos, ayudas y placeholders de la guía visual', () => {
-    render(<App />)
+    renderApp()
 
     expect(screen.getByText('FORAF-DATE')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Crea tus credenciales' })).toBeInTheDocument()
@@ -51,12 +60,13 @@ describe('Registro de pacientes', () => {
   it('crea la cuenta y muestra el aviso', async () => {
     fetchMock.mockResolvedValue(apiResponse(201, { username: 'ana.vera' }))
     const user = userEvent.setup()
-    render(<App />)
+    renderApp()
 
     await fillRegistrationForm(user)
     await user.click(screen.getByRole('button', { name: 'Crear cuenta' }))
 
     expect(await screen.findByText('Cuenta creada')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/auth/patients/registration',
       expect.objectContaining({
@@ -80,7 +90,7 @@ describe('Registro de pacientes', () => {
     )
 
     const user = userEvent.setup()
-    render(<App />)
+    renderApp()
 
     await fillRegistrationForm(user)
     await user.click(screen.getByRole('button', { name: 'Crear cuenta' }))
@@ -94,7 +104,7 @@ describe('Registro de pacientes', () => {
 
   it('muestra errores de los campos vacíos sin llamar a la API', async () => {
     const user = userEvent.setup()
-    render(<App />)
+    renderApp()
 
     await user.click(screen.getByRole('button', { name: 'Crear cuenta' }))
 
@@ -106,7 +116,7 @@ describe('Registro de pacientes', () => {
 
   it('valida la longitud de usuario y contraseña antes de llamar a la API', async () => {
     const user = userEvent.setup()
-    render(<App />)
+    renderApp()
 
     await user.type(screen.getByLabelText('Nombre de usuario'), 'ana')
     await user.type(screen.getByLabelText('Contraseña'), 'corta')
@@ -120,7 +130,7 @@ describe('Registro de pacientes', () => {
 
   it('rechaza contraseñas distintas antes de llamar a la API', async () => {
     const user = userEvent.setup()
-    render(<App />)
+    renderApp()
 
     await fillRegistrationForm(user, 'Otra contraseña 42')
     await user.click(screen.getByRole('button', { name: 'Crear cuenta' }))
@@ -132,7 +142,7 @@ describe('Registro de pacientes', () => {
   it('muestra el error de usuario duplicado del backend', async () => {
     fetchMock.mockResolvedValue(apiResponse(409, { code: 'USERNAME_TAKEN', field: 'username' }))
     const user = userEvent.setup()
-    render(<App />)
+    renderApp()
 
     await fillRegistrationForm(user)
     await user.click(screen.getByRole('button', { name: 'Crear cuenta' }))
@@ -146,7 +156,7 @@ describe('Registro de pacientes', () => {
     fetchMock.mockRejectedValueOnce(new Error('network down'))
     fetchMock.mockResolvedValueOnce(apiResponse(201, { username: 'ana.vera' }))
     const user = userEvent.setup()
-    render(<App />)
+    renderApp()
 
     await fillRegistrationForm(user)
     await user.click(screen.getByRole('button', { name: 'Crear cuenta' }))
@@ -161,5 +171,31 @@ describe('Registro de pacientes', () => {
     await user.click(screen.getByRole('button', { name: 'Reintentar' }))
 
     expect(await screen.findByText('Cuenta creada')).toBeInTheDocument()
+  })
+
+  it('abre el login como pantalla inicial', () => {
+    renderApp('/')
+
+    expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
+  })
+
+  it('conecta el registro con el login y la vista privada', async () => {
+    fetchMock
+      .mockResolvedValueOnce(apiResponse(201, { username: 'ana.vera' }))
+      .mockResolvedValueOnce(apiResponse(200, { token: 'opaque-token', username: 'ana.vera' }))
+      .mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
+    const user = userEvent.setup()
+    renderApp('/registro')
+
+    await fillRegistrationForm(user)
+    await user.click(screen.getByRole('button', { name: 'Crear cuenta' }))
+
+    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Nombre de usuario'), 'ana.vera')
+    await user.type(screen.getByLabelText('Contraseña'), 'Example password 42')
+    await user.click(screen.getByRole('button', { name: 'Ingresar' }))
+
+    expect(await screen.findByRole('heading', { name: 'Bienvenida, ana.vera' })).toBeInTheDocument()
   })
 })
