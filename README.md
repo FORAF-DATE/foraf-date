@@ -43,6 +43,10 @@ Install Java 21 and start Docker with Compose. From the repository root, create 
 | `PATIENTS_DB_USER` | `ms_patients_user` |
 | `PATIENTS_DB_PASSWORD` | Use the same value as PostgreSQL. The example uses `ms_patients_pass`. |
 | `PATIENTS_PORT` | `8081` |
+| `PATIENTS_AUTH_BASE_URL` | `http://localhost:8080` for local MS-Auth |
+| `PATIENTS_AUTH_SERVICE_KEY` | A private random value shared by MS-Auth and MS-Patients |
+
+Generate a local service key (for example, with `openssl rand -hex 32`), save it in `.env`, and use the same value wherever either service runs. If MS-Auth runs in Compose, run `docker compose up -d --build --wait ms-auth` from the repository root to load the key and the internal endpoint. The key stays server-side.
 
 In Bash, run these commands from the repository root with your local values.
 
@@ -53,6 +57,8 @@ export PATIENTS_DB_NAME=ms_patients
 export PATIENTS_DB_USER=ms_patients_user
 export PATIENTS_DB_PASSWORD=ms_patients_pass
 export PATIENTS_PORT=8081
+export PATIENTS_AUTH_BASE_URL=http://localhost:8080
+export PATIENTS_AUTH_SERVICE_KEY='<same-key-as-in-.env>'
 docker compose up -d --wait ms-patients-db
 cd services/ms-patients
 ./mvnw verify
@@ -68,6 +74,8 @@ $env:PATIENTS_DB_NAME = 'ms_patients'
 $env:PATIENTS_DB_USER = 'ms_patients_user'
 $env:PATIENTS_DB_PASSWORD = 'ms_patients_pass'
 $env:PATIENTS_PORT = '8081'
+$env:PATIENTS_AUTH_BASE_URL = 'http://localhost:8080'
+$env:PATIENTS_AUTH_SERVICE_KEY = '<same-key-as-in-.env>'
 docker compose up -d --wait ms-patients-db
 Set-Location services/ms-patients
 .\mvnw.cmd verify
@@ -85,6 +93,20 @@ On the first startup with an empty database, Flyway applies migration `V1`. In a
 | `/actuator/health/liveness` | Application liveness |
 
 If PostgreSQL becomes unavailable after startup, overall health and readiness return HTTP `503` with `components.db.status` set to `DOWN`. The Maven verification suite starts a fresh PostgreSQL 16 container, runs Flyway, and checks the health endpoints and profile constraints.
+
+### Patient session validation (FOR-102)
+
+Call `GET http://localhost:8081/api/patients/me` with the patient's opaque bearer token. MS-Patients calls `GET /internal/auth/patient-session` on MS-Auth with that token and the `X-Patients-Service-Key` header. MS-Auth returns `accountId` (UUID) and `role` for an active patient session. MS-Patients queries `patient_profiles.auth_account_id` using that validated UUID. The existing MS-Auth `/api/auth/patients/me` stays compatible with Web and Android.
+
+| Response | Meaning |
+|---|---|
+| `200` | The validated patient's stored profile |
+| `401 SESSION_REQUIRED` | Missing bearer token |
+| `401 SESSION_INVALID` | Unrecognized, expired, revoked, or non-patient session |
+| `404 PROFILE_NOT_FOUND` | Valid patient session with no profile yet |
+| `503 AUTH_UNAVAILABLE` | Auth unavailable or its internal contract could not be used |
+
+Run the Auth `PatientSignInIntegrationTest` and Patients `MsPatientsApplicationTest` with Maven and Docker for verification. They exercise the internal service key, the stable identity, token revocation, and profile selection by account UUID.
 
 ## React Web Client (AUTH-FE-01-01 / AUTH-FE-01-02 / AUTH-FE-01-03 / AUTH-FE-01-04)
 
