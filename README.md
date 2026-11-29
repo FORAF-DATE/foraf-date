@@ -27,11 +27,23 @@ foraf-date/
 
 Each directory under `services/` is a Maven project that can be built on its own within the checkout. See `docs/ARCHITECTURE.md` for the architecture and communication paths.
 
-## MS-Patients (FOR-99 / FOR-100)
+## MS-Patients (FOR-99 / FOR-100 / FOR-101)
 
 MS-Patients uses Java 21, Spring MVC, and PostgreSQL 16. Flyway creates `patient_profiles` on startup in the `ms_patients` database. The account reference is a UUID matching `ms_auth.users.id` and is unique per profile. Each Ecuadorian cédula is stored as text, checked with modulo 10, unique, and immutable. The profile requires a name, birth date, and normalized WhatsApp number (`+5939XXXXXXXX`). Email and address are optional.
 
-From the repository root, start the database. Set the same local development password for Docker Compose and the application by exporting `PATIENTS_DB_PASSWORD`. The database listens on `localhost:5435` and uses `ms_patients_user` by default.
+### Local startup
+
+Install Java 21 and start Docker with Compose. From the repository root, create `.env` from `.env.example` if it is missing. Compose reads `.env` automatically. For the JVM, export the same `PATIENTS_DB_PASSWORD` and any overrides from `.env` in the launch terminal.
+
+| Variable | Local value or default |
+|---|---|
+| `PATIENTS_DB_HOST` | `localhost` |
+| `PATIENTS_DB_PORT` | `5435` |
+| `PATIENTS_DB_USER` | `ms_patients_user` |
+| `PATIENTS_DB_PASSWORD` | Use the same value as PostgreSQL. The example uses `ms_patients_pass`. |
+| `PATIENTS_PORT` | `8081` |
+
+In Bash, run these commands from the repository root, using your local password.
 
 ```bash
 export PATIENTS_DB_PASSWORD=ms_patients_pass
@@ -41,7 +53,27 @@ cd services/ms-patients
 java -jar target/ms-patients-1.0.0-SNAPSHOT.jar
 ```
 
-On Windows PowerShell, set `$env:PATIENTS_DB_PASSWORD = 'ms_patients_pass'` and use `.\mvnw.cmd verify`. The verification suite uses Docker and Testcontainers to run Flyway on a fresh PostgreSQL database and exercise the profile constraints. With the JAR running, `curl http://localhost:8081/actuator/health` should return HTTP 200 and `{"status":"UP"}`. Use `PATIENTS_DB_HOST`, `PATIENTS_DB_PORT`, and `PATIENTS_DB_USER` to override the database connection defaults. `PATIENTS_PORT` controls the HTTP port.
+In Windows PowerShell, run the equivalent commands from the repository root.
+
+```powershell
+$env:PATIENTS_DB_PASSWORD = 'ms_patients_pass'
+docker compose up -d --wait ms-patients-db
+Set-Location services/ms-patients
+.\mvnw.cmd verify
+java -jar target/ms-patients-1.0.0-SNAPSHOT.jar
+```
+
+### Health checks
+
+On the first startup with an empty database, Flyway applies migration `V1`. In a second terminal, run `curl -i http://localhost:8081/actuator/health` (use `curl.exe` in Windows PowerShell). Expect HTTP `200` with both `status` and `components.db.status` set to `UP`.
+
+| Endpoint | Checks |
+|---|---|
+| `/actuator/health` | Overall health and PostgreSQL status |
+| `/actuator/health/readiness` | Application readiness and PostgreSQL connectivity |
+| `/actuator/health/liveness` | Application liveness |
+
+If PostgreSQL becomes unavailable after startup, overall health and readiness return HTTP `503` with `components.db.status` set to `DOWN`. The Maven verification suite starts a fresh PostgreSQL 16 container, runs Flyway, and checks the health endpoints and profile constraints.
 
 ## React Web Client (AUTH-FE-01-01 / AUTH-FE-01-02 / AUTH-FE-01-03 / AUTH-FE-01-04)
 
