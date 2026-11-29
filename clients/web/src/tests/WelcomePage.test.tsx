@@ -80,6 +80,39 @@ describe('Vista privada del paciente', () => {
     )
   })
 
+  it('conserva la sesión si el servidor rechaza el sign-out', async () => {
+    sessionStorage.setItem(TOKEN_KEY, 'opaque-token')
+    fetchMock.mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
+    fetchMock.mockResolvedValueOnce(apiResponse(500, { code: 'INTERNAL_ERROR' }))
+    const user = userEvent.setup()
+    renderApp()
+
+    await screen.findByRole('heading', { name: 'Bienvenida, ana.vera' })
+    await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
+
+    expect(
+      await screen.findByText('No pudimos cerrar la sesión. Inténtalo de nuevo.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Bienvenida, ana.vera' })).toBeInTheDocument()
+    expect(sessionStorage.getItem(TOKEN_KEY)).toBe('opaque-token')
+  })
+
+  it('conserva la sesión si falla la conexión al cerrar', async () => {
+    sessionStorage.setItem(TOKEN_KEY, 'opaque-token')
+    fetchMock.mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
+    fetchMock.mockRejectedValueOnce(new Error('network down'))
+    const user = userEvent.setup()
+    renderApp()
+
+    await screen.findByRole('heading', { name: 'Bienvenida, ana.vera' })
+    await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
+
+    expect(
+      await screen.findByText('No pudimos cerrar la sesión. Inténtalo de nuevo.'),
+    ).toBeInTheDocument()
+    expect(sessionStorage.getItem(TOKEN_KEY)).toBe('opaque-token')
+  })
+
   it('permite reintentar si falla la conexión al cargar la identidad', async () => {
     sessionStorage.setItem(TOKEN_KEY, 'opaque-token')
     fetchMock.mockRejectedValueOnce(new Error('network down'))

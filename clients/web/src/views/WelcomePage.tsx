@@ -16,6 +16,7 @@ export default function WelcomePage() {
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isSigningOut, setIsSigningOut] = useState(false)
+  const [signOutError, setSignOutError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
@@ -70,16 +71,18 @@ export default function WelcomePage() {
   async function handleSignOut() {
     const token = getToken()
     setIsSigningOut(true)
+    setSignOutError(null)
 
     try {
       if (token) {
         await signOut(token)
       }
       clearToken()
+      navigate('/iniciar-sesion', { replace: true })
     } catch {
-      clearToken()
+      setSignOutError('No pudimos cerrar la sesión. Inténtalo de nuevo.')
+      setIsSigningOut(false)
     }
-    navigate('/iniciar-sesion', { replace: true })
   }
 
   return (
@@ -110,6 +113,12 @@ export default function WelcomePage() {
                 </div>
               </div>
 
+              {signOutError && (
+                <div className="form-error" role="alert">
+                  {signOutError}
+                </div>
+              )}
+
               <button
                 type="button"
                 className="btn-outline"
@@ -126,8 +135,19 @@ export default function WelcomePage() {
               <div className="form-error" role="alert">
                 {error}
               </div>
+              {signOutError && (
+                <div className="form-error" role="alert">
+                  {signOutError}
+                </div>
+              )}
               <div className="button-row">
-                <button type="button" onClick={() => setAttempt((value) => value + 1)}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSignOutError(null)
+                    setAttempt((value) => value + 1)
+                  }}
+                >
                   Reintentar
                 </button>
                 <button

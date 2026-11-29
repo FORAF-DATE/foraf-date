@@ -157,12 +157,17 @@ export async function getCurrentPatient(token: string): Promise<PatientMeRespons
 }
 
 export async function signOut(token: string): Promise<void> {
+  let response: Response
   try {
-    await fetch(`${baseUrl}/logout`, {
+    response = await fetch(`${baseUrl}/logout`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
     })
   } catch {
     throw new ApiConnectionError()
+  }
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response)
   }
 }
