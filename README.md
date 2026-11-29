@@ -27,19 +27,21 @@ foraf-date/
 
 Each directory under `services/` is a Maven project that can be built on its own within the checkout. See `docs/ARCHITECTURE.md` for the architecture and communication paths.
 
-## MS-Patients (FOR-99 / PAT-DEV-01-01)
+## MS-Patients (FOR-99 / FOR-100)
 
-MS-Patients uses Java 21 and Spring MVC. The base packages define the layer responsibilities. The `controller` package handles HTTP requests, `service` owns profile use cases, and `repository` owns profile persistence. The module starts without database or `.env` configuration.
+MS-Patients uses Java 21, Spring MVC, and PostgreSQL 16. Flyway creates `patient_profiles` on startup in the `ms_patients` database. The account reference is a UUID matching `ms_auth.users.id` and is unique per profile. Each Ecuadorian cédula is stored as text, checked with modulo 10, unique, and immutable. The profile requires a name, birth date, and normalized WhatsApp number (`+5939XXXXXXXX`). Email and address are optional.
 
-From the repository root, build and verify the module with its Maven Wrapper.
+From the repository root, start the database. Set the same local development password for Docker Compose and the application by exporting `PATIENTS_DB_PASSWORD`. The database listens on `localhost:5435` and uses `ms_patients_user` by default.
 
 ```bash
+export PATIENTS_DB_PASSWORD=ms_patients_pass
+docker compose up -d --wait ms-patients-db
 cd services/ms-patients
 ./mvnw verify
 java -jar target/ms-patients-1.0.0-SNAPSHOT.jar
 ```
 
-On Windows PowerShell, use `.\mvnw.cmd verify` in the same directory. The build runs a Spring MVC smoke test for `GET /actuator/health`. With the JAR running, `curl http://localhost:8081/actuator/health` should return HTTP 200 and `{"status":"UP"}`. Set `PATIENTS_PORT` to override the default port of 8081.
+On Windows PowerShell, set `$env:PATIENTS_DB_PASSWORD = 'ms_patients_pass'` and use `.\mvnw.cmd verify`. The verification suite uses Docker and Testcontainers to run Flyway on a fresh PostgreSQL database and exercise the profile constraints. With the JAR running, `curl http://localhost:8081/actuator/health` should return HTTP 200 and `{"status":"UP"}`. Use `PATIENTS_DB_HOST`, `PATIENTS_DB_PORT`, and `PATIENTS_DB_USER` to override the database connection defaults. `PATIENTS_PORT` controls the HTTP port.
 
 ## React Web Client (AUTH-FE-01-01 / AUTH-FE-01-02 / AUTH-FE-01-03 / AUTH-FE-01-04)
 
