@@ -7,7 +7,7 @@ Monorepo for FORAF-DATE, a web, mobile, and desktop platform for managing ophtha
 ```text
 foraf-date/
 ├── clients/
-│   └── web/           # React web client (Vite + TypeScript)
+│   └── web/           # React web client (Vite + TypeScript, PWA)
 ├── services/
 │   ├── ms-auth/       # Authentication microservice (Maven module + wrapper)
 │   │   ├── mvnw, mvnw.cmd
@@ -54,6 +54,8 @@ Sign-in errors use the MS-Auth codes: `INVALID_CREDENTIALS` → `El usuario o la
 | `npm run typecheck` | Run TypeScript without emitting files |
 | `npm run e2e` | Run the Playwright browser flow |
 | `npm run e2e:install` | Install Chromium for Playwright |
+| `npm run cap:sync` | Build the SPA and sync the optional Capacitor Android wrapper |
+| `npm run cap:run` | Sync and launch the Capacitor Android wrapper |
 
 ### Browser E2E flow (Playwright)
 
@@ -83,7 +85,7 @@ docker compose ps
 
 On Windows PowerShell use `Copy-Item .env.example .env`. For a clean-slate verification, run `docker compose down -v` first. The `web` service is published at `http://localhost:4173` (`WEB_PORT=4173` in `.env`); `ms-auth` stays on `8080` and PostgreSQL on `DB_PORT`. All three services should report healthy.
 
-Nginx serves the SPA and proxies same-origin `/api/` requests to `http://ms-auth:8080`, so `VITE_API_BASE_URL=/api/auth` works without CORS. `try_files $uri $uri/ /index.html` makes direct navigation and refreshes of `/iniciar-sesion`, `/registro` and `/bienvenida` load the React app; `ProtectedRoute` then redirects to sign-in when no valid token exists. Compose passes `VITE_API_BASE_URL` as a build arg and Vite bakes it into the bundle. For another environment, set that variable to the absolute API URL before `docker compose up --build` and rebuild the image; a cross-origin URL also requires CORS on MS-Auth.
+Nginx serves the SPA and proxies same-origin `/api/` requests to `http://ms-auth:8080`, so `VITE_API_BASE_URL=/api/auth` works without CORS. It clears the `Origin` header before proxying; otherwise the Android WebView sends the LAN origin and Spring MVC rejects the request with `403`. `try_files $uri $uri/ /index.html` makes direct navigation and refreshes of `/iniciar-sesion`, `/registro` and `/bienvenida` load the React app; `ProtectedRoute` then redirects to sign-in when no valid token exists. Compose passes `VITE_API_BASE_URL` as a build arg and Vite bakes it into the bundle. For another environment, keep the relative URL and route `/api/*` at the edge; on AWS terminate TLS at CloudFront or an ALB and forward `/api/*` to `ms-auth` so the PWA stays same-origin. An absolute cross-origin URL requires CORS on MS-Auth and a rebuild because Vite bakes it into the bundle.
 
 Verification commands:
 
@@ -101,6 +103,40 @@ E2E_BASE_URL=http://localhost:4173 npm run e2e
 ```
 
 On PowerShell use `$env:E2E_BASE_URL='http://localhost:4173'; npm run e2e`. Playwright reuses the container because `webServer.url` points at the configured base URL.
+
+### Mobile clients (AUTH-FE-02)
+
+The React client is also installable as a PWA: `clients/web/public/manifest.webmanifest`, the icons in `clients/web/public/icons/` and `clients/web/public/sw.js` enable `Install app` on Chrome Android and `Add to Home Screen` on Safari iOS. The service worker precaches the app shell and excludes `/api/` from caching.
+
+A PWA keeps the same origin as the Nginx `/api/` proxy, so `VITE_API_BASE_URL=/api/auth` works without CORS. On AWS, put CloudFront or an ALB in front of the SPA over HTTPS and route `/api/*` to `ms-auth`; add the public HTTPS origin to `AUTH_CORS_ALLOWED_ORIGINS` only if the API is served from a different domain.
+
+The QR flow uses `clients/web/android/`, a Capacitor wrapper around that SPA. It uses `applicationId` `org.forafdate.patient`, `minSdkVersion` 24 and `compileSdkVersion`/`targetSdkVersion` 36. Before syncing, set `CAPACITOR_SERVER_URL` to the URL the APK will load; the APK is then a thin container and API changes do not require a new build. The app reuses the React registration, sign-in and sign-out views. The opaque token stays in `sessionStorage`, so a cold start returns to sign-in. Android Back follows the React Router stack: a router push returns to the previous view, and the initial screen exits the app through Capacitor.
+
+### One-command APK QR launcher
+
+From PowerShell in the repository root, with Docker, JDK 21 and Android SDK 36 available:
+
+```powershell
+.\start-mobile.ps1
+```
+
+The script detects the LAN IPv4, starts the full Compose stack, sets `CAPACITOR_SERVER_URL` to the local web URL, syncs Capacitor, builds `app-debug.apk`, serves it on port `8000`, generates the QR at `artifacts/app-qr.png` and opens it. Keep the Android phone on the same Wi-Fi, scan the QR to download the APK, and allow installation from unknown sources. Stop the local stack with `docker compose down` and the APK server with `Stop-Process -Id <PID>` shown by the port listener.
+
+From the phone, never use `http://localhost:...`: `localhost` is the phone itself, not the PC running Compose. Use the LAN IP printed by the script or an HTTPS domain instead. `10.0.2.2` only applies to the Android emulator. The generated `artifacts/` directory is ignored by Git, so `app-qr.png` is not committed.
+
+To build the APK against a hosted web URL instead of the local one:
+
+```powershell
+.\start-mobile.ps1 -AppUrl https://app.tudominio.com
+```
+
+For AWS, upload the built APK to an HTTPS bucket/CDN and generate a QR that downloads it directly:
+
+```powershell
+.\start-mobile.ps1 -ApkUrl https://cdn.tudominio.com/app-debug.apk
+```
+
+With `-ApkUrl`, no Docker, Gradle or local APK server is used. Use `-NoCompose` when the web stack is already running, `-NoOpen` to only generate the QR image, and `-ApkPort` to change the local APK download port. The debug APK is for QA; Play Store distribution requires a signed release AAB.
 
 ## Root pom.xml
 

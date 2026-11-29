@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">FORAF-DATE</string>
+    <string name="title_activity_main">FORAF-DATE</string>
+    <string name="package_name">org.forafdate.patient</string>
+    <string name="custom_url_scheme">org.forafdate.patient</string>
+</resources>

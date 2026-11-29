@@ -8,11 +8,16 @@
   box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
   min-width: 320px;
-  min-height: 100vh;
+  min-height: 100%;
   background: #f4f9f9;
+}
+
+body {
+  overflow-x: hidden;
 }
 
 .page {
@@ -20,7 +25,9 @@ body {
   align-items: center;
   justify-content: center;
   min-height: 100vh;
+  min-height: 100dvh;
   padding: 24px;
+  padding: calc(24px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
   background: #f4f9f9;
 }
 
@@ -255,9 +262,22 @@ a.footer-note:hover {
   box-shadow: 0 8px 24px rgba(10, 54, 84, 0.18);
 }
 
+input,
+button,
+select,
+textarea {
+  font: inherit;
+  font-size: 16px;
+}
+
 @media (max-width: 560px) {
   .page {
     padding: 12px;
+    padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+  }
+
+  .card {
+    margin: auto 0;
   }
 
   .card-body {

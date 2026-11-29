@@ -57,6 +57,7 @@ class PatientSignInIntegrationTest {
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
+        registry.add("auth.cors.allowed-origins", () -> "http://localhost,https://localhost,capacitor://localhost,android-app://org.forafdate.patient");
     }
 
     @Autowired
@@ -220,6 +221,36 @@ class PatientSignInIntegrationTest {
         ));
 
         assertError(getMe("Bearer " + token), HttpStatus.UNAUTHORIZED.value(), "SESSION_INVALID", null);
+    }
+
+    @Test
+    void allowsConfiguredOriginsOnPreflight() {
+        ResponseEntity<String> response = corsPreflight("http://localhost");
+
+        assertEquals(HttpStatus.OK.value(), response.getStatusCode().value());
+        assertEquals("http://localhost", response.getHeaders().getFirst(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
+        assertTrue(response.getHeaders().getFirst(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS).contains("POST"));
+        assertTrue(response.getHeaders().getFirst(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS).toLowerCase().contains("authorization"));
+    }
+
+    @Test
+    void rejectsUnknownOriginsOnPreflight() {
+        ResponseEntity<String> response = corsPreflight("https://unknown.example");
+
+        assertNull(response.getHeaders().getFirst(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
+    }
+
+    private ResponseEntity<String> corsPreflight(String origin) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setOrigin(origin);
+        headers.set(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST");
+        headers.set(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "content-type,authorization");
+        return restTemplate.exchange(
+                "/api/auth/patients/login",
+                HttpMethod.OPTIONS,
+                new HttpEntity<>(headers),
+                String.class
+        );
     }
 
     private void registerPatient(String username) {
