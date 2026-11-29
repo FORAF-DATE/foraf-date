@@ -42,7 +42,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Testcontainers
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "auth.internal.patients-service-key=local-contract-test")
 @AutoConfigureTestRestTemplate
 class PatientSignInIntegrationTest {
 
@@ -183,6 +184,29 @@ class PatientSignInIntegrationTest {
     }
 
     @Test
+    void internalValidationReturnsStableIdentityAndRejectsRevocation() throws Exception {
+        String username = "internal.patient";
+        registerPatient(username);
+        String token = signInAndGetToken(username);
+        assertEquals(403, getInternalIdentity(token, "wrong-key").getStatusCode().value());
+        assertEquals(403, getInternalIdentity(token, null).getStatusCode().value());
+
+        ResponseEntity<String> response = getInternalIdentity(token, "local-contract-test");
+        assertEquals(200, response.getStatusCode().value());
+        JsonNode identity = objectMapper.readTree(response.getBody());
+        assertEquals(userRepository.findByUsername(username).orElseThrow().getId().toString(),
+                identity.get("accountId").asText());
+        assertEquals("PATIENT", identity.get("role").asText());
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        assertEquals(204, restTemplate.exchange("/api/auth/logout", HttpMethod.POST,
+                new HttpEntity<>(headers), Void.class).getStatusCode().value());
+        assertError(getInternalIdentity(token, "local-contract-test"), 401, "SESSION_INVALID", null);
+        assertError(getInternalIdentity("unknown-token", "local-contract-test"), 401, "SESSION_INVALID", null);
+    }
+
+    @Test
     void rejectsExpiredSession() throws Exception {
         String username = "expired.patient";
         registerPatient(username);
@@ -198,6 +222,7 @@ class PatientSignInIntegrationTest {
         ));
 
         assertError(getMe("Bearer " + token), HttpStatus.UNAUTHORIZED.value(), "SESSION_EXPIRED", null);
+        assertError(getInternalIdentity(token, "local-contract-test"), 401, "SESSION_EXPIRED", null);
     }
 
     @Test
@@ -307,6 +332,16 @@ class PatientSignInIntegrationTest {
                 new HttpEntity<>(headers),
                 String.class
         );
+    }
+
+    private ResponseEntity<String> getInternalIdentity(String token, String key) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        if (key != null) {
+            headers.set("X-Patients-Service-Key", key);
+        }
+        return restTemplate.exchange("/internal/auth/patient-session", HttpMethod.GET,
+                new HttpEntity<>(headers), String.class);
     }
 
     private String toJson(Map<String, String> payload) {

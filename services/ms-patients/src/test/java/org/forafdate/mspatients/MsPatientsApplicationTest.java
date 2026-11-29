@@ -1,7 +1,12 @@
 package org.forafdate.mspatients;
 
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -29,6 +34,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Testcontainers
 class MsPatientsApplicationTest {
 
+    private static final HttpServer AUTH = startAuthServer();
+    private static final UUID AUTH_ACCOUNT_ID = UUID.randomUUID();
     private static final String INSERT_PROFILE = """
             INSERT INTO patient_profiles (id, auth_account_id, full_name, identification_number,
                                           birth_date, whatsapp_number)
@@ -46,6 +53,13 @@ class MsPatientsApplicationTest {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
+        registry.add("patients.auth.base-url", () -> "http://127.0.0.1:" + AUTH.getAddress().getPort());
+        registry.add("patients.auth.service-key", () -> "local-contract-test");
+    }
+
+    @AfterAll
+    static void stopAuthServer() {
+        AUTH.stop(0);
     }
 
     @Autowired
@@ -53,6 +67,70 @@ class MsPatientsApplicationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Test
+    void resolvesOnlyTheProfileForTheValidatedAccount() throws Exception {
+        insertProfile(AUTH_ACCOUNT_ID, "0100000058", BIRTH_DATE, WHATSAPP);
+        mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer patient"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.identificationNumber").value("0100000058"))
+                .andExpect(jsonPath("$.birthDate").value(BIRTH_DATE.toString()));
+
+        mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer absent-profile"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PROFILE_NOT_FOUND"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"invalid", "revoked", "staff"})
+    void rejectsSessionsWithoutAValidatedPatientAccount(String token) throws Exception {
+        mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("SESSION_INVALID"));
+    }
+
+    @Test
+    void rejectsMissingTokenAndFailsClosedOnUpstreamErrors() throws Exception {
+        mockMvc.perform(get("/api/patients/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("SESSION_REQUIRED"));
+        mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer unavailable"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("AUTH_UNAVAILABLE"));
+    }
+
+    private static HttpServer startAuthServer() {
+        try {
+            HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext("/internal/auth/patient-session", exchange -> {
+                try (exchange) {
+                    if (!"local-contract-test".equals(exchange.getRequestHeaders().getFirst("X-Patients-Service-Key"))) {
+                        exchange.sendResponseHeaders(403, -1);
+                        return;
+                    }
+                    String authorization = exchange.getRequestHeaders().getFirst("Authorization");
+                    switch (authorization) {
+                        case "Bearer invalid", "Bearer revoked" -> exchange.sendResponseHeaders(401, -1);
+                        case "Bearer unavailable" -> exchange.sendResponseHeaders(500, -1);
+                        default -> {
+                            UUID accountId = "Bearer absent-profile".equals(authorization)
+                                    ? UUID.randomUUID() : AUTH_ACCOUNT_ID;
+                            String role = "Bearer staff".equals(authorization) ? "RECEPTIONIST" : "PATIENT";
+                            byte[] body = ("{\"accountId\":\"%s\",\"role\":\"%s\"}".formatted(accountId, role))
+                                    .getBytes(StandardCharsets.UTF_8);
+                            exchange.getResponseHeaders().set("Content-Type", "application/json");
+                            exchange.sendResponseHeaders(200, body.length);
+                            exchange.getResponseBody().write(body);
+                        }
+                    }
+                }
+            });
+            server.start();
+            return server;
+        } catch (IOException exception) {
+            throw new IllegalStateException("Could not start Auth test server", exception);
+        }
+    }
 
     @Test
     void healthReportsPostgresUpThroughSpringMvc() throws Exception {
