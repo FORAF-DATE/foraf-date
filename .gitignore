@@ -16,6 +16,7 @@ logs/
 .env
 node_modules/
 dist/
+dist-electron/
 .vite/
 coverage/
 artifacts/

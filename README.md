@@ -7,7 +7,9 @@ Monorepo for FORAF-DATE, a web, mobile, and desktop platform for managing ophtha
 ```text
 foraf-date/
 ├── clients/
-│   └── web/           # React web client (Vite + TypeScript, PWA)
+│   ├── desktop/       # Electron desktop client (Electron + Vite + React, Staff Portal)
+│   ├── web/           # React web client (Vite + TypeScript, PWA)
+│   └── android/       # Capacitor Android wrapper
 ├── services/
 │   ├── ms-auth/       # Authentication microservice (Maven module + wrapper)
 │   │   ├── mvnw, mvnw.cmd
@@ -110,7 +112,7 @@ The React client is also installable as a PWA: `clients/web/public/manifest.webm
 
 A PWA keeps the same origin as the Nginx `/api/` proxy, so `VITE_API_BASE_URL=/api/auth` works without CORS. On AWS, put CloudFront or an ALB in front of the SPA over HTTPS and route `/api/*` to `ms-auth`; add the public HTTPS origin to `AUTH_CORS_ALLOWED_ORIGINS` only if the API is served from a different domain.
 
-The QR flow uses `clients/web/android/`, a Capacitor wrapper around that SPA. It uses `applicationId` `org.forafdate.patient`, `minSdkVersion` 24 and `compileSdkVersion`/`targetSdkVersion` 36. Before syncing, set `CAPACITOR_SERVER_URL` to the URL the APK will load; the APK is then a thin container and API changes do not require a new build. The app reuses the React registration, sign-in and sign-out views. The opaque token stays in `sessionStorage`, so a cold start returns to sign-in. Android Back follows the React Router stack: a router push returns to the previous view, and the initial screen exits the app through Capacitor.
+The QR flow uses `clients/android/`, a Capacitor wrapper around that SPA. It uses `applicationId` `org.forafdate.patient`, `minSdkVersion` 24 and `compileSdkVersion`/`targetSdkVersion` 36. Before syncing, set `CAPACITOR_SERVER_URL` to the URL the APK will load; the APK is then a thin container and API changes do not require a new build. The app reuses the React registration, sign-in and sign-out views. The opaque token stays in `sessionStorage`, so a cold start returns to sign-in. Android Back follows the React Router stack: a router push returns to the previous view, and the initial screen exits the app through Capacitor.
 
 ### One-command APK QR launcher
 
@@ -137,6 +139,84 @@ For AWS, upload the built APK to an HTTPS bucket/CDN and generate a QR that down
 ```
 
 With `-ApkUrl`, no Docker, Gradle or local APK server is used. Use `-NoCompose` when the web stack is already running, `-NoOpen` to only generate the QR image, and `-ApkPort` to change the local APK download port. The debug APK is for QA; Play Store distribution requires a signed release AAB.
+
+## Electron Desktop Client (AUTH-FE-03)
+
+`clients/desktop/` is an Electron + Vite + React + TypeScript desktop client designed for internal FORAF-DATE staff (administrators, receptionists, and ophthalmologists) on clinical workstations. Node 20.19+ and npm are required.
+
+### Startup instructions
+
+1. Navigate to the desktop client directory:
+
+```bash
+cd clients/desktop
+```
+
+2. Install dependencies:
+
+```bash
+npm install
+```
+
+3. Launch the desktop application:
+
+```bash
+npm start
+```
+
+For live development with hot-module replacement (HMR), start the Vite dev server and then run the Electron launcher:
+
+```bash
+# Terminal 1: Start renderer dev server
+npm run dev
+
+# Terminal 2: Launch Electron pointing to dev server
+npm run electron:start
+```
+
+### Environment configuration
+
+The client reads environment configuration through `VITE_API_BASE_URL`.
+- Default: `http://localhost:8080/api/auth` (or `/api/auth` under dev server proxy).
+- By environment: set `VITE_API_BASE_URL` in root `.env` or in `clients/desktop` to point to any institutional MS-Auth deployment (e.g. `http://localhost:8080/api/auth` or `https://api.forafdate.org/api/auth`).
+- Relative paths are automatically resolved to `http://localhost:8080/api/auth` when packaged under the Electron `file://` protocol.
+
+### Staff authentication flow & role-based home screens (AUTH-DOC-03)
+
+Internal staff accounts authenticate against `POST /api/auth/staff/login`. The sign-in screen displays the `Acceso del personal` card alongside the `Acceso por rol` reference panel (`Administración`, `Recepción`, `Especialista`). Once signed in, the client displays the dedicated role screen:
+
+| Account Role | Username | Seed Password Variable | Example Display Name | Role Home Screen | Role Label |
+|---|---|---|---|---|---|
+| Administrator | `admin.test` | `AUTH_SEED_ADMIN_PASSWORD` | `Lucía Torres` / `Ana Ruiz` | `Administración` | `ROL · Administrador` |
+| Receptionist | `receptionist.test` | `AUTH_SEED_RECEPTIONIST_PASSWORD` | `Elena Ruiz` / `Lucía Torres` | `Recepción` | `ROL · Recepcionista` |
+| Ophthalmologist | `ophthalmologist.test` | `AUTH_SEED_OPHTHALMOLOGIST_PASSWORD` | `Diego León` / `Mateo Silva` | `Especialista` | `ROL · Oftalmólogo` |
+
+### Handled scenarios & error states (AUTH-DOC-03)
+
+- **Successful Sign-In**: Upon valid credentials, MS-Auth returns `{ token, name, username, role }`. The session is stored in secure local session storage and the app navigates to the role home screen (`/panel`).
+- **Role Home Screen**: Displays `Sesión de personal activa.` and the staff info panel with `NOMBRE`, `USUARIO`, and `ROL · <Rol>`.
+- **Invalid Credentials (`INVALID_CREDENTIALS` 422)**: Displays `El usuario o la contraseña no son correctos.` and retains the user on the sign-in screen without establishing a session.
+- **Pending Activation (`ACCOUNT_INACTIVE` 403)**: Displays `Activa tu cuenta para continuar.`
+- **Disabled Account or Patient Account on Desktop (`ACCOUNT_TYPE_FORBIDDEN` / `ACCOUNT_DISABLED` 403)**: Displays `Esta cuenta no está habilitada para acceder al escritorio.`
+- **Connection Failures**: Network/fetch errors display `No pudimos conectar con FORAF-DATE. Revisa tu conexión e inténtalo de nuevo.` with an inline `Reintentar` action that retains the already-entered username.
+- **Client-side Validation**: Blank username or password fields trigger immediate field errors (`Ingresa tu usuario.`, `Ingresa tu contraseña.`) without sending redundant network requests.
+
+### Sign-out & workstation account switching
+
+- Clicking `Cerrar sesión` executes `POST /api/auth/logout` with `Authorization: Bearer <token>`.
+- Only a successful `2xx` response revokes the session in MS-Auth, clears the local storage session, and redirects to `/iniciar-sesion`.
+- If the revocation request fails, the local session is preserved and `No pudimos cerrar la sesión. Inténtalo de nuevo.` is displayed.
+- Direct navigation or attempt to access `/panel` without an active session is intercepted by `ProtectedRoute` and redirected to `/iniciar-sesion`.
+- On shared clinical workstations, after signing out, a second staff member can immediately sign in with their own credentials and see their respective role home screen and account identity.
+
+| Script | Purpose |
+|---|---|
+| `npm start` | Type-check, compile renderer and main process, and launch Electron |
+| `npm run dev` | Start the Vite renderer dev server on port 5174 |
+| `npm run electron:start` | Launch Electron runtime |
+| `npm run build` | Build production renderer bundle (`dist/`) and Electron main process (`dist-electron/`) |
+| `npm test` | Run Vitest and Testing Library test suite (24 tests) |
+| `npm run typecheck` | Run TypeScript type checks across renderer and Electron process |
 
 ## Root pom.xml
 
