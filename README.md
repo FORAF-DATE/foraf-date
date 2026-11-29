@@ -33,12 +33,13 @@ MS-Patients uses Java 21, Spring MVC, and PostgreSQL 16. Flyway creates `patient
 
 ### Local startup
 
-Install Java 21 and start Docker with Compose. From the repository root, create `.env` from `.env.example` if it is missing. Compose reads `.env` automatically. Before starting the JVM, export all five MS-Patients variables in the launch terminal, using the values from your local `.env`.
+Install Java 21 and start Docker with Compose. From the repository root, create `.env` from `.env.example` if it is missing. Compose reads `.env` automatically. Before starting the JVM, export the MS-Patients variables below in the launch terminal, using the values from your local `.env`.
 
 | Variable | Example local value |
 |---|---|
 | `PATIENTS_DB_HOST` | `localhost` |
 | `PATIENTS_DB_PORT` | `5435` |
+| `PATIENTS_DB_NAME` | `ms_patients` |
 | `PATIENTS_DB_USER` | `ms_patients_user` |
 | `PATIENTS_DB_PASSWORD` | Use the same value as PostgreSQL. The example uses `ms_patients_pass`. |
 | `PATIENTS_PORT` | `8081` |
@@ -48,6 +49,7 @@ In Bash, run these commands from the repository root with your local values.
 ```bash
 export PATIENTS_DB_HOST=localhost
 export PATIENTS_DB_PORT=5435
+export PATIENTS_DB_NAME=ms_patients
 export PATIENTS_DB_USER=ms_patients_user
 export PATIENTS_DB_PASSWORD=ms_patients_pass
 export PATIENTS_PORT=8081
@@ -62,6 +64,7 @@ In Windows PowerShell, run the equivalent commands from the repository root.
 ```powershell
 $env:PATIENTS_DB_HOST = 'localhost'
 $env:PATIENTS_DB_PORT = '5435'
+$env:PATIENTS_DB_NAME = 'ms_patients'
 $env:PATIENTS_DB_USER = 'ms_patients_user'
 $env:PATIENTS_DB_PASSWORD = 'ms_patients_pass'
 $env:PATIENTS_PORT = '8081'

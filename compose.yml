@@ -22,7 +22,7 @@ services:
     profiles: [patients]
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ms_patients
+      POSTGRES_DB: ${PATIENTS_DB_NAME}
       POSTGRES_USER: ${PATIENTS_DB_USER}
       POSTGRES_PASSWORD: ${PATIENTS_DB_PASSWORD}
     ports:
