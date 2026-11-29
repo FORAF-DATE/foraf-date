@@ -17,7 +17,7 @@ foraf-date/
 │   │   ├── .gitattributes
 │   │   └── src/main/resources/db/migration/  # Flyway migrations
 │   └── ms-patients/   # Patients microservice (Maven module + wrapper)
-├── compose.yml        # Local PostgreSQL, MS-Auth and web via Docker Compose
+├── compose.yml        # Local PostgreSQL, MS-Auth, MS-Patients and web via Docker Compose
 ├── .env.example       # Example environment variables
 ├── pom.xml            # Root Maven aggregator POM
 ├── .github/workflows/ci.yml
@@ -33,7 +33,20 @@ MS-Patients uses Java 21, Spring MVC, and PostgreSQL 16. Flyway creates `patient
 
 ### Local startup
 
-Install Java 21 and start Docker with Compose. From the repository root, create `.env` from `.env.example` if it is missing. Compose reads `.env` automatically. Before starting the JVM, export the MS-Patients variables below in the launch terminal, using the values from your local `.env`.
+#### Docker Compose
+
+From the repository root, create `.env` from `.env.example` if it is missing. Set `PATIENTS_AUTH_SERVICE_KEY` to a private random value, for example with `openssl rand -hex 32`. Compose passes the same key to both backend services. Start MS-Patients and its dependencies with:
+
+```sh
+docker compose up --build -d --wait ms-patients
+docker compose ps
+```
+
+This starts MS-Auth and both PostgreSQL instances. MS-Patients connects to `ms-auth:8080` and `ms-patients-db:5432` on the Compose network. Access the Patients API on `http://localhost:8081` by default. The published port is bound to loopback and can be changed with `PATIENTS_PORT`. To include the web container as well, run `docker compose --profile patients up --build -d --wait`.
+
+#### Local JVM
+
+Install Java 21 and start Docker with Compose for PostgreSQL. Before starting the JVM, export the MS-Patients variables below in the launch terminal, using the values from your local `.env`. Stop the containerized MS-Patients or choose another `PATIENTS_PORT` if its HTTP port is already in use.
 
 | Variable | Example local value |
 |---|---|
@@ -84,7 +97,7 @@ java -jar target/ms-patients-1.0.0-SNAPSHOT.jar
 
 ### Health checks
 
-On the first startup with an empty database, Flyway applies migration `V1`. In a second terminal, run `curl -i http://localhost:8081/actuator/health` (use `curl.exe` in Windows PowerShell). Expect HTTP `200` with both `status` and `components.db.status` set to `UP`.
+On the first startup with an empty database, Flyway applies migrations `V1` and `V2`. In a second terminal, run `curl -i http://localhost:8081/actuator/health` (use `curl.exe` in Windows PowerShell). Expect HTTP `200` with both `status` and `components.db.status` set to `UP`.
 
 | Endpoint | Checks |
 |---|---|
@@ -151,6 +164,20 @@ A successful edit returns `200` with the same profile shape as `GET /api/patient
 | `403 READ_ONLY_FIELD` | A protected field was submitted |
 | `401 UNAUTHENTICATED` | Missing, invalid, expired, or revoked session |
 | `404 PROFILE_NOT_FOUND` | Valid patient session with no profile |
+
+### Verify the containerized API
+
+Register and sign in a synthetic patient through MS-Auth on `localhost:8080` using the registration and sign-in requests below. Use the returned bearer token for the profile requests against `localhost:8081`. Start with a fresh test account and a synthetic cédula that is unused in that database.
+
+| Request | Expected result |
+|---|---|
+| `GET /api/patients/me` before creating a profile | `404 PROFILE_NOT_FOUND` |
+| `POST /api/patients` with the example profile above | `201` with `welcomeStatus: PENDING` |
+| Repeat the POST for the same account | `409 PROFILE_EXISTS` |
+| Reuse that cédula with a second account | `409 ID_ALREADY_USED` |
+| `GET /api/patients/me` and then `PATCH /api/patients/me` | `200` and the edited contact fields |
+| Submit a cédula change in PATCH | `403 READ_ONLY_FIELD` |
+| Reuse the token after `POST /api/auth/logout` | `401 UNAUTHENTICATED` |
 
 ## React Web Client
 
