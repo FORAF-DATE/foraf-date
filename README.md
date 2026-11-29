@@ -27,7 +27,7 @@ foraf-date/
 
 Each directory under `services/` is a Maven project that can be built on its own within the checkout. See `docs/ARCHITECTURE.md` for the architecture and communication paths.
 
-## MS-Patients (FOR-99 / FOR-100 / FOR-101)
+## MS-Patients
 
 MS-Patients uses Java 21, Spring MVC, and PostgreSQL 16. Flyway creates `patient_profiles` on startup in the `ms_patients` database. The account reference is a UUID matching `ms_auth.users.id` and is unique per profile. Each Ecuadorian cédula is stored as text, checked with modulo 10, unique, and immutable. The profile requires a name, birth date, and normalized WhatsApp number (`+5939XXXXXXXX`). Email and address are optional.
 
@@ -94,7 +94,7 @@ On the first startup with an empty database, Flyway applies migration `V1`. In a
 
 If PostgreSQL becomes unavailable after startup, overall health and readiness return HTTP `503` with `components.db.status` set to `DOWN`. The Maven verification suite starts a fresh PostgreSQL 16 container, runs Flyway, and checks the health endpoints and profile constraints.
 
-### Patient session validation (FOR-102)
+### Patient session validation
 
 Call `GET http://localhost:8081/api/patients/me` with the patient's opaque bearer token. MS-Patients calls `GET /internal/auth/patient-session` on MS-Auth with that token and the `X-Patients-Service-Key` header. MS-Auth returns `accountId` (UUID) and `role` for an active patient session. MS-Patients queries `patient_profiles.auth_account_id` using that validated UUID. The existing MS-Auth `/api/auth/patients/me` stays compatible with Web and Android.
 
@@ -108,7 +108,7 @@ Call `GET http://localhost:8081/api/patients/me` with the patient's opaque beare
 
 Run the Auth `PatientSignInIntegrationTest` and Patients `MsPatientsApplicationTest` with Maven and Docker for verification. They exercise the internal service key, the stable identity, token revocation, and profile selection by account UUID.
 
-## React Web Client (AUTH-FE-01-01 / AUTH-FE-01-02 / AUTH-FE-01-03 / AUTH-FE-01-04)
+## React Web Client
 
 `clients/web/` is a Vite + React + TypeScript client for MS-Auth. Node 20.19+ and npm are required. The interface is in Spanish; code identifiers and API field names stay in English. Patient views live in `src/pages/patient/`, routes in `src/routes/`, services in `src/services/`, reusable UI in `src/components/`, API types in `src/types/`, styles in `src/assets/`, unit tests in `tests/` and browser tests in `e2e/`.
 
@@ -154,7 +154,7 @@ npm run e2e
 
 `playwright.config.ts` starts Vite automatically unless one is already listening on `http://localhost:5173`. Set `E2E_BASE_URL` to point the suite at another running client. Each run registers a new local patient account and leaves it in the database; its session is revoked by the test. Traces and screenshots are kept on failure in `test-results/`, and the HTML report can be opened with `npx playwright show-report`.
 
-### Containerized frontend (AUTH-FE-01-04)
+### Containerized frontend
 
 `clients/web/Dockerfile` builds the Vite app in `node:24-alpine` and copies `dist/` into `nginx:1.27-alpine`. From a clean checkout, start the whole stack with:
 
@@ -187,7 +187,7 @@ On PowerShell use `$env:E2E_BASE_URL='http://localhost:4173'; npm run e2e`. Play
 
 All SPA routes (`/`, `/iniciar-sesion`, `/registro`, `/bienvenida` and unknown paths) return `200` with the same `index.html`; redirects are applied client-side and Chromium reports no console errors. The current run passes 29 web unit tests, 24 desktop unit tests and the full Playwright journey.
 
-### Mobile clients (AUTH-FE-02)
+### Mobile clients
 
 The React client is also installable as a PWA: `clients/web/public/manifest.webmanifest`, the icons in `clients/web/public/icons/` and `clients/web/public/sw.js` enable `Install app` on Chrome Android and `Add to Home Screen` on Safari iOS. The service worker precaches the app shell and excludes `/api/` from caching.
 
@@ -231,7 +231,7 @@ For AWS, upload the built APK to an HTTPS bucket/CDN and generate a QR that down
 
 With `-ApkUrl`, no Docker, Gradle or local APK server is used. Use `-NoCompose` when the web stack is already running, `-NoOpen` to only generate the QR image, and `-ApkPort` to change the local APK download port. The debug APK is for QA; Play Store distribution requires a signed release AAB.
 
-## Electron Desktop Client (AUTH-FE-03)
+## Electron Desktop Client
 
 `clients/desktop/` is an Electron + Vite + React + TypeScript desktop client designed for internal FORAF-DATE staff (administrators, receptionists, and ophthalmologists) on clinical workstations. Node 20.19+ and npm are required. The renderer mirrors the web layout: staff views in `src/pages/staff/`, routes in `src/routes/`, services in `src/services/`, reusable UI in `src/components/`, API types in `src/types/`, role helpers in `src/utils/`, styles in `src/assets/` and unit tests in `tests/`. `electron/` contains the main process, and the renderer uses `HashRouter` for `file://` packaging.
 
@@ -274,7 +274,7 @@ The client reads environment configuration through `VITE_API_BASE_URL`.
 - By environment: set `VITE_API_BASE_URL` in root `.env` or in `clients/desktop` to point to any institutional MS-Auth deployment (e.g. `http://localhost:8080/api/auth` or `https://api.forafdate.org/api/auth`).
 - Relative paths are automatically resolved to `http://localhost:8080/api/auth` when packaged under the Electron `file://` protocol.
 
-### Staff authentication flow & role-based home screens (AUTH-DOC-03)
+### Staff authentication flow & role-based home screens
 
 Internal staff accounts authenticate against `POST /api/auth/staff/login`. The sign-in screen displays the `Acceso del personal` card alongside the `Acceso por rol` reference panel (`Administración`, `Recepción`, `Especialista`). Once signed in, the client displays the dedicated role screen:
 
@@ -284,7 +284,7 @@ Internal staff accounts authenticate against `POST /api/auth/staff/login`. The s
 | Receptionist | `receptionist.test` | `AUTH_SEED_RECEPTIONIST_PASSWORD` | `Elena Ruiz` / `Lucía Torres` | `Recepción` | `ROL · Recepcionista` |
 | Ophthalmologist | `ophthalmologist.test` | `AUTH_SEED_OPHTHALMOLOGIST_PASSWORD` | `Diego León` / `Mateo Silva` | `Especialista` | `ROL · Oftalmólogo` |
 
-### Handled scenarios & error states (AUTH-DOC-03)
+### Handled scenarios & error states
 
 - **Successful Sign-In**: Upon valid credentials, MS-Auth returns `{ token, name, username, role }`. The session is stored in secure local session storage and the app navigates to the role home screen (`/panel`).
 - **Role Home Screen**: Displays `Sesión de personal activa.` and the staff info panel with `NOMBRE`, `USUARIO`, and `ROL · <Rol>`.
@@ -326,7 +326,7 @@ On Windows use `mvnw.cmd compile`. The root `pom.xml` remains the monorepo aggre
 
 A `<module>` entry is added for the remaining services only when each one has its own `pom.xml`.
 
-## MS-Auth: Docker Compose, PostgreSQL, Flyway, and Health Check (AUTH-DEV-01-02 / AUTH-DEV-01-03 / AUTH-DEV-02-04)
+## MS-Auth: Docker Compose, PostgreSQL, Flyway, and Health Check
 
 ### Prerequisites
 
@@ -472,7 +472,7 @@ To restore the service, start PostgreSQL again:
 docker compose start ms-auth-db
 ```
 
-### Docker Compose verification (AUTH-DEV-02-04)
+### Docker Compose verification
 
 From the repository root:
 
@@ -610,7 +610,7 @@ Supported roles are `ADMINISTRATOR`, `RECEPTIONIST` and `OPHTHALMOLOGIST`. A pat
 | 403 | `ACCOUNT_DISABLED` | omitted |
 | 403 | `ACCOUNT_TYPE_FORBIDDEN` | omitted |
 
-### Internal Staff Seed (AUTH-DEV-04)
+### Internal Staff Seed
 
 Local development can seed three active internal staff accounts after Flyway migrations. The seed is disabled by default (`auth.seed.enabled=false`) and only runs when `AUTH_SEED_ENABLED=true` is present in `.env`:
 
