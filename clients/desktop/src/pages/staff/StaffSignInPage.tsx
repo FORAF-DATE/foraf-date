@@ -1,13 +1,15 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import AuthCard from '../../components/AuthCard'
+import RoleGuide from '../../components/RoleGuide'
 import {
   ApiConnectionError,
   ApiRequestError,
   CONNECTION_ERROR_MESSAGE,
   signInStaff,
-  type StaffSignInField,
-} from '../api'
-import { setStaffSession } from '../session'
+} from '../../services/staffApi'
+import { setStaffSession } from '../../services/session'
+import type { StaffSignInField } from '../../types/staff'
 
 type SignInValues = Record<StaffSignInField, string>
 type FieldErrors = Partial<Record<StaffSignInField, string>>
@@ -123,111 +125,75 @@ export default function StaffSignInPage() {
 
   return (
     <div className="desktop-auth-container">
-      {/* Main Login Card */}
-      <section className="card card-login">
-        <header className="topbar">
-          <span className="brand-badge" aria-hidden="true">
-            F
-          </span>
-          <span className="brand">FORAF-DATE</span>
-        </header>
+      <AuthCard className="card-login">
+        <h1>Acceso del personal</h1>
+        <p className="subtitle">Usa tu cuenta institucional.</p>
 
-        <div className="card-body">
-          <div className="form-container">
-            <h1>Acceso del personal</h1>
-            <p className="subtitle">Usa tu cuenta institucional.</p>
-
-            {formError && (
-              <div className="form-error" role="alert">
-                <div>{formError}</div>
-                {formError === CONNECTION_ERROR_MESSAGE && (
-                  <div className="error-retry-action">
-                    <button
-                      type="button"
-                      className="btn-retry-inline"
-                      onClick={() => void performLogin()}
-                    >
-                      Reintentar
-                    </button>
-                  </div>
-                )}
+        {formError && (
+          <div className="form-error" role="alert">
+            <div>{formError}</div>
+            {formError === CONNECTION_ERROR_MESSAGE && (
+              <div className="error-retry-action">
+                <button
+                  type="button"
+                  className="btn-retry-inline"
+                  onClick={() => void performLogin()}
+                >
+                  Reintentar
+                </button>
               </div>
             )}
-
-            <form onSubmit={handleSubmit} noValidate>
-              <div className="field">
-                <label htmlFor="username">Nombre de usuario</label>
-                <input
-                  id="username"
-                  name="username"
-                  type="text"
-                  autoComplete="username"
-                  placeholder="Ingresa tu usuario"
-                  value={values.username}
-                  onChange={handleChange}
-                  aria-invalid={Boolean(fieldErrors.username)}
-                  aria-describedby={fieldErrors.username ? 'username-error' : undefined}
-                />
-                {fieldErrors.username && (
-                  <p className="field-error" id="username-error" role="alert">
-                    {fieldErrors.username}
-                  </p>
-                )}
-              </div>
-
-              <div className="field">
-                <label htmlFor="password">Contraseña</label>
-                <input
-                  id="password"
-                  name="password"
-                  type="password"
-                  autoComplete="current-password"
-                  placeholder="Ingresa tu contraseña"
-                  value={values.password}
-                  onChange={handleChange}
-                  aria-invalid={Boolean(fieldErrors.password)}
-                  aria-describedby={fieldErrors.password ? 'password-error' : undefined}
-                />
-                {fieldErrors.password && (
-                  <p className="field-error" id="password-error" role="alert">
-                    {fieldErrors.password}
-                  </p>
-                )}
-              </div>
-
-              <button type="submit" disabled={isSubmitting}>
-                {isSubmitting ? 'Ingresando...' : 'Ingresar'}
-              </button>
-            </form>
           </div>
-        </div>
-      </section>
+        )}
 
-      {/* Acceso por rol Aside Card */}
-      <aside className="role-guide-card">
-        <div>
-          <h2>Acceso por rol</h2>
-
-          <div className="role-cards-list">
-            <div className="role-card-item">
-              <div className="role-card-item-title">Administración</div>
-              <div className="role-card-item-badge">Administrador</div>
-            </div>
-
-            <div className="role-card-item">
-              <div className="role-card-item-title">Recepción</div>
-              <div className="role-card-item-badge">Recepcionista</div>
-            </div>
-
-            <div className="role-card-item">
-              <div className="role-card-item-title">Especialista</div>
-              <div className="role-card-item-badge">Oftalmólogo</div>
-            </div>
+        <form onSubmit={handleSubmit} noValidate>
+          <div className="field">
+            <label htmlFor="username">Nombre de usuario</label>
+            <input
+              id="username"
+              name="username"
+              type="text"
+              autoComplete="username"
+              placeholder="Ingresa tu usuario"
+              value={values.username}
+              onChange={handleChange}
+              aria-invalid={Boolean(fieldErrors.username)}
+              aria-describedby={fieldErrors.username ? 'username-error' : undefined}
+            />
+            {fieldErrors.username && (
+              <p className="field-error" id="username-error" role="alert">
+                {fieldErrors.username}
+              </p>
+            )}
           </div>
-        </div>
 
-        <p className="role-guide-footer">La cuenta del personal se habilita previamente.</p>
-      </aside>
+          <div className="field">
+            <label htmlFor="password">Contraseña</label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              placeholder="Ingresa tu contraseña"
+              value={values.password}
+              onChange={handleChange}
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={fieldErrors.password ? 'password-error' : undefined}
+            />
+            {fieldErrors.password && (
+              <p className="field-error" id="password-error" role="alert">
+                {fieldErrors.password}
+              </p>
+            )}
+          </div>
+
+          <button type="submit" disabled={isSubmitting}>
+            {isSubmitting ? 'Ingresando...' : 'Ingresar'}
+          </button>
+        </form>
+      </AuthCard>
+
+      <RoleGuide />
     </div>
   )
 }

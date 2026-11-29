@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import { Navigate } from 'react-router-dom'
-import { getStaffSession } from './session'
+import { getStaffSession } from '../services/session'
 
 interface ProtectedRouteProps {
   children: ReactNode

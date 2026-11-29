@@ -1,6 +1,8 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiConnectionError, ApiRequestError, registerPatient, type ApiField } from '../api'
+import AuthCard from '../../components/AuthCard'
+import { ApiConnectionError, ApiRequestError, registerPatient } from '../../services/authApi'
+import type { ApiField } from '../../types/auth'
 
 type RegistrationValues = Record<ApiField, string>
 type FieldErrors = Partial<Record<ApiField, string>>
@@ -119,106 +121,95 @@ export default function RegisterPage({ onRegistered }: RegisterPageProps) {
   }
 
   return (
-    <section className="card">
-      <header className="topbar">
-        <span className="brand-badge" aria-hidden="true">
-          F
-        </span>
-        <span className="brand">FORAF-DATE</span>
-      </header>
+    <AuthCard>
+      <h1>Crea tus credenciales</h1>
+      <p className="subtitle">Configura el acceso a FORAF-DATE.</p>
 
-      <div className="card-body">
-        <div className="form-container">
-          <h1>Crea tus credenciales</h1>
-          <p className="subtitle">Configura el acceso a FORAF-DATE.</p>
+      {formError && (
+        <p className="form-error" role="alert">
+          {formError}
+        </p>
+      )}
 
-          {formError && (
-            <p className="form-error" role="alert">
-              {formError}
+      <form onSubmit={handleSubmit} noValidate>
+        <div className="field">
+          <label htmlFor="username">Nombre de usuario</label>
+          <input
+            id="username"
+            name="username"
+            type="text"
+            autoComplete="username"
+            placeholder="Ej. ana.vera"
+            value={values.username}
+            onChange={handleChange}
+            aria-invalid={Boolean(fieldErrors.username)}
+            aria-describedby={fieldErrors.username ? 'username-error' : 'username-hint'}
+          />
+          {fieldErrors.username ? (
+            <p className="field-error" id="username-error" role="alert">
+              {fieldErrors.username}
+            </p>
+          ) : (
+            <p className="field-hint" id="username-hint">
+              Usa entre 4 y 30 caracteres.
             </p>
           )}
-
-          <form onSubmit={handleSubmit} noValidate>
-            <div className="field">
-              <label htmlFor="username">Nombre de usuario</label>
-              <input
-                id="username"
-                name="username"
-                type="text"
-                autoComplete="username"
-                placeholder="Ej. ana.vera"
-                value={values.username}
-                onChange={handleChange}
-                aria-invalid={Boolean(fieldErrors.username)}
-                aria-describedby={fieldErrors.username ? 'username-error' : 'username-hint'}
-              />
-              {fieldErrors.username ? (
-                <p className="field-error" id="username-error" role="alert">
-                  {fieldErrors.username}
-                </p>
-              ) : (
-                <p className="field-hint" id="username-hint">
-                  Usa entre 4 y 30 caracteres.
-                </p>
-              )}
-            </div>
-
-            <div className="field">
-              <label htmlFor="password">Contraseña</label>
-              <input
-                id="password"
-                name="password"
-                type="password"
-                autoComplete="new-password"
-                placeholder="Ingresa tu contraseña"
-                value={values.password}
-                onChange={handleChange}
-                aria-invalid={Boolean(fieldErrors.password)}
-                aria-describedby={fieldErrors.password ? 'password-error' : 'password-hint'}
-              />
-              {fieldErrors.password ? (
-                <p className="field-error" id="password-error" role="alert">
-                  {fieldErrors.password}
-                </p>
-              ) : (
-                <p className="field-hint" id="password-hint">
-                  15 a 128 caracteres. Se permiten espacios.
-                </p>
-              )}
-            </div>
-
-            <div className="field">
-              <label htmlFor="passwordConfirmation">Confirmar contraseña</label>
-              <input
-                id="passwordConfirmation"
-                name="passwordConfirmation"
-                type="password"
-                autoComplete="new-password"
-                placeholder="Repite tu contraseña"
-                value={values.passwordConfirmation}
-                onChange={handleChange}
-                aria-invalid={Boolean(fieldErrors.passwordConfirmation)}
-                aria-describedby={
-                  fieldErrors.passwordConfirmation ? 'passwordConfirmation-error' : undefined
-                }
-              />
-              {fieldErrors.passwordConfirmation && (
-                <p className="field-error" id="passwordConfirmation-error" role="alert">
-                  {fieldErrors.passwordConfirmation}
-                </p>
-              )}
-            </div>
-
-            <button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? 'Creando cuenta...' : formError ? 'Reintentar' : 'Crear cuenta'}
-            </button>
-          </form>
-
-          <Link to="/iniciar-sesion" className="footer-note">
-            ¿Ya tienes cuenta? Iniciar sesión
-          </Link>
         </div>
-      </div>
-    </section>
+
+        <div className="field">
+          <label htmlFor="password">Contraseña</label>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            placeholder="Ingresa tu contraseña"
+            value={values.password}
+            onChange={handleChange}
+            aria-invalid={Boolean(fieldErrors.password)}
+            aria-describedby={fieldErrors.password ? 'password-error' : 'password-hint'}
+          />
+          {fieldErrors.password ? (
+            <p className="field-error" id="password-error" role="alert">
+              {fieldErrors.password}
+            </p>
+          ) : (
+            <p className="field-hint" id="password-hint">
+              15 a 128 caracteres. Se permiten espacios.
+            </p>
+          )}
+        </div>
+
+        <div className="field">
+          <label htmlFor="passwordConfirmation">Confirmar contraseña</label>
+          <input
+            id="passwordConfirmation"
+            name="passwordConfirmation"
+            type="password"
+            autoComplete="new-password"
+            placeholder="Repite tu contraseña"
+            value={values.passwordConfirmation}
+            onChange={handleChange}
+            aria-invalid={Boolean(fieldErrors.passwordConfirmation)}
+            aria-describedby={
+              fieldErrors.passwordConfirmation ? 'passwordConfirmation-error' : undefined
+            }
+          />
+          {fieldErrors.passwordConfirmation && (
+            <p className="field-error" id="passwordConfirmation-error" role="alert">
+              {fieldErrors.passwordConfirmation}
+            </p>
+          )}
+        </div>
+
+        <button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? 'Creando cuenta...' : formError ? 'Reintentar' : 'Crear cuenta'}
+        </button>
+      </form>
+
+      <Link to="/iniciar-sesion" className="footer-note">
+        ¿Ya tienes cuenta? Iniciar sesión
+      </Link>
+    </AuthCard>
   )
 }

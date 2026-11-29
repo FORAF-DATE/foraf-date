@@ -1,4 +1,10 @@
-export type ApiField = 'username' | 'password' | 'passwordConfirmation'
+import type {
+  PatientMeResponse,
+  PatientRegistrationRequest,
+  PatientRegistrationResponse,
+  PatientSignInRequest,
+  PatientSignInResponse,
+} from '../types/auth'
 
 export class ApiRequestError extends Error {
   readonly code: string
@@ -20,16 +26,6 @@ export class ApiConnectionError extends Error {
     super(CONNECTION_ERROR_MESSAGE)
     this.name = 'ApiConnectionError'
   }
-}
-
-export interface PatientRegistrationRequest {
-  username: string
-  password: string
-  passwordConfirmation: string
-}
-
-export interface PatientRegistrationResponse {
-  username: string
 }
 
 const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL
@@ -82,20 +78,6 @@ export async function registerPatient(
     return { username: data.username }
   }
   return { username: request.username }
-}
-
-export interface PatientSignInRequest {
-  username: string
-  password: string
-}
-
-export interface PatientSignInResponse {
-  token: string
-  username: string
-}
-
-export interface PatientMeResponse {
-  username: string
 }
 
 export async function signInPatient(

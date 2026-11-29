@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import NativeBackButton from '../NativeBackButton'
+import NativeBackButton from '../src/components/native/NativeBackButton'
 
 const mocks = vi.hoisted(() => ({
   addListener: vi.fn(),

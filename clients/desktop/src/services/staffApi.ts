@@ -1,4 +1,4 @@
-export type StaffSignInField = 'username' | 'password'
+import type { StaffSignInRequest, StaffSignInResponse } from '../types/staff'
 
 export class ApiRequestError extends Error {
   readonly code: string
@@ -20,18 +20,6 @@ export class ApiConnectionError extends Error {
     super(CONNECTION_ERROR_MESSAGE)
     this.name = 'ApiConnectionError'
   }
-}
-
-export interface StaffSignInRequest {
-  username: string
-  password: string
-}
-
-export interface StaffSignInResponse {
-  token: string
-  name: string
-  username: string
-  role: string
 }
 
 const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL

@@ -29,7 +29,7 @@ Each directory under `services/` is an independent Maven project (a microservice
 
 ## React Web Client (AUTH-FE-01-01 / AUTH-FE-01-02 / AUTH-FE-01-03 / AUTH-FE-01-04)
 
-`clients/web/` is a Vite + React + TypeScript client for MS-Auth. Node 20.19+ and npm are required. The interface is in Spanish; code identifiers and API field names stay in English. Views live in `src/views/`, unit tests in `src/tests/` and browser tests in `e2e/`.
+`clients/web/` is a Vite + React + TypeScript client for MS-Auth. Node 20.19+ and npm are required. The interface is in Spanish; code identifiers and API field names stay in English. Patient views live in `src/pages/patient/`, routes in `src/routes/`, services in `src/services/`, reusable UI in `src/components/`, API types in `src/types/`, styles in `src/assets/`, unit tests in `tests/` and browser tests in `e2e/`.
 
 ```bash
 cd clients/web
@@ -104,7 +104,7 @@ E2E_BASE_URL=http://localhost:4173 npm run e2e
 
 On PowerShell use `$env:E2E_BASE_URL='http://localhost:4173'; npm run e2e`. Playwright reuses the container because `webServer.url` points at the configured base URL.
 
-All SPA routes (`/`, `/iniciar-sesion`, `/registro`, `/bienvenida` and unknown paths) return `200` with the same `index.html`; redirects are applied client-side and Chromium reports no console errors. The current run passes 29 unit tests and the full Playwright journey.
+All SPA routes (`/`, `/iniciar-sesion`, `/registro`, `/bienvenida` and unknown paths) return `200` with the same `index.html`; redirects are applied client-side and Chromium reports no console errors. The current run passes 29 web unit tests, 24 desktop unit tests and the full Playwright journey.
 
 ### Mobile clients (AUTH-FE-02)
 
@@ -150,7 +150,7 @@ With `-ApkUrl`, no Docker, Gradle or local APK server is used. Use `-NoCompose` 
 
 ## Electron Desktop Client (AUTH-FE-03)
 
-`clients/desktop/` is an Electron + Vite + React + TypeScript desktop client designed for internal FORAF-DATE staff (administrators, receptionists, and ophthalmologists) on clinical workstations. Node 20.19+ and npm are required.
+`clients/desktop/` is an Electron + Vite + React + TypeScript desktop client designed for internal FORAF-DATE staff (administrators, receptionists, and ophthalmologists) on clinical workstations. Node 20.19+ and npm are required. The renderer mirrors the web layout: staff views in `src/pages/staff/`, routes in `src/routes/`, services in `src/services/`, reusable UI in `src/components/`, API types in `src/types/`, role helpers in `src/utils/`, styles in `src/assets/` and unit tests in `tests/`. `electron/` keeps the main process and preload scripts, and the renderer uses `HashRouter` for `file://` packaging.
 
 ### Startup instructions
 

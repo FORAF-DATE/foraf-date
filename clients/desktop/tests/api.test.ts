@@ -5,13 +5,13 @@ import {
   getApiBaseUrl,
   signInStaff,
   signOut,
-} from '../api'
+} from '../src/services/staffApi'
 import {
   clearStaffSession,
   getStaffSession,
   setStaffSession,
   STAFF_SESSION_KEY,
-} from '../session'
+} from '../src/services/session'
 
 const fetchMock = vi.fn()
 

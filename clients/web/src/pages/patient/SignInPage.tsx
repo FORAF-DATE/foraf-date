@@ -1,12 +1,13 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import AuthCard from '../../components/AuthCard'
 import {
   ApiConnectionError,
   ApiRequestError,
   CONNECTION_ERROR_MESSAGE,
   signInPatient,
-} from '../api'
-import { setToken } from '../session'
+} from '../../services/authApi'
+import { setToken } from '../../services/session'
 
 type SignInField = 'username' | 'password'
 type SignInValues = Record<SignInField, string>
@@ -121,76 +122,65 @@ export default function SignInPage() {
       : 'Ingresar'
 
   return (
-    <section className="card">
-      <header className="topbar">
-        <span className="brand-badge" aria-hidden="true">
-          F
-        </span>
-        <span className="brand">FORAF-DATE</span>
-      </header>
+    <AuthCard>
+      <h1>Iniciar sesión</h1>
+      <p className="subtitle">Entra con tu usuario y contraseña.</p>
 
-      <div className="card-body">
-        <div className="form-container">
-          <h1>Iniciar sesión</h1>
-          <p className="subtitle">Entra con tu usuario y contraseña.</p>
+      {formError && (
+        <p className="form-error" role="alert">
+          {formError}
+        </p>
+      )}
 
-          {formError && (
-            <p className="form-error" role="alert">
-              {formError}
+      <form onSubmit={handleSubmit} noValidate>
+        <div className="field">
+          <label htmlFor="username">Nombre de usuario</label>
+          <input
+            id="username"
+            name="username"
+            type="text"
+            autoComplete="username"
+            placeholder="Ingresa tu usuario"
+            value={values.username}
+            onChange={handleChange}
+            aria-invalid={Boolean(fieldErrors.username)}
+            aria-describedby={fieldErrors.username ? 'username-error' : undefined}
+          />
+          {fieldErrors.username && (
+            <p className="field-error" id="username-error" role="alert">
+              {fieldErrors.username}
             </p>
           )}
-
-          <form onSubmit={handleSubmit} noValidate>
-            <div className="field">
-              <label htmlFor="username">Nombre de usuario</label>
-              <input
-                id="username"
-                name="username"
-                type="text"
-                autoComplete="username"
-                placeholder="Ingresa tu usuario"
-                value={values.username}
-                onChange={handleChange}
-                aria-invalid={Boolean(fieldErrors.username)}
-                aria-describedby={fieldErrors.username ? 'username-error' : undefined}
-              />
-              {fieldErrors.username && (
-                <p className="field-error" id="username-error" role="alert">
-                  {fieldErrors.username}
-                </p>
-              )}
-            </div>
-
-            <div className="field">
-              <label htmlFor="password">Contraseña</label>
-              <input
-                id="password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                placeholder="Ingresa tu contraseña"
-                value={values.password}
-                onChange={handleChange}
-                aria-invalid={Boolean(fieldErrors.password)}
-                aria-describedby={fieldErrors.password ? 'password-error' : undefined}
-              />
-              {fieldErrors.password && (
-                <p className="field-error" id="password-error" role="alert">
-                  {fieldErrors.password}
-                </p>
-              )}
-            </div>
-
-            <button type="submit" disabled={isSubmitting}>
-              {buttonLabel}
-            </button>
-          </form>
-
-          <Link to="/registro" className="footer-note">
-            ¿Primera vez? Crear cuenta
-          </Link>
         </div>
-      </div>
-    </section>
+
+        <div className="field">
+          <label htmlFor="password">Contraseña</label>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            placeholder="Ingresa tu contraseña"
+            value={values.password}
+            onChange={handleChange}
+            aria-invalid={Boolean(fieldErrors.password)}
+            aria-describedby={fieldErrors.password ? 'password-error' : undefined}
+          />
+          {fieldErrors.password && (
+            <p className="field-error" id="password-error" role="alert">
+              {fieldErrors.password}
+            </p>
+          )}
+        </div>
+
+        <button type="submit" disabled={isSubmitting}>
+          {buttonLabel}
+        </button>
+      </form>
+
+      <Link to="/registro" className="footer-note">
+        ¿Primera vez? Crear cuenta
+      </Link>
+    </AuthCard>
   )
 }

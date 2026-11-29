@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
-import { getToken } from './session'
+import { getToken } from '../services/session'
 
 interface ProtectedRouteProps {
   children: ReactNode

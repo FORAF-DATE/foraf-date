@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
-import './styles.css'
+import './assets/styles.css'
 
 if ('serviceWorker' in navigator && import.meta.env.PROD && window.isSecureContext) {
   window.addEventListener('load', () => {
