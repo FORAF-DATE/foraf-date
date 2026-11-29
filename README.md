@@ -317,7 +317,7 @@ A `<module>` entry is added for the remaining services only when each one has it
 cp .env.example .env
 ```
 
-On Windows PowerShell use `Copy-Item .env.example .env`. `.env.example` is only a template for first-time setup and GitHub Actions (`ci.yml:31`); Maven and Docker Compose read `.env` (`services/ms-auth/pom.xml:91`, `compose.yml`). `.env` contains local credentials and is ignored by Git.
+On Windows PowerShell use `Copy-Item .env.example .env`. Docker Compose reads `.env` and injects the database connection at startup. Git and Docker build contexts exclude the local credentials file.
 
 2. Build and start PostgreSQL, MS-Auth and the web frontend from the repository root:
 
@@ -335,14 +335,29 @@ docker compose ps
 
 `ms-auth-db`, `ms-auth` and `web` should be up, with their healthchecks reported as healthy.
 
-4. Optional local Maven run without the MS-Auth container: with PostgreSQL already running, execute:
+4. For a local Maven or JAR run, start PostgreSQL and export `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` in the launch terminal with the values from your local `.env`. For example, in Bash:
 
 ```bash
+export DB_HOST=localhost DB_PORT=5434 DB_NAME=ms_auth DB_USER=ms_auth_user DB_PASSWORD=ms_auth_pass
+docker compose up -d --wait ms-auth-db
 cd services/ms-auth
 ./mvnw spring-boot:run
 ```
 
-On Windows use `mvnw.cmd spring-boot:run`. Maven loads `.env` from the repository root and injects the database connection properties into `application.properties` during resource filtering.
+On Windows PowerShell:
+
+```powershell
+$env:DB_HOST = 'localhost'
+$env:DB_PORT = '5434'
+$env:DB_NAME = 'ms_auth'
+$env:DB_USER = 'ms_auth_user'
+$env:DB_PASSWORD = 'ms_auth_pass'
+docker compose up -d --wait ms-auth-db
+Set-Location services/ms-auth
+.\mvnw.cmd spring-boot:run
+```
+
+Spring reads those variables at startup. With the service running, check `http://localhost:8080/actuator/health` for HTTP 200 and PostgreSQL status `UP`.
 
 ### Flyway Verification
 
