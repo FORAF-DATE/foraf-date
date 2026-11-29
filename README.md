@@ -25,9 +25,9 @@ foraf-date/
 
 Each directory under `services/` is an independent Maven project (a microservice). `ms-auth` is the first module; `ms-patients` remains a placeholder tracked with `.gitkeep` until its project is created. See `docs/ARCHITECTURE.md` for the architecture and communication paths.
 
-## React Web Client (AUTH-FE-01-01 / AUTH-FE-01-02)
+## React Web Client (AUTH-FE-01-01 / AUTH-FE-01-02 / AUTH-FE-01-03)
 
-`clients/web/` is a Vite + React + TypeScript client for MS-Auth. Node 20.19+ and npm are required. The interface is in Spanish; code identifiers and API field names stay in English. Views live in `src/views/` and tests in `src/tests/`.
+`clients/web/` is a Vite + React + TypeScript client for MS-Auth. Node 20.19+ and npm are required. The interface is in Spanish; code identifiers and API field names stay in English. Views live in `src/views/`, unit tests in `src/tests/` and browser tests in `e2e/`.
 
 ```bash
 cd clients/web
@@ -41,7 +41,7 @@ The registration form validates the same rules as MS-Auth, shows field and form 
 
 `react-router-dom` redirects `/` to `/iniciar-sesion`, exposes `/registro` for registration, and protects `/bienvenida`.
 
-A successful sign-in stores the opaque token in `sessionStorage` and opens the private view, which calls `GET /api/auth/patients/me` with `Authorization: Bearer <token>` to display the username. Navigating to `/bienvenida` without a token redirects to sign-in; expired or invalid sessions show `Tu sesión expiró. Ingresa de nuevo.` or `No pudimos cargar tu cuenta. Inténtalo de nuevo.` and return to sign-in. `Cerrar sesión` revokes the token with `POST /api/auth/logout` and clears the local session.
+A successful sign-in stores the opaque token in `sessionStorage` and opens the private view, which calls `GET /api/auth/patients/me` with `Authorization: Bearer <token>` to display the username. Navigating to `/bienvenida` without a token redirects to sign-in; expired or invalid sessions show `Tu sesión expiró. Ingresa de nuevo.` or `No pudimos cargar tu cuenta. Inténtalo de nuevo.` and return to sign-in. `Cerrar sesión` revokes the token with `POST /api/auth/logout`; only a `2xx` response clears the local session and returns to sign-in. If the request fails, the client keeps the token and shows `No pudimos cerrar la sesión. Inténtalo de nuevo.`
 
 Sign-in errors use the MS-Auth codes: `INVALID_CREDENTIALS` → `El usuario o la contraseña no son correctos.`, `ACCOUNT_INACTIVE` → `Activa tu cuenta para continuar.`, and `ACCOUNT_DISABLED` → `Tu cuenta no está disponible. Contacta al soporte.`; connection failures show `No pudimos conectar con FORAF-DATE. Revisa tu conexión e inténtalo de nuevo.` with a `Reintentar` button. The welcome view follows the provided `vistas/03-bienvenida-paciente` layout but displays the username returned by MS-Auth instead of a display name, which the endpoint does not provide.
 
@@ -52,6 +52,24 @@ Sign-in errors use the MS-Auth codes: `INVALID_CREDENTIALS` → `El usuario o la
 | `npm run preview` | Serve the production build |
 | `npm test` | Run Vitest and Testing Library tests |
 | `npm run typecheck` | Run TypeScript without emitting files |
+| `npm run e2e` | Run the Playwright browser flow |
+| `npm run e2e:install` | Install Chromium for Playwright |
+
+### Browser E2E flow (Playwright)
+
+`e2e/auth-journey.spec.ts` drives a real browser through the complete patient journey: `/` redirects to sign-in, registration creates a dedicated `e2e.<timestamp>` account, sign-in opens the protected view, `Cerrar sesión` revokes the token and clears `sessionStorage`, and both browser Back and direct navigation to `/bienvenida` return to sign-in. The test asserts the logout response is `204` and that no session token remains after sign-out.
+
+With MS-Auth running on port 8080, run everything from `clients/web`:
+
+```bash
+docker compose up -d ms-auth-db ms-auth
+cd clients/web
+npm install
+npm run e2e:install
+npm run e2e
+```
+
+`playwright.config.ts` starts Vite automatically unless one is already listening on `http://localhost:5173`. Set `E2E_BASE_URL` to point the suite at another running client. Each run registers a new local patient account and leaves it in the database; its session is revoked by the test. Traces and screenshots are kept on failure in `test-results/`, and the HTML report can be opened with `npx playwright show-report`.
 
 ## Root pom.xml
 

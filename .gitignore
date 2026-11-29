@@ -16,4 +16,9 @@ logs/
 .env
 node_modules/
 dist/
+.vite/
 coverage/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
