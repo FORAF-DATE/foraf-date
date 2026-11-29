@@ -15,7 +15,7 @@ foraf-date/
 │   │   ├── .gitattributes
 │   │   └── src/main/resources/db/migration/  # Flyway migrations
 │   └── ms-patients/   # Patients microservice (placeholder)
-├── compose.yml        # Local PostgreSQL and MS-Auth via Docker Compose
+├── compose.yml        # Local PostgreSQL, MS-Auth and web via Docker Compose
 ├── .env.example       # Example environment variables
 ├── pom.xml            # Root Maven aggregator POM
 ├── .github/workflows/ci.yml
@@ -25,7 +25,7 @@ foraf-date/
 
 Each directory under `services/` is an independent Maven project (a microservice). `ms-auth` is the first module; `ms-patients` remains a placeholder tracked with `.gitkeep` until its project is created. See `docs/ARCHITECTURE.md` for the architecture and communication paths.
 
-## React Web Client (AUTH-FE-01-01 / AUTH-FE-01-02 / AUTH-FE-01-03)
+## React Web Client (AUTH-FE-01-01 / AUTH-FE-01-02 / AUTH-FE-01-03 / AUTH-FE-01-04)
 
 `clients/web/` is a Vite + React + TypeScript client for MS-Auth. Node 20.19+ and npm are required. The interface is in Spanish; code identifiers and API field names stay in English. Views live in `src/views/`, unit tests in `src/tests/` and browser tests in `e2e/`.
 
@@ -71,6 +71,37 @@ npm run e2e
 
 `playwright.config.ts` starts Vite automatically unless one is already listening on `http://localhost:5173`. Set `E2E_BASE_URL` to point the suite at another running client. Each run registers a new local patient account and leaves it in the database; its session is revoked by the test. Traces and screenshots are kept on failure in `test-results/`, and the HTML report can be opened with `npx playwright show-report`.
 
+### Containerized frontend (AUTH-FE-01-04)
+
+`clients/web/Dockerfile` builds the Vite app in `node:24-alpine` and copies `dist/` into `nginx:1.27-alpine`. From a clean checkout, start the whole stack with:
+
+```bash
+cp .env.example .env
+docker compose up --build -d
+docker compose ps
+```
+
+On Windows PowerShell use `Copy-Item .env.example .env`. For a clean-slate verification, run `docker compose down -v` first. The `web` service is published at `http://localhost:4173` (`WEB_PORT=4173` in `.env`); `ms-auth` stays on `8080` and PostgreSQL on `DB_PORT`. All three services should report healthy.
+
+Nginx serves the SPA and proxies same-origin `/api/` requests to `http://ms-auth:8080`, so `VITE_API_BASE_URL=/api/auth` works without CORS. `try_files $uri $uri/ /index.html` makes direct navigation and refreshes of `/iniciar-sesion`, `/registro` and `/bienvenida` load the React app; `ProtectedRoute` then redirects to sign-in when no valid token exists. Compose passes `VITE_API_BASE_URL` as a build arg and Vite bakes it into the bundle. For another environment, set that variable to the absolute API URL before `docker compose up --build` and rebuild the image; a cross-origin URL also requires CORS on MS-Auth.
+
+Verification commands:
+
+```bash
+curl -sS -o /dev/null -w "%{http_code}\n" http://localhost:4173/
+curl -sS -o /dev/null -w "%{http_code}\n" http://localhost:4173/bienvenida
+docker compose logs web --tail 50
+```
+
+Both URLs return `200`; `/bienvenida` returns the SPA shell and the browser redirects to sign-in without a session. To run the browser flow through the container instead of the Vite dev server:
+
+```bash
+cd clients/web
+E2E_BASE_URL=http://localhost:4173 npm run e2e
+```
+
+On PowerShell use `$env:E2E_BASE_URL='http://localhost:4173'; npm run e2e`. Playwright reuses the container because `webServer.url` points at the configured base URL.
+
 ## Root pom.xml
 
 The root `pom.xml` is the aggregator POM for the microservices monorepo. It uses `<packaging>pom</packaging>` with coordinates `org.forafdate:foraf-date-parent:1.0.0-SNAPSHOT`, inherits Spring Boot `4.1.1`, and sets Java 21 for every module.
@@ -93,6 +124,7 @@ A `<module>` entry is added for the remaining services only when each one has it
 - Docker Desktop / Docker Compose
 - Port `5434` available for PostgreSQL (or adjust `DB_PORT` in `.env`)
 - Port `8080` available for MS-Auth
+- Port `4173` available for the web frontend (or adjust `WEB_PORT` in `.env`)
 
 ### Setup
 
@@ -104,13 +136,13 @@ cp .env.example .env
 
 On Windows PowerShell use `Copy-Item .env.example .env`. `.env.example` is only a template for first-time setup and GitHub Actions (`ci.yml:31`); Maven and Docker Compose read `.env` (`services/ms-auth/pom.xml:91`, `compose.yml`). `.env` contains local credentials and is ignored by Git.
 
-2. Build and start PostgreSQL and MS-Auth from the repository root:
+2. Build and start PostgreSQL, MS-Auth and the web frontend from the repository root:
 
 ```bash
 docker compose up --build -d
 ```
 
-This builds `services/ms-auth/Dockerfile`, starts the dedicated database `ms_auth`, applies Flyway migrations on MS-Auth startup, creates the volume `ms_auth_pgdata`, publishes PostgreSQL on `DB_PORT` from `.env`, and publishes MS-Auth on port `8080`.
+This builds `services/ms-auth/Dockerfile` and `clients/web/Dockerfile`, starts the dedicated database `ms_auth`, applies Flyway migrations on MS-Auth startup, creates the volume `ms_auth_pgdata`, publishes PostgreSQL on `DB_PORT` from `.env`, publishes MS-Auth on port `8080`, and publishes the Nginx-served React app on `WEB_PORT` from `.env` (`4173` in the provided example).
 
 3. Check container status:
 
@@ -118,7 +150,7 @@ This builds `services/ms-auth/Dockerfile`, starts the dedicated database `ms_aut
 docker compose ps
 ```
 
-Both `ms-auth-db` and `ms-auth` should be up, with their healthchecks reported as healthy.
+`ms-auth-db`, `ms-auth` and `web` should be up, with their healthchecks reported as healthy.
 
 4. Optional local Maven run without the MS-Auth container: with PostgreSQL already running, execute:
 

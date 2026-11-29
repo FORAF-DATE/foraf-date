@@ -1,4 +1,5 @@
 .git
+.env
 .env.example
 target/
 build/
@@ -7,3 +8,11 @@ out/
 .idea/
 *.doc
 *.log
+node_modules/
+dist/
+.vite/
+coverage/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
