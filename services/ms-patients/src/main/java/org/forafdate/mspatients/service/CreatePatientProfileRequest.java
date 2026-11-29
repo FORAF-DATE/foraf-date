@@ -44,7 +44,7 @@ public record CreatePatientProfileRequest(
         }
     }
 
-    private static String stripToNull(String value) {
+    static String stripToNull(String value) {
         return value == null || value.isBlank() ? null : value.strip();
     }
 

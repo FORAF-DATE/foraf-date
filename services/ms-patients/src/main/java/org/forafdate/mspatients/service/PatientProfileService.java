@@ -1,7 +1,9 @@
 package org.forafdate.mspatients.service;
 
+import jakarta.validation.Validator;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.Set;
 import java.util.UUID;
 import org.forafdate.mspatients.error.ProfileRequestException;
 import org.forafdate.mspatients.repository.PatientProfileRepository;
@@ -10,21 +12,82 @@ import org.postgresql.util.PSQLException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
 
 @Service
 public class PatientProfileService {
 
+    private static final Set<String> EDITABLE_FIELDS = Set.of("mobileNumber", "contactEmail", "address");
+    private static final Set<String> READ_ONLY_FIELDS = Set.of(
+            "fullName", "birthDate", "identificationNumber", "accountId", "authAccountId", "id", "patientId");
     private final PatientSessionClient sessions;
     private final PatientProfileRepository profiles;
+    private final Validator validator;
 
-    public PatientProfileService(PatientSessionClient sessions, PatientProfileRepository profiles) {
+    public PatientProfileService(PatientSessionClient sessions, PatientProfileRepository profiles,
+            Validator validator) {
         this.sessions = sessions;
         this.profiles = profiles;
+        this.validator = validator;
     }
 
     public PatientProfile currentProfile(String authorization) {
         return profiles.findByAuthAccountId(sessions.requirePatientAccount(authorization))
-                .orElseThrow(() -> new ProfileRequestException(HttpStatus.NOT_FOUND, "PROFILE_NOT_FOUND"));
+                .orElseThrow(PatientProfileService::profileNotFound);
+    }
+
+    public PatientProfile editProfile(String authorization, JsonNode changes) {
+        UUID accountId = sessions.requirePatientAccount(authorization);
+        if (!changes.isObject()) {
+            throw new ProfileRequestException(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST");
+        }
+        if (changes.isEmpty()) {
+            throw new ProfileRequestException(HttpStatus.BAD_REQUEST, "EMPTY_PATCH");
+        }
+        for (var property : changes.properties()) {
+            String field = property.getKey();
+            if (READ_ONLY_FIELDS.contains(field)) {
+                throw new ProfileRequestException(HttpStatus.FORBIDDEN, "READ_ONLY_FIELD", field);
+            }
+            if (!EDITABLE_FIELDS.contains(field)) {
+                throw new ProfileRequestException(HttpStatus.BAD_REQUEST, "INVALID_FIELD", field);
+            }
+        }
+
+        String mobileNumber = patchText(changes, "mobileNumber", false);
+        String email = patchText(changes, "contactEmail", true);
+        String address = patchText(changes, "address", true);
+        try {
+            return profiles.updateContactDetails(accountId,
+                    mobileNumber == null ? null : normalizeMobileNumber(mobileNumber),
+                    changes.has("contactEmail"), email, changes.has("address"), address)
+                    .orElseThrow(PatientProfileService::profileNotFound);
+        } catch (DataIntegrityViolationException exception) {
+            throw profileConstraintError(exception);
+        }
+    }
+
+    private String patchText(JsonNode changes, String field, boolean nullable) {
+        JsonNode node = changes.get(field);
+        if (node == null || (nullable && node.isNull())) {
+            return null;
+        }
+        if (!node.isString()) {
+            throw new ProfileRequestException(HttpStatus.BAD_REQUEST, "INVALID_FIELD", field);
+        }
+        String value = nullable ? CreatePatientProfileRequest.stripToNull(node.asText()) : node.asText();
+        if (!validator.validateValue(CreatePatientProfileRequest.class, field, value).isEmpty()) {
+            throw new ProfileRequestException(HttpStatus.BAD_REQUEST, "INVALID_FIELD", field);
+        }
+        return value;
+    }
+
+    private static String normalizeMobileNumber(String mobileNumber) {
+        return "+593" + mobileNumber.substring(1);
+    }
+
+    private static ProfileRequestException profileNotFound() {
+        return new ProfileRequestException(HttpStatus.NOT_FOUND, "PROFILE_NOT_FOUND");
     }
 
     public PatientProfile createProfile(String authorization, CreatePatientProfileRequest request) {
@@ -36,15 +99,20 @@ public class PatientProfileService {
             throw new ProfileRequestException(HttpStatus.BAD_REQUEST, "INVALID_FIELD", "birthDate");
         }
         PatientProfile profile = new PatientProfile(UUID.randomUUID(), request.fullName(),
-                request.identificationNumber(), birthDate, "+593" + request.mobileNumber().substring(1),
+                request.identificationNumber(), birthDate, normalizeMobileNumber(request.mobileNumber()),
                 request.contactEmail(), request.address());
         try {
             return profiles.insertWithWelcomeEvent(accountId, profile);
         } catch (DataIntegrityViolationException exception) {
-            if (exception.getMostSpecificCause() instanceof PSQLException postgres
+            throw profileConstraintError(exception);
+        }
+    }
+
+    private static RuntimeException profileConstraintError(DataIntegrityViolationException exception) {
+        if (exception.getMostSpecificCause() instanceof PSQLException postgres
                     && postgres.getServerErrorMessage() != null
                     && postgres.getServerErrorMessage().getConstraint() != null) {
-                throw switch (postgres.getServerErrorMessage().getConstraint()) {
+            return switch (postgres.getServerErrorMessage().getConstraint()) {
                     case "uq_patient_profiles_auth_account" ->
                             new ProfileRequestException(HttpStatus.CONFLICT, "PROFILE_EXISTS");
                     case "uq_patient_profiles_identification" ->
@@ -58,9 +126,8 @@ public class PatientProfileService {
                     case "ck_patient_profiles_contact_email" ->
                             new ProfileRequestException(HttpStatus.BAD_REQUEST, "INVALID_FIELD", "contactEmail");
                     default -> exception;
-                };
-            }
-            throw exception;
+            };
         }
+        return exception;
     }
 }
