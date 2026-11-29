@@ -11,7 +11,6 @@ export function createWindow(): BrowserWindow {
     minHeight: 600,
     title: 'FORAF-DATE - Portal de Personal',
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,

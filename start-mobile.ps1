@@ -66,12 +66,6 @@ if (-not [string]::IsNullOrWhiteSpace($ApkUrl)) {
     $ip = Get-LanIpv4
     $localAppUrl = [string]::IsNullOrWhiteSpace($AppUrl)
 
-    if ($localAppUrl) {
-        $AppUrl = "http://$($ip):4173"
-    }
-
-    $AppUrl = Assert-PublicUrl -Url $AppUrl -Name 'AppUrl'
-
     if ($localAppUrl -and -not $NoCompose) {
         docker compose up -d --wait
         if ($LASTEXITCODE -ne 0) {
@@ -79,6 +73,15 @@ if (-not [string]::IsNullOrWhiteSpace($ApkUrl)) {
         }
     }
 
+    if ($localAppUrl) {
+        $bindings = @(docker compose port web 80)
+        if ($LASTEXITCODE -ne 0 -or $bindings.Count -eq 0 -or $bindings[0] -notmatch ':([0-9]+)$') {
+            throw 'Could not determine the published Web port. Start Docker Compose or pass -AppUrl.'
+        }
+        $AppUrl = "http://$($ip):$($Matches[1])"
+    }
+
+    $AppUrl = Assert-PublicUrl -Url $AppUrl -Name 'AppUrl'
     Wait-ForUrl -Url $AppUrl -Method Get
 
     $androidDir = Join-Path $PSScriptRoot 'clients\android'
@@ -125,11 +128,8 @@ if (-not [string]::IsNullOrWhiteSpace($ApkUrl)) {
     if ($listener) {
         try {
             Wait-ForUrl -Url $ApkUrl -Method Head -Attempts 1
-            $listener = $null
         } catch {
-            $listener | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
-            $listener = $null
-            Start-Sleep -Milliseconds 500
+            throw "Port $ApkPort is in use. Select another port with -ApkPort."
         }
     }
     if (-not $listener) {

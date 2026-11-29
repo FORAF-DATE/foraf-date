@@ -189,9 +189,11 @@ From PowerShell in the repository root, with Docker, JDK 21, Android SDK 36 and 
 .\start-mobile.ps1
 ```
 
-The script detects the LAN IPv4, starts the full Compose stack, sets `CAPACITOR_SERVER_URL` to the local web URL, syncs Capacitor, builds `app-debug.apk`, serves it on port `8000`, generates the QR at `artifacts/app-qr.png` and opens it. If a stale listener is already using that port and does not serve the current APK, the script replaces it before generating the QR. Keep the Android phone on the same Wi-Fi, scan the QR to download the APK, and allow installation from unknown sources. Stop the local stack with `docker compose down`; stop the APK server with `Stop-Process -Id <PID>` where `<PID>` comes from `Get-NetTCPConnection -LocalPort 8000 -State Listen`.
+The script detects the LAN IPv4, starts the default Compose stack, and reads the published Web port to set `CAPACITOR_SERVER_URL`. It syncs Capacitor, builds `app-debug.apk`, serves it on port `8000`, generates the QR at `artifacts/app-qr.png` and opens it. If that port already serves the APK, the script reuses it. If another service occupies the port, specify a different one with `-ApkPort`. Keep the Android phone on the same Wi-Fi, scan the QR to download the APK, and allow installation from unknown sources. Stop the local stack with `docker compose down`. Stop the APK server with `Stop-Process -Id <PID>` where `<PID>` comes from `Get-NetTCPConnection -LocalPort 8000 -State Listen`.
 
 From the phone, never use `http://localhost:...`: `localhost` is the phone itself, not the PC running Compose. Use the LAN IP printed by the script or an HTTPS domain instead. `10.0.2.2` only applies to the Android emulator. The generated `artifacts/` directory is ignored by Git, so `app-qr.png` is not committed.
+
+If the emulator cannot reach `10.0.2.2`, run `adb reverse tcp:4173 tcp:4173` and set `CAPACITOR_SERVER_URL=http://127.0.0.1:4173` before syncing and running the Android app. Replace `4173` with the published Compose Web port if you changed it. This route uses the active ADB session.
 
 To build the APK against a hosted web URL instead of the local one:
 
@@ -209,7 +211,7 @@ With `-ApkUrl`, no Docker, Gradle or local APK server is used. Use `-NoCompose` 
 
 ## Electron Desktop Client (AUTH-FE-03)
 
-`clients/desktop/` is an Electron + Vite + React + TypeScript desktop client designed for internal FORAF-DATE staff (administrators, receptionists, and ophthalmologists) on clinical workstations. Node 20.19+ and npm are required. The renderer mirrors the web layout: staff views in `src/pages/staff/`, routes in `src/routes/`, services in `src/services/`, reusable UI in `src/components/`, API types in `src/types/`, role helpers in `src/utils/`, styles in `src/assets/` and unit tests in `tests/`. `electron/` keeps the main process and preload scripts, and the renderer uses `HashRouter` for `file://` packaging.
+`clients/desktop/` is an Electron + Vite + React + TypeScript desktop client designed for internal FORAF-DATE staff (administrators, receptionists, and ophthalmologists) on clinical workstations. Node 20.19+ and npm are required. The renderer mirrors the web layout: staff views in `src/pages/staff/`, routes in `src/routes/`, services in `src/services/`, reusable UI in `src/components/`, API types in `src/types/`, role helpers in `src/utils/`, styles in `src/assets/` and unit tests in `tests/`. `electron/` contains the main process, and the renderer uses `HashRouter` for `file://` packaging.
 
 ### Startup instructions
 
@@ -238,8 +240,10 @@ For live development with hot-module replacement (HMR), start the Vite dev serve
 npm run dev
 
 # Terminal 2: Launch Electron pointing to dev server
-npm run electron:start
+VITE_DEV_SERVER_URL=http://localhost:5174 npm run electron:start
 ```
+
+In PowerShell, set `$env:VITE_DEV_SERVER_URL = 'http://localhost:5174'` before running `npm run electron:start`.
 
 ### Environment configuration
 
