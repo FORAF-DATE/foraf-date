@@ -96,17 +96,43 @@ If PostgreSQL becomes unavailable after startup, overall health and readiness re
 
 ### Patient session validation
 
-Call `GET http://localhost:8081/api/patients/me` with the patient's opaque bearer token. MS-Patients calls `GET /internal/auth/patient-session` on MS-Auth with that token and the `X-Patients-Service-Key` header. MS-Auth returns `accountId` (UUID) and `role` for an active patient session. MS-Patients queries `patient_profiles.auth_account_id` using that validated UUID. The existing MS-Auth `/api/auth/patients/me` stays compatible with Web and Android.
+Call `GET http://localhost:8081/api/patients/me` with the patient's opaque bearer token. MS-Patients calls `GET /internal/auth/patient-session` on MS-Auth with that token and the `X-Patients-Service-Key` header. MS-Auth returns `accountId` (UUID) and `role` for a valid active account session. MS-Patients requires the patient role and looks up the profile by that UUID. The response includes `mobileNumber` in local format (`09XXXXXXXX`).
 
 | Response | Meaning |
 |---|---|
 | `200` | The validated patient's stored profile |
-| `401 SESSION_REQUIRED` | Missing bearer token |
-| `401 SESSION_INVALID` | Unrecognized, expired, revoked, or non-patient session |
+| `401 UNAUTHENTICATED` | Missing, unrecognized, expired, or revoked bearer token |
+| `403 FORBIDDEN` | Session belongs to a role without patient access |
 | `404 PROFILE_NOT_FOUND` | Valid patient session with no profile yet |
-| `503 AUTH_UNAVAILABLE` | Auth unavailable or its internal contract could not be used |
+| `503 SERVICE_UNAVAILABLE` | Auth unavailable or its internal contract could not be used |
 
 Run the Auth `PatientSignInIntegrationTest` and Patients `MsPatientsApplicationTest` with Maven and Docker for verification. They exercise the internal service key, the stable identity, token revocation, and profile selection by account UUID.
+
+### Create a patient profile
+
+Send `POST /api/patients` to MS-Patients with the patient's bearer token and `Content-Type: application/json`.
+
+```json
+{
+  "fullName": "Ana María Vera",
+  "identificationNumber": "0100000017",
+  "birthDate": "1996-08-12",
+  "mobileNumber": "0991234567",
+  "contactEmail": "ana@example.com",
+  "address": "Quito, Ecuador"
+}
+```
+
+Email and address are optional. The cédula keeps leading zeros and must pass the check digit validation. The mobile number starts with `09` and is stored as `+5939XXXXXXXX`. The validated token provides the owner. On success, the API returns `201 Created` with `{"fullName":"Ana María Vera","welcomeStatus":"PENDING"}` and `Location: /api/patients/me`.
+
+| Response | Meaning |
+|---|---|
+| `400 REQUIRED` / `400 INVALID_FIELD` | Missing or invalid field. The response includes its name in `field`. |
+| `400 MALFORMED_REQUEST` | Unreadable JSON payload |
+| `409 PROFILE_EXISTS` | The account already has a profile |
+| `409 ID_ALREADY_USED` | A profile already uses the cédula |
+
+The profile and its pending welcome event are written atomically. The event contains the name and normalized WhatsApp number. A dispatcher will deliver it to n8n after commit.
 
 ## React Web Client
 

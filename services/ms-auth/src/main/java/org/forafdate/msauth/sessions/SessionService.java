@@ -49,10 +49,19 @@ public class SessionService {
     }
 
     @Transactional(readOnly = true)
-    public UserEntity requireActivePatient(String authorizationHeader) {
+    public UserEntity requireActiveAccount(String authorizationHeader) {
         AuthSessionEntity session = requireActiveSession(authorizationHeader);
         UserEntity user = session.getUser();
-        if (user.getStatus() != AccountStatus.ACTIVE || user.getRole() != Role.PATIENT) {
+        if (user.getStatus() != AccountStatus.ACTIVE) {
+            throw new ApiException(ErrorCode.SESSION_INVALID, null);
+        }
+        return user;
+    }
+
+    @Transactional(readOnly = true)
+    public UserEntity requireActivePatient(String authorizationHeader) {
+        UserEntity user = requireActiveAccount(authorizationHeader);
+        if (user.getRole() != Role.PATIENT) {
             throw new ApiException(ErrorCode.SESSION_INVALID, null);
         }
         return user;

@@ -34,9 +34,9 @@ public class InternalPatientSessionController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
 
-        UserEntity patient = sessionService.requireActivePatient(authorization);
+        UserEntity account = sessionService.requireActiveAccount(authorization);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(new PatientIdentity(patient.getId(), patient.getRole()));
+                .body(new PatientIdentity(account.getId(), account.getRole()));
     }
 
     public record PatientIdentity(UUID accountId, Role role) {
