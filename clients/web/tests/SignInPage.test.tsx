@@ -32,7 +32,7 @@ async function fillSignInForm(user: ReturnType<typeof userEvent.setup>) {
 
 describe('Inicio de sesión de pacientes', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    fetchMock.mockReset()
     vi.stubGlobal('fetch', fetchMock)
     sessionStorage.clear()
   })
@@ -45,7 +45,9 @@ describe('Inicio de sesión de pacientes', () => {
   it('muestra los textos y el enlace de registro de la vista', () => {
     renderApp()
 
-    expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
+    const heading = screen.getByRole('heading', { name: 'Iniciar sesión' })
+    expect(heading).toBeInTheDocument()
+    expect(heading.closest('.card')).toHaveClass('card-full-page')
     expect(screen.getByText('Entra con tu usuario y contraseña.')).toBeInTheDocument()
     expect(screen.getByPlaceholderText('Ingresa tu usuario')).toBeInTheDocument()
     expect(screen.getByPlaceholderText('Ingresa tu contraseña')).toBeInTheDocument()
@@ -65,7 +67,7 @@ describe('Inicio de sesión de pacientes', () => {
     await fillSignInForm(user)
     await user.click(screen.getByRole('button', { name: 'Ingresar' }))
 
-    expect(await screen.findByRole('heading', { name: 'Bienvenida, ana.vera' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Bienvenido/a' })).toBeInTheDocument()
     expect(sessionStorage.getItem(TOKEN_KEY)).toBe('opaque-token')
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
@@ -147,7 +149,7 @@ describe('Inicio de sesión de pacientes', () => {
 
     await user.click(screen.getByRole('button', { name: 'Reintentar' }))
 
-    expect(await screen.findByRole('heading', { name: 'Bienvenida, ana.vera' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Bienvenido/a' })).toBeInTheDocument()
   })
 
   it('redirige al sign-in cuando la sesión expiró', async () => {

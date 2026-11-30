@@ -121,7 +121,7 @@ export default function RegisterPage({ onRegistered }: RegisterPageProps) {
   }
 
   return (
-    <AuthCard>
+    <AuthCard fullPage>
       <h1>Crea tus credenciales</h1>
       <p className="subtitle">Configura el acceso a FORAF-DATE.</p>
 

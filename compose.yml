@@ -79,11 +79,11 @@ services:
       PATIENTS_DB_NAME: ${PATIENTS_DB_NAME}
       PATIENTS_DB_USER: ${PATIENTS_DB_USER}
       PATIENTS_DB_PASSWORD: ${PATIENTS_DB_PASSWORD}
-      PATIENTS_PORT: ${PATIENTS_PORT}
+      PATIENTS_PORT: "8081"
       PATIENTS_AUTH_BASE_URL: http://ms-auth:8080
       PATIENTS_AUTH_SERVICE_KEY: ${PATIENTS_AUTH_SERVICE_KEY:-}
     ports:
-      - "127.0.0.1:${PATIENTS_PORT}:${PATIENTS_PORT}"
+      - "127.0.0.1:${PATIENTS_PORT}:8081"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:$$PATIENTS_PORT/actuator/health >/dev/null"]
       interval: 10s
