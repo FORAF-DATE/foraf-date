@@ -129,6 +129,32 @@ services:
       timeout: 5s
       retries: 10
 
+  ms-auth-k6:
+    profiles: [load-test]
+    image: grafana/k6:0.54.0
+    user: "0:0"
+    depends_on:
+      ms-auth:
+        condition: service_healthy
+    volumes:
+      - ./tests/load/ms-auth:/scripts:ro
+      - ./artifacts/load-tests/ms-auth:/results
+    environment:
+      AUTH_LOAD_BASE_URL: ${AUTH_LOAD_BASE_URL:-http://ms-auth:8080}
+      AUTH_LOAD_PATIENT_USERNAME_PREFIX: ${AUTH_LOAD_PATIENT_USERNAME_PREFIX:-k6patient}
+      AUTH_LOAD_PATIENT_PASSWORD: ${AUTH_LOAD_PATIENT_PASSWORD:-}
+      AUTH_LOAD_PATIENT_ACCOUNT_COUNT: ${AUTH_LOAD_PATIENT_ACCOUNT_COUNT:-5}
+      AUTH_LOAD_INCLUDE_STAFF_LOGIN: ${AUTH_LOAD_INCLUDE_STAFF_LOGIN:-false}
+      AUTH_LOAD_STAFF_USERNAME: ${AUTH_LOAD_STAFF_USERNAME:-receptionist.test}
+      AUTH_LOAD_STAFF_PASSWORD: ${AUTH_LOAD_STAFF_PASSWORD:-}
+      AUTH_LOAD_MAX_VUS: ${AUTH_LOAD_MAX_VUS:-5}
+      AUTH_LOAD_RAMP_DURATION: ${AUTH_LOAD_RAMP_DURATION:-5s}
+      AUTH_LOAD_STEADY_DURATION: ${AUTH_LOAD_STEADY_DURATION:-10s}
+      AUTH_LOAD_P95_THRESHOLD_MS: ${AUTH_LOAD_P95_THRESHOLD_MS:-1000}
+      AUTH_LOAD_ERROR_RATE_THRESHOLD: ${AUTH_LOAD_ERROR_RATE_THRESHOLD:-0.01}
+      TEST_CANDIDATE_SHA: ${TEST_CANDIDATE_SHA:-local}
+    entrypoint: ["/bin/sh", "/scripts/run-k6.sh"]
+
   web:
     build:
       context: .
