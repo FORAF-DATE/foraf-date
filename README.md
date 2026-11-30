@@ -29,7 +29,7 @@ Each directory under `services/` is a Maven project that can be built on its own
 
 ## MS-Patients
 
-MS-Patients uses Java 21, Spring MVC, and PostgreSQL 16. Flyway creates `public.patient_profiles` and `public.outbox` in the `ms_patients` database. The account reference is a UUID matching `ms_auth.users.id` and is unique per profile. Each Ecuadorian cédula is stored as text, checked with modulo 10, unique, and immutable. The profile requires a name, birth date, and normalized WhatsApp number (`+5939XXXXXXXX`). Email and address are optional.
+MS-Patients uses Java 21, Spring MVC, and PostgreSQL 16. Flyway creates `public.patient_profiles` and `public.outbox` in the `ms_patients` database. The account reference is a UUID matching `ms_auth.users.id` and is unique per profile. Each Ecuadorian cédula is stored as text, checked with modulo 10, unique, and immutable. The profile requires a name, birth date, normalized WhatsApp number (`+5939XXXXXXXX`), and a Gmail contact email. Address is optional.
 
 ### Welcome-event webhook
 
@@ -38,7 +38,7 @@ Set `PATIENTS_WEBHOOK_ENABLED=true`, `PATIENTS_WEBHOOK_URL` to the n8n webhook U
 `Authorization` as the header name and `Bearer <token>` as its value. Use HTTPS
 outside local development.
 
-The dispatcher posts JSON with `eventId`, `name`, and `whatsappNumber`. It uses a
+The dispatcher posts JSON with `eventId`, `name`, `whatsappNumber`, and `contactEmail`. It uses a
 2-second connection timeout and waits up to 5 seconds for a response. Network
 failures and HTTP 408, 429, and 5xx responses are retried with the original
 `eventId` after 5, 10, and 20 seconds, up to four total attempts. Other non-2xx
@@ -46,8 +46,31 @@ responses mark the event failed. The workflow should deduplicate by `eventId`
 because a retry can follow a request that n8n received.
 
 An HTTP 2xx sets the outbox row to `ACKNOWLEDGED` and records `acknowledged_at`.
-That timestamp represents n8n's acknowledgment. WhatsApp delivery has its own
+That timestamp represents n8n's acknowledgment. Email delivery has its own
 outcome in the downstream workflow.
+
+#### n8n welcome workflow (Gmail SMTP)
+
+Docker Compose starts n8n with the `patients` profile. On first start it imports
+`integrations/n8n/patient-welcome-email-workflow.json`, creates the Header Auth
+and SMTP credentials from `.env`, publishes the workflow, and then serves the UI
+on `http://localhost:5678`. Set `PATIENTS_WEBHOOK_ENABLED=true`,
+`PATIENTS_WEBHOOK_URL=http://n8n:5678/webhook/welcome`, `PATIENTS_WEBHOOK_TOKEN`,
+`GMAIL_SENDER_EMAIL`, and `GMAIL_APP_PASSWORD`. The recipient is the patient's
+`contactEmail`; the workflow does not read `$env`.
+
+For a local JVM instead of Compose, set
+`PATIENTS_WEBHOOK_URL=http://localhost:5678/webhook/welcome`, run
+`.\start-n8n-local.ps1`, and configure the workflow and credentials manually in
+the UI: Header Auth (`Authorization: Bearer <PATIENTS_WEBHOOK_TOKEN>`) and SMTP
+(`smtp.gmail.com`, port `465`, SSL/TLS enabled, `GMAIL_SENDER_EMAIL` and
+`GMAIL_APP_PASSWORD`). In n8n 2.x activate the workflow and publish the production
+version.
+
+Create a patient profile with a Gmail address and verify that the welcome email
+arrives at that address and that `public.outbox` transitions to `ACKNOWLEDGED`.
+An HTTP 2xx only proves that n8n received the event; the delivery result is
+visible in the n8n execution and the inbox.
 
 ### Local startup
 
@@ -56,11 +79,11 @@ outcome in the downstream workflow.
 From the repository root, create `.env` from `.env.example` if it is missing. Set `PATIENTS_AUTH_SERVICE_KEY` to a private random value, for example with `openssl rand -hex 32`. Compose passes the same key to both backend services. Start MS-Patients and its dependencies with:
 
 ```sh
-docker compose up --build -d --wait ms-patients
+docker compose --profile patients up --build -d --wait
 docker compose ps
 ```
 
-This starts MS-Auth and both PostgreSQL instances. MS-Patients connects to `ms-auth:8080` and `ms-patients-db:5432` on the Compose network. Access the Patients API on `http://localhost:8081` by default. The published port is bound to loopback and can be changed with `PATIENTS_PORT`. To include the web container as well, run `docker compose --profile patients up --build -d --wait`.
+This starts MS-Auth, both PostgreSQL instances, n8n, and the web container. MS-Patients connects to `ms-auth:8080`, `ms-patients-db:5432`, and `n8n:5678` on the Compose network. Access the Patients API on `http://localhost:8081` and the n8n UI on `http://localhost:5678` by default. The published ports can be changed with `PATIENTS_PORT` and `N8N_PORT`.
 
 The Web container forwards `/api/patients` and its subpaths to MS-Patients on port `8081` inside Compose. Vite forwards the same paths to the local `PATIENTS_PORT`. Both serve the API on the frontend's origin, including the Web app loaded by the Android APK.
 
@@ -151,12 +174,12 @@ Send `POST /api/patients` to MS-Patients with the patient's bearer token and `Co
   "identificationNumber": "0100000017",
   "birthDate": "1996-08-12",
   "mobileNumber": "0991234567",
-  "contactEmail": "ana@example.com",
+  "contactEmail": "ana@gmail.com",
   "address": "Quito, Ecuador"
 }
 ```
 
-Email and address are optional. The cédula keeps leading zeros and must pass the check digit validation. The mobile number starts with `09` and is stored as `+5939XXXXXXXX`. The validated token provides the owner. On success, the API returns `201 Created` with `{"fullName":"Ana María Vera","welcomeStatus":"PENDING"}` and `Location: /api/patients/me`.
+A Gmail contact email is required when the profile is created; address is optional. The cédula keeps leading zeros and must pass the check digit validation. The mobile number starts with `09` and is stored as `+5939XXXXXXXX`. The validated token provides the owner. On success, the API returns `201 Created` with `{"fullName":"Ana María Vera","welcomeStatus":"PENDING"}` and `Location: /api/patients/me`.
 
 | Response | Meaning |
 |---|---|
@@ -165,11 +188,11 @@ Email and address are optional. The cédula keeps leading zeros and must pass th
 | `409 PROFILE_EXISTS` | The account already has a profile |
 | `409 ID_ALREADY_USED` | A profile already uses the cédula |
 
-The profile and its pending welcome event are written atomically. The event contains the name and normalized WhatsApp number. A dispatcher will deliver it to n8n after commit.
+The profile and its pending welcome event are written atomically. The event contains the name, normalized WhatsApp number, and contact email. A dispatcher will deliver it to n8n after commit.
 
 ### Edit the current patient profile
 
-Send `PATCH /api/patients/me` with the patient's bearer token and `Content-Type: application/json`. The only editable fields are `mobileNumber`, `contactEmail`, and `address`. Omitted fields keep their current values. Use `null` to clear the optional email or address.
+Send `PATCH /api/patients/me` with the patient's bearer token and `Content-Type: application/json`. The only editable fields are `mobileNumber`, `contactEmail`, and `address`. Omitted fields keep their current values. Use `null` to clear the email or address.
 
 ```json
 { "mobileNumber": "0981234567", "address": null }

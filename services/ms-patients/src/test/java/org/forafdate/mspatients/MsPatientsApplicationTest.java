@@ -46,7 +46,7 @@ class MsPatientsApplicationTest {
     private static final UUID EDIT_ACCOUNT_ID = UUID.randomUUID();
     private static final String PROFILE_REQUEST = """
             {"fullName":"  María-José O'Neill  ","identificationNumber":"0100000017",
-             "birthDate":"1995-05-10","mobileNumber":"0900000000","address":"  Quito  "}
+             "birthDate":"1995-05-10","mobileNumber":"0900000000","contactEmail":"ana@gmail.com","address":"  Quito  "}
             """;
     private static final String INSERT_PROFILE = """
             INSERT INTO patient_profiles (id, auth_account_id, full_name, identification_number,
@@ -136,7 +136,8 @@ class MsPatientsApplicationTest {
                 SELECT count(*) FROM outbox
                 JOIN patient_profiles ON patient_profiles.id = outbox.patient_profile_id
                 WHERE auth_account_id = ? AND status = 'PENDING'
-                  AND payload = jsonb_build_object('fullName', full_name, 'whatsappNumber', '+593900000000')
+                  AND payload = jsonb_build_object('fullName', full_name, 'whatsappNumber', '+593900000000',
+                                                  'contactEmail', 'ana@gmail.com')
                 """, Integer.class, CREATION_ACCOUNT_ID));
     }
 
@@ -155,6 +156,11 @@ class MsPatientsApplicationTest {
         create("other-create", PROFILE_REQUEST.replace("  María-José O'Neill  ", " "))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REQUIRED"))
                 .andExpect(jsonPath("$.field").value("fullName"));
+        create("other-create", PROFILE_REQUEST.replace("\"contactEmail\":\"ana@gmail.com\",", ""))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REQUIRED"))
+                .andExpect(jsonPath("$.field").value("contactEmail"));
+        create("other-create", PROFILE_REQUEST.replace("ana@gmail.com", "ana@example.com"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("contactEmail"));
         create("other-create", PROFILE_REQUEST.replace("\"address\"", "\"accountId\""))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
         create("staff", PROFILE_REQUEST)
@@ -178,12 +184,18 @@ class MsPatientsApplicationTest {
                 EDIT_ACCOUNT_ID);
 
         edit("edit", """
-                {"mobileNumber":"0981234567","contactEmail":"new@example.com"}
+                {"mobileNumber":"0981234567","contactEmail":"new@gmail.com"}
                 """)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mobileNumber").value("0981234567"))
-                .andExpect(jsonPath("$.contactEmail").value("new@example.com"))
+                .andExpect(jsonPath("$.contactEmail").value("new@gmail.com"))
                 .andExpect(jsonPath("$.address").value("Quito"));
+        edit("edit", """
+                {"mobileNumber":"0981234567","contactEmail":"new@example.com"}
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_FIELD"))
+                .andExpect(jsonPath("$.field").value("contactEmail"));
         edit("edit", """
                 {"contactEmail":null,"address":"  Cuenca  "}
                 """)

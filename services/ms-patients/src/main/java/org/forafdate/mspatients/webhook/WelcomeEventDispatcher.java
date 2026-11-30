@@ -27,6 +27,7 @@ public class WelcomeEventDispatcher {
 
     private final WelcomeEventOutbox outbox;
     private final HttpClient client = HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(2))
             .build();
     private final HttpRequest.Builder request;
