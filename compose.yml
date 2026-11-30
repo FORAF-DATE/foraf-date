@@ -155,6 +155,33 @@ services:
       TEST_CANDIDATE_SHA: ${TEST_CANDIDATE_SHA:-local}
     entrypoint: ["/bin/sh", "/scripts/run-k6.sh"]
 
+  ms-patients-k6:
+    profiles: [load-test]
+    image: grafana/k6:0.54.0
+    user: "0:0"
+    depends_on:
+      ms-patients:
+        condition: service_healthy
+    volumes:
+      - ./tests/load/ms-patients:/scripts:ro
+      - ./artifacts/load-tests/ms-patients:/results
+    environment:
+      PATIENTS_LOAD_MODE: ${PATIENTS_LOAD_MODE:-load}
+      PATIENTS_LOAD_BASE_URL: ${PATIENTS_LOAD_BASE_URL:-http://ms-patients:8081}
+      PATIENTS_LOAD_AUTH_BASE_URL: ${PATIENTS_LOAD_AUTH_BASE_URL:-http://ms-auth:8080}
+      PATIENTS_LOAD_USERNAME_PREFIX: ${PATIENTS_LOAD_USERNAME_PREFIX:-patload}
+      PATIENTS_LOAD_AUTH_PASSWORD: ${PATIENTS_LOAD_AUTH_PASSWORD:-}
+      PATIENTS_LOAD_GMAIL_BASE: ${GMAIL_RECIPIENT_EMAIL:-}
+      PATIENTS_LOAD_MAX_VUS: ${PATIENTS_LOAD_MAX_VUS:-5}
+      PATIENTS_LOAD_RAMP_DURATION: ${PATIENTS_LOAD_RAMP_DURATION:-5s}
+      PATIENTS_LOAD_STEADY_DURATION: ${PATIENTS_LOAD_STEADY_DURATION:-10s}
+      PATIENTS_LOAD_P95_THRESHOLD_MS: ${PATIENTS_LOAD_P95_THRESHOLD_MS:-1000}
+      PATIENTS_LOAD_ERROR_RATE_THRESHOLD: ${PATIENTS_LOAD_ERROR_RATE_THRESHOLD:-0.01}
+      PATIENTS_LOAD_RUN_ID: ${PATIENTS_LOAD_RUN_ID:-}
+      PATIENTS_LOAD_WEBHOOK_MODE: ${PATIENTS_LOAD_WEBHOOK_MODE:-n8n}
+      TEST_CANDIDATE_SHA: ${TEST_CANDIDATE_SHA:-local}
+    entrypoint: ["/bin/sh", "/scripts/run-k6.sh"]
+
   web:
     build:
       context: .

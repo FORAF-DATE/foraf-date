@@ -15,6 +15,9 @@ docker compose --profile patients up --build -d --wait
 
 # Run the optional MS-Auth k6 login test (configure AUTH_LOAD_* in .env)
 docker compose --profile load-test run --rm ms-auth-k6
+
+# Optionally run MS-Patients profile load testing (configure PATIENTS_LOAD_* in .env)
+docker compose -f compose.yml -f compose.patients-load.yml --profile patients --profile load-test run --rm ms-patients-k6
 ```
 
 ## Documentation
@@ -32,7 +35,8 @@ docker compose --profile load-test run --rm ms-auth-k6
 foraf-date/
 ├── .github/workflows/
 │   ├── ci.yml
-│   └── ms-auth-load-test.yml
+│   ├── ms-auth-load-test.yml
+│   └── ms-patients-load-test.yml
 ├── clients/
 │   ├── android/       # Capacitor Android wrapper
 │   ├── desktop/       # Electron + Vite + React staff portal
@@ -43,13 +47,14 @@ foraf-date/
 ├── services/
 │   ├── ms-auth/       # Spring Boot authentication service
 │   └── ms-patients/   # Spring Boot patient profiles service
-├── tests/load/ms-auth/
-│   ├── login.js       # k6 patient/staff login scenarios
-│   └── run-k6.sh      # Passes environment variables to k6
-├── artifacts/load-tests/ms-auth/  # Generated, Git-ignored k6 report
+├── tests/load/
+│   ├── ms-auth/       # k6 patient/staff login scenarios
+│   └── ms-patients/   # k6 profile load and one-recipient welcome smoke
+├── artifacts/load-tests/  # Generated, Git-ignored k6 reports
 ├── .env               # Local configuration; ignored by Git
 ├── .env.example       # Tracked example; not loaded by the QA workflow
 ├── compose.yml
+├── compose.patients-load.yml
 ├── pom.xml
 └── README.md
 ```
@@ -100,6 +105,90 @@ Create a patient profile with a Gmail address and verify that the welcome email
 arrives at that address and that `public.outbox` transitions to `ACKNOWLEDGED`.
 An HTTP 2xx only proves that n8n received the event; the delivery result is
 visible in the n8n execution and the inbox.
+
+### MS-Patients k6 tests
+
+The load scenario prepares one isolated MS-Auth account per virtual user before
+measurement, then creates one profile per account and repeatedly reads and edits
+that profile. Setup traffic is excluded from k6 thresholds. Test accounts,
+profiles, and acknowledged outbox events remain in the local database; use a
+fresh `PATIENTS_LOAD_RUN_ID` when intentionally repeating a run.
+
+The load scenario must not send email. Its Compose override points the Patients
+webhook to a small authenticated sink that returns HTTP 202 without delivering
+anything, so the outbox event is acknowledged instead of left pending. Configure
+the following local-only values in the repository-root `.env` (replace both
+placeholders; do not put real credentials in `.env.example`):
+
+```dotenv
+PATIENTS_LOAD_AUTH_PASSWORD=replace-with-a-private-password-of-15-or-more-characters
+GMAIL_RECIPIENT_EMAIL=your-dedicated-test-inbox@gmail.com
+```
+
+The password is used to register the synthetic MS-Auth accounts and must be
+15-128 characters. `GMAIL_RECIPIENT_EMAIL` must be a Gmail inbox you control; the
+test script creates plus aliases for profile contact addresses. This variable
+is only the k6 address base; n8n still sends to each profile's `contactEmail`.
+Load mode routes events to the sink, so it does not send those messages. The
+local stack must also have `PATIENTS_AUTH_SERVICE_KEY` and
+`PATIENTS_WEBHOOK_TOKEN` configured as described under
+[Local startup](#local-startup).
+
+Compose defaults are `PATIENTS_LOAD_USERNAME_PREFIX=patload`,
+`PATIENTS_LOAD_MAX_VUS=5`, `PATIENTS_LOAD_RAMP_DURATION=5s`,
+`PATIENTS_LOAD_STEADY_DURATION=10s`, `PATIENTS_LOAD_P95_THRESHOLD_MS=1000`,
+and `PATIENTS_LOAD_ERROR_RATE_THRESHOLD=0.01`. These can be overridden in the
+local `.env`; a run ID is generated automatically unless
+`PATIENTS_LOAD_RUN_ID` is set.
+
+Run the local load test with the sink override:
+
+```powershell
+docker compose -f compose.yml -f compose.patients-load.yml --profile patients --profile load-test run --rm ms-patients-k6
+```
+
+The override changes only the running MS-Patients webhook destination; it does
+not edit the n8n workflow or its Gmail credentials. Compose may leave the
+dependency containers running after k6 exits. Restore the normal n8n destination
+from `.env` after the load test:
+
+```powershell
+docker compose --profile patients up -d ms-patients
+```
+
+By default, this ramps to five users, holds for ten seconds, and checks p95 and
+failure-rate thresholds for create, read, and edit separately. k6 writes
+`artifacts/load-tests/ms-patients/summary.json`. The account setup endpoint and
+MS-Auth session validation remain dependencies of this test, but account
+registration and login are not included in the measured request metrics.
+
+The separate `welcome-smoke` mode creates one profile and queues exactly one
+welcome event to the configured Gmail address. It uses the regular n8n webhook,
+not the no-email sink. Confirm `PATIENTS_WEBHOOK_ENABLED=true`, the n8n/Gmail
+configuration (`GMAIL_SENDER_EMAIL` and `GMAIL_APP_PASSWORD`), and the dedicated
+test inbox above. Run without the load override:
+
+```powershell
+docker compose --profile patients --profile load-test run --rm -e PATIENTS_LOAD_MODE=welcome-smoke ms-patients-k6
+```
+
+This mode sends one real email per run; k6 verifies profile creation and the
+queued event, while inbox delivery must be confirmed manually. No `.env` mode
+change is needed. The load run leaves one account/profile per VU and the smoke
+leaves one more account/profile; neither test deletes its data.
+
+The `MS-Patients load test` workflow runs load mode after a successful QA
+deployment or can be started manually from the `QA` branch. For load mode, set
+the QA variable `MS_PATIENTS_WEBHOOK_MODE=test-sink` only after the deployed
+Patients service is configured to call a no-email sink. The manual
+`welcome-smoke` mode requires `MS_PATIENTS_WEBHOOK_MODE=n8n` and sends one email
+to the configured test inbox. Configure QA variables `MS_PATIENTS_BASE_URL`,
+`MS_AUTH_BASE_URL`, `MS_PATIENTS_LOAD_USERNAME_PREFIX`,
+`MS_PATIENTS_LOAD_MAX_VUS`, `MS_PATIENTS_LOAD_RAMP_DURATION`,
+`MS_PATIENTS_LOAD_STEADY_DURATION`, `MS_PATIENTS_LOAD_P95_THRESHOLD_MS`, and
+`MS_PATIENTS_LOAD_ERROR_RATE_THRESHOLD`; add
+`MS_PATIENTS_LOAD_AUTH_PASSWORD` and `MS_PATIENTS_LOAD_GMAIL_BASE` as secrets.
+The workflow does not read `.env`.
 
 ### Local startup
 
