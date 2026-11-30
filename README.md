@@ -31,6 +31,24 @@ Each directory under `services/` is a Maven project that can be built on its own
 
 MS-Patients uses Java 21, Spring MVC, and PostgreSQL 16. Flyway creates `patient_profiles` on startup in the `ms_patients` database. The account reference is a UUID matching `ms_auth.users.id` and is unique per profile. Each Ecuadorian cédula is stored as text, checked with modulo 10, unique, and immutable. The profile requires a name, birth date, and normalized WhatsApp number (`+5939XXXXXXXX`). Email and address are optional.
 
+### Welcome-event webhook
+
+Set `PATIENTS_WEBHOOK_ENABLED=true`, `PATIENTS_WEBHOOK_URL` to the n8n webhook URL, and
+`PATIENTS_WEBHOOK_TOKEN` to the shared token. Configure n8n Header Auth with
+`Authorization` as the header name and `Bearer <token>` as its value. Use HTTPS
+outside local development.
+
+The dispatcher posts JSON with `eventId`, `name`, and `whatsappNumber`. It uses a
+2-second connection timeout and waits up to 5 seconds for a response. Network
+failures and HTTP 408, 429, and 5xx responses are retried with the original
+`eventId` after 5, 10, and 20 seconds, up to four total attempts. Other non-2xx
+responses mark the event failed. The workflow should deduplicate by `eventId`
+because a retry can follow a request that n8n received.
+
+An HTTP 2xx sets the outbox row to `ACKNOWLEDGED` and records `acknowledged_at`.
+That timestamp represents n8n's acknowledgment. WhatsApp delivery has its own
+outcome in the downstream workflow.
+
 ### Local startup
 
 #### Docker Compose
