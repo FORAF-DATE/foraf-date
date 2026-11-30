@@ -93,7 +93,7 @@ describe('Vista privada del paciente', () => {
     expect(screen.getByLabelText(/Nombre completo/)).toHaveValue('')
   })
 
-  it('oculta la barra al guardar aun con la bienvenida pendiente', async () => {
+  it('oculta la barra al guardar el perfil', async () => {
     sessionStorage.setItem(TOKEN_KEY, 'opaque-token')
     fetchMock.mockResolvedValue(apiResponse(200, { username: 'ana.vera' }))
     profileFetchMock.mockResolvedValueOnce(apiResponse(404, { code: 'PROFILE_NOT_FOUND' }))
@@ -105,16 +105,17 @@ describe('Vista privada del paciente', () => {
     await user.click(await screen.findByRole('button', { name: 'Completar mis datos' }))
     await user.click(screen.getByRole('button', { name: 'Guardar mi perfil' }))
     expect(screen.getByText('Ingresa tu nombre completo.')).toBeInTheDocument()
+    expect(screen.getByText('Ingresa tu correo de contacto.')).toBeInTheDocument()
     expect(profileFetchMock).toHaveBeenCalledTimes(1)
     await fillProfile(user)
     await user.click(screen.getByRole('button', { name: 'Guardar mi perfil' }))
-    expect(await screen.findByRole('status')).toHaveTextContent('La bienvenida por WhatsApp está pendiente.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Perfil completado correctamente.')
     expect(screen.queryByRole('button', { name: 'Completar mis datos' })).not.toBeInTheDocument()
     expect(profileFetchMock).toHaveBeenLastCalledWith('/api/patients', expect.objectContaining({
       method: 'POST',
       headers: { Authorization: 'Bearer opaque-token', 'Content-Type': 'application/json' },
       body: JSON.stringify({ fullName: 'Ana Vera', identificationNumber: '0100000017',
-        birthDate: '1996-08-12', mobileNumber: '0991234567' }),
+        birthDate: '1996-08-12', mobileNumber: '0991234567', contactEmail: 'ana@gmail.com' }),
     }))
   })
 
@@ -164,7 +165,7 @@ describe('Vista privada del paciente', () => {
     profileFetchMock.mockResolvedValueOnce(apiResponse(200, {
       ...savedProfile,
       mobileNumber: '0981234567',
-      contactEmail: 'ana@example.com',
+      contactEmail: 'ana@gmail.com',
     }))
     const user = userEvent.setup()
     renderApp()
@@ -175,6 +176,11 @@ describe('Vista privada del paciente', () => {
     await user.type(screen.getByLabelText(/Celular/), '0981234567')
     await user.type(screen.getByLabelText(/Correo de contacto/), 'ana@example.com')
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    expect(screen.getByText('Ingresa un correo de Gmail válido (@gmail.com).')).toBeInTheDocument()
+
+    await user.clear(screen.getByLabelText(/Correo de contacto/))
+    await user.type(screen.getByLabelText(/Correo de contacto/), 'ana@gmail.com')
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent('Tus datos se actualizaron correctamente.')
     expect(screen.getByText('0100000017')).toBeInTheDocument()
@@ -184,7 +190,7 @@ describe('Vista privada del paciente', () => {
       headers: { Authorization: 'Bearer opaque-token', 'Content-Type': 'application/json' },
       body: JSON.stringify({
         mobileNumber: '0981234567',
-        contactEmail: 'ana@example.com',
+        contactEmail: 'ana@gmail.com',
         address: null,
       }),
     }))
@@ -278,4 +284,5 @@ async function fillProfile(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText(/Cédula/), '0100000017')
   await user.type(screen.getByLabelText(/Fecha de nacimiento/), '12/08/1996')
   await user.type(screen.getByLabelText(/Celular/), '0991234567')
+  await user.type(screen.getByLabelText(/Correo de contacto/), 'ana@gmail.com')
 }

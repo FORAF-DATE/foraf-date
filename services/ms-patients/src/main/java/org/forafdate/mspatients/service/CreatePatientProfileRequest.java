@@ -23,7 +23,9 @@ public record CreatePatientProfileRequest(
         @NotBlank(message = "REQUIRED")
         @Pattern(regexp = "09[0-9]{8}", message = "INVALID_FIELD")
         @JsonDeserialize(using = StrictString.class) String mobileNumber,
-        @Email(message = "INVALID_FIELD") String contactEmail,
+        @NotBlank(message = "REQUIRED")
+        @Email(message = "INVALID_FIELD")
+        @Pattern(regexp = "(?i)^[^\\s@]+@gmail\\.com$", message = "INVALID_FIELD") String contactEmail,
         String address) {
 
     public CreatePatientProfileRequest {

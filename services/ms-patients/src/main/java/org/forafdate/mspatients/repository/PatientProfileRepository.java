@@ -26,7 +26,8 @@ public class PatientProfileRepository {
                 ), event AS (
                     INSERT INTO outbox (event_id, patient_profile_id, event_type, payload)
                     SELECT :eventId, id, 'PATIENT_PROFILE_COMPLETED',
-                           jsonb_build_object('fullName', full_name, 'whatsappNumber', whatsapp_number)
+                           jsonb_build_object('fullName', full_name, 'whatsappNumber', whatsapp_number,
+                                              'contactEmail', contact_email)
                     FROM profile
                     RETURNING patient_profile_id
                 )

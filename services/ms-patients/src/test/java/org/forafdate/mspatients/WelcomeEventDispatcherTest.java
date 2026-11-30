@@ -89,8 +89,10 @@ class WelcomeEventDispatcherTest {
             assertEquals("POST", requests.getFirst().method());
             assertEquals("Bearer test-token", requests.getFirst().authorization());
             assertEquals("application/json", requests.getFirst().contentType());
+            assertNull(requests.getFirst().upgrade());
+            assertNull(requests.getFirst().http2Settings());
             new JsonExpectationsHelper().assertJsonEqual("""
-                    {"eventId":"%s","name":"Test Patient","whatsappNumber":"+593900000000"}
+                    {"eventId":"%s","name":"Test Patient","whatsappNumber":"+593900000000","contactEmail":"ana@gmail.com"}
                     """.formatted(eventId), requests.getFirst().body(), true);
         } finally {
             server.stop(0);
@@ -162,7 +164,7 @@ class WelcomeEventDispatcherTest {
     private UUID createEvent(String identificationNumber) {
         UUID profileId = UUID.randomUUID();
         profiles.insertWithWelcomeEvent(UUID.randomUUID(), new PatientProfile(profileId, "Test Patient",
-                identificationNumber, LocalDate.of(1990, 1, 1), "+593900000000", null, null));
+                identificationNumber, LocalDate.of(1990, 1, 1), "+593900000000", "ana@gmail.com", null));
         return jdbc.queryForObject("SELECT event_id FROM outbox WHERE patient_profile_id = ?", UUID.class, profileId);
     }
 
@@ -189,6 +191,8 @@ class WelcomeEventDispatcherTest {
                 received.add(new Request(exchange.getRequestMethod(),
                         exchange.getRequestHeaders().getFirst("Authorization"),
                         exchange.getRequestHeaders().getFirst("Content-Type"),
+                        exchange.getRequestHeaders().getFirst("Upgrade"),
+                        exchange.getRequestHeaders().getFirst("HTTP2-Settings"),
                         new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
                 exchange.sendResponseHeaders(status.get(), -1);
             }
@@ -197,6 +201,7 @@ class WelcomeEventDispatcherTest {
         return server;
     }
 
-    private record Request(String method, String authorization, String contentType, String body) {
+    private record Request(String method, String authorization, String contentType, String upgrade,
+                           String http2Settings, String body) {
     }
 }

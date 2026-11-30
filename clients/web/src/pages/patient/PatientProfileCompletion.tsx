@@ -12,8 +12,8 @@ const fields = [
   { name: 'identificationNumber', label: 'Cédula', required: true, requiredMessage: 'Ingresa tu cédula.', invalid: 'Ingresa una cédula ecuatoriana válida.', inputMode: 'numeric' },
   { name: 'birthDate', label: 'Fecha de nacimiento', required: true, requiredMessage: 'Ingresa tu fecha de nacimiento.', invalid: 'Ingresa una fecha válida hasta hoy en formato DD/MM/AAAA.', inputMode: 'text', placeholder: 'DD/MM/AAAA' },
   { name: 'mobileNumber', label: 'Celular / WhatsApp', required: true, requiredMessage: 'Ingresa tu número de celular.', invalid: 'El celular debe tener 10 dígitos y empezar por 09.', inputMode: 'numeric', placeholder: '09XXXXXXXX' },
-  { name: 'contactEmail', label: 'Correo de contacto', invalid: 'Ingresa un correo válido.', inputMode: 'email' },
-  { name: 'address', label: 'Dirección domiciliaria', invalid: 'Revisa la dirección.', inputMode: 'text' },
+  { name: 'contactEmail', label: 'Correo de contacto', requiredOnCreate: true, requiredMessage: 'Ingresa tu correo de contacto.', invalid: 'Ingresa un correo de Gmail válido (@gmail.com).', inputMode: 'email', placeholder: 'ejemplo@gmail.com' },
+  { name: 'address', label: 'Dirección domiciliaria', requiredMessage: 'Ingresa tu dirección.', invalid: 'Revisa la dirección.', inputMode: 'text' },
 ] as const
 
 type Field = (typeof fields)[number]['name']
@@ -115,13 +115,15 @@ export default function PatientProfileCompletion({ token, open, onOpenChange, on
       identificationNumber: !/^\d{10}$/.test(clean.identificationNumber),
       birthDate: !birthDate,
       mobileNumber: !/^09\d{8}$/.test(clean.mobileNumber),
-      contactEmail: Boolean(clean.contactEmail && !/^[^\s@]+@[^\s@]+$/.test(clean.contactEmail)),
+      contactEmail: Boolean(clean.contactEmail && !/^[^\s@]+@gmail\.com$/i.test(clean.contactEmail)),
     }
     const formFields = profile === 'present' ? editableFields : fields
     const nextErrors: Partial<Record<Field, string>> = {}
     for (const field of formFields) {
-      if ('required' in field && !clean[field.name]) nextErrors[field.name] = field.requiredMessage
-      else if (invalid[field.name]) nextErrors[field.name] = field.invalid
+      const required = 'required' in field || (profile !== 'present' && 'requiredOnCreate' in field)
+      if (required && !clean[field.name]) {
+        nextErrors[field.name] = field.requiredMessage
+      } else if (invalid[field.name]) nextErrors[field.name] = field.invalid
     }
     setErrors(nextErrors)
     setSaveError('')
@@ -156,7 +158,7 @@ export default function PatientProfileCompletion({ token, open, onOpenChange, on
           contactEmail: clean.contactEmail || null,
           address: clean.address || null,
         })
-        setConfirmation('Perfil completado correctamente. La bienvenida por WhatsApp está pendiente.')
+        setConfirmation('Perfil completado correctamente.')
         setProfile('present')
       }
       onOpenChange(false)
@@ -275,23 +277,26 @@ export default function PatientProfileCompletion({ token, open, onOpenChange, on
             </p>
             <form noValidate onSubmit={submit}>
               <div className="profile-field-grid">
-                {formFields.map((field) => (
-                  <div className="field" key={field.name}>
-                    <label htmlFor={`profile-${field.name}`}>{field.label}{'required' in field ? ' *' : ''}</label>
-                    <input
-                      id={`profile-${field.name}`} name={field.name} value={draft[field.name]} inputMode={field.inputMode}
-                      required={'required' in field} readOnly={saving} aria-invalid={Boolean(errors[field.name])}
-                      aria-describedby={errors[field.name] ? `profile-${field.name}-error` : undefined}
-                      placeholder={'placeholder' in field ? field.placeholder : undefined}
-                      onChange={(event) => {
-                        const value = event.target.value
-                        setDraft((current) => ({ ...current, [field.name]: value }))
-                        setErrors((current) => ({ ...current, [field.name]: undefined }))
-                      }}
-                    />
-                    {errors[field.name] && <span className="field-error" id={`profile-${field.name}-error`}>{errors[field.name]}</span>}
-                  </div>
-                ))}
+                {formFields.map((field) => {
+                  const required = 'required' in field || (profile !== 'present' && 'requiredOnCreate' in field)
+                  return (
+                    <div className="field" key={field.name}>
+                      <label htmlFor={`profile-${field.name}`}>{field.label}{required ? ' *' : ''}</label>
+                      <input
+                        id={`profile-${field.name}`} name={field.name} value={draft[field.name]} inputMode={field.inputMode}
+                        required={required} readOnly={saving} aria-invalid={Boolean(errors[field.name])}
+                        aria-describedby={errors[field.name] ? `profile-${field.name}-error` : undefined}
+                        placeholder={'placeholder' in field ? field.placeholder : undefined}
+                        onChange={(event) => {
+                          const value = event.target.value
+                          setDraft((current) => ({ ...current, [field.name]: value }))
+                          setErrors((current) => ({ ...current, [field.name]: undefined }))
+                        }}
+                      />
+                      {errors[field.name] && <span className="field-error" id={`profile-${field.name}-error`}>{errors[field.name]}</span>}
+                    </div>
+                  )
+                })}
               </div>
               {saveError && <p className="form-error" role="alert">{saveError}</p>}
               <div className="profile-form-actions">
