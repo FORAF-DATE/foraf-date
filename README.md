@@ -1,31 +1,60 @@
-# foraf-date
+# FORAF-DATE
 
-Monorepo for FORAF-DATE, a web, mobile, and desktop platform for managing ophthalmology appointments at the FORAF Foundation, with a microservices architecture on AWS.
+Monorepo for the FORAF Foundation's ophthalmology appointment platform. It contains Java microservices, web, Android, and desktop clients, plus local Docker Compose and CI workflows.
+
+## Start here
+
+Use the repository-root `.env` for local configuration. Docker Compose loads it automatically; it is ignored by Git. Do not copy local test credentials into `.env.example`. GitHub Actions reads QA configuration from the GitHub `QA` environment's variables and secrets, not from `.env`.
+
+```powershell
+# Start MS-Auth, PostgreSQL, and the web client
+docker compose up --build -d --wait
+
+# Optionally start MS-Patients and its dependencies
+docker compose --profile patients up --build -d --wait
+
+# Run the optional MS-Auth k6 login test (configure AUTH_LOAD_* in .env)
+docker compose --profile load-test run --rm ms-auth-k6
+```
+
+## Documentation
+
+- [Repository structure](#repository-structure)
+- [MS-Patients](#ms-patients)
+- [React Web Client](#react-web-client)
+- [Electron Desktop Client](#electron-desktop-client)
+- [Root Maven build](#root-pomxml)
+- [MS-Auth and load testing](#ms-auth-docker-compose-postgresql-flyway-and-health-check)
 
 ## Repository structure
 
 ```text
 foraf-date/
+├── .github/workflows/
+│   ├── ci.yml
+│   └── ms-auth-load-test.yml
 ├── clients/
-│   ├── desktop/       # Electron desktop client (Electron + Vite + React, Staff Portal)
-│   ├── web/           # React web client (Vite + TypeScript, PWA)
-│   └── android/       # Capacitor Android wrapper (own config, scripts and deps)
+│   ├── android/       # Capacitor Android wrapper
+│   ├── desktop/       # Electron + Vite + React staff portal
+│   └── web/           # React + Vite + TypeScript PWA
+├── docs/
+│   └── ARCHITECTURE.md
+├── integrations/n8n/  # Patient welcome-event workflow
 ├── services/
-│   ├── ms-auth/       # Authentication microservice (Maven module + wrapper)
-│   │   ├── mvnw, mvnw.cmd
-│   │   ├── .mvn/wrapper/
-│   │   ├── .gitattributes
-│   │   └── src/main/resources/db/migration/  # Flyway migrations
-│   └── ms-patients/   # Patients microservice (Maven module + wrapper)
-├── compose.yml        # Local PostgreSQL, MS-Auth, MS-Patients and web via Docker Compose
-├── .env.example       # Example environment variables
-├── pom.xml            # Root Maven aggregator POM
-├── .github/workflows/ci.yml
-├── .gitignore         # Global ignore rules for every module
+│   ├── ms-auth/       # Spring Boot authentication service
+│   └── ms-patients/   # Spring Boot patient profiles service
+├── tests/load/ms-auth/
+│   ├── login.js       # k6 patient/staff login scenarios
+│   └── run-k6.sh      # Passes environment variables to k6
+├── artifacts/load-tests/ms-auth/  # Generated, Git-ignored k6 report
+├── .env               # Local configuration; ignored by Git
+├── .env.example       # Tracked example; not loaded by the QA workflow
+├── compose.yml
+├── pom.xml
 └── README.md
 ```
 
-Each directory under `services/` is a Maven project that can be built on its own within the checkout. See `docs/ARCHITECTURE.md` for the architecture and communication paths.
+Each directory under `services/` is a Maven project that can be built on its own within the checkout. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for architecture and communication paths.
 
 ## MS-Patients
 
@@ -76,7 +105,7 @@ visible in the n8n execution and the inbox.
 
 #### Docker Compose
 
-From the repository root, create `.env` from `.env.example` if it is missing. Set `PATIENTS_AUTH_SERVICE_KEY` to a private random value, for example with `openssl rand -hex 32`. Compose passes the same key to both backend services. Start MS-Patients and its dependencies with:
+From the repository root, configure the local `.env` with `PATIENTS_AUTH_SERVICE_KEY` set to a private random value, for example with `openssl rand -hex 32`. Do not copy local credentials into `.env.example`. Compose passes the same key to both backend services. Start MS-Patients and its dependencies with:
 
 ```sh
 docker compose --profile patients up --build -d --wait
@@ -236,7 +265,7 @@ npm install
 npm run dev
 ```
 
-Vite reads the repository-root `.env` through `envDir: '../..'`. Keep `VITE_API_BASE_URL` in both root `.env` (local, ignored) and root `.env.example` (versioned); only `VITE_`-prefixed variables are exposed to the browser, so database credentials are not sent to the client. Open `http://localhost:5173/` with MS-Auth running on port 8080. The dev server proxies `/api` to `http://localhost:8080`; registration posts to `/api/auth/patients/registration`, sign-in to `/api/auth/patients/login`, identity to `/api/auth/patients/me` and sign-out to `/api/auth/logout`.
+Vite reads the repository-root `.env` through `envDir: '../..'`. Set `VITE_API_BASE_URL` in the local `.env`; only `VITE_`-prefixed variables are exposed to the browser, so database credentials are not sent to the client. Open `http://localhost:5173/` with MS-Auth running on port 8080. The dev server proxies `/api` to `http://localhost:8080`; registration posts to `/api/auth/patients/registration`, sign-in to `/api/auth/patients/login`, identity to `/api/auth/patients/me` and sign-out to `/api/auth/logout`.
 
 The registration form validates the same rules as MS-Auth, shows field and form errors in Spanish, keeps the username after a connection failure so the request can be retried, and redirects to `/iniciar-sesion` with a temporary `Cuenta creada` notice after success.
 
@@ -274,15 +303,14 @@ npm run e2e
 
 ### Containerized frontend
 
-`clients/web/Dockerfile` builds the Vite app in `node:24-alpine` and copies `dist/` into `nginx:1.27-alpine`. From a clean checkout, start the whole stack with:
+`clients/web/Dockerfile` builds the Vite app in `node:24-alpine` and copies `dist/` into `nginx:1.27-alpine`. Ensure the repository-root `.env` is configured, then start the whole stack with:
 
 ```bash
-cp .env.example .env
 docker compose up --build -d
 docker compose ps
 ```
 
-On Windows PowerShell use `Copy-Item .env.example .env`. For a clean-slate verification, run `docker compose down -v` first. The `web` service is published at `http://localhost:4173` (`WEB_PORT=4173` in `.env`); `ms-auth` stays on `8080` and PostgreSQL on `DB_PORT`. All three services should report healthy.
+For a clean-slate verification, run `docker compose down -v` first. The `web` service is published at `http://localhost:4173` (`WEB_PORT=4173` in `.env`); `ms-auth` stays on `8080` and PostgreSQL on `DB_PORT`. All three services should report healthy.
 
 Nginx serves the SPA and proxies same-origin `/api/` requests to `http://ms-auth:8080`, so `VITE_API_BASE_URL=/api/auth` works without CORS. It clears the `Origin` header before proxying; otherwise the Android WebView sends the LAN origin and Spring MVC rejects the request with `403`. `try_files $uri $uri/ /index.html` makes direct navigation and refreshes of `/iniciar-sesion`, `/registro` and `/bienvenida` load the React app; `ProtectedRoute` then redirects to sign-in when no valid token exists. Compose passes `VITE_API_BASE_URL` as a build arg and Vite bakes it into the bundle. For another environment, keep the relative URL and route `/api/*` at the edge; on AWS terminate TLS at CloudFront or an ALB and forward `/api/*` to `ms-auth` so the PWA stays same-origin. An absolute cross-origin URL requires CORS on MS-Auth and a rebuild because Vite bakes it into the bundle.
 
@@ -457,13 +485,7 @@ The Spring MVC code is organized into `controller`, `dto`, `service`, `model`, a
 
 ### Setup
 
-1. Copy the example environment variables if `.env` does not exist:
-
-```bash
-cp .env.example .env
-```
-
-On Windows PowerShell use `Copy-Item .env.example .env`. Docker Compose reads `.env` and injects the database connection at startup. Git and Docker build contexts exclude the local credentials file.
+1. Configure the repository-root `.env` with the local database and application settings. Docker Compose reads `.env` at startup. Keep credentials in this ignored file; `.env.example` is not loaded by local Compose or the QA workflow.
 
 2. Build and start PostgreSQL, MS-Auth and the web frontend from the repository root:
 
@@ -749,7 +771,7 @@ AUTH_SEED_OPHTHALMOLOGIST_PASSWORD=<local-password>
 | `receptionist.test` | `Lucía Torres` | `RECEPTIONIST` |
 | `ophthalmologist.test` | `Mateo Silva` | `OPHTHALMOLOGIST` |
 
-No password is hardcoded in the seed source, `.env.example`, Spring properties or logs. `.env.example` only contains empty placeholders for CI and first-time setup. A missing or blank required password fails startup with `Missing required seed password: <VARIABLE_NAME>` before any account is saved.
+No password is hardcoded in the seed source, `.env.example`, Spring properties or logs. Local Compose reads the actual values from `.env`; GitHub Actions reads QA values from GitHub variables and secrets. A missing or blank required seed password fails startup with `Missing required seed password: <VARIABLE_NAME>` before any account is saved.
 
 To verify, start with a clean volume and sign in as `receptionist.test` using the configured password:
 
@@ -781,6 +803,24 @@ curl -i -X POST http://localhost:8080/api/auth/logout \
 | 401 | `SESSION_EXPIRED` | omitted |
 
 `POST /api/auth/logout` and `204 No Content` are implemented for FOR-67 and defined in AUTH-DOC-02 v0.8.
+
+### MS-Auth login load test (k6)
+
+k6 runs in the optional Docker Compose `load-test` profile and exercises the patient login endpoint. The script prepares a fixed pool of patient accounts through registration before the measured load; later runs reuse those accounts. Registration and setup logins are not part of the login latency or error-rate thresholds. This profile does not start n8n or send email.
+
+Set `AUTH_LOAD_PATIENT_PASSWORD` in the repository-root `.env` to a password of at least 15 characters, then run a short local test:
+
+```powershell
+docker compose --profile load-test run --rm ms-auth-k6
+```
+
+By default, the local run ramps to 5 virtual users per enabled login endpoint, holds for 10 seconds, and writes `artifacts/load-tests/ms-auth/summary.json`. The account count must be at least `AUTH_LOAD_MAX_VUS`. Existing patient test accounts are checked by logging in with the configured password; a mismatch fails setup instead of silently using the account.
+
+To include staff login, prepare the local seeded staff account and set `AUTH_LOAD_INCLUDE_STAFF_LOGIN=true`, `AUTH_LOAD_STAFF_USERNAME`, and `AUTH_LOAD_STAFF_PASSWORD` in `.env`. Staff accounts are not created by the public patient registration endpoint. Local k6 settings are read from `.env`; do not pass them as command-line options.
+
+`AUTH_LOAD_P95_THRESHOLD_MS` and `AUTH_LOAD_ERROR_RATE_THRESHOLD` configure the load-test gates; the sample defaults (1000 ms p95 and 1% failures) are starting values, not a capacity guarantee. Set thresholds and the full QA load (`MS_AUTH_K6_MAX_VUS`, ramp/steady durations) to the agreed QA service objective before using the result as a promotion gate.
+
+The `MS-Auth load test` GitHub Actions workflow runs after a successful GitHub deployment status to the `QA` environment, or manually from the `QA` branch. Set these GitHub `QA` environment variables: `MS_AUTH_BASE_URL` (service root URL, without `/api/auth`), `MS_AUTH_K6_PATIENT_USERNAME_PREFIX`, `MS_AUTH_K6_PATIENT_ACCOUNT_COUNT`, `MS_AUTH_K6_INCLUDE_STAFF_LOGIN` (`true` or `false`), `MS_AUTH_K6_MAX_VUS`, `MS_AUTH_K6_RAMP_DURATION`, `MS_AUTH_K6_STEADY_DURATION`, `MS_AUTH_K6_P95_THRESHOLD_MS`, and `MS_AUTH_K6_ERROR_RATE_THRESHOLD`. Add `MS_AUTH_K6_PATIENT_PASSWORD` as a secret; when staff login is enabled, also add `MS_AUTH_K6_STAFF_USERNAME` and `MS_AUTH_K6_STAFF_PASSWORD` as secrets. The workflow does not read `.env` and has no hardcoded load settings: it requires the QA variables and secrets, passes them to k6, and uploads a report linked to the candidate commit SHA. Until the QA deployment process publishes a GitHub deployment status, start the workflow manually after deployment.
 
 ### Communication and Proposed Initial Schema
 
