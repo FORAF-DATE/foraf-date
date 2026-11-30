@@ -34,7 +34,7 @@ async function fillRegistrationForm(
 
 describe('Registro de pacientes', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    fetchMock.mockReset()
     vi.stubGlobal('fetch', fetchMock)
   })
 
@@ -46,7 +46,9 @@ describe('Registro de pacientes', () => {
     renderApp()
 
     expect(screen.getByText('FORAF-DATE')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Crea tus credenciales' })).toBeInTheDocument()
+    const heading = screen.getByRole('heading', { name: 'Crea tus credenciales' })
+    expect(heading).toBeInTheDocument()
+    expect(heading.closest('.card')).toHaveClass('card-full-page')
     expect(screen.getByText('Configura el acceso a FORAF-DATE.')).toBeInTheDocument()
     expect(screen.getByPlaceholderText('Ej. ana.vera')).toBeInTheDocument()
     expect(screen.getByPlaceholderText('Ingresa tu contraseña')).toBeInTheDocument()
@@ -184,6 +186,7 @@ describe('Registro de pacientes', () => {
       .mockResolvedValueOnce(apiResponse(201, { username: 'ana.vera' }))
       .mockResolvedValueOnce(apiResponse(200, { token: 'opaque-token', username: 'ana.vera' }))
       .mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
+      .mockResolvedValueOnce(apiResponse(404, { code: 'PROFILE_NOT_FOUND' }))
     const user = userEvent.setup()
     renderApp('/registro')
 
@@ -196,6 +199,6 @@ describe('Registro de pacientes', () => {
     await user.type(screen.getByLabelText('Contraseña'), 'Example password 42')
     await user.click(screen.getByRole('button', { name: 'Ingresar' }))
 
-    expect(await screen.findByRole('heading', { name: 'Bienvenida, ana.vera' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Bienvenido/a' })).toBeInTheDocument()
   })
 })

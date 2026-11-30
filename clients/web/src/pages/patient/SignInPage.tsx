@@ -122,7 +122,7 @@ export default function SignInPage() {
       : 'Ingresar'
 
   return (
-    <AuthCard>
+    <AuthCard fullPage>
       <h1>Iniciar sesión</h1>
       <p className="subtitle">Entra con tu usuario y contraseña.</p>
 

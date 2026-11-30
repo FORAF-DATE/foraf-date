@@ -67,7 +67,7 @@ if (-not [string]::IsNullOrWhiteSpace($ApkUrl)) {
     $localAppUrl = [string]::IsNullOrWhiteSpace($AppUrl)
 
     if ($localAppUrl -and -not $NoCompose) {
-        docker compose up -d --wait
+        docker compose --profile patients up -d --build --wait
         if ($LASTEXITCODE -ne 0) {
             throw 'docker compose failed.'
         }
@@ -163,5 +163,5 @@ Write-Output "QR: $qrPath"
 Write-Output 'Scan the QR on an Android phone and allow installation from unknown sources.'
 
 if ($localAppUrl -and -not $NoCompose) {
-    Write-Output 'Stop the local stack with: docker compose down'
+    Write-Output 'Stop the local stack with: docker compose --profile patients down'
 }

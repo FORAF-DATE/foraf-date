@@ -44,6 +44,8 @@ docker compose ps
 
 This starts MS-Auth and both PostgreSQL instances. MS-Patients connects to `ms-auth:8080` and `ms-patients-db:5432` on the Compose network. Access the Patients API on `http://localhost:8081` by default. The published port is bound to loopback and can be changed with `PATIENTS_PORT`. To include the web container as well, run `docker compose --profile patients up --build -d --wait`.
 
+The Web container forwards `/api/patients` and its subpaths to MS-Patients on port `8081` inside Compose. Vite forwards the same paths to the local `PATIENTS_PORT`. Both serve the API on the frontend's origin, including the Web app loaded by the Android APK.
+
 #### Local JVM
 
 Install Java 21 and start Docker with Compose for PostgreSQL. Before starting the JVM, export the MS-Patients variables below in the launch terminal, using the values from your local `.env`. Stop the containerized MS-Patients or choose another `PATIENTS_PORT` if its HTTP port is already in use.
@@ -179,6 +181,10 @@ Register and sign in a synthetic patient through MS-Auth on `localhost:8080` usi
 | Submit a cédula change in PATCH | `403 READ_ONLY_FIELD` |
 | Reuse the token after `POST /api/auth/logout` | `401 UNAUTHENTICATED` |
 
+### Complete a profile in the patient app
+
+Start the stack with the `patients` profile and a configured `PATIENTS_AUTH_SERVICE_KEY`. Sign in on Web or Android with a test patient who has no profile. **Completar mi perfil** appears after MS-Patients reports `PROFILE_NOT_FOUND`. Fill the form and select **Guardar mi perfil**. A confirmed save hides the banner, including when the welcome is pending. Reload the page to check that the banner stays hidden. Field errors appear beside their inputs, and connection errors keep the draft available for retry.
+
 ## React Web Client
 
 `clients/web/` is a Vite + React + TypeScript client for MS-Auth. Node 20.19+ and npm are required. The interface is in Spanish; code identifiers and API field names stay in English. Patient views live in `src/pages/patient/`, routes in `src/routes/`, services in `src/services/`, reusable UI in `src/components/`, API types in `src/types/`, styles in `src/assets/`, unit tests in `tests/` and browser tests in `e2e/`.
@@ -204,7 +210,7 @@ Sign-in errors use the MS-Auth codes: `INVALID_CREDENTIALS` → `El usuario o la
 | `npm run dev` | Start the Vite dev server on port 5173 |
 | `npm run build` | Type-check and produce `dist/` |
 | `npm run preview` | Serve the production build |
-| `npm test` | Run Vitest and Testing Library tests (29 tests) |
+| `npm test` | Run Vitest and Testing Library tests (34 tests) |
 | `npm run typecheck` | Run TypeScript without emitting files |
 | `npm run e2e` | Run the Playwright browser flow |
 | `npm run e2e:install` | Install Chromium for Playwright |
@@ -256,7 +262,7 @@ E2E_BASE_URL=http://localhost:4173 npm run e2e
 
 On PowerShell use `$env:E2E_BASE_URL='http://localhost:4173'; npm run e2e`. Playwright reuses the container because `webServer.url` points at the configured base URL.
 
-All SPA routes (`/`, `/iniciar-sesion`, `/registro`, `/bienvenida` and unknown paths) return `200` with the same `index.html`; redirects are applied client-side and Chromium reports no console errors. The current run passes 29 web unit tests, 24 desktop unit tests and the full Playwright journey.
+All SPA routes (`/`, `/iniciar-sesion`, `/registro`, `/bienvenida` and unknown paths) return `200` with the same `index.html`; redirects are applied client-side and Chromium reports no console errors. The current run passes 34 web unit tests, 24 desktop unit tests and the full Playwright journey.
 
 ### Mobile clients
 
@@ -282,7 +288,7 @@ From PowerShell in the repository root, with Docker, JDK 21, Android SDK 36 and 
 .\start-mobile.ps1
 ```
 
-The script detects the LAN IPv4, starts the default Compose stack, and reads the published Web port to set `CAPACITOR_SERVER_URL`. It syncs Capacitor, builds `app-debug.apk`, serves it on port `8000`, generates the QR at `artifacts/app-qr.png` and opens it. If that port already serves the APK, the script reuses it. If another service occupies the port, specify a different one with `-ApkPort`. Keep the Android phone on the same Wi-Fi, scan the QR to download the APK, and allow installation from unknown sources. Stop the local stack with `docker compose down`. Stop the APK server with `Stop-Process -Id <PID>` where `<PID>` comes from `Get-NetTCPConnection -LocalPort 8000 -State Listen`.
+The script detects the LAN IPv4, starts Compose with the `patients` profile, and reads the published Web port to set `CAPACITOR_SERVER_URL`. It syncs Capacitor, builds `app-debug.apk`, serves it on port `8000`, generates the QR at `artifacts/app-qr.png` and opens it. If that port already serves the APK, the script reuses it. If another service occupies the port, specify a different one with `-ApkPort`. Keep the Android phone on the same Wi-Fi, scan the QR to download the APK, and allow installation from unknown sources. Stop the local stack with `docker compose --profile patients down`. Stop the APK server with `Stop-Process -Id <PID>` where `<PID>` comes from `Get-NetTCPConnection -LocalPort 8000 -State Listen`.
 
 From the phone, never use `http://localhost:...`: `localhost` is the phone itself, not the PC running Compose. Use the LAN IP printed by the script or an HTTPS domain instead. `10.0.2.2` only applies to the Android emulator. The generated `artifacts/` directory is ignored by Git, so `app-qr.png` is not committed.
 

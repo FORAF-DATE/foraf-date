@@ -35,7 +35,7 @@ const baseUrl = (
     : '/api/auth'
 ).replace(/\/+$/, '')
 
-async function parseErrorResponse(response: Response): Promise<ApiRequestError> {
+export async function parseErrorResponse(response: Response): Promise<ApiRequestError> {
   try {
     const data: unknown = await response.json()
     if (data !== null && typeof data === 'object') {
