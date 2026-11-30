@@ -1,0 +1,388 @@
+{
+  "id": "forafPatientWelcome",
+  "name": "FORAF Patient WhatsApp Welcome",
+  "active": false,
+  "nodes": [
+    {
+      "id": "patient-welcome-webhook",
+      "name": "Patient welcome webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "patient-welcome",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "foraf-patient-welcome",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "forafInboundKey1",
+          "name": "FORAF Patients Webhook"
+        }
+      }
+    },
+    {
+      "id": "validate-event",
+      "name": "Validate event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const body = $json.body;\nconst valid = body && typeof body.eventId === 'string'\n  && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.eventId)\n  && typeof body.name === 'string' && body.name.trim().length > 0\n  && typeof body.whatsappNumber === 'string' && /^\\+5939\\d{8}$/.test(body.whatsappNumber);\nreturn { json: valid\n  ? { valid: true, eventId: body.eventId, name: body.name, whatsappNumber: body.whatsappNumber }\n  : { valid: false, response_code: 400, response_body: { code: 'INVALID_EVENT' } } };"
+      }
+    },
+    {
+      "id": "event-valid",
+      "name": "Event valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        460,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "predicate",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "persist-event",
+      "name": "Persist event",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        680,
+        -100
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO welcome_deliveries (event_id, full_name, whatsapp_number)\nVALUES ($1::uuid, $2::text, $3::text)\nON CONFLICT (event_id) DO UPDATE SET event_id = EXCLUDED.event_id\nRETURNING\n  CASE WHEN full_name = $2 AND whatsapp_number = $3 THEN 202 ELSE 409 END AS response_code,\n  CASE WHEN full_name = $2 AND whatsapp_number = $3\n    THEN jsonb_build_object('eventId', event_id, 'status', 'ACCEPTED')\n    ELSE jsonb_build_object('code', 'EVENT_PAYLOAD_CONFLICT')\n  END AS response_body;",
+        "options": {
+          "queryReplacement": "={{ [$json.eventId, $json.name, $json.whatsappNumber] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "forafWelcomePg01",
+          "name": "FORAF Delivery PostgreSQL"
+        }
+      }
+    },
+    {
+      "id": "respond-after-persistence",
+      "name": "Respond after persistence",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        930,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.response_body }}",
+        "options": {
+          "responseCode": "={{ $json.response_code }}"
+        }
+      }
+    },
+    {
+      "id": "poll-queued-welcomes",
+      "name": "Poll queued welcomes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        360
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds",
+              "secondsInterval": 10
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "claim-next-delivery",
+      "name": "Claim next delivery",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        250,
+        360
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH stale AS (\n    UPDATE welcome_deliveries\n    SET status = 'REVIEW_REQUIRED', outcome_code = 'STALE_CLAIM', updated_at = statement_timestamp()\n    WHERE status = 'PROCESSING' AND claimed_at <= statement_timestamp() - interval '2 minutes'\n), claimed AS (\n    UPDATE welcome_deliveries\n    SET status = 'PROCESSING', claimed_at = statement_timestamp(), updated_at = statement_timestamp()\n    WHERE event_id = (\n        SELECT event_id FROM welcome_deliveries\n        WHERE status = 'PENDING' AND whatsapp_number = $1\n        ORDER BY received_at, event_id\n        LIMIT 1 FOR UPDATE SKIP LOCKED\n    )\n    RETURNING event_id, whatsapp_number\n)\nSELECT claimed.event_id, claimed.whatsapp_number, claimed.event_id IS NOT NULL AS claimed\nFROM (SELECT 1) AS tick LEFT JOIN claimed ON true;",
+        "options": {
+          "queryReplacement": "={{ [$env.WHATSAPP_TEST_NUMBER] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "forafWelcomePg01",
+          "name": "FORAF Delivery PostgreSQL"
+        }
+      }
+    },
+    {
+      "id": "delivery-claimed",
+      "name": "Delivery claimed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        490,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "predicate",
+              "leftValue": "={{ $json.claimed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "send-whatsapp-template",
+      "name": "Send WhatsApp template",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        360
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WHATSAPP_MESSAGES_URL }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { messaging_product: 'whatsapp', to: $json.whatsapp_number.slice(1), type: 'template', template: { name: $env.WHATSAPP_TEMPLATE_NAME, language: { code: $env.WHATSAPP_TEMPLATE_LANGUAGE } } } }}",
+        "options": {
+          "timeout": 10000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "forafWhatsapp001",
+          "name": "FORAF WhatsApp Cloud"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": false
+    },
+    {
+      "id": "classify-provider-outcome",
+      "name": "Classify provider outcome",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        360
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const eventId = $('Claim next delivery').first().json.event_id;\nconst status = Number($json.statusCode);\nconst messageId = $json.body?.messages?.[0]?.id;\nif (status >= 200 && status < 300 && typeof messageId === 'string' && messageId.length > 0) {\n  return { json: { eventId, state: 'SUBMITTED', messageId, outcome: 'PROVIDER_ACCEPTED' } };\n}\nif (status >= 400 && status < 500 && status !== 408 && status !== 429) {\n  return { json: { eventId, state: 'FAILED', messageId: '', outcome: 'PROVIDER_REJECTED_' + status } };\n}\nreturn { json: {\n  eventId, state: 'REVIEW_REQUIRED', messageId: '',\n  outcome: Number.isInteger(status) ? 'UNCERTAIN_HTTP_' + status : 'NO_RELIABLE_RESPONSE',\n} };"
+      }
+    },
+    {
+      "id": "record-provider-outcome",
+      "name": "Record provider outcome",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1190,
+        360
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE welcome_deliveries\nSET status = $2, provider_message_id = NULLIF($3::text, ''),\n    outcome_code = $4, updated_at = statement_timestamp()\nWHERE event_id = $1::uuid AND status = 'PROCESSING';",
+        "options": {
+          "queryReplacement": "={{ [$json.eventId, $json.state, $json.messageId, $json.outcome] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "forafWelcomePg01",
+          "name": "FORAF Delivery PostgreSQL"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Patient welcome webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate event": {
+      "main": [
+        [
+          {
+            "node": "Event valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Event valid": {
+      "main": [
+        [
+          {
+            "node": "Persist event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond after persistence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Persist event": {
+      "main": [
+        [
+          {
+            "node": "Respond after persistence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll queued welcomes": {
+      "main": [
+        [
+          {
+            "node": "Claim next delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim next delivery": {
+      "main": [
+        [
+          {
+            "node": "Delivery claimed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delivery claimed": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp template",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Send WhatsApp template": {
+      "main": [
+        [
+          {
+            "node": "Classify provider outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify provider outcome": {
+      "main": [
+        [
+          {
+            "node": "Record provider outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  }
+}

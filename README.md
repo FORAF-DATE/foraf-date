@@ -49,6 +49,52 @@ An HTTP 2xx sets the outbox row to `ACKNOWLEDGED` and records `acknowledged_at`.
 That timestamp represents n8n's acknowledgment. WhatsApp delivery has its own
 outcome in the downstream workflow.
 
+### Run the welcome workflow locally
+
+The optional Compose overlay starts n8n, publishes the versioned
+`integrations/n8n/patient-welcome.json` workflow, and connects the Patients
+dispatcher to its internal webhook. n8n persists welcome events in a separate
+PostgreSQL database. It loads credentials from local environment settings at
+startup. Its editor is accessible at `http://localhost:5678` on the host.
+
+Set `PATIENTS_AUTH_SERVICE_KEY`, `PATIENTS_WEBHOOK_TOKEN`, `N8N_ENCRYPTION_KEY`, and
+`N8N_DELIVERY_DB_PASSWORD` in your local `.env`. Use a stable encryption key for
+the n8n volume. Configure the provider with one of these options:
+
+| Setting | Local simulator | WhatsApp Cloud test |
+|---|---|---|
+| `WHATSAPP_MESSAGES_URL` | `http://whatsapp-mock:8090/messages` | Graph API HTTPS messages endpoint for your phone-number ID |
+| `WHATSAPP_ACCESS_TOKEN` | Any nonempty synthetic value | Access token for the test sender |
+| `WHATSAPP_TEST_NUMBER` | `+593900000109` | Your Meta-registered Ecuadorian test recipient in `+5939XXXXXXXX` format |
+| `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_TEMPLATE_LANGUAGE` | `hello_world`, `en_US` | An approved welcome template and its language. This workflow supports templates without parameters. |
+
+Start the simulator stack:
+
+```bash
+docker compose -f compose.yml -f compose.n8n.yml -f compose.n8n-mock.yml --profile patients up -d --build --wait
+```
+
+For the WhatsApp Cloud test, omit `-f compose.n8n-mock.yml` and apply the Cloud
+settings above. Use a new patient account in [the web client](http://localhost:4173).
+Open **Mis datos**, complete the profile, and save it with the local form of the
+configured test number (for example, `0900000109` for the simulator). The worker
+checks the queue every 10 seconds. It sends only to `WHATSAPP_TEST_NUMBER`.
+Events for other recipients remain pending. For a Cloud test, confirm receipt
+on the test handset as well as acceptance by the provider.
+
+Inspect delivery states without printing contact details:
+
+```bash
+docker compose -f compose.yml -f compose.n8n.yml --profile patients exec -T n8n-db psql -U n8n_delivery -d n8n_delivery -c "SELECT event_id, status, provider_message_id, outcome_code FROM welcome_deliveries ORDER BY received_at DESC;"
+```
+
+A repeated ID and identical payload returns the same HTTP 202 and cannot start
+another send. A conflicting payload returns 409. A provider response with a
+message ID records `SUBMITTED`. Uncertain results, including timeouts and
+interrupted claims, go to `REVIEW_REQUIRED` for reconciliation. These rows stay
+out of the send queue. The simulator can reproduce an uncertain response by
+setting `WHATSAPP_MOCK_RESPONSE=ambiguous` and recreating `whatsapp-mock`.
+
 ### Local startup
 
 #### Docker Compose

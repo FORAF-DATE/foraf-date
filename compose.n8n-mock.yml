@@ -1,0 +1,14 @@
+services:
+  n8n:
+    depends_on:
+      whatsapp-mock:
+        condition: service_started
+
+  whatsapp-mock:
+    image: python:3.13-alpine
+    command: ["python", "-u", "/mock.py"]
+    environment:
+      WHATSAPP_MOCK_RESPONSE: ${WHATSAPP_MOCK_RESPONSE:-accepted}
+      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:?Set a synthetic WHATSAPP_ACCESS_TOKEN}
+    volumes:
+      - ./integrations/n8n/mock-provider.py:/mock.py:ro
