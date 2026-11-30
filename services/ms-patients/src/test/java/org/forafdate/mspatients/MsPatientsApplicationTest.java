@@ -6,6 +6,8 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.forafdate.mspatients.model.PatientProfile;
+import org.forafdate.mspatients.repository.PatientProfileRepository;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -13,6 +15,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.MediaType;
@@ -43,7 +46,9 @@ class MsPatientsApplicationTest {
     private static final UUID AUTH_ACCOUNT_ID = UUID.randomUUID();
     private static final UUID CREATION_ACCOUNT_ID = UUID.randomUUID();
     private static final UUID OTHER_CREATION_ACCOUNT_ID = UUID.randomUUID();
+    private static final UUID ISOLATION_ACCOUNT_ID = UUID.randomUUID();
     private static final UUID EDIT_ACCOUNT_ID = UUID.randomUUID();
+    private static final UUID ROLLBACK_ACCOUNT_ID = UUID.randomUUID();
     private static final String PROFILE_REQUEST = """
             {"fullName":"  María-José O'Neill  ","identificationNumber":"0100000017",
              "birthDate":"1995-05-10","mobileNumber":"0900000000","contactEmail":"ana@gmail.com","address":"  Quito  "}
@@ -80,14 +85,23 @@ class MsPatientsApplicationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private PatientProfileRepository profiles;
+
     @Test
     void resolvesOnlyTheProfileForTheValidatedAccount() throws Exception {
         insertProfile(AUTH_ACCOUNT_ID, "0100000058", BIRTH_DATE, WHATSAPP);
+        insertProfile(ISOLATION_ACCOUNT_ID, "0100000033", BIRTH_DATE, WHATSAPP);
+
         mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer patient"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.identificationNumber").value("0100000058"))
                 .andExpect(jsonPath("$.birthDate").value(BIRTH_DATE.toString()))
                 .andExpect(jsonPath("$.mobileNumber").value("0900000000"));
+
+        mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer second-patient"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.identificationNumber").value("0100000033"));
 
         mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer absent-profile"))
                 .andExpect(status().isNotFound())
@@ -132,12 +146,60 @@ class MsPatientsApplicationTest {
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ID_ALREADY_USED"))
                 .andExpect(jsonPath("$.field").value("identificationNumber"));
 
+        UUID profileId = jdbc.queryForObject(
+                "SELECT id FROM patient_profiles WHERE auth_account_id = ?", UUID.class, CREATION_ACCOUNT_ID);
         assertEquals(1, jdbc.queryForObject("""
                 SELECT count(*) FROM outbox
                 JOIN patient_profiles ON patient_profiles.id = outbox.patient_profile_id
-                WHERE auth_account_id = ? AND status = 'PENDING'
+                WHERE auth_account_id = ? AND event_type = 'PATIENT_PROFILE_COMPLETED' AND status = 'PENDING'
                   AND payload = jsonb_build_object('fullName', full_name, 'contactEmail', 'ana@gmail.com')
                 """, Integer.class, CREATION_ACCOUNT_ID));
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM outbox
+                WHERE patient_profile_id = ? AND event_type = 'PATIENT_PROFILE_COMPLETED'
+                """, Integer.class, profileId));
+        assertThrows(DuplicateKeyException.class, () -> jdbc.update("""
+                INSERT INTO outbox (event_id, patient_profile_id, event_type, payload)
+                VALUES (?, ?, 'PATIENT_PROFILE_COMPLETED', '{}'::jsonb)
+                """, UUID.randomUUID(), profileId));
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT count(*) FROM outbox WHERE patient_profile_id = ?",
+                Integer.class, profileId));
+    }
+
+    @Test
+    void rollsBackProfileInsertWhenWelcomeEventInsertFails() {
+        UUID profileId = UUID.randomUUID();
+        PatientProfile profile = new PatientProfile(profileId, "Rollback Test", "0100000041",
+                LocalDate.of(1990, 1, 1), WHATSAPP, "rollback@gmail.com", null);
+        try {
+            jdbc.execute("""
+                    CREATE OR REPLACE FUNCTION reject_test_outbox_insert()
+                    RETURNS trigger
+                    LANGUAGE plpgsql
+                    AS $$
+                    BEGIN
+                        RAISE EXCEPTION 'forced outbox insert failure';
+                    END;
+                    $$
+                    """);
+            jdbc.execute("""
+                    CREATE TRIGGER reject_test_outbox_insert
+                    BEFORE INSERT ON outbox
+                    FOR EACH ROW EXECUTE FUNCTION reject_test_outbox_insert()
+                    """);
+            assertThrows(DataAccessException.class,
+                    () -> profiles.insertWithWelcomeEvent(ROLLBACK_ACCOUNT_ID, profile));
+            assertEquals(0, jdbc.queryForObject(
+                    "SELECT count(*) FROM patient_profiles WHERE auth_account_id = ?",
+                    Integer.class, ROLLBACK_ACCOUNT_ID));
+            assertEquals(0, jdbc.queryForObject(
+                    "SELECT count(*) FROM outbox WHERE patient_profile_id = ?",
+                    Integer.class, profileId));
+        } finally {
+            jdbc.execute("DROP TRIGGER IF EXISTS reject_test_outbox_insert ON outbox");
+            jdbc.execute("DROP FUNCTION IF EXISTS reject_test_outbox_insert()");
+        }
     }
 
     @Test
@@ -278,7 +340,9 @@ class MsPatientsApplicationTest {
                                 case "Bearer absent-profile" -> UUID.randomUUID();
                                 case "Bearer create" -> CREATION_ACCOUNT_ID;
                                 case "Bearer other-create" -> OTHER_CREATION_ACCOUNT_ID;
+                                case "Bearer second-patient" -> ISOLATION_ACCOUNT_ID;
                                 case "Bearer edit" -> EDIT_ACCOUNT_ID;
+                                case "Bearer rollback" -> ROLLBACK_ACCOUNT_ID;
                                 default -> AUTH_ACCOUNT_ID;
                             };
                             String role = "Bearer staff".equals(authorization) ? "RECEPTIONIST" : "PATIENT";

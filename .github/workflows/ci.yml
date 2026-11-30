@@ -40,6 +40,36 @@ jobs:
             sleep 10
           done
 
+  patients:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Cache MS-Patients Maven Wrapper
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: ${{ runner.os }}-maven-wrapper-${{ hashFiles('services/ms-patients/.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: ${{ runner.os }}-maven-wrapper-
+      - name: Run MS-Patients unit tests
+        working-directory: services/ms-patients
+        run: ./mvnw --batch-mode '-Dtest=*UnitTest' test
+      - name: Build and verify MS-Patients with Maven
+        working-directory: services/ms-patients
+        run: |
+          for i in 1 2 3; do
+            ./mvnw --batch-mode --update-snapshots verify && break
+            if [ "$i" -eq 3 ]; then exit 1; fi
+            echo "Retrying Maven Wrapper download ($i/3)..."
+            sleep 10
+          done
+
   web:
     runs-on: ubuntu-latest
     defaults:
