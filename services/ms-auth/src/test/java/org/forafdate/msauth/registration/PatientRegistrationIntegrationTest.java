@@ -1,5 +1,9 @@
 package org.forafdate.msauth.registration;
 
+import org.forafdate.msauth.account.AccountStatus;
+import org.forafdate.msauth.account.Role;
+import org.forafdate.msauth.model.UserEntity;
+import org.forafdate.msauth.repository.UserRepository;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -17,10 +21,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
-import org.forafdate.msauth.users.AccountStatus;
-import org.forafdate.msauth.users.Role;
-import org.forafdate.msauth.users.UserEntity;
-import org.forafdate.msauth.users.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;

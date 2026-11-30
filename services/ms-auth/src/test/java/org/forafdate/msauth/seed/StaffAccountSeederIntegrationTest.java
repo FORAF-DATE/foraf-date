@@ -1,5 +1,9 @@
 package org.forafdate.msauth.seed;
 
+import org.forafdate.msauth.account.AccountStatus;
+import org.forafdate.msauth.account.Role;
+import org.forafdate.msauth.model.UserEntity;
+import org.forafdate.msauth.repository.UserRepository;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -7,10 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
-import org.forafdate.msauth.users.AccountStatus;
-import org.forafdate.msauth.users.Role;
-import org.forafdate.msauth.users.UserEntity;
-import org.forafdate.msauth.users.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

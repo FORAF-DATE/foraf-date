@@ -1,5 +1,12 @@
 package org.forafdate.msauth.signin;
 
+import org.forafdate.msauth.account.AccountStatus;
+import org.forafdate.msauth.account.Role;
+import org.forafdate.msauth.model.AuthSessionEntity;
+import org.forafdate.msauth.model.UserEntity;
+import org.forafdate.msauth.repository.AuthSessionRepository;
+import org.forafdate.msauth.repository.UserRepository;
+import org.forafdate.msauth.service.SessionTokenGenerator;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -11,13 +18,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
-import org.forafdate.msauth.sessions.AuthSessionEntity;
-import org.forafdate.msauth.sessions.AuthSessionRepository;
-import org.forafdate.msauth.sessions.SessionTokenGenerator;
-import org.forafdate.msauth.users.AccountStatus;
-import org.forafdate.msauth.users.Role;
-import org.forafdate.msauth.users.UserEntity;
-import org.forafdate.msauth.users.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;

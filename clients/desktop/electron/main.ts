@@ -9,12 +9,18 @@ export function createWindow(): BrowserWindow {
     height: 768,
     minWidth: 800,
     minHeight: 600,
+    show: false,
     title: 'FORAF-DATE - Portal de Personal',
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
     },
+  })
+
+  mainWindow.once('ready-to-show', () => {
+    mainWindow?.maximize()
+    mainWindow?.show()
   })
 
   const devUrl = process.env.VITE_DEV_SERVER_URL || process.env.ELECTRON_START_URL

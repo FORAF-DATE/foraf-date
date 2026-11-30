@@ -1,8 +1,8 @@
 package org.forafdate.mspatients.repository;
 
-import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
+import org.forafdate.mspatients.model.PatientProfile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -76,9 +76,5 @@ public class PatientProfileRepository {
                 .param("address", address)
                 .query(PatientProfile.class)
                 .optional();
-    }
-
-    public record PatientProfile(UUID id, String fullName, String identificationNumber,
-            LocalDate birthDate, String whatsappNumber, String contactEmail, String address) {
     }
 }

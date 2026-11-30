@@ -1,8 +1,8 @@
 package org.forafdate.msauth.validation;
 
+import org.forafdate.msauth.dto.PatientRegistrationRequest;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
-import org.forafdate.msauth.registration.PatientRegistrationRequest;
 
 public class PasswordMatchesValidator implements ConstraintValidator<PasswordMatches, PatientRegistrationRequest> {
 

@@ -1,14 +1,14 @@
 package org.forafdate.msauth.signout;
 
+import org.forafdate.msauth.model.AuthSessionEntity;
+import org.forafdate.msauth.repository.AuthSessionRepository;
+import org.forafdate.msauth.service.SessionTokenGenerator;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import org.forafdate.msauth.sessions.AuthSessionEntity;
-import org.forafdate.msauth.sessions.AuthSessionRepository;
-import org.forafdate.msauth.sessions.SessionTokenGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
