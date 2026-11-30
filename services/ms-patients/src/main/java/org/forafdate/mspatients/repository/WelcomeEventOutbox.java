@@ -28,7 +28,6 @@ public class WelcomeEventOutbox {
                 )
                 RETURNING event_id, attempt_count,
                     jsonb_build_object('eventId', event_id, 'name', payload->>'fullName',
-                                       'whatsappNumber', payload->>'whatsappNumber',
                                        'contactEmail', payload->>'contactEmail')::text AS body
                 """)
                 .param("maxAttempts", maxAttempts)
