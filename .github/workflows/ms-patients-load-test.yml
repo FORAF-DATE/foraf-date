@@ -1,0 +1,126 @@
+name: MS-Patients load test
+
+on:
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      test_mode:
+        description: Test profile load, or send one welcome email to the configured QA test inbox
+        type: choice
+        required: true
+        default: load
+        options:
+          - load
+          - welcome-smoke
+
+permissions:
+  contents: read
+
+jobs:
+  load-test:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/QA') ||
+      (github.event_name == 'deployment_status' &&
+      github.event.deployment_status.state == 'success' &&
+      github.event.deployment.environment == 'QA')
+    runs-on: ubuntu-latest
+    environment: QA
+    env:
+      TEST_CANDIDATE_SHA: ${{ github.event_name == 'deployment_status' && github.event.deployment.sha || github.sha }}
+      PATIENTS_LOAD_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.test_mode || 'load' }}
+      PATIENTS_LOAD_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      PATIENTS_LOAD_BASE_URL: ${{ vars.MS_PATIENTS_BASE_URL }}
+      PATIENTS_LOAD_AUTH_BASE_URL: ${{ vars.MS_AUTH_BASE_URL }}
+      PATIENTS_LOAD_USERNAME_PREFIX: ${{ vars.MS_PATIENTS_LOAD_USERNAME_PREFIX }}
+      PATIENTS_LOAD_AUTH_PASSWORD: ${{ secrets.MS_PATIENTS_LOAD_AUTH_PASSWORD }}
+      PATIENTS_LOAD_GMAIL_BASE: ${{ secrets.MS_PATIENTS_LOAD_GMAIL_BASE }}
+      PATIENTS_LOAD_MAX_VUS: ${{ vars.MS_PATIENTS_LOAD_MAX_VUS }}
+      PATIENTS_LOAD_RAMP_DURATION: ${{ vars.MS_PATIENTS_LOAD_RAMP_DURATION }}
+      PATIENTS_LOAD_STEADY_DURATION: ${{ vars.MS_PATIENTS_LOAD_STEADY_DURATION }}
+      PATIENTS_LOAD_P95_THRESHOLD_MS: ${{ vars.MS_PATIENTS_LOAD_P95_THRESHOLD_MS }}
+      PATIENTS_LOAD_ERROR_RATE_THRESHOLD: ${{ vars.MS_PATIENTS_LOAD_ERROR_RATE_THRESHOLD }}
+      PATIENTS_LOAD_WEBHOOK_MODE: ${{ vars.MS_PATIENTS_WEBHOOK_MODE }}
+    steps:
+      - name: Check out deployed candidate
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'deployment_status' && github.event.deployment.sha || github.sha }}
+      - name: Validate QA test configuration
+        shell: bash
+        run: |
+          required_vars=(
+            PATIENTS_LOAD_BASE_URL
+            PATIENTS_LOAD_AUTH_BASE_URL
+            PATIENTS_LOAD_USERNAME_PREFIX
+          )
+          for name in "${required_vars[@]}"; do
+            if [ -z "${!name}" ]; then
+              echo "Missing required QA variable for $name"
+              exit 1
+            fi
+          done
+          test -n "$PATIENTS_LOAD_AUTH_PASSWORD" || { echo "Missing QA secret MS_PATIENTS_LOAD_AUTH_PASSWORD"; exit 1; }
+          test -n "$PATIENTS_LOAD_GMAIL_BASE" || { echo "Missing QA secret MS_PATIENTS_LOAD_GMAIL_BASE"; exit 1; }
+          case "$PATIENTS_LOAD_WEBHOOK_MODE:$PATIENTS_LOAD_MODE" in
+            test-sink:load|n8n:welcome-smoke) ;;
+            *)
+              echo "MS_PATIENTS_WEBHOOK_MODE must match the selected test mode (test-sink for load, n8n for welcome-smoke)"
+              exit 1
+              ;;
+          esac
+          if [ "$PATIENTS_LOAD_MODE" = "load" ]; then
+            required_vars=(
+              PATIENTS_LOAD_MAX_VUS
+              PATIENTS_LOAD_RAMP_DURATION
+              PATIENTS_LOAD_STEADY_DURATION
+              PATIENTS_LOAD_P95_THRESHOLD_MS
+              PATIENTS_LOAD_ERROR_RATE_THRESHOLD
+            )
+            for name in "${required_vars[@]}"; do
+              if [ -z "${!name}" ]; then
+                echo "Missing required QA variable for $name"
+                exit 1
+              fi
+            done
+          fi
+      - name: Run MS-Patients k6 test
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/ms-patients-k6-results"
+          docker run --rm \
+            --user 0:0 \
+            --volume "$GITHUB_WORKSPACE/tests/load/ms-patients:/scripts:ro" \
+            --volume "$RUNNER_TEMP/ms-patients-k6-results:/results" \
+            --env TEST_CANDIDATE_SHA \
+            --env PATIENTS_LOAD_MODE \
+            --env PATIENTS_LOAD_RUN_ID \
+            --env PATIENTS_LOAD_BASE_URL \
+            --env PATIENTS_LOAD_AUTH_BASE_URL \
+            --env PATIENTS_LOAD_USERNAME_PREFIX \
+            --env PATIENTS_LOAD_AUTH_PASSWORD \
+            --env PATIENTS_LOAD_GMAIL_BASE \
+            --env PATIENTS_LOAD_MAX_VUS \
+            --env PATIENTS_LOAD_RAMP_DURATION \
+            --env PATIENTS_LOAD_STEADY_DURATION \
+            --env PATIENTS_LOAD_P95_THRESHOLD_MS \
+            --env PATIENTS_LOAD_ERROR_RATE_THRESHOLD \
+            --env PATIENTS_LOAD_WEBHOOK_MODE \
+            --entrypoint /bin/sh \
+            grafana/k6:0.54.0 /scripts/run-k6.sh
+      - name: Add test result to workflow summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/ms-patients-k6-results/summary.json" ]; then
+            echo "## MS-Patients test result" >> "$GITHUB_STEP_SUMMARY"
+            echo '```json' >> "$GITHUB_STEP_SUMMARY"
+            cat "$RUNNER_TEMP/ms-patients-k6-results/summary.json" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload k6 report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ms-patients-load-test-${{ env.TEST_CANDIDATE_SHA }}
+          path: ${{ runner.temp }}/ms-patients-k6-results/summary.json
+          if-no-files-found: warn
