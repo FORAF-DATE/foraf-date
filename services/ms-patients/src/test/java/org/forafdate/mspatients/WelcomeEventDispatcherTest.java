@@ -15,7 +15,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.forafdate.mspatients.repository.PatientProfileRepository;
-import org.forafdate.mspatients.repository.PatientProfileRepository.PatientProfile;
+import org.forafdate.mspatients.model.PatientProfile;
 import org.forafdate.mspatients.repository.WelcomeEventOutbox;
 import org.forafdate.mspatients.webhook.WelcomeEventDispatcher;
 import org.junit.jupiter.api.Test;

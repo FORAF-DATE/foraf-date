@@ -1,33 +1,34 @@
-package org.forafdate.msauth.signin;
+package org.forafdate.msauth.service;
 
+import org.forafdate.msauth.account.AccountStatus;
+import org.forafdate.msauth.account.Role;
+import org.forafdate.msauth.dto.StaffSignInRequest;
+import org.forafdate.msauth.dto.StaffSignInResponse;
 import org.forafdate.msauth.error.ApiException;
 import org.forafdate.msauth.error.ErrorCode;
-import org.forafdate.msauth.sessions.SessionService;
-import org.forafdate.msauth.users.AccountStatus;
-import org.forafdate.msauth.users.Role;
-import org.forafdate.msauth.users.UserEntity;
-import org.forafdate.msauth.users.UserRepository;
+import org.forafdate.msauth.model.UserEntity;
+import org.forafdate.msauth.repository.UserRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional
-public class PatientSignInService {
+public class StaffSignInService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final SessionService sessionService;
 
-    public PatientSignInService(UserRepository userRepository,
-                                PasswordEncoder passwordEncoder,
-                                SessionService sessionService) {
+    public StaffSignInService(UserRepository userRepository,
+                              PasswordEncoder passwordEncoder,
+                              SessionService sessionService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.sessionService = sessionService;
     }
 
-    public PatientSignInResponse signIn(PatientSignInRequest request) {
+    public StaffSignInResponse signIn(StaffSignInRequest request) {
         UserEntity user = userRepository.findByUsername(request.username())
                 .orElseThrow(() -> new ApiException(ErrorCode.INVALID_CREDENTIALS, null));
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
@@ -39,9 +40,10 @@ public class PatientSignInService {
         if (user.getStatus() == AccountStatus.DISABLED) {
             throw new ApiException(ErrorCode.ACCOUNT_DISABLED, null);
         }
-        if (user.getRole() != Role.PATIENT) {
+        if (user.getRole() == Role.PATIENT) {
             throw new ApiException(ErrorCode.ACCOUNT_TYPE_FORBIDDEN, null);
         }
-        return new PatientSignInResponse(sessionService.issue(user).token(), user.getUsername());
+        String token = sessionService.issue(user).token();
+        return new StaffSignInResponse(token, user.getDisplayName(), user.getUsername(), user.getRole());
     }
 }

@@ -1,13 +1,14 @@
-package org.forafdate.msauth.registration;
+package org.forafdate.msauth.service;
 
 import java.util.Objects;
 import java.util.UUID;
+import org.forafdate.msauth.account.AccountStatus;
+import org.forafdate.msauth.account.Role;
+import org.forafdate.msauth.dto.PatientRegistrationRequest;
 import org.forafdate.msauth.error.ApiException;
 import org.forafdate.msauth.error.ErrorCode;
-import org.forafdate.msauth.users.AccountStatus;
-import org.forafdate.msauth.users.Role;
-import org.forafdate.msauth.users.UserEntity;
-import org.forafdate.msauth.users.UserRepository;
+import org.forafdate.msauth.model.UserEntity;
+import org.forafdate.msauth.repository.UserRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;

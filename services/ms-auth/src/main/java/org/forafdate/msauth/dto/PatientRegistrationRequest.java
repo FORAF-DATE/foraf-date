@@ -1,4 +1,4 @@
-package org.forafdate.msauth.registration;
+package org.forafdate.msauth.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

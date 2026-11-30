@@ -6,7 +6,7 @@ import java.time.LocalDate;
 import java.util.Map;
 import java.util.Set;
 import org.forafdate.mspatients.error.ProfileRequestException;
-import org.forafdate.mspatients.repository.PatientProfileRepository.PatientProfile;
+import org.forafdate.mspatients.model.PatientProfile;
 import org.forafdate.mspatients.service.CreatePatientProfileRequest;
 import org.forafdate.mspatients.service.PatientProfileService;
 import org.springframework.http.CacheControl;

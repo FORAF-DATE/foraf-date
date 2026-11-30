@@ -23,8 +23,9 @@ test('registro, inicio de sesión, acceso privado y cierre de sesión', async ({
   await page.getByRole('button', { name: 'Ingresar' }).click()
 
   await expect(page).toHaveURL(/\/bienvenida$/)
-  await expect(page.getByRole('heading', { name: `Bienvenida, ${username}` })).toBeVisible()
-  await expect(page.getByText('Tu sesión está activa.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Bienvenido/a', exact: true })).toBeVisible()
+  const patientMenu = page.getByRole('complementary', { name: 'Menú del paciente' })
+  await expect(patientMenu.getByText(username, { exact: true })).toBeVisible()
   expect(await page.evaluate(() => sessionStorage.getItem('foraf-date.patient.token'))).toBeTruthy()
 
   const logoutResponse = page.waitForResponse(
@@ -39,11 +40,11 @@ test('registro, inicio de sesión, acceso privado y cierre de sesión', async ({
 
   await page.goBack()
   await expect(page).not.toHaveURL(/\/bienvenida$/)
-  await expect(page.getByRole('heading', { name: /Bienvenida/ })).toHaveCount(0)
+  await expect(patientMenu).toHaveCount(0)
   expect(await page.evaluate(() => sessionStorage.getItem('foraf-date.patient.token'))).toBeNull()
 
   await page.goto('/bienvenida')
   await expect(page).toHaveURL(/\/iniciar-sesion$/)
-  await expect(page.getByRole('heading', { name: /Bienvenida/ })).toHaveCount(0)
+  await expect(patientMenu).toHaveCount(0)
   expect(await page.evaluate(() => sessionStorage.getItem('foraf-date.patient.token'))).toBeNull()
 })

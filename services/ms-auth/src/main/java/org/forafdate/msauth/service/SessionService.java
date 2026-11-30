@@ -1,13 +1,15 @@
-package org.forafdate.msauth.sessions;
+package org.forafdate.msauth.service;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.forafdate.msauth.account.AccountStatus;
+import org.forafdate.msauth.account.Role;
 import org.forafdate.msauth.error.ApiException;
 import org.forafdate.msauth.error.ErrorCode;
-import org.forafdate.msauth.users.AccountStatus;
-import org.forafdate.msauth.users.Role;
-import org.forafdate.msauth.users.UserEntity;
+import org.forafdate.msauth.model.AuthSessionEntity;
+import org.forafdate.msauth.model.UserEntity;
+import org.forafdate.msauth.repository.AuthSessionRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

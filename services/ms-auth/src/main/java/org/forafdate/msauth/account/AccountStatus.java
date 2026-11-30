@@ -1,4 +1,4 @@
-package org.forafdate.msauth.users;
+package org.forafdate.msauth.account;
 
 public enum AccountStatus {
     ACTIVE,

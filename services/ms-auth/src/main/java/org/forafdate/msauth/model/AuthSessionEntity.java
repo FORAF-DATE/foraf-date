@@ -1,4 +1,4 @@
-package org.forafdate.msauth.sessions;
+package org.forafdate.msauth.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -9,7 +9,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import java.util.UUID;
-import org.forafdate.msauth.users.UserEntity;
 
 @Entity
 @Table(name = "auth_sessions")

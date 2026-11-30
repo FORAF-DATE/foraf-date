@@ -1,8 +1,12 @@
-package org.forafdate.msauth.signin;
+package org.forafdate.msauth.controller;
 
 import jakarta.validation.Valid;
-import org.forafdate.msauth.sessions.SessionService;
-import org.forafdate.msauth.users.UserEntity;
+import org.forafdate.msauth.dto.PatientMeResponse;
+import org.forafdate.msauth.dto.PatientSignInRequest;
+import org.forafdate.msauth.dto.PatientSignInResponse;
+import org.forafdate.msauth.model.UserEntity;
+import org.forafdate.msauth.service.PatientSignInService;
+import org.forafdate.msauth.service.SessionService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;

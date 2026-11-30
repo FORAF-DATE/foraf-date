@@ -1,10 +1,11 @@
-package org.forafdate.msauth.sessions;
+package org.forafdate.msauth.controller;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.UUID;
-import org.forafdate.msauth.users.Role;
-import org.forafdate.msauth.users.UserEntity;
+import org.forafdate.msauth.account.Role;
+import org.forafdate.msauth.model.UserEntity;
+import org.forafdate.msauth.service.SessionService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;

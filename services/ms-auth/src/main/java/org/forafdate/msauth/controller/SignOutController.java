@@ -1,6 +1,6 @@
-package org.forafdate.msauth.signout;
+package org.forafdate.msauth.controller;
 
-import org.forafdate.msauth.sessions.SessionService;
+import org.forafdate.msauth.service.SessionService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;

@@ -1,6 +1,7 @@
-package org.forafdate.msauth.staffsignin;
+package org.forafdate.msauth.dto;
 
-import org.forafdate.msauth.users.Role;
+import org.forafdate.msauth.account.Role;
+
 
 public record StaffSignInResponse(
         String token,

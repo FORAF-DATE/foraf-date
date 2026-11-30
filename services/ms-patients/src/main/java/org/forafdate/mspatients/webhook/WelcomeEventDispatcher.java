@@ -6,8 +6,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import org.forafdate.mspatients.model.WelcomeEventAttempt;
 import org.forafdate.mspatients.repository.WelcomeEventOutbox;
-import org.forafdate.mspatients.repository.WelcomeEventOutbox.Attempt;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -52,7 +52,7 @@ public class WelcomeEventDispatcher {
         outbox.claim(MAX_ATTEMPTS).ifPresent(this::deliver);
     }
 
-    private void deliver(Attempt attempt) {
+    private void deliver(WelcomeEventAttempt attempt) {
         int status;
         try {
             HttpRequest post = request.copy().POST(HttpRequest.BodyPublishers.ofString(attempt.body())).build();

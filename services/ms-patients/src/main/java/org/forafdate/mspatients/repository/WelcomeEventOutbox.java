@@ -1,7 +1,7 @@
 package org.forafdate.mspatients.repository;
 
 import java.util.Optional;
-import java.util.UUID;
+import org.forafdate.mspatients.model.WelcomeEventAttempt;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -14,7 +14,7 @@ public class WelcomeEventOutbox {
         this.jdbc = jdbc;
     }
 
-    public Optional<Attempt> claim(int maxAttempts) {
+    public Optional<WelcomeEventAttempt> claim(int maxAttempts) {
         return jdbc.sql("""
                 UPDATE outbox
                 SET attempt_count = attempt_count + 1,
@@ -31,7 +31,7 @@ public class WelcomeEventOutbox {
                                        'whatsappNumber', payload->>'whatsappNumber')::text AS body
                 """)
                 .param("maxAttempts", maxAttempts)
-                .query(Attempt.class)
+                .query(WelcomeEventAttempt.class)
                 .optional();
     }
 
@@ -45,7 +45,7 @@ public class WelcomeEventOutbox {
                 .update();
     }
 
-    public void finish(Attempt attempt, boolean acknowledged, boolean retry) {
+    public void finish(WelcomeEventAttempt attempt, boolean acknowledged, boolean retry) {
         jdbc.sql("""
                 UPDATE outbox
                 SET status = :status,
@@ -61,8 +61,5 @@ public class WelcomeEventOutbox {
                 .param("eventId", attempt.eventId())
                 .param("attemptCount", attempt.attemptCount())
                 .update();
-    }
-
-    public record Attempt(UUID eventId, int attemptCount, String body) {
     }
 }

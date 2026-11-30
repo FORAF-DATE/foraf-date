@@ -1,4 +1,4 @@
-package org.forafdate.msauth.signin;
+package org.forafdate.msauth.dto;
 
 import jakarta.validation.constraints.NotBlank;
 

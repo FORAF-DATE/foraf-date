@@ -1,6 +1,9 @@
-package org.forafdate.msauth.registration;
+package org.forafdate.msauth.controller;
 
 import jakarta.validation.Valid;
+import org.forafdate.msauth.dto.PatientRegistrationRequest;
+import org.forafdate.msauth.dto.PatientRegistrationResponse;
+import org.forafdate.msauth.service.PatientRegistrationService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;

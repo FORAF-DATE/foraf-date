@@ -1,4 +1,4 @@
-package org.forafdate.msauth.registration;
+package org.forafdate.msauth.dto;
 
 public record PatientRegistrationResponse(String username) {
 }

@@ -1,4 +1,4 @@
-package org.forafdate.msauth.users;
+package org.forafdate.msauth.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -8,6 +8,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.forafdate.msauth.account.AccountStatus;
+import org.forafdate.msauth.account.Role;
 
 @Entity
 @Table(name = "users")

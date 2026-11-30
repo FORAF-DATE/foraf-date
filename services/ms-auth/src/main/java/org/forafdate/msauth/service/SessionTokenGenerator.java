@@ -1,4 +1,4 @@
-package org.forafdate.msauth.sessions;
+package org.forafdate.msauth.service;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

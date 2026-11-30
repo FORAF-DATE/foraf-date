@@ -1,6 +1,9 @@
-package org.forafdate.msauth.staffsignin;
+package org.forafdate.msauth.controller;
 
 import jakarta.validation.Valid;
+import org.forafdate.msauth.dto.StaffSignInRequest;
+import org.forafdate.msauth.dto.StaffSignInResponse;
+import org.forafdate.msauth.service.StaffSignInService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
