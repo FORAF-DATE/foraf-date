@@ -1,2 +1,796 @@
 # foraf-date
+
 Monorepo for FORAF-DATE, a web, mobile, and desktop platform for managing ophthalmology appointments at the FORAF Foundation, with a microservices architecture on AWS.
+
+## Repository structure
+
+```text
+foraf-date/
+├── clients/
+│   ├── desktop/       # Electron desktop client (Electron + Vite + React, Staff Portal)
+│   ├── web/           # React web client (Vite + TypeScript, PWA)
+│   └── android/       # Capacitor Android wrapper (own config, scripts and deps)
+├── services/
+│   ├── ms-auth/       # Authentication microservice (Maven module + wrapper)
+│   │   ├── mvnw, mvnw.cmd
+│   │   ├── .mvn/wrapper/
+│   │   ├── .gitattributes
+│   │   └── src/main/resources/db/migration/  # Flyway migrations
+│   └── ms-patients/   # Patients microservice (Maven module + wrapper)
+├── compose.yml        # Local PostgreSQL, MS-Auth, MS-Patients and web via Docker Compose
+├── .env.example       # Example environment variables
+├── pom.xml            # Root Maven aggregator POM
+├── .github/workflows/ci.yml
+├── .gitignore         # Global ignore rules for every module
+└── README.md
+```
+
+Each directory under `services/` is a Maven project that can be built on its own within the checkout. See `docs/ARCHITECTURE.md` for the architecture and communication paths.
+
+## MS-Patients
+
+MS-Patients uses Java 21, Spring MVC, and PostgreSQL 16. Flyway creates `public.patient_profiles` and `public.outbox` in the `ms_patients` database. The account reference is a UUID matching `ms_auth.users.id` and is unique per profile. Each Ecuadorian cédula is stored as text, checked with modulo 10, unique, and immutable. The profile requires a name, birth date, normalized WhatsApp number (`+5939XXXXXXXX`), and a Gmail contact email. Address is optional.
+
+### Welcome-event webhook
+
+Set `PATIENTS_WEBHOOK_ENABLED=true`, `PATIENTS_WEBHOOK_URL` to the n8n webhook URL, and
+`PATIENTS_WEBHOOK_TOKEN` to the shared token. Configure n8n Header Auth with
+`Authorization` as the header name and `Bearer <token>` as its value. Use HTTPS
+outside local development.
+
+The dispatcher posts JSON with `eventId`, `name`, and `contactEmail`. It uses a
+2-second connection timeout and waits up to 5 seconds for a response. Network
+failures and HTTP 408, 429, and 5xx responses are retried with the original
+`eventId` after 5, 10, and 20 seconds, up to four total attempts. Other non-2xx
+responses mark the event failed. The workflow should deduplicate by `eventId`
+because a retry can follow a request that n8n received.
+
+An HTTP 2xx sets the outbox row to `ACKNOWLEDGED` and records `acknowledged_at`.
+That timestamp represents n8n's acknowledgment. Email delivery has its own
+outcome in the downstream workflow.
+
+#### n8n welcome workflow (Gmail SMTP)
+
+Docker Compose starts n8n with the `patients` profile. On first start it imports
+`integrations/n8n/patient-welcome-email-workflow.json`, creates the Header Auth
+and SMTP credentials from `.env`, publishes the workflow, and then serves the UI
+on `http://localhost:5678`. Set `PATIENTS_WEBHOOK_ENABLED=true`,
+`PATIENTS_WEBHOOK_URL=http://n8n:5678/webhook/welcome`, `PATIENTS_WEBHOOK_TOKEN`,
+`GMAIL_SENDER_EMAIL`, and `GMAIL_APP_PASSWORD`. The recipient is the patient's
+`contactEmail`; the workflow does not read `$env`.
+
+For a local JVM instead of Compose, set
+`PATIENTS_WEBHOOK_URL=http://localhost:5678/webhook/welcome`, run
+`.\start-n8n-local.ps1`, and configure the workflow and credentials manually in
+the UI: Header Auth (`Authorization: Bearer <PATIENTS_WEBHOOK_TOKEN>`) and SMTP
+(`smtp.gmail.com`, port `465`, SSL/TLS enabled, `GMAIL_SENDER_EMAIL` and
+`GMAIL_APP_PASSWORD`). In n8n 2.x activate the workflow and publish the production
+version.
+
+Create a patient profile with a Gmail address and verify that the welcome email
+arrives at that address and that `public.outbox` transitions to `ACKNOWLEDGED`.
+An HTTP 2xx only proves that n8n received the event; the delivery result is
+visible in the n8n execution and the inbox.
+
+### Local startup
+
+#### Docker Compose
+
+From the repository root, create `.env` from `.env.example` if it is missing. Set `PATIENTS_AUTH_SERVICE_KEY` to a private random value, for example with `openssl rand -hex 32`. Compose passes the same key to both backend services. Start MS-Patients and its dependencies with:
+
+```sh
+docker compose --profile patients up --build -d --wait
+docker compose ps
+```
+
+This starts MS-Auth, both PostgreSQL instances, n8n, and the web container. MS-Patients connects to `ms-auth:8080`, `ms-patients-db:5432`, and `n8n:5678` on the Compose network. Access the Patients API on `http://localhost:8081` and the n8n UI on `http://localhost:5678` by default. The published ports can be changed with `PATIENTS_PORT` and `N8N_PORT`.
+
+The Web container forwards `/api/patients` and its subpaths to MS-Patients on port `8081` inside Compose. Vite forwards the same paths to the local `PATIENTS_PORT`. Both serve the API on the frontend's origin, including the Web app loaded by the Android APK.
+
+#### Local JVM
+
+Install Java 21 and start Docker with Compose for PostgreSQL. Before starting the JVM, export the MS-Patients variables below in the launch terminal, using the values from your local `.env`. Stop the containerized MS-Patients or choose another `PATIENTS_PORT` if its HTTP port is already in use.
+
+| Variable | Example local value |
+|---|---|
+| `PATIENTS_DB_HOST` | `localhost` |
+| `PATIENTS_DB_PORT` | `5435` |
+| `PATIENTS_DB_NAME` | `ms_patients` |
+| `PATIENTS_DB_USER` | `ms_patients_user` |
+| `PATIENTS_DB_PASSWORD` | Use the same value as PostgreSQL. The example uses `ms_patients_pass`. |
+| `PATIENTS_PORT` | `8081` |
+| `PATIENTS_AUTH_BASE_URL` | `http://localhost:8080` for local MS-Auth |
+| `PATIENTS_AUTH_SERVICE_KEY` | A private random value shared by MS-Auth and MS-Patients |
+
+Generate a local service key (for example, with `openssl rand -hex 32`), save it in `.env`, and use the same value wherever either service runs. If MS-Auth runs in Compose, run `docker compose up -d --build --wait ms-auth` from the repository root to load the key and the internal endpoint. The key stays server-side.
+
+In Bash, run these commands from the repository root with your local values.
+
+```bash
+export PATIENTS_DB_HOST=localhost
+export PATIENTS_DB_PORT=5435
+export PATIENTS_DB_NAME=ms_patients
+export PATIENTS_DB_USER=ms_patients_user
+export PATIENTS_DB_PASSWORD=ms_patients_pass
+export PATIENTS_PORT=8081
+export PATIENTS_AUTH_BASE_URL=http://localhost:8080
+export PATIENTS_AUTH_SERVICE_KEY='<same-key-as-in-.env>'
+docker compose up -d --wait ms-patients-db
+cd services/ms-patients
+./mvnw verify
+java -jar target/ms-patients-1.0.0-SNAPSHOT.jar
+```
+
+In Windows PowerShell, run the equivalent commands from the repository root.
+
+```powershell
+$env:PATIENTS_DB_HOST = 'localhost'
+$env:PATIENTS_DB_PORT = '5435'
+$env:PATIENTS_DB_NAME = 'ms_patients'
+$env:PATIENTS_DB_USER = 'ms_patients_user'
+$env:PATIENTS_DB_PASSWORD = 'ms_patients_pass'
+$env:PATIENTS_PORT = '8081'
+$env:PATIENTS_AUTH_BASE_URL = 'http://localhost:8080'
+$env:PATIENTS_AUTH_SERVICE_KEY = '<same-key-as-in-.env>'
+docker compose up -d --wait ms-patients-db
+Set-Location services/ms-patients
+.\mvnw.cmd verify
+java -jar target/ms-patients-1.0.0-SNAPSHOT.jar
+```
+
+### Health checks
+
+On the first startup with an empty database, Flyway applies migrations `V1` and `V2`. In a second terminal, run `curl -i http://localhost:8081/actuator/health` (use `curl.exe` in Windows PowerShell). Expect HTTP `200` with both `status` and `components.db.status` set to `UP`.
+
+| Endpoint | Checks |
+|---|---|
+| `/actuator/health` | Overall health and PostgreSQL status |
+| `/actuator/health/readiness` | Application readiness and PostgreSQL connectivity |
+| `/actuator/health/liveness` | Application liveness |
+
+If PostgreSQL becomes unavailable after startup, overall health and readiness return HTTP `503` with `components.db.status` set to `DOWN`. The Maven verification suite starts a fresh PostgreSQL 16 container, runs Flyway, and checks the health endpoints and profile constraints.
+
+### Patient session validation
+
+Call `GET http://localhost:8081/api/patients/me` with the patient's opaque bearer token. MS-Patients calls `GET /internal/auth/patient-session` on MS-Auth with that token and the `X-Patients-Service-Key` header. MS-Auth returns `accountId` (UUID) and `role` for a valid active account session. MS-Patients requires the patient role and looks up the profile by that UUID. The response includes `mobileNumber` in local format (`09XXXXXXXX`).
+
+| Response | Meaning |
+|---|---|
+| `200` | The validated patient's stored profile |
+| `401 UNAUTHENTICATED` | Missing, unrecognized, expired, or revoked bearer token |
+| `403 FORBIDDEN` | Session belongs to a role without patient access |
+| `404 PROFILE_NOT_FOUND` | Valid patient session with no profile yet |
+| `503 SERVICE_UNAVAILABLE` | Auth unavailable or its internal contract could not be used |
+
+Run the Auth `PatientSignInIntegrationTest` and Patients `MsPatientsApplicationTest` with Maven and Docker for verification. They exercise the internal service key, the stable identity, token revocation, and profile selection by account UUID.
+
+### Create a patient profile
+
+Send `POST /api/patients` to MS-Patients with the patient's bearer token and `Content-Type: application/json`.
+
+```json
+{
+  "fullName": "Ana María Vera",
+  "identificationNumber": "0100000017",
+  "birthDate": "1996-08-12",
+  "mobileNumber": "0991234567",
+  "contactEmail": "ana@gmail.com",
+  "address": "Quito, Ecuador"
+}
+```
+
+A Gmail contact email is required when the profile is created; address is optional. The cédula keeps leading zeros and must pass the check digit validation. The mobile number starts with `09` and is stored as `+5939XXXXXXXX`. The validated token provides the owner. On success, the API returns `201 Created` with `{"fullName":"Ana María Vera","welcomeStatus":"PENDING"}` and `Location: /api/patients/me`.
+
+| Response | Meaning |
+|---|---|
+| `400 REQUIRED` / `400 INVALID_FIELD` | Missing or invalid field. The response includes its name in `field`. |
+| `400 MALFORMED_REQUEST` | Unreadable JSON payload |
+| `409 PROFILE_EXISTS` | The account already has a profile |
+| `409 ID_ALREADY_USED` | A profile already uses the cédula |
+
+The profile and its pending welcome event are written atomically. The event contains the name and Gmail contact email. A dispatcher will deliver it to n8n after commit. The profile keeps its mobile number for application purposes, but it is not used in the welcome-email event.
+
+### Edit the current patient profile
+
+Send `PATCH /api/patients/me` with the patient's bearer token and `Content-Type: application/json`. The only editable fields are `mobileNumber`, `contactEmail`, and `address`. Omitted fields keep their current values. Use `null` to clear the email or address.
+
+```json
+{ "mobileNumber": "0981234567", "address": null }
+```
+
+A successful edit returns `200` with the same profile shape as `GET /api/patients/me`. Edits preserve the welcome event recorded at creation. The cédula, name, birth date, and account association are read-only. Each request applies all submitted changes together after validation.
+
+| Response | Meaning |
+|---|---|
+| `400 EMPTY_PATCH` | No fields were submitted |
+| `400 INVALID_FIELD` | An unknown field or invalid value was submitted |
+| `403 READ_ONLY_FIELD` | A protected field was submitted |
+| `401 UNAUTHENTICATED` | Missing, invalid, expired, or revoked session |
+| `404 PROFILE_NOT_FOUND` | Valid patient session with no profile |
+
+### Verify the containerized API
+
+Register and sign in a synthetic patient through MS-Auth on `localhost:8080` using the registration and sign-in requests below. Use the returned bearer token for the profile requests against `localhost:8081`. Start with a fresh test account and a synthetic cédula that is unused in that database.
+
+| Request | Expected result |
+|---|---|
+| `GET /api/patients/me` before creating a profile | `404 PROFILE_NOT_FOUND` |
+| `POST /api/patients` with the example profile above | `201` with `welcomeStatus: PENDING` |
+| Repeat the POST for the same account | `409 PROFILE_EXISTS` |
+| Reuse that cédula with a second account | `409 ID_ALREADY_USED` |
+| `GET /api/patients/me` and then `PATCH /api/patients/me` | `200` and the edited contact fields |
+| Submit a cédula change in PATCH | `403 READ_ONLY_FIELD` |
+| Reuse the token after `POST /api/auth/logout` | `401 UNAUTHENTICATED` |
+
+### Complete a profile in the patient app
+
+Start the stack with the `patients` profile and a configured `PATIENTS_AUTH_SERVICE_KEY`. Sign in on Web or Android with a test patient who has no profile. **Completar mi perfil** appears after MS-Patients reports `PROFILE_NOT_FOUND`. Fill the form and select **Guardar mi perfil**. A confirmed save hides the banner, including when the welcome is pending. Reload the page to check that the banner stays hidden. Field errors appear beside their inputs, and connection errors keep the draft available for retry.
+
+## React Web Client
+
+`clients/web/` is a Vite + React + TypeScript client for MS-Auth. Node 20.19+ and npm are required. The interface is in Spanish; code identifiers and API field names stay in English. Patient views live in `src/pages/patient/`, routes in `src/routes/`, services in `src/services/`, reusable UI in `src/components/`, API types in `src/types/`, styles in `src/assets/`, unit tests in `tests/` and browser tests in `e2e/`.
+
+```bash
+cd clients/web
+npm install
+npm run dev
+```
+
+Vite reads the repository-root `.env` through `envDir: '../..'`. Keep `VITE_API_BASE_URL` in both root `.env` (local, ignored) and root `.env.example` (versioned); only `VITE_`-prefixed variables are exposed to the browser, so database credentials are not sent to the client. Open `http://localhost:5173/` with MS-Auth running on port 8080. The dev server proxies `/api` to `http://localhost:8080`; registration posts to `/api/auth/patients/registration`, sign-in to `/api/auth/patients/login`, identity to `/api/auth/patients/me` and sign-out to `/api/auth/logout`.
+
+The registration form validates the same rules as MS-Auth, shows field and form errors in Spanish, keeps the username after a connection failure so the request can be retried, and redirects to `/iniciar-sesion` with a temporary `Cuenta creada` notice after success.
+
+`react-router-dom` redirects `/` to `/iniciar-sesion`, exposes `/registro` for registration, and protects `/bienvenida`.
+
+A successful sign-in stores the opaque token in `sessionStorage` and opens the private view, which calls `GET /api/auth/patients/me` with `Authorization: Bearer <token>` to display the username. Navigating to `/bienvenida` without a token redirects to sign-in; expired or invalid sessions show `Tu sesión expiró. Ingresa de nuevo.` or `No pudimos cargar tu cuenta. Inténtalo de nuevo.` and return to sign-in. `Cerrar sesión` revokes the token with `POST /api/auth/logout`; only a `2xx` response clears the local session and returns to sign-in. If the request fails, the client keeps the token and shows `No pudimos cerrar la sesión. Inténtalo de nuevo.`
+
+Sign-in errors use the MS-Auth codes: `INVALID_CREDENTIALS` → `El usuario o la contraseña no son correctos.`, `ACCOUNT_INACTIVE` → `Activa tu cuenta para continuar.`, and `ACCOUNT_DISABLED` → `Tu cuenta no está disponible. Contacta al soporte.`; connection failures show `No pudimos conectar con FORAF-DATE. Revisa tu conexión e inténtalo de nuevo.` with a `Reintentar` button. The welcome view follows the provided `vistas/03-bienvenida-paciente` layout but displays the username returned by MS-Auth instead of a display name, which the endpoint does not provide.
+
+| Script | Purpose |
+|---|---|
+| `npm run dev` | Start the Vite dev server on port 5173 |
+| `npm run build` | Type-check and produce `dist/` |
+| `npm run preview` | Serve the production build |
+| `npm test` | Run Vitest and Testing Library tests (34 tests) |
+| `npm run typecheck` | Run TypeScript without emitting files |
+| `npm run e2e` | Run the Playwright browser flow |
+| `npm run e2e:install` | Install Chromium for Playwright |
+
+### Browser E2E flow (Playwright)
+
+`e2e/auth-journey.spec.ts` drives a real browser through the complete patient journey: `/` redirects to sign-in, registration creates a dedicated `e2e.<timestamp>` account, sign-in opens the protected view, `Cerrar sesión` revokes the token and clears `sessionStorage`, and both browser Back and direct navigation to `/bienvenida` return to sign-in. The test asserts the logout response is `204` and that no session token remains after sign-out.
+
+With MS-Auth running on port 8080, run everything from `clients/web`:
+
+```bash
+docker compose up -d ms-auth-db ms-auth
+cd clients/web
+npm install
+npm run e2e:install
+npm run e2e
+```
+
+`playwright.config.ts` starts Vite automatically unless one is already listening on `http://localhost:5173`. Set `E2E_BASE_URL` to point the suite at another running client. Each run registers a new local patient account and leaves it in the database; its session is revoked by the test. Traces and screenshots are kept on failure in `test-results/`, and the HTML report can be opened with `npx playwright show-report`.
+
+### Containerized frontend
+
+`clients/web/Dockerfile` builds the Vite app in `node:24-alpine` and copies `dist/` into `nginx:1.27-alpine`. From a clean checkout, start the whole stack with:
+
+```bash
+cp .env.example .env
+docker compose up --build -d
+docker compose ps
+```
+
+On Windows PowerShell use `Copy-Item .env.example .env`. For a clean-slate verification, run `docker compose down -v` first. The `web` service is published at `http://localhost:4173` (`WEB_PORT=4173` in `.env`); `ms-auth` stays on `8080` and PostgreSQL on `DB_PORT`. All three services should report healthy.
+
+Nginx serves the SPA and proxies same-origin `/api/` requests to `http://ms-auth:8080`, so `VITE_API_BASE_URL=/api/auth` works without CORS. It clears the `Origin` header before proxying; otherwise the Android WebView sends the LAN origin and Spring MVC rejects the request with `403`. `try_files $uri $uri/ /index.html` makes direct navigation and refreshes of `/iniciar-sesion`, `/registro` and `/bienvenida` load the React app; `ProtectedRoute` then redirects to sign-in when no valid token exists. Compose passes `VITE_API_BASE_URL` as a build arg and Vite bakes it into the bundle. For another environment, keep the relative URL and route `/api/*` at the edge; on AWS terminate TLS at CloudFront or an ALB and forward `/api/*` to `ms-auth` so the PWA stays same-origin. An absolute cross-origin URL requires CORS on MS-Auth and a rebuild because Vite bakes it into the bundle.
+
+Verification commands:
+
+```bash
+curl -sS -o /dev/null -w "%{http_code}\n" http://localhost:4173/
+curl -sS -o /dev/null -w "%{http_code}\n" http://localhost:4173/bienvenida
+docker compose logs web --tail 50
+```
+
+Both URLs return `200`; `/bienvenida` returns the SPA shell and the browser redirects to sign-in without a session. To run the browser flow through the container instead of the Vite dev server:
+
+```bash
+cd clients/web
+E2E_BASE_URL=http://localhost:4173 npm run e2e
+```
+
+On PowerShell use `$env:E2E_BASE_URL='http://localhost:4173'; npm run e2e`. Playwright reuses the container because `webServer.url` points at the configured base URL.
+
+All SPA routes (`/`, `/iniciar-sesion`, `/registro`, `/bienvenida` and unknown paths) return `200` with the same `index.html`; redirects are applied client-side and Chromium reports no console errors. The current run passes 34 web unit tests, 24 desktop unit tests and the full Playwright journey.
+
+### Mobile clients
+
+The React client is also installable as a PWA: `clients/web/public/manifest.webmanifest`, the icons in `clients/web/public/icons/` and `clients/web/public/sw.js` enable `Install app` on Chrome Android and `Add to Home Screen` on Safari iOS. The service worker precaches the app shell and excludes `/api/` from caching.
+
+A PWA keeps the same origin as the Nginx `/api/` proxy, so `VITE_API_BASE_URL=/api/auth` works without CORS. On AWS, put CloudFront or an ALB in front of the SPA over HTTPS and route `/api/*` to `ms-auth`; add the public HTTPS origin to `AUTH_CORS_ALLOWED_ORIGINS` only if the API is served from a different domain.
+
+The QR flow uses `clients/android/`, a Capacitor wrapper around that SPA. It owns the Capacitor config, scripts and dependencies, so `clients/web/` only contains the React client. Its `capacitor.config.ts` points `webDir` at `../web/dist` and keeps the native project in the same directory (`android.path: '.'`). It uses `applicationId` `org.forafdate.patient`, `minSdkVersion` 24 and `compileSdkVersion`/`targetSdkVersion` 36. Before syncing, set `CAPACITOR_SERVER_URL` to the URL the APK will load; the APK is then a thin container and API changes do not require a new build. The app reuses the React registration, sign-in and sign-out views. The opaque token stays in `sessionStorage`, so a cold start returns to sign-in. Android Back follows the React Router stack: a router push returns to the previous view, and the initial screen exits the app through Capacitor.
+
+Run these from `clients/android`:
+
+| Script | Purpose |
+|---|---|
+| `npm run build:web` | Type-check and build the SPA consumed by the wrapper |
+| `npm run cap:sync` | Build the SPA and sync the Capacitor Android project |
+| `npm run cap:run` | Sync and launch the Capacitor Android project |
+
+### One-command APK QR launcher
+
+From PowerShell in the repository root, with Docker, JDK 21, Android SDK 36 and port 8000 available:
+
+```powershell
+.\start-mobile.ps1
+```
+
+The script detects the LAN IPv4, starts Compose with the `patients` profile, and reads the published Web port to set `CAPACITOR_SERVER_URL`. It syncs Capacitor, builds `app-debug.apk`, serves it on port `8000`, generates the QR at `artifacts/app-qr.png` and opens it. If that port already serves the APK, the script reuses it. If another service occupies the port, specify a different one with `-ApkPort`. Keep the Android phone on the same Wi-Fi, scan the QR to download the APK, and allow installation from unknown sources. Stop the local stack with `docker compose --profile patients down`. Stop the APK server with `Stop-Process -Id <PID>` where `<PID>` comes from `Get-NetTCPConnection -LocalPort 8000 -State Listen`.
+
+From the phone, never use `http://localhost:...`: `localhost` is the phone itself, not the PC running Compose. Use the LAN IP printed by the script or an HTTPS domain instead. `10.0.2.2` only applies to the Android emulator. The generated `artifacts/` directory is ignored by Git, so `app-qr.png` is not committed.
+
+If the emulator cannot reach `10.0.2.2`, run `adb reverse tcp:4173 tcp:4173` and set `CAPACITOR_SERVER_URL=http://127.0.0.1:4173` before syncing and running the Android app. Replace `4173` with the published Compose Web port if you changed it. This route uses the active ADB session.
+
+To build the APK against a hosted web URL instead of the local one:
+
+```powershell
+.\start-mobile.ps1 -AppUrl https://app.tudominio.com
+```
+
+For AWS, upload the built APK to an HTTPS bucket/CDN and generate a QR that downloads it directly:
+
+```powershell
+.\start-mobile.ps1 -ApkUrl https://cdn.tudominio.com/app-debug.apk
+```
+
+With `-ApkUrl`, no Docker, Gradle or local APK server is used. Use `-NoCompose` when the web stack is already running, `-NoOpen` to only generate the QR image, and `-ApkPort` to change the local APK download port. The debug APK is for QA; Play Store distribution requires a signed release AAB.
+
+## Electron Desktop Client
+
+`clients/desktop/` is an Electron + Vite + React + TypeScript desktop client designed for internal FORAF-DATE staff (administrators, receptionists, and ophthalmologists) on clinical workstations. Node 20.19+ and npm are required. The renderer mirrors the web layout: staff views in `src/pages/staff/`, routes in `src/routes/`, services in `src/services/`, reusable UI in `src/components/`, API types in `src/types/`, role helpers in `src/utils/`, styles in `src/assets/` and unit tests in `tests/`. `electron/` contains the main process, and the renderer uses `HashRouter` for `file://` packaging.
+
+### Startup instructions
+
+1. Navigate to the desktop client directory:
+
+```bash
+cd clients/desktop
+```
+
+2. Install dependencies:
+
+```bash
+npm install
+```
+
+3. Launch the desktop application:
+
+```bash
+npm start
+```
+
+For live development with hot-module replacement (HMR), start the Vite dev server and then run the Electron launcher:
+
+```bash
+# Terminal 1: Start renderer dev server
+npm run dev
+
+# Terminal 2: Launch Electron pointing to dev server
+VITE_DEV_SERVER_URL=http://localhost:5174 npm run electron:start
+```
+
+In PowerShell, set `$env:VITE_DEV_SERVER_URL = 'http://localhost:5174'` before running `npm run electron:start`.
+
+### Environment configuration
+
+The client reads environment configuration through `VITE_API_BASE_URL`.
+- Default: `http://localhost:8080/api/auth` (or `/api/auth` under dev server proxy).
+- By environment: set `VITE_API_BASE_URL` in root `.env` or in `clients/desktop` to point to any institutional MS-Auth deployment (e.g. `http://localhost:8080/api/auth` or `https://api.forafdate.org/api/auth`).
+- Relative paths are automatically resolved to `http://localhost:8080/api/auth` when packaged under the Electron `file://` protocol.
+
+### Staff authentication flow & role-based home screens
+
+Internal staff accounts authenticate against `POST /api/auth/staff/login`. The sign-in screen displays the `Acceso del personal` card alongside the `Acceso por rol` reference panel (`Administración`, `Recepción`, `Especialista`). Once signed in, the client displays the dedicated role screen:
+
+| Account Role | Username | Seed Password Variable | Example Display Name | Role Home Screen | Role Label |
+|---|---|---|---|---|---|
+| Administrator | `admin.test` | `AUTH_SEED_ADMIN_PASSWORD` | `Lucía Torres` / `Ana Ruiz` | `Administración` | `ROL · Administrador` |
+| Receptionist | `receptionist.test` | `AUTH_SEED_RECEPTIONIST_PASSWORD` | `Elena Ruiz` / `Lucía Torres` | `Recepción` | `ROL · Recepcionista` |
+| Ophthalmologist | `ophthalmologist.test` | `AUTH_SEED_OPHTHALMOLOGIST_PASSWORD` | `Diego León` / `Mateo Silva` | `Especialista` | `ROL · Oftalmólogo` |
+
+### Handled scenarios & error states
+
+- **Successful Sign-In**: Upon valid credentials, MS-Auth returns `{ token, name, username, role }`. The session is stored in secure local session storage and the app navigates to the role home screen (`/panel`).
+- **Role Home Screen**: Displays `Sesión de personal activa.` and the staff info panel with `NOMBRE`, `USUARIO`, and `ROL · <Rol>`.
+- **Invalid Credentials (`INVALID_CREDENTIALS` 422)**: Displays `El usuario o la contraseña no son correctos.` and retains the user on the sign-in screen without establishing a session.
+- **Pending Activation (`ACCOUNT_INACTIVE` 403)**: Displays `Activa tu cuenta para continuar.`
+- **Disabled Account or Patient Account on Desktop (`ACCOUNT_TYPE_FORBIDDEN` / `ACCOUNT_DISABLED` 403)**: Displays `Esta cuenta no está habilitada para acceder al escritorio.`
+- **Connection Failures**: Network/fetch errors display `No pudimos conectar con FORAF-DATE. Revisa tu conexión e inténtalo de nuevo.` with an inline `Reintentar` action that retains the already-entered username.
+- **Client-side Validation**: Blank username or password fields trigger immediate field errors (`Ingresa tu usuario.`, `Ingresa tu contraseña.`) without sending redundant network requests.
+
+### Sign-out & workstation account switching
+
+- Clicking `Cerrar sesión` executes `POST /api/auth/logout` with `Authorization: Bearer <token>`.
+- Only a successful `2xx` response revokes the session in MS-Auth, clears the local storage session, and redirects to `/iniciar-sesion`.
+- If the revocation request fails, the local session is preserved and `No pudimos cerrar la sesión. Inténtalo de nuevo.` is displayed.
+- Direct navigation or attempt to access `/panel` without an active session is intercepted by `ProtectedRoute` and redirected to `/iniciar-sesion`.
+- On shared clinical workstations, after signing out, a second staff member can immediately sign in with their own credentials and see their respective role home screen and account identity.
+
+| Script | Purpose |
+|---|---|
+| `npm start` | Type-check, compile renderer and main process, and launch Electron |
+| `npm run dev` | Start the Vite renderer dev server on port 5174 |
+| `npm run electron:start` | Launch Electron runtime |
+| `npm run build` | Build production renderer bundle (`dist/`) and Electron main process (`dist-electron/`) |
+| `npm test` | Run Vitest and Testing Library test suite (24 tests) |
+| `npm run typecheck` | Run TypeScript type checks across renderer and Electron process |
+
+## Root pom.xml
+
+The root `pom.xml` is the aggregator POM for the microservices monorepo. It uses `<packaging>pom</packaging>` with coordinates `org.forafdate:foraf-date-parent:1.0.0-SNAPSHOT`, inherits Spring Boot `4.1.1`, and sets Java 21 for every module.
+
+Each microservice has its own Maven Wrapper. For `ms-auth`:
+
+```bash
+cd services/ms-auth
+./mvnw compile
+```
+
+On Windows use `mvnw.cmd compile`. The root `pom.xml` remains the monorepo aggregator for builds with Maven installed.
+
+A `<module>` entry is added for the remaining services only when each one has its own `pom.xml`.
+
+## MS-Auth: Docker Compose, PostgreSQL, Flyway, and Health Check
+
+The Spring MVC code is organized into `controller`, `dto`, `service`, `model`, and `repository` packages. Flyway creates `public.users` and `public.auth_sessions` in the separate `ms_auth` database.
+
+### Prerequisites
+
+- Docker Desktop / Docker Compose
+- Port `5434` available for PostgreSQL (or adjust `DB_PORT` in `.env`)
+- Port `8080` available for MS-Auth
+- Port `4173` available for the web frontend (or adjust `WEB_PORT` in `.env`)
+
+### Setup
+
+1. Copy the example environment variables if `.env` does not exist:
+
+```bash
+cp .env.example .env
+```
+
+On Windows PowerShell use `Copy-Item .env.example .env`. Docker Compose reads `.env` and injects the database connection at startup. Git and Docker build contexts exclude the local credentials file.
+
+2. Build and start PostgreSQL, MS-Auth and the web frontend from the repository root:
+
+```bash
+docker compose up --build -d
+```
+
+This builds `services/ms-auth/Dockerfile` and `clients/web/Dockerfile`, starts the dedicated database `ms_auth`, applies Flyway migrations on MS-Auth startup, creates the volume `ms_auth_pgdata`, publishes PostgreSQL on `DB_PORT` from `.env`, publishes MS-Auth on port `8080`, and publishes the Nginx-served React app on `WEB_PORT` from `.env` (`4173` in the provided example).
+
+3. Check container status:
+
+```bash
+docker compose ps
+```
+
+`ms-auth-db`, `ms-auth` and `web` should be up, with their healthchecks reported as healthy.
+
+4. For a local Maven or JAR run, start PostgreSQL and export `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` in the launch terminal with the values from your local `.env`. For example, in Bash:
+
+```bash
+export DB_HOST=localhost DB_PORT=5434 DB_NAME=ms_auth DB_USER=ms_auth_user DB_PASSWORD=ms_auth_pass
+docker compose up -d --wait ms-auth-db
+cd services/ms-auth
+./mvnw spring-boot:run
+```
+
+On Windows PowerShell:
+
+```powershell
+$env:DB_HOST = 'localhost'
+$env:DB_PORT = '5434'
+$env:DB_NAME = 'ms_auth'
+$env:DB_USER = 'ms_auth_user'
+$env:DB_PASSWORD = 'ms_auth_pass'
+docker compose up -d --wait ms-auth-db
+Set-Location services/ms-auth
+.\mvnw.cmd spring-boot:run
+```
+
+Spring reads those variables at startup. With the service running, check `http://localhost:8080/actuator/health` for HTTP 200 and PostgreSQL status `UP`.
+
+### Flyway Verification
+
+- With an empty database, Flyway applies `V1__init_auth_schema.sql` and registers the migration in `flyway_schema_history`.
+- When restarting the service with the same Docker volume, Flyway detects the applied migration and startup continues normally.
+- The configuration uses `spring.jpa.hibernate.ddl-auto=validate`; Hibernate does not create or modify the schema.
+
+### Database access
+
+To inspect the local database from inside the container, `POSTGRES_USER` and `POSTGRES_DB` are already available as environment variables there:
+
+```bash
+docker compose exec -it ms-auth-db sh
+psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+```
+
+Useful queries:
+
+```sql
+SELECT id, username, role, status, created_at FROM users;
+SELECT u.username, s.expires_at, s.revoked_at FROM auth_sessions s JOIN users u ON u.id = s.user_id;
+```
+
+Leave `psql` with `\q` and the container shell with `exit`.
+
+### Health check (Actuator)
+
+With PostgreSQL and MS-Auth running, verify the service status:
+
+```bash
+curl http://localhost:8080/actuator/health
+```
+
+Expected response with database available (HTTP 200):
+
+```json
+{
+  "status": "UP",
+  "components": {
+    "db": {
+      "status": "UP",
+      "details": {
+        "database": "PostgreSQL",
+        "validationQuery": "isValid()"
+      }
+    },
+    "diskSpace": {
+      "status": "UP"
+    },
+    "ping": {
+      "status": "UP"
+    },
+    "ssl": {
+      "status": "UP"
+    }
+  }
+}
+```
+
+If PostgreSQL stops while MS-Auth is still running, the endpoint reports the database as unavailable. The `db` indicator changes to `DOWN` and the health check responds with status `DOWN` (HTTP 503):
+
+```bash
+docker compose stop ms-auth-db
+curl http://localhost:8080/actuator/health
+```
+
+Expected response:
+
+```json
+{
+  "status": "DOWN",
+  "components": {
+    "db": {
+      "status": "DOWN",
+      "details": {
+        "error": "org.springframework.jdbc.CannotGetJdbcConnectionException: ..."
+      }
+    }
+  }
+}
+```
+
+To restore the service, start PostgreSQL again:
+
+```bash
+docker compose start ms-auth-db
+```
+
+### Docker Compose verification
+
+From the repository root:
+
+```bash
+docker compose down -v
+docker compose up --build -d
+docker compose ps
+docker compose logs ms-auth
+curl -i http://localhost:8080/actuator/health
+```
+
+After Flyway applies `V1__init_auth_schema.sql`, health returns `200 OK` with `"status":"UP"`. Then exercise the patient API with a unique username:
+
+```bash
+curl -i -X POST http://localhost:8080/api/auth/patients/registration \
+  -H "Content-Type: application/json" \
+  -d '{"username":"docker.test","password":"Example password 42","passwordConfirmation":"Example password 42"}'
+
+curl -i -X POST http://localhost:8080/api/auth/patients/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"docker.test","password":"Example password 42"}'
+
+curl -i http://localhost:8080/api/auth/patients/me \
+  -H "Authorization: Bearer <opaque-token>"
+
+curl -i -X POST http://localhost:8080/api/auth/logout \
+  -H "Authorization: Bearer <opaque-token>"
+
+curl -i http://localhost:8080/api/auth/patients/me \
+  -H "Authorization: Bearer <opaque-token>"
+```
+
+Expected statuses: `201`, `200`, `200`, `204`, and `401 SESSION_INVALID` for the final protected request.
+
+### Patient Registration
+
+With PostgreSQL and MS-Auth running, register a patient:
+
+```bash
+curl -i -X POST http://localhost:8080/api/auth/patients/registration \
+  -H "Content-Type: application/json" \
+  -d '{"username":"ana.vera","password":"Example password 42","passwordConfirmation":"Example password 42"}'
+```
+
+`201 Created`:
+
+```json
+{"username":"ana.vera"}
+```
+
+The backend assigns `PATIENT` and `ACTIVE`, stores a BCrypt hash in `users.password_hash` and discards `passwordConfirmation`. PostgreSQL enforces username uniqueness, so concurrent requests for the same username create only one account.
+
+Field errors use `code` and `field`:
+
+```json
+{"code":"USERNAME_TAKEN","field":"username"}
+```
+
+| Status | code | field |
+|---|---|---|
+| 400 | `REQUIRED` | `username`, `password` or `passwordConfirmation` |
+| 400 | `USERNAME_LENGTH` | `username` |
+| 400 | `PASSWORD_LENGTH` | `password` |
+| 400 | `PASSWORD_MISMATCH` | `passwordConfirmation` |
+| 409 | `USERNAME_TAKEN` | `username` |
+| 400 | `MALFORMED_REQUEST` | omitted |
+
+### Patient Sign-In
+
+Sign in with an active patient account:
+
+```bash
+curl -i -X POST http://localhost:8080/api/auth/patients/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"ana.vera","password":"Example password 42"}'
+```
+
+`200 OK`:
+
+```json
+{"token":"<opaque-token>","username":"ana.vera"}
+```
+
+Only the SHA-256 hexadecimal hash is stored in `auth_sessions.token_hash`. Sessions expire after 24 hours by default (`auth.session.ttl-minutes=1440`).
+
+Protected request:
+
+```bash
+curl -i http://localhost:8080/api/auth/patients/me \
+  -H "Authorization: Bearer <opaque-token>"
+```
+
+`200 OK`:
+
+```json
+{"username":"ana.vera"}
+```
+
+| Status | code | field |
+|---|---|---|
+| 400 | `REQUIRED` | `username` or `password` |
+| 400 | `MALFORMED_REQUEST` | omitted |
+| 422 | `INVALID_CREDENTIALS` | omitted |
+| 403 | `ACCOUNT_INACTIVE` | omitted |
+| 403 | `ACCOUNT_DISABLED` | omitted |
+| 403 | `ACCOUNT_TYPE_FORBIDDEN` | omitted |
+| 401 | `SESSION_REQUIRED` | omitted |
+| 401 | `SESSION_INVALID` | omitted |
+| 401 | `SESSION_EXPIRED` | omitted |
+
+### Staff Sign-In
+
+Internal staff accounts are created outside this endpoint; locally you can use the optional seed described below. Sign in from Electron with an active account:
+
+```bash
+curl -i -X POST http://localhost:8080/api/auth/staff/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"lucia.torres","password":"Example password 42"}'
+```
+
+`200 OK`:
+
+```json
+{"token":"<opaque-token>","name":"Lucía Torres","username":"lucia.torres","role":"RECEPTIONIST"}
+```
+
+Supported roles are `ADMINISTRATOR`, `RECEPTIONIST` and `OPHTHALMOLOGIST`. A patient account using this route receives `403 ACCOUNT_TYPE_FORBIDDEN`. Reuse `POST /api/auth/logout` with the returned token to revoke the session.
+
+| Status | code | field |
+|---|---|---|
+| 400 | `REQUIRED` | `username` or `password` |
+| 400 | `MALFORMED_REQUEST` | omitted |
+| 422 | `INVALID_CREDENTIALS` | omitted |
+| 403 | `ACCOUNT_INACTIVE` | omitted |
+| 403 | `ACCOUNT_DISABLED` | omitted |
+| 403 | `ACCOUNT_TYPE_FORBIDDEN` | omitted |
+
+### Internal Staff Seed
+
+Local development can seed three active internal staff accounts after Flyway migrations. The seed is disabled by default (`auth.seed.enabled=false`) and only runs when `AUTH_SEED_ENABLED=true` is present in `.env`:
+
+```properties
+AUTH_SEED_ENABLED=true
+AUTH_SEED_ADMIN_PASSWORD=<local-password>
+AUTH_SEED_RECEPTIONIST_PASSWORD=<local-password>
+AUTH_SEED_OPHTHALMOLOGIST_PASSWORD=<local-password>
+```
+
+`docker compose up --build -d` passes these variables to `ms-auth`. The `ApplicationRunner` is idempotent: it creates a missing account by username, updates an existing one in place, preserves its `id`, and hashes the configured password with the same `PasswordEncoder` used by registration. Every enabled startup rotates the password hash and restores `ACTIVE` status, `display_name` and `role`.
+
+| Username | display_name | role |
+|---|---|---|
+| `admin.test` | `Ana Ruiz` | `ADMINISTRATOR` |
+| `receptionist.test` | `Lucía Torres` | `RECEPTIONIST` |
+| `ophthalmologist.test` | `Mateo Silva` | `OPHTHALMOLOGIST` |
+
+No password is hardcoded in the seed source, `.env.example`, Spring properties or logs. `.env.example` only contains empty placeholders for CI and first-time setup. A missing or blank required password fails startup with `Missing required seed password: <VARIABLE_NAME>` before any account is saved.
+
+To verify, start with a clean volume and sign in as `receptionist.test` using the configured password:
+
+```bash
+docker compose down -v
+docker compose up --build -d
+curl -i -X POST http://localhost:8080/api/auth/staff/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"receptionist.test","password":"<local-password>"}'
+```
+
+Expected: `200 OK` with a `token`, `name`, `username` and `role` for the seeded account.
+
+### Sign-Out
+
+Revoke the presented token:
+
+```bash
+curl -i -X POST http://localhost:8080/api/auth/logout \
+  -H "Authorization: Bearer <opaque-token>"
+```
+
+`204 No Content` with no response body. Only that session gets `auth_sessions.revoked_at`; other valid sessions for the same user keep access. A revoked token receives `401 SESSION_INVALID` on later protected requests.
+
+| Status | code | field |
+|---|---|---|
+| 401 | `SESSION_REQUIRED` | omitted |
+| 401 | `SESSION_INVALID` | omitted |
+| 401 | `SESSION_EXPIRED` | omitted |
+
+`POST /api/auth/logout` and `204 No Content` are implemented for FOR-67 and defined in AUTH-DOC-02 v0.8.
+
+### Communication and Proposed Initial Schema
+
+MS-Auth exposes synchronous REST for patient registration, patient and staff sign-in, and sign-out (AUTH-DOC-02). Staff registration remains pending. In local development it uses PostgreSQL with opaque tokens: the client receives the token and the database stores its hash, expiration, and revocation.
+
+The V1 schema is a proposed implementation based on `FORAF-DATE_MS-Auth_Modelo_de_Datos.md`, pending formal validation in AUTH-DOC-01:
+
+| Table | Purpose | Key fields |
+|---|---|---|
+| `users` | Access account and role | `id`, `username` (unique, 4-30), `password_hash`, `display_name`, `role`, `status`, `created_at` |
+| `auth_sessions` | Local opaque sessions | `id`, `user_id` (FK), `token_hash` (SHA-256, unique), `created_at`, `expires_at`, `revoked_at` |
+
+Relationship: a `user` can have zero or many `auth_sessions`; each session belongs to a single user.

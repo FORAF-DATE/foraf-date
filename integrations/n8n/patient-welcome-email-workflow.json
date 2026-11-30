@@ -1,0 +1,103 @@
+{
+  "name": "FORAF Patient Welcome Email",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "welcome",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "foraf-patient-welcome-email",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "forafInboundKey1",
+          "name": "FORAF Patients Webhook"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "dedupeValue": "={{ $json.body.eventId }}",
+        "options": {}
+      },
+      "id": "deduplicate-event",
+      "name": "Deduplicate by eventId",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "javiesaransig2@gmail.com",
+        "toEmail": "={{ $json.body.contactEmail }}",
+        "subject": "=Bienvenido a FORAF-DATE - {{ $json.body.name }}",
+        "emailFormat": "html",
+        "html": "=<!DOCTYPE html>\n<html lang=\"es\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Bienvenido a FORAF-DATE</title>\n</head>\n<body style=\"font-family: Arial, sans-serif; color: #1f2937; line-height: 1.6; max-width: 600px; margin: 0 auto; padding: 24px;\">\n  <div style=\"border: 1px solid #e5e7eb; border-radius: 8px; padding: 24px; background-color: #ffffff;\">\n    <h2 style=\"color: #0f4c81; margin-top: 0;\">¡Bienvenido/a a FORAF-DATE, {{ $json.body.name }}!</h2>\n    <p>Estimado/a <strong>{{ $json.body.name }}</strong>,</p>\n    <p>Tu perfil de paciente en la Fundación FORAF (<strong>FORAF-DATE</strong>) se ha completado correctamente. A partir de ahora podrás gestionar tus citas oftalmológicas desde nuestra plataforma.</p>\n    <p>Si no reconoces este registro o necesitas actualizar tus datos, por favor comunícate con nuestro equipo de atención.</p>\n    <hr style=\"border: none; border-top: 1px solid #e5e7eb; margin: 20px 0;\">\n    <p style=\"font-size: 12px; color: #6b7280; margin: 0;\">Notificación automática de Fundación FORAF &middot; ID de evento: {{ $json.body.eventId }}</p>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "send-welcome-email",
+      "name": "Send Welcome Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        520,
+        0
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "forafGmailSmtp1",
+          "name": "FORAF Gmail SMTP"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate by eventId",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate by eventId": {
+      "main": [
+        [
+          {
+            "node": "Send Welcome Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "foraf-patient-welcome-email-v1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "id": "forafPatientWelcomeEmail",
+  "tags": []
+}
