@@ -136,8 +136,7 @@ class MsPatientsApplicationTest {
                 SELECT count(*) FROM outbox
                 JOIN patient_profiles ON patient_profiles.id = outbox.patient_profile_id
                 WHERE auth_account_id = ? AND status = 'PENDING'
-                  AND payload = jsonb_build_object('fullName', full_name, 'whatsappNumber', '+593900000000',
-                                                  'contactEmail', 'ana@gmail.com')
+                  AND payload = jsonb_build_object('fullName', full_name, 'contactEmail', 'ana@gmail.com')
                 """, Integer.class, CREATION_ACCOUNT_ID));
     }
 
@@ -223,7 +222,8 @@ class MsPatientsApplicationTest {
         assertEquals(1, jdbc.queryForObject("""
                 SELECT count(*) FROM outbox
                 JOIN patient_profiles ON patient_profiles.id = outbox.patient_profile_id
-                WHERE auth_account_id = ? AND payload->>'whatsappNumber' = '+593900000000'
+                WHERE auth_account_id = ? AND payload->>'whatsappNumber' IS NULL
+                  AND payload = jsonb_build_object('fullName', full_name, 'contactEmail', 'ana@gmail.com')
                   AND updated_at >= patient_profiles.created_at
                 """, Integer.class, EDIT_ACCOUNT_ID));
     }

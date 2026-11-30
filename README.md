@@ -38,7 +38,7 @@ Set `PATIENTS_WEBHOOK_ENABLED=true`, `PATIENTS_WEBHOOK_URL` to the n8n webhook U
 `Authorization` as the header name and `Bearer <token>` as its value. Use HTTPS
 outside local development.
 
-The dispatcher posts JSON with `eventId`, `name`, `whatsappNumber`, and `contactEmail`. It uses a
+The dispatcher posts JSON with `eventId`, `name`, and `contactEmail`. It uses a
 2-second connection timeout and waits up to 5 seconds for a response. Network
 failures and HTTP 408, 429, and 5xx responses are retried with the original
 `eventId` after 5, 10, and 20 seconds, up to four total attempts. Other non-2xx
@@ -188,7 +188,7 @@ A Gmail contact email is required when the profile is created; address is option
 | `409 PROFILE_EXISTS` | The account already has a profile |
 | `409 ID_ALREADY_USED` | A profile already uses the cédula |
 
-The profile and its pending welcome event are written atomically. The event contains the name, normalized WhatsApp number, and contact email. A dispatcher will deliver it to n8n after commit.
+The profile and its pending welcome event are written atomically. The event contains the name and Gmail contact email. A dispatcher will deliver it to n8n after commit. The profile keeps its mobile number for application purposes, but it is not used in the welcome-email event.
 
 ### Edit the current patient profile
 

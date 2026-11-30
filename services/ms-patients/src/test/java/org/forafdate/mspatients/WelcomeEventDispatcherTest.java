@@ -92,7 +92,7 @@ class WelcomeEventDispatcherTest {
             assertNull(requests.getFirst().upgrade());
             assertNull(requests.getFirst().http2Settings());
             new JsonExpectationsHelper().assertJsonEqual("""
-                    {"eventId":"%s","name":"Test Patient","whatsappNumber":"+593900000000","contactEmail":"ana@gmail.com"}
+                    {"eventId":"%s","name":"Test Patient","contactEmail":"ana@gmail.com"}
                     """.formatted(eventId), requests.getFirst().body(), true);
         } finally {
             server.stop(0);
