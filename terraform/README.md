@@ -1,62 +1,62 @@
-# Terraform para foraf-date-qa
+# Terraform for foraf-date-qa
 
-El entorno de QA está en `environments/qa/`. Crea una VPC nueva en `us-east-1`, dos subredes aisladas y dos instancias privadas de RDS PostgreSQL `16.16` para `ms_auth` y `ms_patients`. Cada base tiene su propio grupo de seguridad, inicialmente sin reglas de entrada. RDS administra las contraseñas maestras en AWS Secrets Manager.
+The QA environment is defined in `environments/qa/`. It creates a VPC in `us-east-1`, two isolated subnets, and two private RDS PostgreSQL `16.16` instances for `ms_auth` and `ms_patients`. Each database has its own security group with no inbound rules initially. RDS manages the master passwords in AWS Secrets Manager.
 
-## Estructura de carpetas
+## Directory structure
 
 ```text
 terraform/
 |-- environments/
 |   `-- qa/
-|       |-- main.tf          # Configuración de QA y llamadas a los módulos
-|       |-- moved.tf         # Migración de direcciones del estado anterior
-|       |-- outputs.tf       # ID de la VPC y datos de conexión de RDS
-|       |-- providers.tf     # Proveedor AWS y cuenta permitida
-|       `-- variables.tf     # Región, cuenta, clase y versión de PostgreSQL
+|       |-- main.tf          # QA configuration and module calls
+|       |-- moved.tf         # Migrates resource addresses from the previous layout
+|       |-- outputs.tf       # VPC ID and RDS connection details
+|       |-- providers.tf     # AWS provider and allowed account
+|       `-- variables.tf     # Region, account, instance class, and PostgreSQL version
 |-- modules/
-|   |-- database/           # RDS, grupo de subredes y grupos de seguridad
-|   `-- network/            # VPC, subredes aisladas y tablas de rutas
+|   |-- database/           # RDS, DB subnet group, and security groups
+|   `-- network/            # VPC, isolated subnets, and route tables
 `-- scripts/
-    |-- start.sh            # Inicializa, prepara el plan y permite aplicarlo
-    `-- destroy.sh          # Inicializa y muestra el plan de eliminación
+    |-- start.sh            # Initializes Terraform, generates a plan, and offers to apply it
+    `-- destroy.sh          # Initializes Terraform and shows the destruction plan
 ```
 
-Cada módulo contiene `main.tf`, `variables.tf` y `outputs.tf`. Si ya aplicaste la configuración anterior, conserva el mismo estado en `environments/qa/` y genera un plan nuevo. Los bloques `moved` enlazan los recursos registrados con sus direcciones en los módulos. Revisa que la reorganización no proponga reemplazos.
+Each module contains `main.tf`, `variables.tf`, and `outputs.tf`. If you applied the previous configuration, keep the existing state in `environments/qa/` and generate a new plan. The `moved` blocks map resources in state to their new module addresses. Verify that the plan shows no replacements from the directory changes.
 
-Los recursos de Terraform que admiten etiquetas llevan un `Name` distinguible con el prefijo `foraf-date-qa`. Las subredes son `foraf-date-qa-private-db-subnet-1` y `foraf-date-qa-private-db-subnet-2`. La tabla de rutas, el grupo de subredes de RDS y los grupos de seguridad tienen nombres que indican su función. Las asociaciones entre subredes y tabla de rutas se identifican por los IDs de los recursos que enlazan.
+Each Terraform-managed resource that supports tags has a descriptive `Name` starting with `foraf-date-qa`. The subnets are named `foraf-date-qa-private-db-subnet-1` and `foraf-date-qa-private-db-subnet-2`. The route table, RDS subnet group, and security groups have names that describe their roles. Subnet-to-route-table associations are identified by the IDs of the resources they connect.
 
-## Ejecutar con los scripts
+## Run the scripts
 
-En Windows, abre Git Bash y ejecuta el script que necesites desde la raíz del repositorio. Ambos entran automáticamente a `environments/qa/`, seleccionan el perfil `default` y prueban el acceso a AWS en `us-east-1`.
+On Windows, open Git Bash and run the script you need from the repository root. Both scripts switch to `environments/qa/`, select the `default` profile, and check AWS access in `us-east-1`.
 
 ```bash
 bash terraform/scripts/start.sh
 ```
 
-`start.sh` ejecuta `terraform init`, `terraform validate` y `terraform plan`. Revisa el plan y escribe `yes` para ejecutar `terraform apply` con ese plan. Al terminar se muestran las salidas de QA.
+`start.sh` runs `terraform init`, `terraform validate`, and `terraform plan`. Review the plan and type `yes` to apply it. The script displays the QA outputs after the apply succeeds.
 
-Antes de generar y aplicar el plan, `start.sh` busca la VPC `foraf-date-qa` en `us-east-1`. Si ya existe, el script sigue únicamente si su ID está registrado en el estado de QA. Si hay varias coincidencias o AWS rechaza la consulta, el script se detiene. Usa este script para desplegar con esta comprobación y comparte el estado antes de desplegar desde otra máquina o desde CI.
+Before generating or applying the plan, `start.sh` looks for a VPC named `foraf-date-qa` in `us-east-1`. If it finds one, the script proceeds only if the VPC ID is recorded in the QA state. The script stops if multiple VPCs match or AWS rejects the lookup. Use this script to enable the check and use shared state before deploying from another machine or from CI.
 
 ```bash
 bash terraform/scripts/destroy.sh
 ```
 
-`destroy.sh` ejecuta `terraform init` y `terraform destroy`. Terraform muestra qué va a eliminar y pide confirmación.
+`destroy.sh` runs `terraform init` and `terraform destroy`. Terraform shows which resources it will delete and asks for confirmation.
 
-Desde PowerShell, llama al Bash de Git directamente si `bash` abre WSL. Ejecuta solo el comando que corresponda:
+From PowerShell, call Git Bash directly if `bash` opens WSL. Run the command for the operation you want.
 
 ```powershell
 & 'C:\Program Files\Git\bin\bash.exe' 'terraform/scripts/start.sh'
 & 'C:\Program Files\Git\bin\bash.exe' 'terraform/scripts/destroy.sh'
 ```
 
-Si terminó tu sesión de AWS Academy, pulsa **Start Lab** en el mismo Learner Lab. Abre **AWS Details → AWS CLI** y actualiza las tres credenciales temporales del bloque `[default]` en `%USERPROFILE%\.aws\credentials`. Guarda el archivo y vuelve a ejecutar el script.
+If your AWS Academy session has expired, select **Start Lab** in the same Learner Lab. Open **AWS Details → AWS CLI** and update the three temporary credential values in the `[default]` section of `%USERPROFILE%\.aws\credentials`. Save the file and rerun the script.
 
-Los pasos manuales de abajo muestran los comandos equivalentes para PowerShell.
+The following sections show the equivalent manual commands in PowerShell.
 
-## 1. Preparar PowerShell
+## 1. Set up PowerShell
 
-Entra directamente a la carpeta del entorno. Usa el perfil de AWS CLI que ya configuraste y verifica que la cuenta sea `590183758160`.
+Change to the QA environment directory. Use your configured AWS CLI profile and verify that the account is `590183758160`.
 
 ```powershell
 Set-Location 'C:\Users\javie\Downloads\foraf-date\terraform\environments\qa'
@@ -66,35 +66,35 @@ terraform init
 terraform validate
 ```
 
-La clase por defecto es `db.t3.micro`. Puedes comprobar si RDS la ofrece para esa versión y con almacenamiento `gp3`:
+The default instance class is `db.t3.micro`. Check whether RDS offers it for this PostgreSQL version with `gp3` storage.
 
 ```powershell
 aws rds describe-orderable-db-instance-options --engine postgres --engine-version 16.16 --db-instance-class db.t3.micro --region us-east-1 --query "OrderableDBInstanceOptions[?StorageType=='gp3'].DBInstanceClass" --output text
 ```
 
-Si la consulta no devuelve opciones, verifica una clase compatible y usa `"-var=db_instance_class=CLASE"` al generar el plan.
+If the query returns no options, verify a compatible class and pass `"-var=db_instance_class=CLASS"` when generating the plan.
 
-## 2. Revisar el plan y crear los recursos
+## 2. Review the plan and create resources
 
 ```powershell
 terraform plan "-out=qa.tfplan"
 ```
 
-Desde un estado vacío, el plan inicial debe indicar `11 to add, 0 to change, 0 to destroy`. Verifica que incluya una VPC nueva y las dos RDS con `publicly_accessible = false`. Si coincide, aplica el plan guardado:
+With empty state, the first plan should show `11 to add, 0 to change, 0 to destroy`. Verify that it includes a new VPC and two RDS instances with `publicly_accessible = false`. If the plan matches, apply the saved plan.
 
 ```powershell
 terraform apply "qa.tfplan"
 ```
 
-Este paso crea los recursos en AWS y puede generar cargos. Los permisos de creación del rol se comprueban durante el `apply`. Cuando termine, consulta el ID de la VPC y los endpoints de RDS:
+This step creates AWS resources and may incur charges. Terraform checks the role's creation permissions during `apply`. When it finishes, view the VPC ID and the RDS endpoints.
 
 ```powershell
 terraform output
 ```
 
-## 3. Eliminar los recursos de la prueba
+## 3. Delete the test resources
 
-Desde la misma carpeta, con el mismo perfil de AWS y el mismo estado:
+Run these commands from the same directory with the same AWS profile and Terraform state.
 
 ```powershell
 terraform init
@@ -102,12 +102,12 @@ terraform state list
 terraform destroy
 ```
 
-Revisa los recursos registrados y el plan de eliminación. Escribe `yes` cuando Terraform solicite confirmación si la lista coincide con los recursos de QA que quieres borrar. Al terminar, vuelve a ejecutar `terraform state list`. Si la eliminación se completó, la lista quedará vacía.
+Review the resources in state and the destruction plan. If the plan matches the QA resources you want to remove, type `yes` when Terraform asks for confirmation. Run `terraform state list` again after Terraform finishes. An empty list confirms that the state no longer contains any managed resources.
 
-RDS guarda un snapshot final por base antes de eliminarla. Los snapshots quedan en AWS y pueden generar cargos. Si repites el ciclo de creación y eliminación, un snapshot previo con el mismo identificador final puede impedir el siguiente `destroy`.
+RDS saves a final snapshot for each database before deleting it. Those snapshots remain in AWS and may incur charges. If you repeat the create and destroy cycle, a snapshot with the same final identifier can block the next `destroy`.
 
-## Estado local y GitHub Actions
+## Local state and GitHub Actions
 
-Conserva `terraform.tfstate` para gestionar o eliminar los recursos de esta prueba. El `.gitignore` en la raíz del repositorio excluye el estado local, los planes guardados, los archivos `.tfvars` y la carpeta generada `.terraform/`. Incluye `environments/qa/.terraform.lock.hcl` en Git para que todos usen la misma versión del proveedor de AWS.
+Keep `terraform.tfstate` to manage or delete resources from this test. The root `.gitignore` excludes local state, saved plans, `.tfvars` files, and the generated `.terraform/` directory. Commit `environments/qa/.terraform.lock.hcl` so everyone uses the same AWS provider version.
 
-Antes de desplegar desde GitHub Actions, configura un backend remoto compartido con bloqueo y migra el estado si ya creaste recursos desde tu máquina.
+Before deploying from GitHub Actions, configure a shared remote backend with locking. If you already created resources locally, migrate the existing state to that backend.
