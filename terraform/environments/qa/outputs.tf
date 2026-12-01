@@ -21,3 +21,11 @@ output "backend_repository_urls" {
 output "backend_instances" {
   value = try(module.backend[0].instances, {})
 }
+
+output "api_base_url" {
+  value = try("http://${module.ingress[0].alb_dns_name}", null)
+}
+
+output "backend_target_groups" {
+  value = try(module.ingress[0].target_group_arns, {})
+}

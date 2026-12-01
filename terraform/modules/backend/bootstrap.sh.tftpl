@@ -5,6 +5,7 @@ service='${service}'
 region='${region}'
 image='${image}'
 port='${port}'
+cors_allowed_origins='${auth_cors_allowed_origins}'
 
 retry() {
     local attempt
@@ -47,6 +48,10 @@ umask 077
     printf 'SPRING_DATASOURCE_USERNAME=%s\n' "$database_user"
     printf 'SPRING_DATASOURCE_PASSWORD=%s\n' "$database_password"
     printf 'PATIENTS_AUTH_SERVICE_KEY=%s\n' "$service_key"
+
+    if [[ "$service" == 'ms-auth' && -n "$cors_allowed_origins" ]]; then
+        printf 'AUTH_CORS_ALLOWED_ORIGINS=%s\n' "$cors_allowed_origins"
+    fi
 
     if [[ "$service" == 'ms-patients' ]]; then
         printf 'PATIENTS_PORT=%s\n' "$port"

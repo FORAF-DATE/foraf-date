@@ -54,3 +54,15 @@ variable "repositories" {
     repository_url = string
   }))
 }
+
+variable "auth_cors_allowed_origins" {
+  description = "Origins allowed to call ms-auth from a browser. Empty leaves CORS disabled."
+  type        = list(string)
+  default     = []
+}
+
+variable "instance_profile_name" {
+  description = "Existing EC2 instance profile attached to backend instances. The Learner Lab provides LabInstanceProfile."
+  type        = string
+  default     = "LabInstanceProfile"
+}

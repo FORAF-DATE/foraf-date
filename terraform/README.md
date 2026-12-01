@@ -1,8 +1,10 @@
 # Terraform for foraf-date-qa
 
-The QA environment is defined in `environments/qa/`. It creates a VPC in `us-east-1`, two isolated database subnets, two private application subnets, and two private RDS PostgreSQL `16.16` instances for `ms_auth` and `ms_patients`. Each database accepts TCP port `5432` from its corresponding application's security group. RDS manages the master passwords in AWS Secrets Manager.
+The QA environment is defined in `environments/qa/`. It creates a VPC in `us-east-1`, two isolated database subnets, two private application subnets, two public subnets, and two private RDS PostgreSQL `16.16` instances for `ms_auth` and `ms_patients`. Each database accepts TCP port `5432` from its corresponding application's security group. RDS manages the master passwords in AWS Secrets Manager.
 
-The application subnets are named `foraf-date-qa-private-app-subnet-1` and `foraf-date-qa-private-app-subnet-2`. Their route table has no internet route. Terraform also creates two ECR repositories. After the images are published, you can enable two private EC2 instances with VPC endpoints for ECR, Secrets Manager, and S3.
+The application subnets are named `foraf-date-qa-private-app-subnet-1` and `foraf-date-qa-private-app-subnet-2`. Their route table has no internet route. Terraform also creates two ECR repositories. After the images are published, you can enable two private EC2 instances with VPC endpoints for ECR, Secrets Manager, and S3, plus an internet-facing Application Load Balancer and a WAF in the public subnets.
+
+The load balancer listens on HTTP port `80` and routes by path: `/api/patients*` to `ms-patients` on `8081` and `/api/auth*` to `ms-auth` on `8080`. Any other path returns `404`. This matches the same-origin `/api/auth` and `/api/patients` paths used by the web client, so CORS stays disabled unless the SPA is served from a different origin.
 
 ## Directory structure
 
@@ -10,17 +12,19 @@ The application subnets are named `foraf-date-qa-private-app-subnet-1` and `fora
 terraform/
 |-- environments/
 |   `-- qa/
-|       |-- backend.tf       # ECR repositories and optional EC2 deployment
+|       |-- backend.tf       # ECR repositories, optional EC2 deployment, and ALB ingress
 |       |-- main.tf          # QA configuration and module calls
 |       |-- moved.tf         # Migrates resource addresses from the previous layout
-|       |-- outputs.tf       # VPC ID and RDS connection details
+|       |-- outputs.tf       # VPC ID, RDS details, instance IDs, and API URL
 |       |-- providers.tf     # AWS provider and allowed account
 |       `-- variables.tf     # Region, account, instance class, and PostgreSQL version
 |-- modules/
-|   |-- backend/            # Private EC2, VPC endpoints, and instance roles
+|   |-- backend/            # Private EC2, VPC endpoints, and secrets
 |   |-- database/           # RDS, DB subnet group, and security groups
-|   `-- network/            # VPC, isolated subnets, and route tables
+|   |-- ingress/            # Public ALB, target groups, path routing, and WAF
+|   `-- network/            # VPC, isolated and public subnets, and route tables
 `-- scripts/
+    |-- images.sh           # Builds and pushes both backend images to ECR
     |-- start.sh            # Initializes Terraform, generates a plan, and offers to apply it
     `-- destroy.sh          # Initializes Terraform and shows the destruction plan
 ```
@@ -84,54 +88,57 @@ If the query returns no options, verify a compatible class and pass `"-var=db_in
 terraform plan "-out=qa.tfplan"
 ```
 
-With empty state and backend compute disabled, the first plan should show `24 to add, 0 to change, 0 to destroy`. Verify that it includes a new VPC, four subnets, two ECR repositories, and two RDS instances with `publicly_accessible = false`. If QA already contains the original VPC and RDS resources in Terraform state, verify that the plan adds the missing resources without replacing the existing ones. If the plan matches, apply the saved plan.
+With empty state and backend compute disabled, the first plan should show `31 to add, 0 to change, 0 to destroy`. Verify that it includes a new VPC, four subnets, two ECR repositories, and two RDS instances with `publicly_accessible = false`. If QA already contains the original VPC and RDS resources in Terraform state, verify that the plan adds the missing resources without replacing the existing ones. If the plan matches, apply the saved plan.
 
 ```powershell
 terraform apply "qa.tfplan"
 ```
 
-This step creates AWS resources and may incur charges. Terraform checks the role's creation permissions during `apply`. When it finishes, view the VPC ID and the RDS endpoints.
+This step creates AWS resources and may incur charges. Terraform does not create IAM roles; EC2 instances use the existing `LabInstanceProfile`. When it finishes, view the VPC ID and the RDS endpoints.
 
 ```powershell
 terraform output
 ```
 
-## 3. Publish images and enable private EC2
+## 3. Publish images and deploy the backend and ingress
 
-Apply the first plan so the ECR repositories exist. From the repository root, use PowerShell with Docker running to build and push both images for the same tag. Stop if a command fails. For a new build, choose a new tag because these repositories use immutable tags.
+Apply the first plan so the ECR repositories exist. With Docker running, build and push both images from the repository root. The script requires Git Bash and the AWS CLI.
 
-```powershell
-$env:AWS_PROFILE = 'default'
-$qaRegistry = '590183758160.dkr.ecr.us-east-1.amazonaws.com'
-$qaTag = 'qa-v1'
-aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin $qaRegistry
-
-$authImage = "$qaRegistry/foraf-date-qa-ms-auth:$qaTag"
-$patientsImage = "$qaRegistry/foraf-date-qa-ms-patients:$qaTag"
-docker build --platform linux/amd64 -f services/ms-auth/Dockerfile -t $authImage .
-docker push $authImage
-docker build --platform linux/amd64 -f services/ms-patients/Dockerfile -t $patientsImage .
-docker push $patientsImage
+```bash
+bash terraform/scripts/images.sh qa-v1 --write-tfvars
 ```
 
-Save the image tag in a local Terraform variables file so future plans keep compute enabled. After both pushes succeed, run these commands from the repository root:
+The tag is required and must be new for every build because the repositories use immutable tags. `--write-tfvars` writes `terraform/environments/qa/backend.auto.tfvars` with both services, which enables the EC2 instances and the ALB. Without it, the images are pushed but the backend and ingress modules stay disabled.
 
-```powershell
-Set-Location terraform/environments/qa
-@"
-backend_image_tags = {
-  ms-auth     = "$qaTag"
-  ms-patients = "$qaTag"
-}
-"@ | Set-Content -Encoding ascii backend.auto.tfvars
-terraform plan "-out=backend.tfplan"
+Review and apply the backend plan:
+
+```bash
+terraform -chdir=terraform/environments/qa plan -out=backend.tfplan
+terraform -chdir=terraform/environments/qa apply backend.tfplan
 ```
 
-Review the plan. It should add one EC2 instance per service in the existing private application subnets, the private VPC endpoints, and the roles and secret needed for startup. Apply and check the instance IDs:
+The plan should add one EC2 instance per service in the existing private application subnets, the private VPC endpoints, the shared secret, the public subnets, the internet gateway, the ALB with two target groups, and the WAF. Instances use the existing `LabInstanceProfile`; Terraform does not create IAM roles. If the Learner Lab identity cannot create the internet gateway, load balancer, or WAF, Terraform stops; there is no partial fallback.
 
-```powershell
-terraform apply "backend.tfplan"
-terraform output backend_instances
+View the public API address and the instance IDs:
+
+```bash
+terraform -chdir=terraform/environments/qa output api_base_url
+terraform -chdir=terraform/environments/qa output backend_instances
+```
+
+Wait for both target groups to report healthy, replacing each ARN from the output:
+
+```bash
+terraform -chdir=terraform/environments/qa output -json backend_target_groups
+aws elbv2 describe-target-health --region us-east-1 --target-group-arn TARGET_GROUP_ARN \
+    --query "TargetHealthDescriptions[].TargetHealth.State" --output text
+```
+
+Then confirm that the load balancer reaches each service. Without a token both calls return `401`, which proves the path rules and the services respond; any other status means the route or the backend is unhealthy. The ALB health checks call `/actuator/health` directly on each target port, so that path is not exposed through the public listener.
+
+```bash
+curl -i "$(terraform -chdir=terraform/environments/qa output -raw api_base_url)/api/auth/patients/me"
+curl -i "$(terraform -chdir=terraform/environments/qa output -raw api_base_url)/api/patients/me"
 ```
 
 To update one service, build and push just its image with a new tag, then change only that service's entry in `backend.auto.tfvars`. For example, set `ms-auth` to `qa-v2` and keep `ms-patients` at `qa-v1`. Generate a new plan and review any proposed replacements. Existing instances keep their AMI during routine deployments, so a new Amazon Linux release does not trigger an unrelated replacement. Keep both keys in the map. The previous `backend_image_tag` setting still works as a shared default when `backend_image_tags` is absent.
@@ -142,7 +149,7 @@ Use the ID of each instance in the following command. Cloud-init reports when th
 aws ec2 get-console-output --region us-east-1 --instance-id INSTANCE_ID --latest --query Output --output text
 ```
 
-Each instance pulls its image by digest and reads its RDS master's credentials and the shared service key at startup. For this QA test, the containers use the RDS master accounts for Flyway. Relaunch the containers with fresh credentials after RDS rotates them. The Learner Lab role needs permission to create VPC endpoints, EC2 instance roles and profiles, and to pass those roles to EC2. The interface endpoints and EC2 instances can incur charges. Keep `backend.auto.tfvars` alongside the QA state for future plans.
+Each instance pulls its image by digest and reads its RDS master's credentials and the shared service key at startup. For this QA test, the containers use the RDS master accounts for Flyway. Relaunch the containers with fresh credentials after RDS rotates them. Backend instances use the existing `LabInstanceProfile` (backed by `LabRole`); Terraform does not create IAM roles. The Learner Lab identity still needs permission to create VPC endpoints, the internet gateway, load balancer, and WAF. The interface endpoints, EC2 instances, ALB, and WAF can incur charges. Keep `backend.auto.tfvars` alongside the QA state for future plans, but remove it before running `start.sh` from scratch on empty state.
 
 ## 4. Delete the test resources
 
@@ -156,9 +163,9 @@ terraform destroy
 
 Review the resources in state and the destruction plan. If the plan matches the QA resources you want to remove, type `yes` when Terraform asks for confirmation. Run `terraform state list` again after Terraform finishes. An empty list confirms that the state no longer contains any managed resources.
 
-RDS saves a final snapshot for each database before deleting it. Those snapshots remain in AWS and may incur charges. If you repeat the create and destroy cycle, a snapshot with the same final identifier can block the next `destroy`.
+QA sets `skip_final_snapshot = true`, so destroying RDS does not create final snapshots and the next create-and-destroy cycle cannot fail with `DBSnapshotAlreadyExists`. Set `-var="skip_final_snapshot=false"` only if you intentionally need final snapshots; in that case delete them before repeating the cycle.
 
-Destroy also deletes the two QA ECR repositories and their images.
+Destroy also deletes the two QA ECR repositories and their images. After the state is empty, remove `backend.auto.tfvars` before running `start.sh` again, because Terraform auto-loads it and the backend module would try to find images that no longer exist. The file is already ignored by Git.
 
 ## Local state and GitHub Actions
 

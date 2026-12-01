@@ -33,7 +33,7 @@ resource "aws_instance" "backend" {
   private_ip                  = each.key == "ms-auth" ? var.auth_private_ip : null
   associate_public_ip_address = false
   vpc_security_group_ids      = [var.security_groups[each.key]]
-  iam_instance_profile        = aws_iam_instance_profile.backend[each.key].name
+  iam_instance_profile        = var.instance_profile_name
   user_data_replace_on_change = true
 
   lifecycle {
@@ -55,14 +55,15 @@ resource "aws_instance" "backend" {
   }
 
   user_data = templatefile("${path.module}/bootstrap.sh.tftpl", {
-    region            = var.aws_region
-    service           = each.key
-    image             = "${var.repositories[each.key].repository_url}@${data.aws_ecr_image.backend[each.key].image_digest}"
-    registry          = split("/", var.repositories[each.key].repository_url)[0]
-    port              = var.ports[each.key]
-    database          = var.databases[each.key]
-    auth_base_url     = "http://${var.auth_private_ip}:${var.ports["ms-auth"]}"
-    shared_secret_arn = aws_secretsmanager_secret.auth_key.arn
+    region                    = var.aws_region
+    service                   = each.key
+    image                     = "${var.repositories[each.key].repository_url}@${data.aws_ecr_image.backend[each.key].image_digest}"
+    registry                  = split("/", var.repositories[each.key].repository_url)[0]
+    port                      = var.ports[each.key]
+    database                  = var.databases[each.key]
+    auth_base_url             = "http://${var.auth_private_ip}:${var.ports["ms-auth"]}"
+    shared_secret_arn         = aws_secretsmanager_secret.auth_key.arn
+    auth_cors_allowed_origins = join(",", var.auth_cors_allowed_origins)
   })
 
   tags = {
@@ -70,7 +71,6 @@ resource "aws_instance" "backend" {
   }
 
   depends_on = [
-    aws_iam_role_policy.backend,
     aws_secretsmanager_secret_version.auth_key,
     aws_vpc_endpoint.interface,
     aws_vpc_security_group_ingress_rule.endpoint_from_backend,

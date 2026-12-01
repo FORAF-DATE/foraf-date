@@ -61,3 +61,15 @@ variable "backend_instance_type" {
   type        = string
   default     = "t3.micro"
 }
+
+variable "auth_cors_allowed_origins" {
+  description = "Origins allowed to call ms-auth from a browser. Empty leaves CORS disabled."
+  type        = list(string)
+  default     = []
+}
+
+variable "backend_instance_profile_name" {
+  description = "Existing EC2 instance profile for backend instances. The Learner Lab provides LabInstanceProfile."
+  type        = string
+  default     = "LabInstanceProfile"
+}

@@ -84,3 +84,45 @@ resource "aws_security_group" "application" {
     Name = "${var.name}-${each.key}-app-sg"
   }
 }
+
+resource "aws_internet_gateway" "public" {
+  vpc_id = aws_vpc.qa.id
+
+  tags = {
+    Name = "${var.name}-igw"
+  }
+}
+
+resource "aws_subnet" "public" {
+  count = 2
+
+  vpc_id                  = aws_vpc.qa.id
+  availability_zone       = sort(data.aws_availability_zones.available.names)[count.index]
+  cidr_block              = cidrsubnet(aws_vpc.qa.cidr_block, 8, count.index + 4)
+  map_public_ip_on_launch = false
+
+  tags = {
+    Name = "${var.name}-public-subnet-${count.index + 1}"
+  }
+}
+
+resource "aws_route_table" "public" {
+  vpc_id = aws_vpc.qa.id
+
+  tags = {
+    Name = "${var.name}-public-routes"
+  }
+}
+
+resource "aws_route" "public_default" {
+  route_table_id         = aws_route_table.public.id
+  destination_cidr_block = "0.0.0.0/0"
+  gateway_id             = aws_internet_gateway.public.id
+}
+
+resource "aws_route_table_association" "public" {
+  count = length(aws_subnet.public)
+
+  subnet_id      = aws_subnet.public[count.index].id
+  route_table_id = aws_route_table.public.id
+}

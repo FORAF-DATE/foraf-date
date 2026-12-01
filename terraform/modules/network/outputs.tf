@@ -16,6 +16,11 @@ output "application_subnet_cidrs" {
   value = aws_subnet.application[*].cidr_block
 }
 
+output "public_subnet_ids" {
+  value      = aws_subnet.public[*].id
+  depends_on = [aws_route_table_association.public]
+}
+
 output "application_route_table_id" {
   value = aws_route_table.application.id
 }
