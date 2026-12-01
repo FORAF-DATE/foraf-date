@@ -34,3 +34,11 @@ clients/android/app/src/main/assets/capacitor.plugins.json
 clients/android/app/src/main/res/xml/config.xml
 *.jks
 *.keystore
+
+# Terraform
+/terraform/**/.terraform/
+/terraform/**/*.tfstate
+/terraform/**/*.tfstate.*
+/terraform/**/*.tfplan
+/terraform/**/*.tfvars
+/terraform/**/*.tfvars.json

@@ -1,2 +1,3 @@
 tests/load/ms-auth/run-k6.sh text eol=lf
 tests/load/ms-patients/run-k6.sh text eol=lf
+terraform/scripts/*.sh text eol=lf
