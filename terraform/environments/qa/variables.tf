@@ -21,3 +21,37 @@ variable "postgres_version" {
   type        = string
   default     = "16.16"
 }
+
+variable "backend_image_tag" {
+  description = "Legacy shared image tag. Used only when backend_image_tags is null."
+  type        = string
+  default     = null
+  nullable    = true
+
+  validation {
+    condition     = var.backend_image_tag == null ? true : can(regex("^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$", var.backend_image_tag))
+    error_message = "The backend image tag must be a valid Docker tag."
+  }
+}
+
+variable "backend_image_tags" {
+  description = "Published ECR tags by backend service. Leave both image tag variables null to stage ECR without EC2."
+  type        = map(string)
+  default     = null
+
+  validation {
+    condition = var.backend_image_tags == null ? true : (
+      toset(keys(var.backend_image_tags)) == toset(keys(local.backend_ports)) &&
+      alltrue([
+        for tag in values(var.backend_image_tags) : can(regex("^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$", tag))
+      ])
+    )
+    error_message = "Provide a valid Docker tag for each backend service (ms-auth and ms-patients)."
+  }
+}
+
+variable "backend_instance_type" {
+  description = "x86_64 EC2 type for each QA backend service."
+  type        = string
+  default     = "t3.micro"
+}

@@ -8,4 +8,9 @@ output "databases" {
       master_secret_arn = database.master_user_secret[0].secret_arn
     }
   }
+
+  depends_on = [
+    aws_vpc_security_group_ingress_rule.database_from_application,
+    aws_vpc_security_group_egress_rule.application_to_database,
+  ]
 }

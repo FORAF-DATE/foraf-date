@@ -14,6 +14,10 @@ variable "databases" {
   type = map(string)
 }
 
+variable "application_security_group_ids" {
+  type = map(string)
+}
+
 variable "db_instance_class" {
   type = string
 }

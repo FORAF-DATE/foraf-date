@@ -5,3 +5,7 @@ variable "name" {
 variable "vpc_cidr" {
   type = string
 }
+
+variable "application_services" {
+  type = set(string)
+}
