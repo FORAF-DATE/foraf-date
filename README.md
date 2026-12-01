@@ -490,6 +490,25 @@ npm install
 npm start
 ```
 
+### Windows installer
+
+On Windows, build the x64 installer (`.exe`) with:
+
+```powershell
+npm --prefix .\clients\desktop run build:installer
+```
+
+The installer is written to `clients/desktop/release/` as `FORAF-DATE-Desktop-Setup-<version>-x64.exe`. It uses NSIS and does not invoke WiX. The installer is currently unsigned, so Windows may show an unknown-publisher warning. After uploading it to S3, the website can link directly to its HTTPS S3 object URL to download it.
+
+From the repository root, confirm the installer exists and open it with:
+
+```powershell
+Get-Item '.\clients\desktop\release\FORAF-DATE-Desktop-Setup-0.1.0-x64.exe'
+Start-Process '.\clients\desktop\release\FORAF-DATE-Desktop-Setup-0.1.0-x64.exe'
+```
+
+If the version changes, use the matching version in the filename.
+
 For live development with hot-module replacement (HMR), start the Vite dev server and then run the Electron launcher:
 
 ```bash
@@ -543,6 +562,7 @@ Internal staff accounts authenticate against `POST /api/auth/staff/login`. The s
 | `npm run dev` | Start the Vite renderer dev server on port 5174 |
 | `npm run electron:start` | Launch Electron runtime |
 | `npm run build` | Build production renderer bundle (`dist/`) and Electron main process (`dist-electron/`) |
+| `npm run build:installer` | Build the Windows x64 NSIS installer in `release/` |
 | `npm test` | Run Vitest and Testing Library test suite (24 tests) |
 | `npm run typecheck` | Run TypeScript type checks across renderer and Electron process |
 

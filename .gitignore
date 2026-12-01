@@ -27,6 +27,7 @@ playwright/.cache/
 clients/android/app/build/
 clients/android/build/
 clients/android/.gradle/
+clients/desktop/release/
 clients/android/local.properties
 clients/android/app/src/main/assets/public/
 clients/android/app/src/main/assets/capacitor.config.json
