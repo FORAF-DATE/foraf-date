@@ -23,6 +23,7 @@ module "database" {
   subnet_ids                     = module.network.database_subnet_ids
   db_instance_class              = var.db_instance_class
   postgres_version               = var.postgres_version
+  skip_final_snapshot            = var.skip_final_snapshot
   databases                      = local.databases
   application_security_group_ids = module.network.application_security_group_ids
 }

@@ -25,3 +25,9 @@ variable "db_instance_class" {
 variable "postgres_version" {
   type = string
 }
+
+variable "skip_final_snapshot" {
+  description = "Si es true, no se crea snapshot final al destruir las RDS."
+  type        = bool
+  default     = true
+}

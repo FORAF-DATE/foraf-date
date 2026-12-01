@@ -22,6 +22,12 @@ variable "postgres_version" {
   default     = "16.16"
 }
 
+variable "skip_final_snapshot" {
+  description = "Evita snapshots finales al destruir las RDS en QA."
+  type        = bool
+  default     = true
+}
+
 variable "backend_image_tag" {
   description = "Legacy shared image tag. Used only when backend_image_tags is null."
   type        = string
