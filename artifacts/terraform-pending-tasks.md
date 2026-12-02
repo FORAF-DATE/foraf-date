@@ -10,10 +10,10 @@
 
 ## Pending before public release
 
-- [x] **Prepare static frontend delivery.** Add a standalone Terraform environment for a private S3 bucket and CloudFront SPA/download distribution, plus a local build-and-publish script. This is code only; it has not been applied and creates no resources yet.
-- [ ] **Reconnect the API.** The backend and ALB were destroyed. Deploy them again and configure an API origin/path behavior before expecting login, registration, or patient operations to work from the static front.
-- [ ] **Add a domain and TLS.** Configure the Route 53 records and ACM certificate, serve the public client over HTTPS, and redirect HTTP to HTTPS while preserving same-origin API routing.
-- [ ] **Prepare release clients.** Sign the Android APK/AAB and Windows installer, publish versioned artifacts, and add or distribute their CloudFront download links. Current builds are local QA/debug or unsigned artifacts.
+- [x] **Deploy the QA static frontend to S3.** Publish the web app, debug APK, and unsigned Windows installer in the public `foraf-date-qa` S3 website bucket. The endpoint is HTTP-only and no CloudFront distribution is deployed.
+- [ ] **Reconnect the API.** The backend and ALB were destroyed. Deploy them again and provide a secure API path; S3 website hosting does not proxy API requests, and patient-profile requests currently assume same-origin `/api/patients`.
+- [ ] **Add HTTPS for public release.** S3 website endpoints only support HTTP. Select an HTTPS delivery layer and domain before enabling PWA/service-worker use or collecting real credentials.
+- [ ] **Prepare release clients.** Sign the Android APK/AAB and Windows installer, then publish versioned release artifacts. Current APK is a debug build and the Windows installer is unsigned.
 
 ## Pending before team or production use
 

@@ -3,21 +3,17 @@ output "aws_region" {
 }
 
 output "site_bucket_name" {
-  value = aws_s3_bucket.site.id
-}
-
-output "cloudfront_distribution_id" {
-  value = aws_cloudfront_distribution.site.id
+  value = var.site_bucket_name
 }
 
 output "site_url" {
-  value = "https://${aws_cloudfront_distribution.site.domain_name}"
+  value = "http://${aws_s3_bucket_website_configuration.site.website_endpoint}"
 }
 
 output "android_download_url_prefix" {
-  value = "https://${aws_cloudfront_distribution.site.domain_name}/downloads/android/"
+  value = "http://${aws_s3_bucket_website_configuration.site.website_endpoint}/downloads/android/"
 }
 
 output "desktop_download_url_prefix" {
-  value = "https://${aws_cloudfront_distribution.site.domain_name}/downloads/desktop/"
+  value = "http://${aws_s3_bucket_website_configuration.site.website_endpoint}/downloads/desktop/"
 }

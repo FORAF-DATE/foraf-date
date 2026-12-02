@@ -25,12 +25,10 @@ if ($LASTEXITCODE -ne 0) {
 
 $outputs = $terraformOutput | ConvertFrom-Json
 $bucketName = [string]$outputs.site_bucket_name.value
-$distributionId = [string]$outputs.cloudfront_distribution_id.value
 $siteUrl = ([string]$outputs.site_url.value).TrimEnd("/")
 $region = [string]$outputs.aws_region.value
 
 if ([string]::IsNullOrWhiteSpace($bucketName) -or
-    [string]::IsNullOrWhiteSpace($distributionId) -or
     [string]::IsNullOrWhiteSpace($siteUrl)) {
     throw "Frontend Terraform outputs are incomplete."
 }
@@ -76,6 +74,7 @@ if (-not (Test-Path -LiteralPath $distDirectory)) {
 & aws s3 sync $distDirectory "s3://$bucketName/" `
     --delete `
     --exclude "downloads/*" `
+    --cache-control "no-cache" `
     --region $region `
     --no-cli-pager
 if ($LASTEXITCODE -ne 0) {
@@ -107,16 +106,6 @@ if ($desktopPath) {
         throw "Could not upload the desktop installer to S3."
     }
     $downloadUrls += "$siteUrl/$key"
-}
-
-& aws cloudfront create-invalidation `
-    --distribution-id $distributionId `
-    --paths "/*" `
-    --query "Invalidation.Id" `
-    --output text `
-    --no-cli-pager
-if ($LASTEXITCODE -ne 0) {
-    throw "Files were uploaded, but CloudFront cache invalidation failed."
 }
 
 Write-Output "Web site: $siteUrl"
