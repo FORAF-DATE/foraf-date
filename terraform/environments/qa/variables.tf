@@ -73,3 +73,56 @@ variable "backend_instance_profile_name" {
   type        = string
   default     = "LabInstanceProfile"
 }
+
+variable "n8n_enabled" {
+  description = "Deploy QA n8n and enable the MS-Patients welcome-email webhook."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = var.n8n_enabled ? (var.backend_image_tags != null || var.backend_image_tag != null) : true
+    error_message = "Enable n8n only when backend image tags are configured."
+  }
+}
+
+variable "n8n_instance_type" {
+  description = "EC2 instance type for the QA n8n service."
+  type        = string
+  default     = "t3.micro"
+}
+
+variable "n8n_gmail_sender_email" {
+  description = "Gmail address used by the QA n8n welcome-email workflow."
+  type        = string
+  default     = null
+  nullable    = true
+
+  validation {
+    condition     = var.n8n_enabled ? can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.n8n_gmail_sender_email)) : true
+    error_message = "Set a valid n8n_gmail_sender_email when n8n is enabled."
+  }
+}
+
+variable "n8n_gmail_app_password" {
+  description = "Gmail app password stored as a write-only Secrets Manager value."
+  type        = string
+  default     = null
+  nullable    = true
+  sensitive   = true
+
+  validation {
+    condition     = var.n8n_enabled ? can(regex("\\S", var.n8n_gmail_app_password)) : true
+    error_message = "Set n8n_gmail_app_password when n8n is enabled."
+  }
+}
+
+variable "n8n_credentials_version" {
+  description = "Increment to write rotated n8n Gmail credentials or webhook token to Secrets Manager."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.n8n_credentials_version >= 1
+    error_message = "n8n_credentials_version must be at least 1."
+  }
+}

@@ -66,3 +66,34 @@ variable "instance_profile_name" {
   type        = string
   default     = "LabInstanceProfile"
 }
+
+variable "webhook_enabled" {
+  description = "Enable the Patients-to-n8n welcome email webhook."
+  type        = bool
+  default     = false
+}
+
+variable "webhook_url" {
+  description = "Private n8n webhook URL used by MS-Patients."
+  type        = string
+  default     = ""
+}
+
+variable "webhook_runtime_secret_arn" {
+  description = "Secrets Manager secret ARN containing the n8n webhook token."
+  type        = string
+  default     = ""
+}
+
+variable "webhook_secret_version" {
+  description = "Version marker that refreshes backend instances after n8n secret rotation."
+  type        = number
+  default     = 0
+}
+
+variable "n8n_security_group_id" {
+  description = "Optional n8n security group for MS-Patients egress."
+  type        = string
+  default     = null
+  nullable    = true
+}

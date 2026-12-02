@@ -36,7 +36,20 @@ fs.writeFileSync("/tmp/foraf-credentials.json", JSON.stringify(credentials));
 
 n8n import:credentials --input=/tmp/foraf-credentials.json
 rm -f /tmp/foraf-credentials.json
-n8n import:workflow --input=/n8n-import/patient-welcome-email-workflow.json
+
+node -e '
+const fs = require("fs");
+const workflow = JSON.parse(fs.readFileSync("/n8n-import/patient-welcome-email-workflow.json", "utf8"));
+const emailNode = workflow.nodes.find((node) => node.id === "send-welcome-email");
+if (!emailNode) {
+  throw new Error("The n8n welcome workflow has no send-welcome-email node");
+}
+emailNode.parameters.fromEmail = process.env.GMAIL_SENDER_EMAIL;
+fs.writeFileSync("/tmp/foraf-patient-welcome-email-workflow.json", JSON.stringify(workflow));
+'
+
+n8n import:workflow --input=/tmp/foraf-patient-welcome-email-workflow.json
+rm -f /tmp/foraf-patient-welcome-email-workflow.json
 n8n publish:workflow --id=forafPatientWelcomeEmail
 
 exec n8n

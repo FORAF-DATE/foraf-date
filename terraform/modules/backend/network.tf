@@ -48,6 +48,20 @@ resource "aws_vpc_security_group_ingress_rule" "endpoint_from_backend" {
   }
 }
 
+resource "aws_vpc_security_group_ingress_rule" "endpoint_from_n8n" {
+  count = var.webhook_enabled ? 1 : 0
+
+  security_group_id            = aws_security_group.endpoints.id
+  referenced_security_group_id = var.n8n_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+
+  tags = {
+    Name = "${var.name}-n8n-endpoint-ingress"
+  }
+}
+
 resource "aws_vpc_security_group_egress_rule" "backend_to_endpoint" {
   for_each = local.services
 
@@ -97,5 +111,19 @@ resource "aws_vpc_security_group_egress_rule" "patients_to_auth" {
 
   tags = {
     Name = "${var.name}-patients-to-auth"
+  }
+}
+
+resource "aws_vpc_security_group_egress_rule" "patients_to_n8n" {
+  count = var.webhook_enabled ? 1 : 0
+
+  security_group_id            = var.security_groups["ms-patients"]
+  referenced_security_group_id = var.n8n_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 5678
+  to_port                      = 5678
+
+  tags = {
+    Name = "${var.name}-patients-to-n8n"
   }
 }

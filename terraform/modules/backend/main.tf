@@ -55,15 +55,19 @@ resource "aws_instance" "backend" {
   }
 
   user_data = templatefile("${path.module}/bootstrap.sh.tftpl", {
-    region                    = var.aws_region
-    service                   = each.key
-    image                     = "${var.repositories[each.key].repository_url}@${data.aws_ecr_image.backend[each.key].image_digest}"
-    registry                  = split("/", var.repositories[each.key].repository_url)[0]
-    port                      = var.ports[each.key]
-    database                  = var.databases[each.key]
-    auth_base_url             = "http://${var.auth_private_ip}:${var.ports["ms-auth"]}"
-    shared_secret_arn         = aws_secretsmanager_secret.auth_key.arn
-    auth_cors_allowed_origins = join(",", var.auth_cors_allowed_origins)
+    region                     = var.aws_region
+    service                    = each.key
+    image                      = "${var.repositories[each.key].repository_url}@${data.aws_ecr_image.backend[each.key].image_digest}"
+    registry                   = split("/", var.repositories[each.key].repository_url)[0]
+    port                       = var.ports[each.key]
+    database                   = var.databases[each.key]
+    auth_base_url              = "http://${var.auth_private_ip}:${var.ports["ms-auth"]}"
+    shared_secret_arn          = aws_secretsmanager_secret.auth_key.arn
+    auth_cors_allowed_origins  = join(",", var.auth_cors_allowed_origins)
+    webhook_enabled            = each.key == "ms-patients" && var.webhook_enabled
+    webhook_url                = each.key == "ms-patients" ? var.webhook_url : ""
+    webhook_runtime_secret_arn = each.key == "ms-patients" ? var.webhook_runtime_secret_arn : ""
+    webhook_secret_version     = each.key == "ms-patients" ? var.webhook_secret_version : 0
   })
 
   tags = {
@@ -74,9 +78,11 @@ resource "aws_instance" "backend" {
     aws_secretsmanager_secret_version.auth_key,
     aws_vpc_endpoint.interface,
     aws_vpc_security_group_ingress_rule.endpoint_from_backend,
+    aws_vpc_security_group_ingress_rule.endpoint_from_n8n,
     aws_vpc_security_group_egress_rule.backend_to_endpoint,
     aws_vpc_security_group_egress_rule.backend_to_s3,
     aws_vpc_security_group_ingress_rule.auth_from_patients,
     aws_vpc_security_group_egress_rule.patients_to_auth,
+    aws_vpc_security_group_egress_rule.patients_to_n8n,
   ]
 }

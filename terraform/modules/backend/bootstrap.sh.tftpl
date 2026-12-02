@@ -5,6 +5,7 @@ service='${service}'
 region='${region}'
 image='${image}'
 port='${port}'
+webhook_secret_version='${webhook_secret_version}'
 cors_allowed_origins='${auth_cors_allowed_origins}'
 
 retry() {
@@ -54,9 +55,18 @@ umask 077
     fi
 
     if [[ "$service" == 'ms-patients' ]]; then
+        : "$webhook_secret_version"
         printf 'PATIENTS_PORT=%s\n' "$port"
         printf 'PATIENTS_AUTH_BASE_URL=%s\n' '${auth_base_url}'
-        printf '%s\n' 'PATIENTS_WEBHOOK_ENABLED=false'
+        if [[ '${webhook_enabled}' == 'true' ]]; then
+            webhook_secret=$(retry read_secret '${webhook_runtime_secret_arn}')
+            webhook_token=$(jq -er '.patients_webhook_token' <<< "$webhook_secret")
+            printf '%s\n' 'PATIENTS_WEBHOOK_ENABLED=true'
+            printf 'PATIENTS_WEBHOOK_URL=%s\n' '${webhook_url}'
+            printf 'PATIENTS_WEBHOOK_TOKEN=%s\n' "$webhook_token"
+        else
+            printf '%s\n' 'PATIENTS_WEBHOOK_ENABLED=false'
+        fi
     fi
 } > "$work_dir/env"
 

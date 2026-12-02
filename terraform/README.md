@@ -22,6 +22,7 @@ terraform/
 |   |-- backend/            # Private EC2, VPC endpoints, and secrets
 |   |-- database/           # RDS, DB subnet group, and security groups
 |   |-- ingress/            # Public ALB, target groups, path routing, and WAF
+|   |-- n8n/                # Optional public-subnet EC2 host with private-only webhook access
 |   `-- network/            # VPC, isolated and public subnets, and route tables
 `-- scripts/
     |-- images.sh           # Builds and pushes both backend images to ECR
@@ -29,7 +30,7 @@ terraform/
     `-- destroy.sh          # Initializes Terraform and shows the destruction plan
 ```
 
-Each module contains `main.tf`, `variables.tf`, and `outputs.tf`. If you applied the previous configuration, keep the existing state in `environments/qa/` and generate a new plan. The `moved` blocks map resources in state to their new module addresses. Verify that the plan shows no replacements from the directory changes.
+Each module separates its resources into Terraform files by concern. If you applied the previous configuration, keep the existing state in `environments/qa/` and generate a new plan. The `moved` blocks map resources in state to their new module addresses. Verify that the plan shows no replacements from the directory changes.
 
 Each Terraform-managed resource that supports tags has a descriptive `Name` starting with `foraf-date-qa`. The subnets are named `foraf-date-qa-private-db-subnet-1` and `foraf-date-qa-private-db-subnet-2`. The route table, RDS subnet group, and security groups have names that describe their roles. Subnet-to-route-table associations are identified by the IDs of the resources they connect.
 
@@ -118,6 +119,20 @@ terraform -chdir=terraform/environments/qa apply backend.tfplan
 ```
 
 The plan should add one EC2 instance per service in the existing private application subnets, the private VPC endpoints, the shared secret, the public subnets, the internet gateway, the ALB with two target groups, and the WAF. Instances use the existing `LabInstanceProfile`; Terraform does not create IAM roles. If the Learner Lab identity cannot create the internet gateway, load balancer, or WAF, Terraform stops; there is no partial fallback.
+
+### Optional n8n welcome-email integration
+
+n8n is disabled by default. To enable it, first configure `backend_image_tags` as above, then add these values to the ignored `environments/qa/backend.auto.tfvars` file. Keep the Gmail app password private; do not commit or share the file.
+
+```hcl
+n8n_enabled            = true
+n8n_gmail_sender_email = "your-sender@gmail.com"
+n8n_gmail_app_password = "your-gmail-app-password"
+```
+
+The plan adds a `t3.micro` EC2 instance with a public IPv4 address in a public subnet, so it can pull the n8n image and send mail through Gmail SMTP on port `465`. Its security group has **no internet-facing ingress**: TCP `5678` is accepted only from `ms-patients`, and egress is limited to HTTPS `443` and SMTP `465`. The n8n editor is not exposed publicly. Terraform uses the existing `LabInstanceProfile`, which must permit `secretsmanager:GetSecretValue` for the n8n runtime secret.
+
+The Gmail app password and a generated webhook token are written to Secrets Manager using Terraform's write-only secret-version argument; they are not stored in Terraform state. The local tfvars file still contains the Gmail app password, so protect it and retain it for future plans. Increment `n8n_credentials_version` when rotating the Gmail app password; doing so also rotates the webhook token and replaces the QA backend and n8n instances so they reload the matching values. The n8n workflow and credentials are imported again at startup, but its local execution history is lost when that instance is replaced. Leave `n8n_enabled = false` to avoid creating the n8n instance and its secret. The EC2 instance, public IPv4 address, EBS storage, Secrets Manager secret, and outbound data can incur charges. The integration is optional; when enabled in `backend.auto.tfvars`, Terraform creates these resources after you review and apply the plan.
 
 View the public API address and the instance IDs:
 

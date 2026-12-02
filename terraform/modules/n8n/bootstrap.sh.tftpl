@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+region='${region}'
+private_ip='${private_ip}'
+runtime_secret_arn='${runtime_secret_arn}'
+credentials_version='${credentials_version}'
+state_dir='/opt/${name}/n8n'
+
+retry() {
+    local attempt
+    for attempt in {1..12}; do
+        if "$@"; then return 0; fi
+        sleep 10
+    done
+    return 1
+}
+
+retry dnf -y install docker jq
+systemctl enable --now docker
+retry docker pull n8nio/n8n:2.49.9
+: "$credentials_version"
+
+runtime_secret=$(retry aws secretsmanager get-secret-value --region "$region" \
+    --secret-id "$runtime_secret_arn" --query SecretString --output text)
+gmail_sender_email=$(jq -er '.gmail_sender_email' <<< "$runtime_secret")
+gmail_app_password=$(jq -er '.gmail_app_password' <<< "$runtime_secret")
+webhook_token=$(jq -er '.patients_webhook_token' <<< "$runtime_secret")
+unset runtime_secret
+
+install -d -m 0750 "$state_dir/data" "$state_dir/import"
+printf '%s' '${entrypoint_base64}' | base64 --decode > "$state_dir/entrypoint.sh"
+printf '%s' '${workflow_base64}' | base64 --decode > "$state_dir/import/patient-welcome-email-workflow.json"
+chmod 0555 "$state_dir/entrypoint.sh"
+chmod 0444 "$state_dir/import/patient-welcome-email-workflow.json"
+chown -R 1000:1000 "$state_dir/data" "$state_dir/import"
+
+work_dir=$(mktemp -d)
+trap 'rm -f -- "$work_dir/env"; rmdir -- "$work_dir"' EXIT
+umask 077
+cat > "$work_dir/env" <<EOF
+N8N_HOST=$private_ip
+N8N_LISTEN_ADDRESS=0.0.0.0
+N8N_PORT=5678
+N8N_PROTOCOL=http
+N8N_EDITOR_BASE_URL=http://$private_ip:5678/
+N8N_WEBHOOK_URL=http://$private_ip:5678/
+N8N_SECURE_COOKIE=false
+GENERIC_TIMEZONE=America/Guayaquil
+TZ=America/Guayaquil
+PATIENTS_WEBHOOK_TOKEN=$webhook_token
+GMAIL_SENDER_EMAIL=$gmail_sender_email
+GMAIL_APP_PASSWORD=$gmail_app_password
+EOF
+unset gmail_sender_email gmail_app_password webhook_token
+
+docker run --detach --restart unless-stopped --name n8n \
+    --env-file "$work_dir/env" \
+    --publish "$private_ip:5678:5678" \
+    --volume "$state_dir/data:/home/node/.n8n" \
+    --volume "$state_dir/import:/n8n-import:ro" \
+    --volume "$state_dir/entrypoint.sh:/n8n-entrypoint.sh:ro" \
+    --entrypoint /bin/sh \
+    n8nio/n8n:2.49.9 /n8n-entrypoint.sh
+
+if retry curl --fail --silent --output /dev/null "http://$private_ip:5678/healthz"; then
+    printf '%s\n' 'QA n8n is healthy.' | tee /dev/console
+else
+    printf '%s\n' 'QA n8n did not become healthy.' | tee /dev/console >&2
+    exit 1
+fi

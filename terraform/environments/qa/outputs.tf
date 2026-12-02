@@ -22,6 +22,17 @@ output "backend_instances" {
   value = try(module.backend[0].instances, {})
 }
 
+output "n8n_instance" {
+  value = try({
+    id         = module.n8n[0].instance_id
+    private_ip = module.n8n[0].private_ip
+  }, {})
+}
+
+output "n8n_webhook_url" {
+  value = try(module.n8n[0].webhook_url, null)
+}
+
 output "api_base_url" {
   value = try("http://${module.ingress[0].alb_dns_name}", null)
 }
