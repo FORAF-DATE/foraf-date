@@ -20,6 +20,8 @@ docker compose --profile load-test run --rm ms-auth-k6
 docker compose -f compose.yml -f compose.patients-load.yml --profile patients --profile load-test run --rm ms-patients-k6
 ```
 
+**🔗 QA Platforms Available:** [Web](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com) | [Android APK](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/android/app.apk) | [Desktop Installer](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/desktop/installer.exe)
+
 ## Documentation
 
 - [Repository structure](#repository-structure)
@@ -109,7 +111,32 @@ The debug APK is written to `clients\android\app\build\outputs\apk\debug\app-deb
 npm --prefix .\clients\desktop run build:installer
 ```
 
-The x64 installer is generated in `clients\desktop\release\`. It is currently unsigned. These commands build files locally; they do not upload them or create AWS resources. There is currently no frontend S3 bucket, CloudFront distribution, or API backend deployed in AWS. The Terraform frontend environment describes a planned private S3 bucket and CloudFront distribution; it has not been applied.
+The x64 installer is generated in `clients\desktop\release\`. It is currently unsigned. These commands build files locally; they do not upload them or create AWS resources. 
+
+## QA Platform Deployments
+
+The following platforms are currently deployed and available for QA testing:
+
+### 🌐 Web Application (React PWA)
+- **URL:** [http://foraf-date-qa.s3-website-us-east-1.amazonaws.com](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com)
+- **Status:** Public S3 static website, HTTP-only
+- **Note:** Do not enter real credentials as there's no HTTPS or API backend configured
+
+### 📱 Android Application (Capacitor)
+- **APK Download:** [http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/android/app.apk](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/android/app.apk)
+- **Type:** Debug APK for QA testing
+- **Installation:** Download and install on Android devices
+
+### 💻 Desktop Application (Electron)
+- **Installer Download:** [http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/desktop/installer.exe](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/desktop/installer.exe)
+- **Type:** Windows x64 installer (unsigned)
+- **Filename:** FORAF-DATE-Desktop-Setup-0.1.0-x64.exe
+
+**Important Notes:**
+- All deployments are public and HTTP-only with no CloudFront
+- API backend is not part of this deployment (authentication won't work)
+- Do not enter real credentials in the QA environment
+- These are for visual QA testing only
 
 ## MS-Patients
 
@@ -451,7 +478,7 @@ docker compose ps
 
 For a clean-slate verification, run `docker compose down -v` first. The `web` service is published at `http://localhost:4173` (`WEB_PORT=4173` in `.env`); `ms-auth` stays on `8080` and PostgreSQL on `DB_PORT`. All three services should report healthy.
 
-Nginx serves the SPA and proxies same-origin `/api/` requests to `http://ms-auth:8080`, so `VITE_API_BASE_URL=/api/auth` works without CORS. It clears the `Origin` header before proxying; otherwise the Android WebView sends the LAN origin and Spring MVC rejects the request with `403`. `try_files $uri $uri/ /index.html` makes direct navigation and refreshes of `/iniciar-sesion`, `/registro` and `/bienvenida` load the React app; `ProtectedRoute` then redirects to sign-in when no valid token exists. Compose passes `VITE_API_BASE_URL` as a build arg and Vite bakes it into the bundle. For AWS, same-origin API calls will work only after a serving layer routes `/api/auth*` and `/api/patients*` to the ALB. The frontend Terraform environment currently plans private S3 plus CloudFront for static files only; it is not deployed and has no API origin configured. The QA ALB module routes those API paths but currently listens on HTTP port `80`, so configure HTTPS before production. An API on a separate origin requires CORS on MS-Auth and a rebuild with its absolute URL.
+Nginx serves the SPA and proxies same-origin `/api/` requests to `http://ms-auth:8080`, so `VITE_API_BASE_URL=/api/auth` works without CORS. It clears the `Origin` header before proxying; otherwise the Android WebView sends the LAN origin and Spring MVC rejects the request with `403`. `try_files $uri $uri/ /index.html` makes direct navigation and refreshes of `/iniciar-sesion`, `/registro` and `/bienvenida` load the React app; `ProtectedRoute` then redirects to sign-in when no valid token exists. Compose passes `VITE_API_BASE_URL` as a build arg and Vite bakes it into the bundle. S3 static website hosting does not proxy API calls and only provides HTTP. The frontend Terraform environment therefore serves the SPA and downloads only. The API must be deployed separately at an HTTPS origin; auth requests honor `VITE_API_BASE_URL`, but patient-profile requests currently use relative `/api/patients` paths and need a same-origin proxy or code/configuration changes before using a separate API origin. The QA ALB module routes `/api/auth*` and `/api/patients*` but currently listens on HTTP port `80`, so it is not ready to serve a production HTTPS API.
 
 Verification commands:
 
@@ -476,7 +503,7 @@ All SPA routes (`/`, `/iniciar-sesion`, `/registro`, `/bienvenida` and unknown p
 
 The React client is also installable as a PWA: `clients/web/public/manifest.webmanifest`, the icons in `clients/web/public/icons/` and `clients/web/public/sw.js` enable `Install app` on Chrome Android and `Add to Home Screen` on Safari iOS. The service worker precaches the app shell and excludes `/api/` from caching.
 
-A PWA keeps the same origin as the Nginx `/api/` proxy, so `VITE_API_BASE_URL=/api/auth` works without CORS. For AWS, the API paths must be routed to the ALB; the planned CloudFront distribution does not currently have an API origin or path behavior, and no CloudFront distribution is deployed. If the API instead uses a separate domain, configure CORS and build with that API URL.
+A PWA keeps the same origin as the Nginx `/api/` proxy, so `VITE_API_BASE_URL=/api/auth` works without CORS. The S3 website endpoint is a separate origin from any API and only supports HTTP. A separate API therefore needs HTTPS and CORS; the auth client supports a configurable API URL, but the patient-profile client currently assumes same-origin `/api/patients`. S3 website HTTP also does not provide the secure context needed for PWA service-worker installation.
 
 The QR flow uses `clients/android/`, a Capacitor wrapper around that SPA. It owns the Capacitor config, scripts and dependencies, so `clients/web/` only contains the React client. Its `capacitor.config.ts` points `webDir` at `../web/dist` and keeps the native project in the same directory (`android.path: '.'`). It uses `applicationId` `org.forafdate.patient`, `minSdkVersion` 24 and `compileSdkVersion`/`targetSdkVersion` 36. For an APK that loads a hosted or local web server, set `CAPACITOR_SERVER_URL` before syncing; it will be a thin container and needs that server to remain reachable. For a standalone APK, leave the variable unset so Capacitor bundles the web assets. The app reuses the React registration, sign-in and sign-out views. The opaque token stays in `sessionStorage`, so a cold start returns to sign-in. Android Back follows the React Router stack: a router push returns to the previous view, and the initial screen exits the app through Capacitor.
 
@@ -508,10 +535,11 @@ To build the APK against a hosted web URL instead of the local one:
 .\start-mobile.ps1 -AppUrl https://app.tudominio.com
 ```
 
-To generate a QR for a publicly reachable APK, pass its HTTPS URL. There is currently no CloudFront distribution or public download URL deployed; the planned frontend bucket is private, so do not use a direct S3 object URL:
+To generate a QR for a publicly reachable APK, pass its S3 website URL after the frontend has been published:
 
 ```powershell
-.\start-mobile.ps1 -ApkUrl https://cdn.tudominio.com/app-debug.apk
+$apkUrl = (terraform -chdir=terraform\environments\frontend output -raw android_download_url_prefix) + "app.apk"
+.\start-mobile.ps1 -ApkUrl $apkUrl -NoOpen
 ```
 
 With `-ApkUrl`, no Docker, Gradle or local APK server is used. Use `-NoCompose` when the web stack is already running, `-NoOpen` to only generate the QR image, and `-ApkPort` to change the local APK download port. The debug APK is for QA; Play Store distribution requires a signed release AAB.
@@ -548,7 +576,7 @@ On Windows, build the x64 installer (`.exe`) with:
 npm --prefix .\clients\desktop run build:installer
 ```
 
-The installer is written to `clients/desktop/release/` as `FORAF-DATE-Desktop-Setup-<version>-x64.exe`. It uses NSIS and does not invoke WiX. The installer is currently unsigned, so Windows may show an unknown-publisher warning. The planned frontend S3 bucket is private, so a direct S3 object URL will not be a public download link. Once the frontend environment is deployed, use the HTTPS download URL printed by `publish-frontend.ps1`; no such CloudFront URL exists yet.
+The installer is written to `clients/desktop/release/` as `FORAF-DATE-Desktop-Setup-<version>-x64.exe`. It uses NSIS and does not invoke WiX. The installer is currently unsigned, so Windows may show an unknown-publisher warning. After publishing it, use the HTTP download URL printed by `publish-frontend.ps1`; it is served from the public S3 website bucket.
 
 From the repository root, confirm the installer exists and open it with:
 

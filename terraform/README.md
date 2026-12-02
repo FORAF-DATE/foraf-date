@@ -8,19 +8,35 @@ The load balancer listens on HTTP port `80` and routes by path: `/api/patients*`
 
 ## Static frontend and downloads
 
-`environments/frontend/` is separate from QA and is only a Terraform plan for future hosting: applying it creates a private S3 bucket and a CloudFront distribution for the web SPA and downloadable APK/Windows installer files. **Neither the bucket nor CloudFront is currently deployed.** Terraform does not build or upload application files, and this environment does not create EC2, RDS, a VPC, or an ALB. If applied, the bucket stays private and CloudFront provides HTTPS using its generated `cloudfront.net` hostname. The default `PriceClass_100` limits edge locations to reduce delivery cost.
+`environments/frontend/` configures S3 static website hosting only; it creates no CloudFront distribution, EC2, RDS, VPC, or ALB. The QA website is currently deployed in bucket `foraf-date-qa` at `http://foraf-date-qa.s3-website-us-east-1.amazonaws.com`. 
 
-Applying this static environment can incur S3 storage/request and CloudFront data-transfer charges. Its distribution serves static files only: it has no API origin or `/api/*` behavior. The API routes will not work until the backend is deployed and an API delivery path is configured.
+### Available QA Platforms:
 
-From the repository root, initialize and review this independent environment before applying it:
+- **Web Application:** [http://foraf-date-qa.s3-website-us-east-1.amazonaws.com](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com)
+- **Android APK:** [http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/android/app.apk](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/android/app.apk)
+- **Desktop Installer:** [http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/desktop/installer.exe](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/desktop/installer.exe)
+
+The site and download objects are publicly readable. S3 website endpoints use HTTP only, so they are suitable for a temporary visual QA preview, not production or PWA service-worker installation. Do not upload secrets or private files to this bucket.
+
+The API backend is not part of this environment, and S3 does not proxy API requests. The current QA ALB and backend were destroyed, so authentication and patient API calls will not work until an HTTPS API is deployed separately and the clients are configured to reach it. The web client also needs a same-origin API proxy or configurable patient-profile API base before using a separate API origin.
+
+The bucket itself is not managed by Terraform: this account's service control policy denies the S3 object-lock read required by the AWS provider's `aws_s3_bucket` resource. The bucket was created separately and remains outside Terraform state; Terraform manages its website configuration, encryption, ownership controls, public-access settings, and read policy. If the bucket is ever absent, create it first (only once) with the AWS CLI:
+
+```powershell
+aws s3api create-bucket --bucket foraf-date-qa --region us-east-1
+```
+
+From the repository root, initialize and review the S3 configuration before applying it:
 
 ```powershell
 terraform -chdir=terraform/environments/frontend init
 terraform -chdir=terraform/environments/frontend validate
 terraform -chdir=terraform/environments/frontend plan
+# Run only after reviewing the plan; this configures public website access.
+terraform -chdir=terraform/environments/frontend apply
 ```
 
-Only run `terraform apply` after reviewing the plan and choosing to create the bucket/distribution. The bucket name defaults to `foraf-date-frontend-<AWS account ID>`; set `site_bucket_name` in a local ignored `frontend.auto.tfvars` file if that globally unique name is unavailable.
+Review the plan before applying. It configures the existing bucket; it does not create or delete the bucket itself. `terraform destroy` also leaves the bucket and its contents behind. S3 storage, requests, and public data transfer can incur charges. The bucket name defaults to `foraf-date-qa`; override `site_bucket_name` if that globally unique name is unavailable.
 
 After the environment is applied, the web build and upload run locally. Install web dependencies once, then publish the SPA and optionally upload previously built installers:
 
@@ -32,30 +48,23 @@ npm --prefix .\clients\web ci
     -DesktopInstallerPath .\clients\desktop\release\FORAF-DATE-Desktop-Setup-0.1.0-x64.exe
 ```
 
-`publish-frontend.ps1` builds the SPA on this computer, syncs `clients/web/dist/` to S3, uploads optional APK/EXE paths under `/downloads/`, invalidates CloudFront, and prints the public URLs. It does not apply Terraform or build the APK/EXE. Use a signed release APK for distribution; the repository's current `app-debug.apk` is for QA. The Windows installer is currently unsigned.
+`publish-frontend.ps1` builds the SPA on this computer, syncs `clients/web/dist/` to S3, uploads optional APK/EXE paths under `/downloads/`, and prints their public S3 website URLs. It does not apply Terraform or build the APK/EXE. There is no CDN cache to invalidate. Use a signed release APK for distribution; the current `app-debug.apk` is for QA. The Windows installer is unsigned.
 
-To build the Android QA APK against the hosted SPA URL, use the `site_url` Terraform output with the existing local build script, then pass the resulting APK to `publish-frontend.ps1`:
-
-```powershell
-$siteUrl = terraform -chdir=terraform/environments/frontend output -raw site_url
-.\start-mobile.ps1 -AppUrl $siteUrl -NoOpen
-.\terraform\scripts\publish-frontend.ps1 `
-    -AndroidApkPath .\clients\android\app\build\outputs\apk\debug\app-debug.apk
-```
-
-For a shareable QR pointing to the published APK, pass the output URL to `-ApkUrl`:
+Build the Android APK with web assets bundled locally using the instructions in the repository [README](../README.md#build-client-applications-locally), then upload it with the publish script. To create a QR code that downloads the uploaded APK:
 
 ```powershell
 $apkUrl = (terraform -chdir=terraform/environments/frontend output -raw android_download_url_prefix) + "app.apk"
 .\start-mobile.ps1 -ApkUrl $apkUrl -NoOpen
 ```
 
+The website's `index.html` is configured as the S3 error document for client-side routes; S3 may return an HTTP `404` status for a route while serving that page. Direct S3 website URLs use HTTP, and there is no API path routing.
+
 ## Directory structure
 
 ```text
 terraform/
 |-- environments/
-|   |-- frontend/          # Private S3 and CloudFront for the static SPA and downloads
+|   |-- frontend/          # Public S3 website for the static SPA and downloads
 |   `-- qa/
 |       |-- backend.tf       # ECR repositories, optional EC2 deployment, and ALB ingress
 |       |-- main.tf          # QA configuration and module calls
@@ -71,7 +80,7 @@ terraform/
 |   `-- network/            # VPC, isolated and public subnets, and route tables
 `-- scripts/
     |-- images.sh           # Builds and pushes both backend images to ECR
-    |-- publish-frontend.ps1 # Builds the SPA locally and uploads site/download files
+    |-- publish-frontend.ps1 # Builds the SPA locally and uploads site/download files to S3
     |-- start.sh            # Initializes Terraform, generates a plan, and offers to apply it
     `-- destroy.sh          # Initializes Terraform and shows the destruction plan
 ```
