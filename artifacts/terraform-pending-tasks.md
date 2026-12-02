@@ -10,9 +10,10 @@
 
 ## Pending before public release
 
-- [ ] **Host the web client and API behind HTTPS.** Add a private S3 bucket and CloudFront distribution with Origin Access Control, SPA route fallback, and API behaviors forwarding `/api/auth*` and `/api/patients*` to the existing ALB.
+- [x] **Prepare static frontend delivery.** Add a standalone Terraform environment for a private S3 bucket and CloudFront SPA/download distribution, plus a local build-and-publish script. This is code only; it has not been applied and creates no resources yet.
+- [ ] **Reconnect the API.** The backend and ALB were destroyed. Deploy them again and configure an API origin/path behavior before expecting login, registration, or patient operations to work from the static front.
 - [ ] **Add a domain and TLS.** Configure the Route 53 records and ACM certificate, serve the public client over HTTPS, and redirect HTTP to HTTPS while preserving same-origin API routing.
-- [ ] **Publish downloadable clients.** Define private/versioned S3 storage and HTTPS delivery for release APK/AAB and Windows installer artifacts. Signing and build pipelines remain application/CI work, not Terraform-only work.
+- [ ] **Prepare release clients.** Sign the Android APK/AAB and Windows installer, publish versioned artifacts, and add or distribute their CloudFront download links. Current builds are local QA/debug or unsigned artifacts.
 
 ## Pending before team or production use
 

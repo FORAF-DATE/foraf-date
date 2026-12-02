@@ -23,6 +23,7 @@ docker compose -f compose.yml -f compose.patients-load.yml --profile patients --
 ## Documentation
 
 - [Repository structure](#repository-structure)
+- [Build client applications locally](#build-client-applications-locally)
 - [MS-Patients](#ms-patients)
 - [React Web Client](#react-web-client)
 - [Electron Desktop Client](#electron-desktop-client)
@@ -60,6 +61,55 @@ foraf-date/
 ```
 
 Each directory under `services/` is a Maven project that can be built on its own within the checkout. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for architecture and communication paths.
+
+## Build client applications locally
+
+Run these commands from the repository root after changing application code. Install each app's dependencies once, or again after its lockfile changes:
+
+```powershell
+npm --prefix .\clients\web ci
+npm --prefix .\clients\android ci
+npm --prefix .\clients\desktop ci
+```
+
+### Web
+
+```powershell
+npm --prefix .\clients\web run build
+```
+
+The static site is generated in `clients\web\dist\`.
+
+### Android standalone QA APK
+
+This builds an APK with the web assets bundled locally. Clear `CAPACITOR_SERVER_URL` before syncing; if it is set, the APK will instead load the web app from that URL. JDK 21 and Android SDK 36 are required.
+
+```powershell
+$env:ANDROID_HOME = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
+$env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
+Remove-Item Env:CAPACITOR_SERVER_URL -ErrorAction SilentlyContinue
+
+Push-Location .\clients\android
+try {
+    npm run cap:sync
+    if ($LASTEXITCODE -ne 0) { throw "Capacitor sync failed." }
+
+    .\gradlew.bat assembleDebug
+    if ($LASTEXITCODE -ne 0) { throw "Android debug build failed." }
+} finally {
+    Pop-Location
+}
+```
+
+The debug APK is written to `clients\android\app\build\outputs\apk\debug\app-debug.apk`. It is for QA, not a signed release.
+
+### Windows desktop installer
+
+```powershell
+npm --prefix .\clients\desktop run build:installer
+```
+
+The x64 installer is generated in `clients\desktop\release\`. It is currently unsigned. These commands build files locally; they do not upload them or create AWS resources. There is currently no frontend S3 bucket, CloudFront distribution, or API backend deployed in AWS. The Terraform frontend environment describes a planned private S3 bucket and CloudFront distribution; it has not been applied.
 
 ## MS-Patients
 
@@ -401,7 +451,7 @@ docker compose ps
 
 For a clean-slate verification, run `docker compose down -v` first. The `web` service is published at `http://localhost:4173` (`WEB_PORT=4173` in `.env`); `ms-auth` stays on `8080` and PostgreSQL on `DB_PORT`. All three services should report healthy.
 
-Nginx serves the SPA and proxies same-origin `/api/` requests to `http://ms-auth:8080`, so `VITE_API_BASE_URL=/api/auth` works without CORS. It clears the `Origin` header before proxying; otherwise the Android WebView sends the LAN origin and Spring MVC rejects the request with `403`. `try_files $uri $uri/ /index.html` makes direct navigation and refreshes of `/iniciar-sesion`, `/registro` and `/bienvenida` load the React app; `ProtectedRoute` then redirects to sign-in when no valid token exists. Compose passes `VITE_API_BASE_URL` as a build arg and Vite bakes it into the bundle. For another environment, keep the relative URL and route `/api/*` at the edge; on AWS terminate TLS at CloudFront or an ALB and forward `/api/*` to `ms-auth` so the PWA stays same-origin. An absolute cross-origin URL requires CORS on MS-Auth and a rebuild because Vite bakes it into the bundle.
+Nginx serves the SPA and proxies same-origin `/api/` requests to `http://ms-auth:8080`, so `VITE_API_BASE_URL=/api/auth` works without CORS. It clears the `Origin` header before proxying; otherwise the Android WebView sends the LAN origin and Spring MVC rejects the request with `403`. `try_files $uri $uri/ /index.html` makes direct navigation and refreshes of `/iniciar-sesion`, `/registro` and `/bienvenida` load the React app; `ProtectedRoute` then redirects to sign-in when no valid token exists. Compose passes `VITE_API_BASE_URL` as a build arg and Vite bakes it into the bundle. For AWS, same-origin API calls will work only after a serving layer routes `/api/auth*` and `/api/patients*` to the ALB. The frontend Terraform environment currently plans private S3 plus CloudFront for static files only; it is not deployed and has no API origin configured. The QA ALB module routes those API paths but currently listens on HTTP port `80`, so configure HTTPS before production. An API on a separate origin requires CORS on MS-Auth and a rebuild with its absolute URL.
 
 Verification commands:
 
@@ -426,9 +476,9 @@ All SPA routes (`/`, `/iniciar-sesion`, `/registro`, `/bienvenida` and unknown p
 
 The React client is also installable as a PWA: `clients/web/public/manifest.webmanifest`, the icons in `clients/web/public/icons/` and `clients/web/public/sw.js` enable `Install app` on Chrome Android and `Add to Home Screen` on Safari iOS. The service worker precaches the app shell and excludes `/api/` from caching.
 
-A PWA keeps the same origin as the Nginx `/api/` proxy, so `VITE_API_BASE_URL=/api/auth` works without CORS. On AWS, put CloudFront or an ALB in front of the SPA over HTTPS and route `/api/*` to `ms-auth`; add the public HTTPS origin to `AUTH_CORS_ALLOWED_ORIGINS` only if the API is served from a different domain.
+A PWA keeps the same origin as the Nginx `/api/` proxy, so `VITE_API_BASE_URL=/api/auth` works without CORS. For AWS, the API paths must be routed to the ALB; the planned CloudFront distribution does not currently have an API origin or path behavior, and no CloudFront distribution is deployed. If the API instead uses a separate domain, configure CORS and build with that API URL.
 
-The QR flow uses `clients/android/`, a Capacitor wrapper around that SPA. It owns the Capacitor config, scripts and dependencies, so `clients/web/` only contains the React client. Its `capacitor.config.ts` points `webDir` at `../web/dist` and keeps the native project in the same directory (`android.path: '.'`). It uses `applicationId` `org.forafdate.patient`, `minSdkVersion` 24 and `compileSdkVersion`/`targetSdkVersion` 36. Before syncing, set `CAPACITOR_SERVER_URL` to the URL the APK will load; the APK is then a thin container and API changes do not require a new build. The app reuses the React registration, sign-in and sign-out views. The opaque token stays in `sessionStorage`, so a cold start returns to sign-in. Android Back follows the React Router stack: a router push returns to the previous view, and the initial screen exits the app through Capacitor.
+The QR flow uses `clients/android/`, a Capacitor wrapper around that SPA. It owns the Capacitor config, scripts and dependencies, so `clients/web/` only contains the React client. Its `capacitor.config.ts` points `webDir` at `../web/dist` and keeps the native project in the same directory (`android.path: '.'`). It uses `applicationId` `org.forafdate.patient`, `minSdkVersion` 24 and `compileSdkVersion`/`targetSdkVersion` 36. For an APK that loads a hosted or local web server, set `CAPACITOR_SERVER_URL` before syncing; it will be a thin container and needs that server to remain reachable. For a standalone APK, leave the variable unset so Capacitor bundles the web assets. The app reuses the React registration, sign-in and sign-out views. The opaque token stays in `sessionStorage`, so a cold start returns to sign-in. Android Back follows the React Router stack: a router push returns to the previous view, and the initial screen exits the app through Capacitor.
 
 Run these from `clients/android`:
 
@@ -458,7 +508,7 @@ To build the APK against a hosted web URL instead of the local one:
 .\start-mobile.ps1 -AppUrl https://app.tudominio.com
 ```
 
-For AWS, upload the built APK to an HTTPS bucket/CDN and generate a QR that downloads it directly:
+To generate a QR for a publicly reachable APK, pass its HTTPS URL. There is currently no CloudFront distribution or public download URL deployed; the planned frontend bucket is private, so do not use a direct S3 object URL:
 
 ```powershell
 .\start-mobile.ps1 -ApkUrl https://cdn.tudominio.com/app-debug.apk
@@ -498,7 +548,7 @@ On Windows, build the x64 installer (`.exe`) with:
 npm --prefix .\clients\desktop run build:installer
 ```
 
-The installer is written to `clients/desktop/release/` as `FORAF-DATE-Desktop-Setup-<version>-x64.exe`. It uses NSIS and does not invoke WiX. The installer is currently unsigned, so Windows may show an unknown-publisher warning. After uploading it to S3, the website can link directly to its HTTPS S3 object URL to download it.
+The installer is written to `clients/desktop/release/` as `FORAF-DATE-Desktop-Setup-<version>-x64.exe`. It uses NSIS and does not invoke WiX. The installer is currently unsigned, so Windows may show an unknown-publisher warning. The planned frontend S3 bucket is private, so a direct S3 object URL will not be a public download link. Once the frontend environment is deployed, use the HTTPS download URL printed by `publish-frontend.ps1`; no such CloudFront URL exists yet.
 
 From the repository root, confirm the installer exists and open it with:
 

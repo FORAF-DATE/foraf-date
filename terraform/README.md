@@ -1,4 +1,4 @@
-# Terraform for foraf-date-qa
+# Terraform for FORAF-DATE
 
 The QA environment is defined in `environments/qa/`. It creates a VPC in `us-east-1`, two isolated database subnets, two private application subnets, two public subnets, and two private RDS PostgreSQL `16.16` instances for `ms_auth` and `ms_patients`. Each database accepts TCP port `5432` from its corresponding application's security group. RDS manages the master passwords in AWS Secrets Manager.
 
@@ -6,11 +6,56 @@ The application subnets are named `foraf-date-qa-private-app-subnet-1` and `fora
 
 The load balancer listens on HTTP port `80` and routes by path: `/api/patients*` to `ms-patients` on `8081` and `/api/auth*` to `ms-auth` on `8080`. Any other path returns `404`. This matches the same-origin `/api/auth` and `/api/patients` paths used by the web client, so CORS stays disabled unless the SPA is served from a different origin.
 
+## Static frontend and downloads
+
+`environments/frontend/` is separate from QA and is only a Terraform plan for future hosting: applying it creates a private S3 bucket and a CloudFront distribution for the web SPA and downloadable APK/Windows installer files. **Neither the bucket nor CloudFront is currently deployed.** Terraform does not build or upload application files, and this environment does not create EC2, RDS, a VPC, or an ALB. If applied, the bucket stays private and CloudFront provides HTTPS using its generated `cloudfront.net` hostname. The default `PriceClass_100` limits edge locations to reduce delivery cost.
+
+Applying this static environment can incur S3 storage/request and CloudFront data-transfer charges. Its distribution serves static files only: it has no API origin or `/api/*` behavior. The API routes will not work until the backend is deployed and an API delivery path is configured.
+
+From the repository root, initialize and review this independent environment before applying it:
+
+```powershell
+terraform -chdir=terraform/environments/frontend init
+terraform -chdir=terraform/environments/frontend validate
+terraform -chdir=terraform/environments/frontend plan
+```
+
+Only run `terraform apply` after reviewing the plan and choosing to create the bucket/distribution. The bucket name defaults to `foraf-date-frontend-<AWS account ID>`; set `site_bucket_name` in a local ignored `frontend.auto.tfvars` file if that globally unique name is unavailable.
+
+After the environment is applied, the web build and upload run locally. Install web dependencies once, then publish the SPA and optionally upload previously built installers:
+
+```powershell
+npm --prefix .\clients\web ci
+.\terraform\scripts\publish-frontend.ps1
+.\terraform\scripts\publish-frontend.ps1 `
+    -AndroidApkPath .\clients\android\app\build\outputs\apk\debug\app-debug.apk `
+    -DesktopInstallerPath .\clients\desktop\release\FORAF-DATE-Desktop-Setup-0.1.0-x64.exe
+```
+
+`publish-frontend.ps1` builds the SPA on this computer, syncs `clients/web/dist/` to S3, uploads optional APK/EXE paths under `/downloads/`, invalidates CloudFront, and prints the public URLs. It does not apply Terraform or build the APK/EXE. Use a signed release APK for distribution; the repository's current `app-debug.apk` is for QA. The Windows installer is currently unsigned.
+
+To build the Android QA APK against the hosted SPA URL, use the `site_url` Terraform output with the existing local build script, then pass the resulting APK to `publish-frontend.ps1`:
+
+```powershell
+$siteUrl = terraform -chdir=terraform/environments/frontend output -raw site_url
+.\start-mobile.ps1 -AppUrl $siteUrl -NoOpen
+.\terraform\scripts\publish-frontend.ps1 `
+    -AndroidApkPath .\clients\android\app\build\outputs\apk\debug\app-debug.apk
+```
+
+For a shareable QR pointing to the published APK, pass the output URL to `-ApkUrl`:
+
+```powershell
+$apkUrl = (terraform -chdir=terraform/environments/frontend output -raw android_download_url_prefix) + "app.apk"
+.\start-mobile.ps1 -ApkUrl $apkUrl -NoOpen
+```
+
 ## Directory structure
 
 ```text
 terraform/
 |-- environments/
+|   |-- frontend/          # Private S3 and CloudFront for the static SPA and downloads
 |   `-- qa/
 |       |-- backend.tf       # ECR repositories, optional EC2 deployment, and ALB ingress
 |       |-- main.tf          # QA configuration and module calls
@@ -26,6 +71,7 @@ terraform/
 |   `-- network/            # VPC, isolated and public subnets, and route tables
 `-- scripts/
     |-- images.sh           # Builds and pushes both backend images to ECR
+    |-- publish-frontend.ps1 # Builds the SPA locally and uploads site/download files
     |-- start.sh            # Initializes Terraform, generates a plan, and offers to apply it
     `-- destroy.sh          # Initializes Terraform and shows the destruction plan
 ```
