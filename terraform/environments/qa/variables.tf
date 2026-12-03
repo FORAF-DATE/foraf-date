@@ -62,6 +62,17 @@ variable "backend_instance_type" {
   default     = "t3.micro"
 }
 
+variable "auth_staff_seed_secret_arn" {
+  description = "Optional ARN of the Secrets Manager secret containing QA staff seed passwords."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.auth_staff_seed_secret_arn == "" || can(regex("^arn:aws:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]+$", var.auth_staff_seed_secret_arn))
+    error_message = "Use a Secrets Manager secret ARN or an empty string to disable staff seeding."
+  }
+}
+
 variable "auth_cors_allowed_origins" {
   description = "Origins allowed to call ms-auth from a browser. Empty leaves CORS disabled."
   type        = list(string)

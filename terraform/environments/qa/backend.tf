@@ -59,6 +59,7 @@ module "backend" {
   ports                         = local.backend_ports
   repositories                  = aws_ecr_repository.backend
   auth_cors_allowed_origins     = var.auth_cors_allowed_origins
+  auth_staff_seed_secret_arn    = var.auth_staff_seed_secret_arn
   patients_cors_allowed_origins = var.patients_cors_allowed_origins
   instance_profile_name         = var.backend_instance_profile_name
   webhook_enabled               = var.n8n_enabled

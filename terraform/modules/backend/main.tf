@@ -63,6 +63,7 @@ resource "aws_instance" "backend" {
     database                      = var.databases[each.key]
     auth_base_url                 = "http://${var.auth_private_ip}:${var.ports["ms-auth"]}"
     shared_secret_arn             = aws_secretsmanager_secret.auth_key.arn
+    auth_staff_seed_secret_arn    = each.key == "ms-auth" ? var.auth_staff_seed_secret_arn : ""
     auth_cors_allowed_origins     = join(",", var.auth_cors_allowed_origins)
     patients_cors_allowed_origins = join(",", var.patients_cors_allowed_origins)
     webhook_enabled               = each.key == "ms-patients" && var.webhook_enabled

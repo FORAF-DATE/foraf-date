@@ -103,3 +103,8 @@ variable "n8n_security_group_id" {
   default     = null
   nullable    = true
 }
+variable "auth_staff_seed_secret_arn" {
+  description = "Optional Secrets Manager ARN for the staff seed credentials used by ms-auth."
+  type        = string
+  default     = ""
+}

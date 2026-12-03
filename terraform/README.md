@@ -237,6 +237,42 @@ aws ec2 get-console-output --region us-east-1 --instance-id INSTANCE_ID --latest
 
 Each instance pulls its image by digest and reads its RDS master's credentials and the shared service key at startup. For this QA test, the containers use the RDS master accounts for Flyway. Relaunch the containers with fresh credentials after RDS rotates them. Backend instances use the existing `LabInstanceProfile` (backed by `LabRole`); Terraform does not create IAM roles. The Learner Lab identity still needs permission to create VPC endpoints, the internet gateway, load balancer, and WAF. The interface endpoints, EC2 instances, ALB, and WAF can incur charges. Keep `backend.auto.tfvars` alongside the QA state for future plans. On empty state, `start.sh` ignores its image tags during bootstrap; update each service with `images.sh <service> <tag> --write-tfvars` after the ECR repositories exist.
 
+### Optional QA staff accounts
+
+Desktop sign-in uses staff accounts in QA RDS. The seed settings in the root `.env` apply to local development. To enable the QA seed, create the `foraf-date-qa/staff-seed` secret in AWS Secrets Manager in `us-east-1`. Use a JSON object with a different QA-only password for each key.
+
+| Username | Role | Secret key |
+| --- | --- | --- |
+| `admin.test` | `ADMINISTRATOR` | `AUTH_SEED_ADMIN_PASSWORD` |
+| `receptionist.test` | `RECEPTIONIST` | `AUTH_SEED_RECEPTIONIST_PASSWORD` |
+| `ophthalmologist.test` | `OPHTHALMOLOGIST` | `AUTH_SEED_OPHTHALMOLOGIST_PASSWORD` |
+
+Set the following in the Git-ignored `terraform/environments/qa/staff-seed.auto.tfvars` file. The existing `LabInstanceProfile` must allow `secretsmanager:GetSecretValue` on the secret.
+
+```hcl
+auth_staff_seed_secret_arn = "<full secret ARN>"
+```
+
+For a fresh QA deployment, set the ARN before the backend apply with `bash terraform/scripts/start.sh`, after publishing both backend images. At startup, `ms-auth` reads the secret and creates or updates the accounts in RDS.
+
+For an existing QA deployment, changing the ARN replaces the `ms-auth` instance and its ALB target attachment. Desktop and mobile sign-in are temporarily unavailable during the replacement. To limit the operation to staff provisioning, generate a targeted plan from the repository root in Windows PowerShell:
+
+```powershell
+$env:AWS_PROFILE = 'default'
+terraform -chdir=terraform/environments/qa validate
+terraform -chdir=terraform/environments/qa plan '-target=module.ingress[0].aws_lb_target_group_attachment.backend[\"ms-auth\"]' '-out=qa-staff-seed.tfplan'
+```
+
+Review the saved plan. In an otherwise unchanged QA deployment, it should replace only the auth instance and its target attachment. Once the replacement and login interruption are approved, apply the reviewed plan:
+
+```powershell
+terraform -chdir=terraform/environments/qa apply qa-staff-seed.tfplan
+```
+
+Wait for the `ms-auth` ALB target to report `healthy`. Test `POST /api/auth/staff/login` with each username and its password from Secrets Manager. Expect HTTP `200` and the matching role. To check CORS for the packaged Electron client, send `Origin: null` and confirm that the response includes `Access-Control-Allow-Origin: null`. Use QA-only credentials over the QA HTTP endpoint and omit passwords and tokens from test output. An installer that already points to this QA ALB can use the new accounts immediately.
+
+While the ARN is configured, the seed reapplies the credentials on each `ms-auth` container startup. To disable it, clear the ARN and schedule an apply for another auth instance replacement. The accounts persist in QA RDS. Manage the secret separately, including during teardown, because it was created outside Terraform.
+
 ## 4. Delete the test resources
 
 Run these commands from the same directory with the same AWS profile and Terraform state.
