@@ -69,6 +69,7 @@ resource "aws_db_instance" "database" {
   storage_encrypted         = true
   backup_retention_period   = 7
   copy_tags_to_snapshot     = true
+  delete_automated_backups  = true
   skip_final_snapshot       = var.skip_final_snapshot
   final_snapshot_identifier = var.skip_final_snapshot ? null : "${var.name}-${each.key}-final"
 

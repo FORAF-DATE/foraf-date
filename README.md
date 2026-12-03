@@ -115,26 +115,26 @@ The x64 installer is generated in `clients\desktop\release\`. It is currently un
 
 ## QA Platform Deployments
 
-The following platforms are currently deployed and available for QA testing:
+The QA Terraform environment publishes these platforms to the public `foraf-date-qa` S3 website bucket. Apply `terraform/environments/qa` (or run `.\terraform\scripts\publish-frontend.ps1`) after the backend images are configured; the apply builds the SPA and uploads the required APK and desktop installer. The bucket and its downloads are removed by `terraform destroy`.
 
-### 🌐 Web Application (React PWA)
+### Web Application (React PWA)
 - **URL:** [http://foraf-date-qa.s3-website-us-east-1.amazonaws.com](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com)
 - **Status:** Public S3 static website, HTTP-only
-- **Note:** Do not enter real credentials as there's no HTTPS or API backend configured
+- **Note:** The SPA calls the QA ALB cross-origin; do not enter real credentials
 
-### 📱 Android Application (Capacitor)
+### Android Application (Capacitor)
 - **APK Download:** [http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/android/app.apk](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/android/app.apk)
 - **Type:** Debug APK for QA testing
 - **Installation:** Download and install on Android devices
 
-### 💻 Desktop Application (Electron)
+### Desktop Application (Electron)
 - **Installer Download:** [http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/desktop/installer.exe](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/desktop/installer.exe)
 - **Type:** Windows x64 installer (unsigned)
 - **Filename:** FORAF-DATE-Desktop-Setup-0.1.0-x64.exe
 
 **Important Notes:**
 - All deployments are public and HTTP-only with no CloudFront
-- API backend is not part of this deployment (authentication won't work)
+- The APK and desktop installer must exist before apply; the apply fails if either is missing
 - Do not enter real credentials in the QA environment
 - These are for visual QA testing only
 
@@ -478,7 +478,7 @@ docker compose ps
 
 For a clean-slate verification, run `docker compose down -v` first. The `web` service is published at `http://localhost:4173` (`WEB_PORT=4173` in `.env`); `ms-auth` stays on `8080` and PostgreSQL on `DB_PORT`. All three services should report healthy.
 
-Nginx serves the SPA and proxies same-origin `/api/` requests to `http://ms-auth:8080`, so `VITE_API_BASE_URL=/api/auth` works without CORS. It clears the `Origin` header before proxying; otherwise the Android WebView sends the LAN origin and Spring MVC rejects the request with `403`. `try_files $uri $uri/ /index.html` makes direct navigation and refreshes of `/iniciar-sesion`, `/registro` and `/bienvenida` load the React app; `ProtectedRoute` then redirects to sign-in when no valid token exists. Compose passes `VITE_API_BASE_URL` as a build arg and Vite bakes it into the bundle. S3 static website hosting does not proxy API calls and only provides HTTP. The frontend Terraform environment therefore serves the SPA and downloads only. The API must be deployed separately at an HTTPS origin; auth requests honor `VITE_API_BASE_URL`, but patient-profile requests currently use relative `/api/patients` paths and need a same-origin proxy or code/configuration changes before using a separate API origin. The QA ALB module routes `/api/auth*` and `/api/patients*` but currently listens on HTTP port `80`, so it is not ready to serve a production HTTPS API.
+Nginx serves the SPA and proxies same-origin `/api/` requests to `http://ms-auth:8080`, so `VITE_API_BASE_URL=/api/auth` works without CORS. It clears the `Origin` header before proxying; otherwise the Android WebView sends the LAN origin and Spring MVC rejects the request with `403`. `try_files $uri $uri/ /index.html` makes direct navigation and refreshes of `/iniciar-sesion`, `/registro` and `/bienvenida` load the React app; `ProtectedRoute` then redirects to sign-in when no valid token exists. Compose passes `VITE_API_BASE_URL` as a build arg and Vite bakes it into the bundle. S3 static website hosting does not proxy API calls and only provides HTTP. The `qa` frontend module serves the SPA and downloads and builds both `VITE_API_BASE_URL` and `VITE_PATIENTS_API_BASE_URL` from the QA ALB. The QA ALB module routes `/api/auth*` and `/api/patients*` but listens on HTTP port `80`, so it is not ready to serve a production HTTPS API.
 
 Verification commands:
 
@@ -538,7 +538,7 @@ To build the APK against a hosted web URL instead of the local one:
 To generate a QR for a publicly reachable APK, pass its S3 website URL after the frontend has been published:
 
 ```powershell
-$apkUrl = (terraform -chdir=terraform\environments\frontend output -raw android_download_url_prefix) + "app.apk"
+$apkUrl = terraform -chdir=terraform/environments/qa output -raw frontend_android_download_url
 .\start-mobile.ps1 -ApkUrl $apkUrl -NoOpen
 ```
 
@@ -576,7 +576,7 @@ On Windows, build the x64 installer (`.exe`) with:
 npm --prefix .\clients\desktop run build:installer
 ```
 
-The installer is written to `clients/desktop/release/` as `FORAF-DATE-Desktop-Setup-<version>-x64.exe`. It uses NSIS and does not invoke WiX. The installer is currently unsigned, so Windows may show an unknown-publisher warning. After publishing it, use the HTTP download URL printed by `publish-frontend.ps1`; it is served from the public S3 website bucket.
+The installer is written to `clients/desktop/release/` as `FORAF-DATE-Desktop-Setup-<version>-x64.exe`. It uses NSIS and does not invoke WiX. The installer is currently unsigned, so Windows may show an unknown-publisher warning. The QA apply uploads it to the public S3 bucket; read the URL with `terraform -chdir=terraform/environments/qa output -raw frontend_desktop_download_url`. If the version changes, update the default `desktop_installer_path` in `terraform/environments/qa/frontend.tf`.
 
 From the repository root, confirm the installer exists and open it with:
 

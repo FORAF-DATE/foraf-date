@@ -45,14 +45,33 @@ check_qa_vpc() {
 
 check_qa_vpc
 
+plan_args=()
+bootstrap=false
+state_list="$(terraform state list 2>/dev/null || true)"
 plan_file="qa-$$.tfplan"
-trap 'rm -f -- "$plan_file"' EXIT
-terraform plan "-out=$plan_file"
+bootstrap_file=".bootstrap-$$.tfvars"
+if [[ -z "${state_list//$'\r'/}" ]]; then
+    bootstrap=true
+    printf '%s\n' 'Empty QA state: bootstrapping network, RDS, ECR, and frontend bucket without backend images.'
+    printf '%s\n' 'After it finishes, build and push images with: bash terraform/scripts/images.sh NEW_TAG --write-tfvars'
+    cat > "$bootstrap_file" <<'EOF'
+backend_image_tags = null
+backend_image_tag  = null
+n8n_enabled        = false
+EOF
+    plan_args=("-var-file=$bootstrap_file")
+fi
+
+trap 'rm -f -- "$plan_file" "$bootstrap_file"' EXIT
+terraform plan "${plan_args[@]}" "-out=$plan_file"
 
 if read -r -p 'Type yes to apply this QA plan: ' confirmation && [[ "$confirmation" == yes ]]; then
     check_qa_vpc
-    terraform apply "$plan_file"
+    terraform apply "${plan_args[@]}" "$plan_file"
     terraform output
+    if [[ "$bootstrap" == true ]]; then
+        printf '%s\n' 'Bootstrap applied. Build and push images with: bash terraform/scripts/images.sh NEW_TAG --write-tfvars'
+    fi
 else
     printf '%s\n' 'QA plan was not applied.'
 fi

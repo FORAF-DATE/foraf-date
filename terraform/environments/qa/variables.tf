@@ -68,6 +68,12 @@ variable "auth_cors_allowed_origins" {
   default     = []
 }
 
+variable "patients_cors_allowed_origins" {
+  description = "Origins allowed to call ms-patients from a browser. Empty leaves CORS disabled."
+  type        = list(string)
+  default     = []
+}
+
 variable "backend_instance_profile_name" {
   description = "Existing EC2 instance profile for backend instances. The Learner Lab provides LabInstanceProfile."
   type        = string
@@ -125,4 +131,21 @@ variable "n8n_credentials_version" {
     condition     = var.n8n_credentials_version >= 1
     error_message = "n8n_credentials_version must be at least 1."
   }
+}
+
+variable "frontend_bucket_name" {
+  description = "Globally unique S3 bucket for the QA static site and downloads."
+  type        = string
+  default     = "foraf-date-qa"
+
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", var.frontend_bucket_name))
+    error_message = "The frontend bucket name must be a valid lowercase S3 bucket name."
+  }
+}
+
+variable "frontend_upload_enabled" {
+  description = "Build and publish the SPA, APK, and desktop installer during apply. Requires backend images and an ALB."
+  type        = bool
+  default     = true
 }

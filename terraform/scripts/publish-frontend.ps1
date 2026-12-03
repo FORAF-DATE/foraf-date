@@ -1,8 +1,7 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
-    [string]$ApiBaseUrl = "/api/auth",
-    [string]$AndroidApkPath,
-    [string]$DesktopInstallerPath
+    [switch]$AutoApprove,
+    [switch]$SkipInit
 )
 
 $ErrorActionPreference = "Stop"
@@ -14,105 +13,51 @@ foreach ($commandName in @("aws", "terraform", "npm")) {
 }
 
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-$terraformDirectory = Join-Path $repositoryRoot "terraform\environments\frontend"
-$webDirectory = Join-Path $repositoryRoot "clients\web"
-$distDirectory = Join-Path $webDirectory "dist"
+$qaDirectory = Join-Path $repositoryRoot "terraform\environments\qa"
+$apkPath = Join-Path $repositoryRoot "clients\android\app\build\outputs\apk\debug\app-debug.apk"
+$desktopPath = Join-Path $repositoryRoot "clients\desktop\release\FORAF-DATE-Desktop-Setup-0.1.0-x64.exe"
 
-$terraformOutput = & terraform "-chdir=$terraformDirectory" output -json
-if ($LASTEXITCODE -ne 0) {
-    throw "Frontend Terraform outputs are unavailable. Initialize and apply terraform\environments\frontend first."
+$missing = @()
+if (-not (Test-Path -LiteralPath $apkPath)) { $missing += $apkPath }
+if (-not (Test-Path -LiteralPath $desktopPath)) { $missing += $desktopPath }
+
+if ($missing.Count -gt 0) {
+    $details = $missing -join [Environment]::NewLine
+    throw @"
+Required artifacts are missing:
+$details
+
+Build them first (from the repository root):
+  `$env:VITE_API_BASE_URL = "http://<ALB>/api/auth"
+  `$env:VITE_PATIENTS_API_BASE_URL = "http://<ALB>/api/patients"
+  Remove-Item Env:CAPACITOR_SERVER_URL -ErrorAction SilentlyContinue
+  Push-Location .\clients\android
+  npm run cap:sync
+  .\gradlew.bat assembleDebug
+  Pop-Location
+  npm --prefix .\clients\desktop run build:installer
+"@
 }
 
-$outputs = $terraformOutput | ConvertFrom-Json
-$bucketName = [string]$outputs.site_bucket_name.value
-$siteUrl = ([string]$outputs.site_url.value).TrimEnd("/")
-$region = [string]$outputs.aws_region.value
-
-if ([string]::IsNullOrWhiteSpace($bucketName) -or
-    [string]::IsNullOrWhiteSpace($siteUrl)) {
-    throw "Frontend Terraform outputs are incomplete."
+if (-not $SkipInit) {
+    & terraform "-chdir=$qaDirectory" init
+    if ($LASTEXITCODE -ne 0) { throw "terraform init failed." }
 }
 
-$androidPath = $null
-if (-not [string]::IsNullOrWhiteSpace($AndroidApkPath)) {
-    $androidPath = (Resolve-Path -LiteralPath $AndroidApkPath).Path
-    if ([System.IO.Path]::GetExtension($androidPath) -ne ".apk") {
-        throw "AndroidApkPath must point to an .apk file."
-    }
+$applyArguments = @("-chdir=$qaDirectory", "apply")
+if ($AutoApprove) { $applyArguments += "-auto-approve" }
+
+& terraform @applyArguments
+if ($LASTEXITCODE -ne 0) { throw "terraform apply failed." }
+
+$outputJson = & terraform "-chdir=$qaDirectory" output -json
+if ($LASTEXITCODE -ne 0) { throw "Could not read Terraform outputs." }
+$outputs = $outputJson | ConvertFrom-Json
+
+if (-not $outputs.frontend_publish_active.value) {
+    Write-Warning "The backend is not deployed (backend_image_tags is null), so the SPA, APK, and installer were NOT uploaded. Build and push images, update backend_image_tags, and run this script again."
 }
 
-$desktopPath = $null
-if (-not [string]::IsNullOrWhiteSpace($DesktopInstallerPath)) {
-    $desktopPath = (Resolve-Path -LiteralPath $DesktopInstallerPath).Path
-    if ([System.IO.Path]::GetExtension($desktopPath) -ne ".exe") {
-        throw "DesktopInstallerPath must point to a .exe installer."
-    }
-}
-
-$hadApiBaseUrl = Test-Path Env:VITE_API_BASE_URL
-$previousApiBaseUrl = $env:VITE_API_BASE_URL
-try {
-    $env:VITE_API_BASE_URL = $ApiBaseUrl
-    & npm --prefix $webDirectory run build
-    if ($LASTEXITCODE -ne 0) {
-        throw "The local web build failed."
-    }
-}
-finally {
-    if ($hadApiBaseUrl) {
-        $env:VITE_API_BASE_URL = $previousApiBaseUrl
-    }
-    else {
-        Remove-Item Env:VITE_API_BASE_URL -ErrorAction SilentlyContinue
-    }
-}
-
-if (-not (Test-Path -LiteralPath $distDirectory)) {
-    throw "Web build output was not found at '$distDirectory'."
-}
-
-& aws s3 sync $distDirectory "s3://$bucketName/" `
-    --delete `
-    --exclude "downloads/*" `
-    --cache-control "no-cache" `
-    --region $region `
-    --no-cli-pager
-if ($LASTEXITCODE -ne 0) {
-    throw "Could not upload the web build to S3."
-}
-
-$downloadUrls = @()
-if ($androidPath) {
-    $key = "downloads/android/app.apk"
-    & aws s3 cp $androidPath "s3://$bucketName/$key" `
-        --content-type "application/vnd.android.package-archive" `
-        --cache-control "public, max-age=300" `
-        --region $region `
-        --no-cli-pager
-    if ($LASTEXITCODE -ne 0) {
-        throw "Could not upload the Android APK to S3."
-    }
-    $downloadUrls += "$siteUrl/$key"
-}
-
-if ($desktopPath) {
-    $key = "downloads/desktop/installer.exe"
-    & aws s3 cp $desktopPath "s3://$bucketName/$key" `
-        --content-type "application/octet-stream" `
-        --cache-control "public, max-age=300" `
-        --region $region `
-        --no-cli-pager
-    if ($LASTEXITCODE -ne 0) {
-        throw "Could not upload the desktop installer to S3."
-    }
-    $downloadUrls += "$siteUrl/$key"
-}
-
-Write-Output "Web site: $siteUrl"
-foreach ($downloadUrl in $downloadUrls) {
-    Write-Output "Download: $downloadUrl"
-}
-
-if ($ApiBaseUrl -eq "/api/auth") {
-    Write-Warning "The frontend environment has no API backend configured. Authentication and patient API calls will not work until an API origin is deployed."
-}
+Write-Output "Web site: $($outputs.frontend_site_url.value)"
+Write-Output "Android:  $($outputs.frontend_android_download_url.value)"
+Write-Output "Desktop:  $($outputs.frontend_desktop_download_url.value)"

@@ -8,6 +8,7 @@ const config: CapacitorConfig = {
   webDir: '../web/dist',
   android: {
     path: '.',
+    allowMixedContent: true,
   },
   server: {
     androidScheme: 'https',

@@ -40,3 +40,19 @@ output "api_base_url" {
 output "backend_target_groups" {
   value = try(module.ingress[0].target_group_arns, {})
 }
+
+output "frontend_site_url" {
+  value = module.frontend.site_url
+}
+
+output "frontend_android_download_url" {
+  value = module.frontend.android_download_url
+}
+
+output "frontend_desktop_download_url" {
+  value = module.frontend.desktop_download_url
+}
+
+output "frontend_publish_active" {
+  value = var.frontend_upload_enabled && local.backend_image_tags != null
+}

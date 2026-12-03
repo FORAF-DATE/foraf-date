@@ -61,6 +61,12 @@ variable "auth_cors_allowed_origins" {
   default     = []
 }
 
+variable "patients_cors_allowed_origins" {
+  description = "Origins allowed to call ms-patients from a browser. Empty leaves CORS disabled."
+  type        = list(string)
+  default     = []
+}
+
 variable "instance_profile_name" {
   description = "Existing EC2 instance profile attached to backend instances. The Learner Lab provides LabInstanceProfile."
   type        = string

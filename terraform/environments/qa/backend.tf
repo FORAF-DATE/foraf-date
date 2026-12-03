@@ -46,25 +46,26 @@ module "backend" {
   count  = local.backend_image_tags == null ? 0 : 1
   source = "../../modules/backend"
 
-  name                       = local.name
-  aws_region                 = var.aws_region
-  instance_type              = var.backend_instance_type
-  image_tags                 = local.backend_image_tags
-  vpc_id                     = module.network.vpc_id
-  subnet_ids                 = module.network.application_subnet_ids
-  route_table_id             = module.network.application_route_table_id
-  auth_private_ip            = cidrhost(module.network.application_subnet_cidrs[0], 10)
-  security_groups            = module.network.application_security_group_ids
-  databases                  = module.database.databases
-  ports                      = local.backend_ports
-  repositories               = aws_ecr_repository.backend
-  auth_cors_allowed_origins  = var.auth_cors_allowed_origins
-  instance_profile_name      = var.backend_instance_profile_name
-  webhook_enabled            = var.n8n_enabled
-  webhook_url                = var.n8n_enabled ? module.n8n[0].webhook_url : ""
-  webhook_runtime_secret_arn = var.n8n_enabled ? module.n8n[0].runtime_secret_arn : ""
-  webhook_secret_version     = var.n8n_enabled ? var.n8n_credentials_version : 0
-  n8n_security_group_id      = var.n8n_enabled ? module.n8n[0].security_group_id : null
+  name                          = local.name
+  aws_region                    = var.aws_region
+  instance_type                 = var.backend_instance_type
+  image_tags                    = local.backend_image_tags
+  vpc_id                        = module.network.vpc_id
+  subnet_ids                    = module.network.application_subnet_ids
+  route_table_id                = module.network.application_route_table_id
+  auth_private_ip               = cidrhost(module.network.application_subnet_cidrs[0], 10)
+  security_groups               = module.network.application_security_group_ids
+  databases                     = module.database.databases
+  ports                         = local.backend_ports
+  repositories                  = aws_ecr_repository.backend
+  auth_cors_allowed_origins     = var.auth_cors_allowed_origins
+  patients_cors_allowed_origins = var.patients_cors_allowed_origins
+  instance_profile_name         = var.backend_instance_profile_name
+  webhook_enabled               = var.n8n_enabled
+  webhook_url                   = var.n8n_enabled ? module.n8n[0].webhook_url : ""
+  webhook_runtime_secret_arn    = var.n8n_enabled ? module.n8n[0].runtime_secret_arn : ""
+  webhook_secret_version        = var.n8n_enabled ? var.n8n_credentials_version : 0
+  n8n_security_group_id         = var.n8n_enabled ? module.n8n[0].security_group_id : null
 }
 
 module "ingress" {

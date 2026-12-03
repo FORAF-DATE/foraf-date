@@ -88,13 +88,56 @@ done
 
 if [[ "$write_tfvars" == true ]]; then
     tfvars="terraform/environments/qa/backend.auto.tfvars"
-    cat > "$tfvars" <<EOF
+    block_file="$(mktemp)"
+    tmp_file="$(mktemp)"
+    cat > "$block_file" <<EOF
 backend_image_tags = {
   ms-auth     = "${tag}"
   ms-patients = "${tag}"
 }
 EOF
-    printf 'Wrote %s\n' "$tfvars"
+    if [[ -f "$tfvars" ]]; then
+        awk -v blockfile="$block_file" '
+            BEGIN { in_block = 0; replaced = 0 }
+            {
+                sub(/\r$/, "")
+                if (in_block) {
+                    if ($0 ~ /^[[:space:]]*}/) {
+                        in_block = 0
+                        if (!replaced) {
+                            while ((getline line < blockfile) > 0) print line
+                            close(blockfile)
+                            replaced = 1
+                        }
+                    }
+                    next
+                }
+                if ($0 ~ /^[[:space:]]*backend_image_tags[[:space:]]*=/) {
+                    if ($0 ~ /}/) {
+                        while ((getline line < blockfile) > 0) print line
+                        close(blockfile)
+                        replaced = 1
+                    } else {
+                        in_block = 1
+                    }
+                    next
+                }
+                print
+            }
+            END {
+                if (!replaced) {
+                    print ""
+                    while ((getline line < blockfile) > 0) print line
+                    close(blockfile)
+                }
+            }
+        ' "$tfvars" > "$tmp_file"
+        mv "$tmp_file" "$tfvars"
+    else
+        cp "$block_file" "$tfvars"
+    fi
+    rm -f "$block_file" "$tmp_file"
+    printf 'Updated %s (preserved other settings)\n' "$tfvars"
 fi
 
 printf 'Images published with tag %s. Review the backend plan with:\n' "$tag"

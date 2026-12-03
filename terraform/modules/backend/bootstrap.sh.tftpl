@@ -7,6 +7,7 @@ image='${image}'
 port='${port}'
 webhook_secret_version='${webhook_secret_version}'
 cors_allowed_origins='${auth_cors_allowed_origins}'
+patients_cors_allowed_origins='${patients_cors_allowed_origins}'
 
 retry() {
     local attempt
@@ -58,6 +59,9 @@ umask 077
         : "$webhook_secret_version"
         printf 'PATIENTS_PORT=%s\n' "$port"
         printf 'PATIENTS_AUTH_BASE_URL=%s\n' '${auth_base_url}'
+        if [[ -n "$patients_cors_allowed_origins" ]]; then
+            printf 'PATIENTS_CORS_ALLOWED_ORIGINS=%s\n' "$patients_cors_allowed_origins"
+        fi
         if [[ '${webhook_enabled}' == 'true' ]]; then
             webhook_secret=$(retry read_secret '${webhook_runtime_secret_arn}')
             webhook_token=$(jq -er '.patients_webhook_token' <<< "$webhook_secret")
