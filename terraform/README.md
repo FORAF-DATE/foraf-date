@@ -78,7 +78,7 @@ terraform/
 |   |-- n8n/                # Optional public-subnet EC2 host with private-only webhook access
 |   `-- network/            # VPC, isolated and public subnets, and route tables
 `-- scripts/
-    |-- images.sh           # Builds and pushes both backend images to ECR; merges tags into tfvars
+    |-- images.sh           # Builds and pushes one backend image to ECR; merges its tag into tfvars
     |-- empty-frontend.sh   # Previews and removes all objects from the frontend S3 bucket
     |-- publish-frontend.ps1 # Verifies artifacts and applies the QA frontend
     |-- start.sh            # Initializes Terraform, generates a plan, and offers to apply it
@@ -97,7 +97,7 @@ On Windows, open Git Bash and run the script you need from the repository root. 
 bash terraform/scripts/start.sh
 ```
 
-`start.sh` runs `terraform init`, `terraform validate`, and `terraform plan`. Review the plan and type `yes` to apply it. The script displays the QA outputs after the apply succeeds. On empty state it bootstraps the network, RDS, ECR, and frontend bucket without backend images, even if `backend.auto.tfvars` already contains image tags. After that bootstrap, build and push images with `images.sh NEW_TAG --write-tfvars`, then run `start.sh` again.
+`start.sh` runs `terraform init`, `terraform validate`, and `terraform plan`. Review the plan and type `yes` to apply it. The script displays the QA outputs after the apply succeeds. On empty state it bootstraps the network, RDS, ECR, and frontend bucket without backend images, even if `backend.auto.tfvars` already contains image tags. After that bootstrap, build and push each image with `images.sh <service> <tag> --write-tfvars`, then run `start.sh` again.
 
 Before generating or applying the plan, `start.sh` looks for a VPC named `foraf-date-qa` in `us-east-1`. If it finds one, the script proceeds only if the VPC ID is recorded in the QA state. The script stops if multiple VPCs match or AWS rejects the lookup. Use this script to enable the check and use shared state before deploying from another machine or from CI.
 
@@ -167,13 +167,14 @@ terraform output
 
 ## 3. Publish images and deploy the backend and ingress
 
-Apply the first plan so the ECR repositories exist. With Docker running, build and push both images from the repository root. The script requires Git Bash and the AWS CLI.
+Apply the first plan so the ECR repositories exist. With Docker running, build and push each image from the repository root, giving every service its own tag. The script requires Git Bash and the AWS CLI.
 
 ```bash
-bash terraform/scripts/images.sh qa-v1 --write-tfvars
+bash terraform/scripts/images.sh ms-auth qa-v1 --write-tfvars
+bash terraform/scripts/images.sh ms-patients qa-v2 --write-tfvars
 ```
 
-The tag is required and must be new for every build because the repositories use immutable tags. `--write-tfvars` updates only the `backend_image_tags` block in `terraform/environments/qa/backend.auto.tfvars`, preserving CORS, n8n, and other settings; this enables the EC2 instances and the ALB. Without it, the images are pushed but the backend and ingress modules stay disabled.
+Each tag is required and must be new for every build because the repositories use immutable tags. `--write-tfvars` updates only that service's entry in the `backend_image_tags` block in `terraform/environments/qa/backend.auto.tfvars`, preserving the other service tags, CORS, n8n, and other settings; after both entries exist, this enables the EC2 instances and the ALB. Without it, the image is pushed but the backend and ingress modules stay disabled. Adding a new microservice also requires its port in `local.backend_ports` and its security-group/route entries in the network module; `images.sh` discovers the Dockerfile by service name, but Terraform still needs those mappings.
 
 Review and apply the backend plan:
 
@@ -220,7 +221,13 @@ curl -i "$(terraform -chdir=terraform/environments/qa output -raw api_base_url)/
 curl -i "$(terraform -chdir=terraform/environments/qa output -raw api_base_url)/api/patients/me"
 ```
 
-To update one service, build and push just its image with a new tag, then change only that service's entry in `backend.auto.tfvars`. For example, set `ms-auth` to `qa-v2` and keep `ms-patients` at `qa-v1`. Generate a new plan and review any proposed replacements. Existing instances keep their AMI during routine deployments, so a new Amazon Linux release does not trigger an unrelated replacement. Keep both keys in the map. The previous `backend_image_tag` setting still works as a shared default when `backend_image_tags` is absent.
+To update one service, build and push just its image with a new tag:
+
+```bash
+bash terraform/scripts/images.sh ms-auth qa-v3 --write-tfvars
+```
+
+The script changes only `ms-auth` in `backend.auto.tfvars` and keeps `ms-patients` at its current tag. Each service can use a different tag. Generate a new plan and review any proposed replacements. Existing instances keep their AMI during routine deployments, so a new Amazon Linux release does not trigger an unrelated replacement. Keep both keys in the map. The previous `backend_image_tag` setting still works as a shared default when `backend_image_tags` is absent.
 
 Use the ID of each instance in the following command. Cloud-init reports when the local Spring health endpoint responds. Check again after startup if it is still running.
 
@@ -228,7 +235,7 @@ Use the ID of each instance in the following command. Cloud-init reports when th
 aws ec2 get-console-output --region us-east-1 --instance-id INSTANCE_ID --latest --query Output --output text
 ```
 
-Each instance pulls its image by digest and reads its RDS master's credentials and the shared service key at startup. For this QA test, the containers use the RDS master accounts for Flyway. Relaunch the containers with fresh credentials after RDS rotates them. Backend instances use the existing `LabInstanceProfile` (backed by `LabRole`); Terraform does not create IAM roles. The Learner Lab identity still needs permission to create VPC endpoints, the internet gateway, load balancer, and WAF. The interface endpoints, EC2 instances, ALB, and WAF can incur charges. Keep `backend.auto.tfvars` alongside the QA state for future plans. On empty state, `start.sh` ignores its image tags during bootstrap; update them with `images.sh NEW_TAG --write-tfvars` after the ECR repositories exist.
+Each instance pulls its image by digest and reads its RDS master's credentials and the shared service key at startup. For this QA test, the containers use the RDS master accounts for Flyway. Relaunch the containers with fresh credentials after RDS rotates them. Backend instances use the existing `LabInstanceProfile` (backed by `LabRole`); Terraform does not create IAM roles. The Learner Lab identity still needs permission to create VPC endpoints, the internet gateway, load balancer, and WAF. The interface endpoints, EC2 instances, ALB, and WAF can incur charges. Keep `backend.auto.tfvars` alongside the QA state for future plans. On empty state, `start.sh` ignores its image tags during bootstrap; update each service with `images.sh <service> <tag> --write-tfvars` after the ECR repositories exist.
 
 ## 4. Delete the test resources
 
@@ -244,7 +251,7 @@ Review the resources in state and the destruction plan. If the plan matches the 
 
 QA sets `skip_final_snapshot = true` and `delete_automated_backups = true`, so destroying RDS does not create final snapshots or retain automated backups, and the next create-and-destroy cycle cannot fail with `DBSnapshotAlreadyExists`. Set `-var="skip_final_snapshot=false"` only if you intentionally need final snapshots; in that case delete them before repeating the cycle.
 
-Destroy also deletes the two QA ECR repositories and their images, and the frontend module empties and deletes the `foraf-date-qa` bucket with its SPA and downloads. After the state is empty, keep `backend.auto.tfvars` for CORS/n8n settings: `start.sh` bootstraps without backend images, then run `images.sh NEW_TAG --write-tfvars` and `start.sh` again. The file is already ignored by Git.
+Destroy also deletes the two QA ECR repositories and their images, and the frontend module empties and deletes the `foraf-date-qa` bucket with its SPA and downloads. After the state is empty, keep `backend.auto.tfvars` for CORS/n8n settings: `start.sh` bootstraps without backend images, then run `images.sh <service> <tag> --write-tfvars` for each service and `start.sh` again. The file is already ignored by Git.
 
 ## Local state and GitHub Actions
 

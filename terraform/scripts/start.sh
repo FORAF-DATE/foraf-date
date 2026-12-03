@@ -53,7 +53,8 @@ bootstrap_file=".bootstrap-$$.tfvars"
 if [[ -z "${state_list//$'\r'/}" ]]; then
     bootstrap=true
     printf '%s\n' 'Empty QA state: bootstrapping network, RDS, ECR, and frontend bucket without backend images.'
-    printf '%s\n' 'After it finishes, build and push images with: bash terraform/scripts/images.sh NEW_TAG --write-tfvars'
+    printf '%s\n' 'After it finishes, build and push each image with: bash terraform/scripts/images.sh <service> <tag> --write-tfvars'
+    printf '%s\n' 'For example: ms-auth qa-v1 and ms-patients qa-v2'
     cat > "$bootstrap_file" <<'EOF'
 backend_image_tags = null
 backend_image_tag  = null
@@ -70,7 +71,7 @@ if read -r -p 'Type yes to apply this QA plan: ' confirmation && [[ "$confirmati
     terraform apply "${plan_args[@]}" "$plan_file"
     terraform output
     if [[ "$bootstrap" == true ]]; then
-        printf '%s\n' 'Bootstrap applied. Build and push images with: bash terraform/scripts/images.sh NEW_TAG --write-tfvars'
+        printf '%s\n' 'Bootstrap applied. Build and push each image with: bash terraform/scripts/images.sh <service> <tag> --write-tfvars'
     fi
 else
     printf '%s\n' 'QA plan was not applied.'
