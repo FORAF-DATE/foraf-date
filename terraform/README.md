@@ -4,7 +4,7 @@ The QA environment is defined in `environments/qa/`. It creates a VPC in `us-eas
 
 The application subnets are named `foraf-date-qa-private-app-subnet-1` and `foraf-date-qa-private-app-subnet-2`. Their route table has no internet route. Terraform also creates two ECR repositories. After the images are published, you can enable two private EC2 instances with VPC endpoints for ECR, Secrets Manager, and S3, plus an internet-facing Application Load Balancer and a WAF in the public subnets.
 
-The load balancer listens on HTTP port `80` and routes by path: `/api/patients*` to `ms-patients` on `8081` and `/api/auth*` to `ms-auth` on `8080`. Any other path returns `404`. This matches the same-origin `/api/auth` and `/api/patients` paths used by the web client, so CORS stays disabled unless the SPA is served from a different origin.
+The load balancer listens on HTTP port `80` and routes by path: `/api/patients*` to `ms-patients` on `8081` and `/api/auth*` to `ms-auth` on `8080`. Any other path returns `404`. This matches the same-origin `/api/auth` and `/api/patients` paths used by the local web proxy. The S3-hosted QA SPA and local Capacitor clients call the ALB cross-origin, so both services allow their configured origins through CORS.
 
 ## Static frontend and downloads
 
@@ -37,7 +37,7 @@ The site and download objects are publicly readable. S3 website endpoints use HT
 
 ### Manual publish
 
-If you prefer the manual steps, the equivalent is:
+If you prefer to publish only the SPA manually, the equivalent is:
 
 ```powershell
 $env:VITE_API_BASE_URL = (terraform -chdir=terraform/environments/qa output -raw api_base_url) + "/api/auth"
@@ -46,7 +46,7 @@ npm --prefix .\clients\web run build
 aws s3 sync .\clients\web\dist "s3://foraf-date-qa/" --delete --exclude "downloads/*" --cache-control "no-cache" --region us-east-1
 ```
 
-`publish-frontend.ps1` wraps `terraform apply`, verifies that both artifacts exist, and prints the URLs above. It does not build the APK/EXE. There is no CDN cache to invalidate. Use a signed release APK for distribution; the current `app-debug.apk` is for QA. The Windows installer is unsigned.
+This sync preserves the existing `downloads/` objects but does not upload a new APK or installer. `publish-frontend.ps1` wraps `terraform apply`, verifies that both artifacts exist, and prints the URLs above. It does not build the APK/EXE. There is no CDN cache to invalidate. Use a signed release APK for distribution; the current `app-debug.apk` is for QA. The Windows installer is unsigned.
 
 To create a QR code that downloads the published APK:
 
@@ -174,7 +174,7 @@ bash terraform/scripts/images.sh ms-auth qa-v1 --write-tfvars
 bash terraform/scripts/images.sh ms-patients qa-v2 --write-tfvars
 ```
 
-Each tag is required and must be new for every build because the repositories use immutable tags. `--write-tfvars` updates only that service's entry in the `backend_image_tags` block in `terraform/environments/qa/backend.auto.tfvars`, preserving the other service tags, CORS, n8n, and other settings; after both entries exist, this enables the EC2 instances and the ALB. Without it, the image is pushed but the backend and ingress modules stay disabled. Adding a new microservice also requires its port in `local.backend_ports` and its security-group/route entries in the network module; `images.sh` discovers the Dockerfile by service name, but Terraform still needs those mappings.
+Each tag is required and must be new for every build because the repositories use immutable tags. `--write-tfvars` updates only that service's entry in the `backend_image_tags` block in `terraform/environments/qa/backend.auto.tfvars`, preserving the other service tags, CORS, n8n, and other settings; after both entries exist, this enables the EC2 instances and the ALB. Without it, the image is pushed but the backend and ingress modules stay disabled. Adding a new microservice also requires its port in `local.backend_ports`, its security-group/route entries in the network module, and an ALB listener/path rule in the ingress module; `images.sh` discovers the Dockerfile by service name, but Terraform still needs those mappings.
 
 Review and apply the backend plan:
 

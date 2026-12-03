@@ -11,7 +11,7 @@
 ## Pending before public release
 
 - [x] **Deploy the QA static frontend to S3.** Publish the web app, debug APK, and unsigned Windows installer in the public `foraf-date-qa` S3 website bucket. The endpoint is HTTP-only and no CloudFront distribution is deployed.
-- [ ] **Reconnect the API.** The backend and ALB were destroyed. Deploy them again and provide a secure API path; S3 website hosting does not proxy API requests, and patient-profile requests currently assume same-origin `/api/patients`.
+- [x] **Reconnect the API.** Backend and ALB are deployed; the S3-hosted SPA calls the ALB cross-origin with `VITE_API_BASE_URL` and `VITE_PATIENTS_API_BASE_URL`. A secure HTTPS API path remains part of the public-release task below.
 - [ ] **Add HTTPS for public release.** S3 website endpoints only support HTTP. Select an HTTPS delivery layer and domain before enabling PWA/service-worker use or collecting real credentials.
 - [ ] **Prepare release clients.** Sign the Android APK/AAB and Windows installer, then publish versioned release artifacts. Current APK is a debug build and the Windows installer is unsigned.
 
