@@ -6,16 +6,16 @@ resource "terraform_data" "bucket" {
   triggers_replace = [var.site_bucket_name, var.aws_region]
 
   provisioner "local-exec" {
-    interpreter = ["powershell", "-NoProfile", "-Command"]
+    interpreter = [abspath("/") == "/" ? "pwsh" : "powershell", "-NoProfile", "-Command"]
     command     = <<-EOT
       $bucket = "${var.site_bucket_name}"
       $region = "${var.aws_region}"
-      $null = cmd /c "aws s3api head-bucket --bucket $bucket 2>&1"
+      $null = aws s3api head-bucket --bucket $bucket 2>&1
       if ($LASTEXITCODE -ne 0) {
         if ($region -eq "us-east-1") {
-          $createOutput = cmd /c "aws s3api create-bucket --bucket $bucket --region $region 2>&1"
+          $createOutput = aws s3api create-bucket --bucket $bucket --region $region 2>&1
         } else {
-          $createOutput = cmd /c "aws s3api create-bucket --bucket $bucket --region $region --create-bucket-configuration LocationConstraint=$region 2>&1"
+          $createOutput = aws s3api create-bucket --bucket $bucket --region $region --create-bucket-configuration "LocationConstraint=$region" 2>&1
         }
         if ($LASTEXITCODE -ne 0) { throw "Failed to create S3 bucket $($bucket): $createOutput" }
       }
@@ -24,12 +24,12 @@ resource "terraform_data" "bucket" {
 
   provisioner "local-exec" {
     when        = destroy
-    interpreter = ["powershell", "-NoProfile", "-Command"]
+    interpreter = [abspath("/") == "/" ? "pwsh" : "powershell", "-NoProfile", "-Command"]
     command     = <<-EOT
       $bucket = "${self.input.bucket}"
       $region = "${self.input.region}"
-      $null = cmd /c "aws s3 rm s3://$bucket/ --recursive --region $region 2>&1"
-      $null = cmd /c "aws s3api delete-bucket --bucket $bucket --region $region 2>&1"
+      $null = aws s3 rm "s3://$bucket/" --recursive --region $region 2>&1
+      $null = aws s3api delete-bucket --bucket $bucket --region $region 2>&1
       exit 0
     EOT
   }
@@ -102,7 +102,7 @@ resource "aws_s3_bucket_policy" "site" {
 }
 
 locals {
-  repo_root              = abspath("${path.module}/../../..")
+  repo_root              = abspath("${path.root}/../../..")
   android_apk_path       = var.android_apk_path != "" ? var.android_apk_path : "${local.repo_root}/clients/android/app/build/outputs/apk/debug/app-debug.apk"
   desktop_installer_path = var.desktop_installer_path != "" ? var.desktop_installer_path : "${local.repo_root}/clients/desktop/release/FORAF-DATE-Desktop-Setup-0.1.0-x64.exe"
 }
@@ -140,7 +140,7 @@ resource "terraform_data" "publish" {
   }
 
   provisioner "local-exec" {
-    interpreter = ["powershell", "-NoProfile", "-Command"]
+    interpreter = [abspath("/") == "/" ? "pwsh" : "powershell", "-NoProfile", "-Command"]
     command     = <<-EOT
       Set-Location -LiteralPath "${local.repo_root}" -ErrorAction Stop
       $env:VITE_API_BASE_URL = "${var.api_base_url}"
@@ -177,4 +177,3 @@ resource "terraform_data" "publish" {
     aws_s3_bucket_server_side_encryption_configuration.site,
   ]
 }
-

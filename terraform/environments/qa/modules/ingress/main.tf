@@ -4,7 +4,7 @@ locals {
 
 resource "aws_security_group" "alb" {
   name        = "${var.name}-alb-sg"
-  description = "Public HTTP access to the QA application load balancer"
+  description = "HTTP access to the QA load balancer from API Gateway"
   vpc_id      = var.vpc_id
 
   tags = {
@@ -13,11 +13,11 @@ resource "aws_security_group" "alb" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "alb_http" {
-  security_group_id = aws_security_group.alb.id
-  cidr_ipv4         = "0.0.0.0/0"
-  ip_protocol       = "tcp"
-  from_port         = 80
-  to_port           = 80
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = aws_security_group.api_gateway.id
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
 
   tags = {
     Name = "${var.name}-alb-http-ingress"
@@ -54,10 +54,10 @@ resource "aws_vpc_security_group_ingress_rule" "backend_from_alb" {
 
 resource "aws_lb" "alb" {
   name               = "${var.name}-alb"
-  internal           = false
+  internal           = true
   load_balancer_type = "application"
   security_groups    = [aws_security_group.alb.id]
-  subnets            = var.public_subnet_ids
+  subnets            = var.private_subnet_ids
 
   tags = {
     Name = "${var.name}-alb"

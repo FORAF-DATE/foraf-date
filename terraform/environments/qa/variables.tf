@@ -160,3 +160,9 @@ variable "frontend_upload_enabled" {
   type        = bool
   default     = true
 }
+
+variable "frontend_native_downloads_enabled" {
+  description = "Publish the prebuilt APK and Windows installer alongside the QA web app."
+  type        = bool
+  default     = true
+}

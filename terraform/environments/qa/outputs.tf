@@ -34,7 +34,7 @@ output "n8n_webhook_url" {
 }
 
 output "api_base_url" {
-  value = try("http://${module.ingress[0].alb_dns_name}", null)
+  value = try(module.ingress[0].api_base_url, null)
 }
 
 output "backend_target_groups" {

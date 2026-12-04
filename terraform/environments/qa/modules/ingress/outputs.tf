@@ -1,5 +1,5 @@
-output "alb_dns_name" {
-  value = aws_lb.alb.dns_name
+output "api_base_url" {
+  value = aws_api_gateway_stage.qa.invoke_url
 }
 
 output "alb_arn" {

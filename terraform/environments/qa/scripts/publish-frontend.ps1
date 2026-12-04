@@ -12,8 +12,8 @@ foreach ($commandName in @("aws", "terraform", "npm")) {
     }
 }
 
-$repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-$qaDirectory = Join-Path $repositoryRoot "terraform\environments\qa"
+$qaDirectory = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$repositoryRoot = (Resolve-Path (Join-Path $qaDirectory "..\..\..")).Path
 $apkPath = Join-Path $repositoryRoot "clients\android\app\build\outputs\apk\debug\app-debug.apk"
 $desktopPath = Join-Path $repositoryRoot "clients\desktop\release\FORAF-DATE-Desktop-Setup-0.1.0-x64.exe"
 
@@ -28,8 +28,8 @@ Required artifacts are missing:
 $details
 
 Build them first (from the repository root):
-  `$env:VITE_API_BASE_URL = "http://<ALB>/api/auth"
-  `$env:VITE_PATIENTS_API_BASE_URL = "http://<ALB>/api/patients"
+  `$env:VITE_API_BASE_URL = "<QA_API_URL>/api/auth"
+  `$env:VITE_PATIENTS_API_BASE_URL = "<QA_API_URL>/api/patients"
   Remove-Item Env:CAPACITOR_SERVER_URL -ErrorAction SilentlyContinue
   Push-Location .\clients\android
   npm run cap:sync

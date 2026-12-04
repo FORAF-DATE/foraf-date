@@ -4,7 +4,7 @@ set -euo pipefail
 
 usage() {
     cat <<'EOF'
-Usage: bash terraform/scripts/images.sh SERVICE TAG [--write-tfvars]
+Usage: bash terraform/environments/qa/scripts/images.sh SERVICE TAG [--write-tfvars]
 
 Builds one QA backend image for linux/amd64, pushes it to ECR and, with
 --write-tfvars, updates only that service's entry in
@@ -13,7 +13,7 @@ terraform/environments/qa/backend.auto.tfvars.
 SERVICE must match a directory under services/ with a Dockerfile
 (for example, ms-auth or ms-patients).
 
-Run bash terraform/scripts/start.sh first so the ECR repository exists.
+Run bash terraform/environments/qa/scripts/start.sh first so the ECR repository exists.
 Choose a new TAG for every build because the repositories use immutable tags.
 Run the command once per service to give each service its own tag.
 EOF
@@ -63,7 +63,7 @@ if ! [[ "$tag" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
     exit 1
 fi
 
-repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 cd -- "$repo_root"
 
 if ! [[ "$service" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || [[ ! -f "services/${service}/Dockerfile" ]]; then
@@ -71,23 +71,22 @@ if ! [[ "$service" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || [[ ! -f "services/${ser
     exit 1
 fi
 
-export AWS_PROFILE="${AWS_PROFILE:-default}"
 region="${AWS_REGION:-us-east-1}"
 
-account_id="$(aws sts get-caller-identity --profile "$AWS_PROFILE" --region "$region" \
+account_id="$(aws sts get-caller-identity --region "$region" \
     --query Account --output text --no-cli-pager)"
 account_id="${account_id//$'\r'/}"
 registry="${account_id}.dkr.ecr.${region}.amazonaws.com"
 
 repository="foraf-date-qa-${service}"
-if ! aws ecr describe-repositories --profile "$AWS_PROFILE" --region "$region" \
+if ! aws ecr describe-repositories --region "$region" \
     --repository-names "$repository" --no-cli-pager >/dev/null 2>&1; then
-    printf 'ECR repository %s was not found. Run bash terraform/scripts/start.sh first.\n' \
+    printf 'ECR repository %s was not found. Run bash terraform/environments/qa/scripts/start.sh first.\n' \
         "$repository" >&2
     exit 1
 fi
 
-aws ecr get-login-password --profile "$AWS_PROFILE" --region "$region" --no-cli-pager |
+aws ecr get-login-password --region "$region" --no-cli-pager |
     docker login --username AWS --password-stdin "$registry"
 
 image="${registry}/${repository}:${tag}"
