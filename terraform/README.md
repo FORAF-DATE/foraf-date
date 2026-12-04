@@ -1,39 +1,62 @@
 # Terraform for FORAF-DATE
 
-The QA environment is defined in `environments/qa/`. It creates a VPC in `us-east-1`, two isolated database subnets, two private application subnets, two public subnets, and two private RDS PostgreSQL `16.16` instances for `ms_auth` and `ms_patients`. Each database accepts TCP port `5432` from its corresponding application's security group. RDS manages the master passwords in AWS Secrets Manager.
+Infrastructure as Code for the FORAF-DATE QA environment in AWS.
 
-The application subnets are named `foraf-date-qa-private-app-subnet-1` and `foraf-date-qa-private-app-subnet-2`. Their route table has no internet route. Terraform also creates two ECR repositories. After the images are published, you can enable two private EC2 instances with VPC endpoints for ECR, Secrets Manager, and S3, plus an internet-facing Application Load Balancer and a WAF in the public subnets.
+## Overview
 
-The load balancer listens on HTTP port `80` and routes by path: `/api/patients*` to `ms-patients` on `8081` and `/api/auth*` to `ms-auth` on `8080`. Any other path returns `404`. This matches the same-origin `/api/auth` and `/api/patients` paths used by the local web proxy. The S3-hosted QA SPA and local Capacitor clients call the ALB cross-origin, so both services allow their configured origins through CORS.
+The QA environment is defined in `environments/qa/`. It creates:
 
-## Static frontend and downloads
+| Component | Description |
+|-----------|-------------|
+| **VPC** | Single VPC in `us-east-1` with public and private subnets |
+| **RDS** | Two PostgreSQL 16.16 instances for `ms_auth` and `ms_patients` |
+| **ECR** | Two Docker registries for backend service images |
+| **EC2** | Private instances for backend services (when enabled) |
+| **ALB** | Internal Application Load Balancer with path-based routing |
+| **API Gateway** | REST API with VPC Link V2 |
+| **WAF** | Web Application Firewall |
+| **S3** | Static website for QA frontend and downloads |
 
-The frontend is a module (`modules/frontend/`) instantiated by `environments/qa/`. It configures the S3 static website in bucket `foraf-date-qa` and, when the backend is deployed, builds and publishes the SPA, the debug APK, and the unsigned Windows installer during `terraform apply`.
+The application subnets are named `foraf-date-qa-private-app-subnet-1` and `foraf-date-qa-private-app-subnet-2`. Their route table has no internet route. RDS manages the master passwords in AWS Secrets Manager.
+
+The regional API Gateway REST API serves HTTPS at stage `qa` and forwards `/api/*` through VPC Link V2 to the internal ALB. The load balancer listens on private HTTP port `80` and routes by path: `/api/patients*` to `ms-patients` on `8081` and `/api/auth*` to `ms-auth` on `8080`. Any other path returns `404`. This matches the same-origin `/api/auth` and `/api/patients` paths used by the local web proxy. The S3-hosted QA SPA and local Capacitor clients call API Gateway cross-origin, so both services allow their configured origins through CORS.
+
+## Frontend and Downloads
+
+The frontend module (`modules/clients/frontend/`) configures:
+- **S3 static website** bucket (`foraf-date-qa`)
+- **Download section** for Android APK and Desktop installer
+- **Automatic publishing** during `terraform apply` (when backend is deployed)
 
 The bucket name defaults to `foraf-date-qa` (`frontend_bucket_name`). The account SCP denies `s3:GetBucketObjectLockConfiguration`, so the module does not use `aws_s3_bucket`. A `terraform_data` resource creates the bucket with the AWS CLI, and a destroy-time provisioner empties and deletes it during `terraform destroy`. Terraform manages the website configuration, encryption, ownership controls, public-access settings, and read policy.
 
 ### Publishing during apply
 
-`upload_frontend` is enabled only when `backend_image_tags` is configured, because the SPA and the APK/EXE builds need the ALB DNS. The module:
+The module publishes during `terraform apply` when `backend_image_tags` is configured:
 
-- builds `clients/web/dist` with `VITE_API_BASE_URL=<ALB>/api/auth` and `VITE_PATIENTS_API_BASE_URL=<ALB>/api/patients`;
-- syncs the SPA to the bucket;
-- uploads `clients/android/app/build/outputs/apk/debug/app-debug.apk` to `/downloads/android/app.apk`;
-- uploads `clients/desktop/release/FORAF-DATE-Desktop-Setup-0.1.0-x64.exe` to `/downloads/desktop/installer.exe`.
+1. Builds SPA with QA API URLs
+2. Syncs SPA to S3 bucket
+3. Uploads Android APK to `/downloads/android/app.apk`
+4. Uploads Windows installer to `/downloads/desktop/installer.exe`
 
-The APK and installer are required. If either file is missing, the apply fails with the build commands; the module does not build them. Build them before publishing (see [README](../README.md#build-client-applications-locally)); set both VITE API variables and clear `CAPACITOR_SERVER_URL` before building the APK so it points at the deployed ALB.
+The APK and installer are required. If either file is missing, the apply fails with build commands. Build them before publishing (see [README](../README.md#build-client-applications-locally)); set both VITE API variables and clear `CAPACITOR_SERVER_URL` before building the APK so it points at the deployed API Gateway URL.
 
 Set `frontend_upload_enabled = false` to create the bucket and configure the site without publishing. The bucket is still created and destroyed with the environment.
 
 ### QA URLs
 
 ```powershell
+# Get QA URLs
 terraform -chdir=terraform/environments/qa output -raw frontend_site_url
 terraform -chdir=terraform/environments/qa output -raw frontend_android_download_url
 terraform -chdir=terraform/environments/qa output -raw frontend_desktop_download_url
+terraform -chdir=terraform/environments/qa output -raw api_base_url
 ```
 
-The site and download objects are publicly readable. S3 website endpoints use HTTP only, so they are suitable for a temporary visual QA preview, not production or PWA service-worker installation. Do not upload secrets or private files to this bucket. S3 does not proxy API requests, so the SPA reaches the ALB cross-origin. The backend allows the S3 website origin through `auth_cors_allowed_origins` and `patients_cors_allowed_origins` in `environments/qa/backend.auto.tfvars`.
+**Notes:**
+- S3 website endpoints use HTTP only (not suitable for production)
+- Do not upload secrets or private files to the bucket
+- CORS origins are configured in `backend.auto.tfvars`
 
 ### Manual publish
 
@@ -61,31 +84,22 @@ The website's `index.html` is configured as the S3 error document for client-sid
 
 ```text
 terraform/
-|-- environments/
-|   `-- qa/
-|       |-- backend.tf       # ECR repositories, optional EC2 deployment, and ALB ingress
-|       |-- frontend.tf      # Static S3 site and artifact publishing module
-|       |-- main.tf          # QA configuration and module calls
-|       |-- moved.tf         # Migrates resource addresses from the previous layout
-|       |-- outputs.tf       # VPC ID, RDS details, instance IDs, API and frontend URLs
-|       |-- providers.tf     # AWS provider and allowed account
-|       `-- variables.tf     # Region, account, instance class, PostgreSQL, and frontend settings
-|-- modules/
-|   |-- backend/            # Private EC2, VPC endpoints, and secrets
-|   |-- database/           # RDS, DB subnet group, and security groups
-|   |-- frontend/           # S3 website, bucket lifecycle, and artifact publishing
-|   |-- ingress/            # Public ALB, target groups, path routing, and WAF
-|   |-- n8n/                # Optional public-subnet EC2 host with private-only webhook access
-|   `-- network/            # VPC, isolated and public subnets, and route tables
-`-- scripts/
-    |-- images.sh           # Builds and pushes one backend image to ECR; merges its tag into tfvars
-    |-- empty-frontend.sh   # Previews and removes all objects from the frontend S3 bucket
-    |-- publish-frontend.ps1 # Verifies artifacts and applies the QA frontend
-    |-- start.sh            # Initializes Terraform, generates a plan, and offers to apply it
-    `-- destroy.sh          # Initializes Terraform and shows the destruction plan
+└── environments/
+    └── qa/
+        ├── *.tf                  # main.tf connects modules; provider, variables, outputs, and migrations
+        ├── modules/
+        │   ├── backend/
+        │   ├── database/
+        │   ├── ingress/
+        │   ├── network/
+        │   ├── n8n/
+        │   └── clients/
+        │       ├── frontend/    # S3 website and manual publishing
+        │       └── downloads/   # Terraform root for the CI-published APK and installer
+        └── scripts/              # Local deployment, publishing, and teardown commands
 ```
 
-Each module separates its resources into Terraform files by concern. If you applied the previous configuration, keep the existing state in `environments/qa/` and generate a new plan. The `moved` blocks map resources in state to their new module addresses. Verify that the plan shows no replacements from the directory changes.
+The QA infrastructure and the download publisher keep their existing S3 state keys, `foraf-date/qa/terraform.tfstate` and `foraf-date/qa/downloads.tfstate`. Terraform runs the downloads configuration directly from `environments/qa/modules/clients/downloads/`. The directory move preserves the Terraform module names and resource addresses.
 
 Each Terraform-managed resource that supports tags has a descriptive `Name` starting with `foraf-date-qa`. The subnets are named `foraf-date-qa-private-db-subnet-1` and `foraf-date-qa-private-db-subnet-2`. The route table, RDS subnet group, and security groups have names that describe their roles. Subnet-to-route-table associations are identified by the IDs of the resources they connect.
 
@@ -94,7 +108,7 @@ Each Terraform-managed resource that supports tags has a descriptive `Name` star
 On Windows, open Git Bash and run the script you need from the repository root. The QA deployment and destroy scripts use the `default` profile and `us-east-1`.
 
 ```bash
-bash terraform/scripts/start.sh
+bash terraform/environments/qa/scripts/start.sh
 ```
 
 `start.sh` runs `terraform init`, `terraform validate`, and `terraform plan`. Review the plan and type `yes` to apply it. The script displays the QA outputs after the apply succeeds. On empty state it bootstraps the network, RDS, ECR, and frontend bucket without backend images, even if `backend.auto.tfvars` already contains image tags. After that bootstrap, build and push each image with `images.sh <service> <tag> --write-tfvars`, then run `start.sh` again.
@@ -102,7 +116,7 @@ bash terraform/scripts/start.sh
 Before generating or applying the plan, `start.sh` looks for a VPC named `foraf-date-qa` in `us-east-1`. If it finds one, the script proceeds only if the VPC ID is recorded in the QA state. The script stops if multiple VPCs match or AWS rejects the lookup. Use this script to enable the check and use shared state before deploying from another machine or from CI.
 
 ```bash
-bash terraform/scripts/destroy.sh
+bash terraform/environments/qa/scripts/destroy.sh
 ```
 
 `destroy.sh` runs `terraform init` and `terraform destroy`. Terraform shows which resources it will delete and asks for confirmation.
@@ -110,7 +124,7 @@ bash terraform/scripts/destroy.sh
 To empty the frontend bucket without deleting the bucket itself, run:
 
 ```bash
-bash terraform/scripts/empty-frontend.sh
+bash terraform/environments/qa/scripts/empty-frontend.sh
 ```
 
 The script previews the objects to be removed and requires you to type the bucket name (`foraf-date-qa`) to confirm. It uses the `default` AWS profile and `us-east-1`; set `AWS_PROFILE`, `AWS_REGION`, or `FRONTEND_BUCKET_NAME` before running it to override those defaults. This permanently deletes the bucket's objects, including files under `downloads/`.
@@ -118,9 +132,9 @@ The script previews the objects to be removed and requires you to type the bucke
 From PowerShell, call Git Bash directly if `bash` opens WSL. Run the command for the operation you want.
 
 ```powershell
-& 'C:\Program Files\Git\bin\bash.exe' 'terraform/scripts/start.sh'
-& 'C:\Program Files\Git\bin\bash.exe' 'terraform/scripts/destroy.sh'
-& 'C:\Program Files\Git\bin\bash.exe' 'terraform/scripts/empty-frontend.sh'
+& 'C:\Program Files\Git\bin\bash.exe' 'terraform/environments/qa/scripts/start.sh'
+& 'C:\Program Files\Git\bin\bash.exe' 'terraform/environments/qa/scripts/destroy.sh'
+& 'C:\Program Files\Git\bin\bash.exe' 'terraform/environments/qa/scripts/empty-frontend.sh'
 ```
 
 If your AWS Academy session has expired, select **Start Lab** in the same Learner Lab. Open **AWS Details → AWS CLI** and update the three temporary credential values in the `[default]` section of `%USERPROFILE%\.aws\credentials`. Save the file and rerun the script.
@@ -132,7 +146,7 @@ The following sections show the equivalent manual commands in PowerShell.
 Change to the QA environment directory. Use your configured AWS CLI profile and verify that the account is `590183758160`.
 
 ```powershell
-Set-Location 'C:\Users\javie\Downloads\foraf-date\terraform\environments\qa'
+Set-Location '.\terraform\environments\qa'
 $env:AWS_PROFILE = 'default'
 aws sts get-caller-identity --region us-east-1
 terraform init
@@ -170,8 +184,8 @@ terraform output
 Apply the first plan so the ECR repositories exist. With Docker running, build and push each image from the repository root, giving every service its own tag. The script requires Git Bash and the AWS CLI.
 
 ```bash
-bash terraform/scripts/images.sh ms-auth qa-v1 --write-tfvars
-bash terraform/scripts/images.sh ms-patients qa-v2 --write-tfvars
+bash terraform/environments/qa/scripts/images.sh ms-auth qa-v1 --write-tfvars
+bash terraform/environments/qa/scripts/images.sh ms-patients qa-v2 --write-tfvars
 ```
 
 Each tag is required and must be new for every build because the repositories use immutable tags. `--write-tfvars` updates only that service's entry in the `backend_image_tags` block in `terraform/environments/qa/backend.auto.tfvars`, preserving the other service tags, CORS, n8n, and other settings; after both entries exist, this enables the EC2 instances and the ALB. Without it, the image is pushed but the backend and ingress modules stay disabled. Adding a new microservice also requires its port in `local.backend_ports`, its security-group/route entries in the network module, and an ALB listener/path rule in the ingress module; `images.sh` discovers the Dockerfile by service name, but Terraform still needs those mappings.
@@ -183,7 +197,7 @@ terraform -chdir=terraform/environments/qa plan -out=backend.tfplan
 terraform -chdir=terraform/environments/qa apply backend.tfplan
 ```
 
-The plan should add one EC2 instance per service in the existing private application subnets, the private VPC endpoints, the shared secret, the public subnets, the internet gateway, the ALB with two target groups, and the WAF. Instances use the existing `LabInstanceProfile`; Terraform does not create IAM roles. If the Learner Lab identity cannot create the internet gateway, load balancer, or WAF, Terraform stops; there is no partial fallback.
+The plan should add one EC2 instance per service in the existing private application subnets, the private VPC endpoints, the shared secret, the public subnets, the internet gateway, the internal ALB with two target groups, WAF, and the API Gateway REST API with VPC Link V2. Instances use the existing `LabInstanceProfile`; Terraform does not create IAM roles. If the Learner Lab identity cannot create the internet gateway, load balancer, or WAF, Terraform stops; there is no partial fallback.
 
 ### Optional n8n welcome-email integration
 
@@ -214,7 +228,7 @@ aws elbv2 describe-target-health --region us-east-1 --target-group-arn TARGET_GR
     --query "TargetHealthDescriptions[].TargetHealth.State" --output text
 ```
 
-Then confirm that the load balancer reaches each service. Without a token both calls return `401`, which proves the path rules and the services respond; any other status means the route or the backend is unhealthy. The ALB health checks call `/actuator/health` directly on each target port, so that path is not exposed through the public listener.
+Then confirm that API Gateway reaches each service. Without a token both calls return `401`, which proves the path rules and the services respond; any other status means the route or the backend is unhealthy. The ALB health checks call `/actuator/health` directly on each target port, so that path is not exposed through the public listener.
 
 ```bash
 curl -i "$(terraform -chdir=terraform/environments/qa output -raw api_base_url)/api/auth/patients/me"
@@ -224,7 +238,7 @@ curl -i "$(terraform -chdir=terraform/environments/qa output -raw api_base_url)/
 To update one service, build and push just its image with a new tag:
 
 ```bash
-bash terraform/scripts/images.sh ms-auth qa-v3 --write-tfvars
+bash terraform/environments/qa/scripts/images.sh ms-auth qa-v3 --write-tfvars
 ```
 
 The script changes only `ms-auth` in `backend.auto.tfvars` and keeps `ms-patients` at its current tag. Each service can use a different tag. Generate a new plan and review any proposed replacements. Existing instances keep their AMI during routine deployments, so a new Amazon Linux release does not trigger an unrelated replacement. Keep both keys in the map. The previous `backend_image_tag` setting still works as a shared default when `backend_image_tags` is absent.
@@ -253,7 +267,7 @@ Set the following in the Git-ignored `terraform/environments/qa/staff-seed.auto.
 auth_staff_seed_secret_arn = "<full secret ARN>"
 ```
 
-For a fresh QA deployment, set the ARN before the backend apply with `bash terraform/scripts/start.sh`, after publishing both backend images. At startup, `ms-auth` reads the secret and creates or updates the accounts in RDS.
+For a fresh QA deployment, set the ARN before the backend apply with `bash terraform/environments/qa/scripts/start.sh`, after publishing both backend images. At startup, `ms-auth` reads the secret and creates or updates the accounts in RDS.
 
 For an existing QA deployment, changing the ARN replaces the `ms-auth` instance and its ALB target attachment. Desktop and mobile sign-in are temporarily unavailable during the replacement. To limit the operation to staff provisioning, generate a targeted plan from the repository root in Windows PowerShell:
 
@@ -269,7 +283,7 @@ Review the saved plan. In an otherwise unchanged QA deployment, it should replac
 terraform -chdir=terraform/environments/qa apply qa-staff-seed.tfplan
 ```
 
-Wait for the `ms-auth` ALB target to report `healthy`. Test `POST /api/auth/staff/login` with each username and its password from Secrets Manager. Expect HTTP `200` and the matching role. To check CORS for the packaged Electron client, send `Origin: null` and confirm that the response includes `Access-Control-Allow-Origin: null`. Use QA-only credentials over the QA HTTP endpoint and omit passwords and tokens from test output. An installer that already points to this QA ALB can use the new accounts immediately.
+Wait for the `ms-auth` ALB target to report `healthy`. Test `POST /api/auth/staff/login` with each username and its password from Secrets Manager. Expect HTTP `200` and the matching role. To check CORS for the packaged Electron client, send `Origin: null` and confirm that the response includes `Access-Control-Allow-Origin: null`. Use QA-only credentials over the QA HTTPS endpoint and omit passwords and tokens from test output. An installer that already points to this QA API Gateway URL can use the new accounts immediately.
 
 While the ARN is configured, the seed reapplies the credentials on each `ms-auth` container startup. To disable it, clear the ARN and schedule an apply for another auth instance replacement. The accounts persist in QA RDS. Manage the secret separately, including during teardown, because it was created outside Terraform.
 
@@ -294,3 +308,17 @@ Destroy also deletes the two QA ECR repositories and their images, and the front
 Keep `terraform.tfstate` to manage or delete resources from this test. The root `.gitignore` excludes local state, saved plans, `.tfvars` files, and the generated `.terraform/` directory. Commit `environments/qa/.terraform.lock.hcl` so everyone uses the same AWS provider version.
 
 Before deploying from GitHub Actions, configure a shared remote backend with locking. If you already created resources locally, migrate the existing state to that backend.
+
+### Promotion workflow and branch names
+
+`.github/workflows/promotion.yml` validates the promotion route on pull requests and runs the demo suites on pushes to `QA` and `main`. Branch names are case-sensitive, so use `QA` (uppercase), not `qa`. Allowed pull-request routes are `feature/*`, `fix/*`, or `test/*` into `dev`, `dev` into `QA`, and `QA` into `main`. Keep generated files under `artifacts/`; the root `.gitignore` excludes that directory and it should never be committed.
+
+### Deploy QA from GitHub Actions
+
+The CI workflow calls `.github/workflows/deploy-qa.yml` after all CI jobs pass on pushes to `QA`. You can also run **Deploy QA** manually against `QA` once the workflow exists on the default branch.
+
+- Set `QA_TF_STATE_BUCKET` in the GitHub environment to a private, versioned S3 bucket for Terraform state. The workflow uses `foraf-date/qa/terraform.tfstate` and S3 lockfiles. Point both repositories at the same state only if they manage the same QA resources, and use a single repository for automatic deployments to that environment.
+- The workflow targets the GitHub environment named `QA`. Save the QA secrets and variables there. Set `QA_AWS_ACCOUNT_ID` in the environment if the lab uses an account other than the Terraform default.
+- Deployment and download publication run on GitHub-hosted Ubuntu runners. Set `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` as secrets in the selected GitHub environment. All three values must come from the same AWS Academy session. Refresh them together when the session expires. Restrict the GitHub environment's deployment branch to `QA`.
+- The workflow reads the backend service names from Terraform's port map. Each image tag is derived from the service's tracked files and the shared Docker context configuration and Maven parent POM. Adding a service to the Maven aggregator's module list leaves the existing image tags stable. ECR images with matching tags are reused. The first run with these tags may build every service, and changes to shared dependencies can trigger several builds. When adding a shared Docker build input, include it in the workflow's fingerprint.
+- The workflow applies the QA Terraform root, publishes the web app, and verifies every backend ALB target group. Once QA is healthy, GitHub-hosted jobs build the Android debug APK and unsigned Windows installer with the current HTTPS API Gateway endpoint. A final job manages both S3 objects in the Terraform state at `foraf-date/qa/downloads.tfstate` and verifies the public HTTPS download URLs.
