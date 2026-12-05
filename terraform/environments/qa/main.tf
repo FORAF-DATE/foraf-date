@@ -92,6 +92,7 @@ module "backend" {
   auth_staff_seed_secret_arn    = var.auth_staff_seed_secret_arn
   patients_cors_allowed_origins = var.patients_cors_allowed_origins
   instance_profile_name         = var.backend_instance_profile_name
+  jwt                           = var.jwt
   webhook_enabled               = var.n8n_enabled
   webhook_url                   = var.n8n_enabled ? module.n8n[0].webhook_url : ""
   webhook_runtime_secret_arn    = var.n8n_enabled ? module.n8n[0].runtime_secret_arn : ""
