@@ -73,6 +73,29 @@ variable "instance_profile_name" {
   default     = "LabInstanceProfile"
 }
 
+variable "jwt" {
+  description = "RS256 JWT settings shared by Auth and Patients, with the ARN of the Auth signing key."
+  type = object({
+    private_key_secret_arn = string
+    public_key_b64         = string
+    issuer                 = string
+    audience               = string
+    key_id                 = string
+  })
+  nullable = false
+
+  validation {
+    condition = try(
+      can(regex("^arn:aws:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]+$", var.jwt.private_key_secret_arn)) &&
+      can(regex("^[A-Za-z0-9+/]+={0,2}$", var.jwt.public_key_b64)) &&
+      length(var.jwt.public_key_b64) % 4 == 0 &&
+      alltrue([for claim in [var.jwt.issuer, var.jwt.audience, var.jwt.key_id] : can(regex("^[A-Za-z0-9._:/@-]+$", claim))]),
+      false
+    )
+    error_message = "Supply the QA signing secret ARN, a Base64 public key, and valid issuer, audience, and key ID values."
+  }
+}
+
 variable "webhook_enabled" {
   description = "Enable the Patients-to-n8n welcome email webhook."
   type        = bool

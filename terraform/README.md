@@ -75,7 +75,7 @@ To create a QR code that downloads the published APK:
 
 ```powershell
 $apkUrl = terraform -chdir=terraform/environments/qa output -raw frontend_android_download_url
-.\start-mobile.ps1 -ApkUrl $apkUrl -NoOpen
+.\scripts\start-mobile.ps1 -ApkUrl $apkUrl -NoOpen
 ```
 
 The website's `index.html` is configured as the S3 error document for client-side routes; S3 may return an HTTP `404` status for a route while serving that page. Direct S3 website URLs use HTTP, and there is no API path routing.
@@ -249,7 +249,19 @@ Use the ID of each instance in the following command. Cloud-init reports when th
 aws ec2 get-console-output --region us-east-1 --instance-id INSTANCE_ID --latest --query Output --output text
 ```
 
-Each instance pulls its image by digest and reads its RDS master's credentials and the shared service key at startup. For this QA test, the containers use the RDS master accounts for Flyway. Relaunch the containers with fresh credentials after RDS rotates them. Backend instances use the existing `LabInstanceProfile` (backed by `LabRole`); Terraform does not create IAM roles. The Learner Lab identity still needs permission to create VPC endpoints, the internet gateway, load balancer, and WAF. The interface endpoints, EC2 instances, ALB, and WAF can incur charges. Keep `backend.auto.tfvars` alongside the QA state for future plans. On empty state, `start.sh` ignores its image tags during bootstrap; update each service with `images.sh <service> <tag> --write-tfvars` after the ECR repositories exist.
+Each instance pulls its image by digest and reads its RDS master's credentials at startup. For this QA test, the containers use the RDS master accounts for Flyway. Relaunch the containers with fresh credentials after RDS rotates them. Backend instances use the existing `LabInstanceProfile` (backed by `LabRole`). The Learner Lab identity still needs permission to manage VPC endpoints, the internet gateway, load balancer, WAF, and the JWT secret policy. Keep `backend.auto.tfvars` alongside the QA state for future plans. On empty state, `start.sh` ignores its image tags during bootstrap. Update each service with `images.sh <service> <tag> --write-tfvars` after the ECR repositories exist.
+
+### QA JWT configuration
+
+Run **Actions → Initialize QA JWT → Run workflow** on the `QA` branch and approve the `QA` environment if prompted. The first approved **Deploy QA** run can also initialize the pair, including when GitHub has yet to make the manual workflow available from the default branch. Both workflows reuse the existing pair on later runs.
+
+The runner generates a 2048-bit RSA pair and stores the Base64 PKCS#8 private PEM in Secrets Manager as `foraf-date-qa/auth-jwt-signing-key`. It stores the Base64 X.509 public PEM in Parameter Store as `/foraf-date/qa/jwt/public-key-b64`. The signing key value stays out of GitHub settings, Terraform inputs, user data, and logs. GitHub needs the existing `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` environment secrets plus the `QA_AWS_ACCOUNT_ID` environment variable. Optional `QA_JWT_KEY_ID`, `QA_JWT_ISSUER`, and `QA_JWT_AUDIENCE` variables default to `qa-rs256-v1`, `ms-auth`, and `foraf-date`.
+
+For Terraform runs outside GitHub Actions, supply the same values to the `jwt` input object as `private_key_secret_arn`, `public_key_b64`, `key_id`, `issuer`, and `audience`. This object is required once backend image tags are enabled.
+
+The initialization workflow needs Secrets Manager `DescribeSecret`, `CreateSecret`, `PutResourcePolicy`, and `PutSecretValue`, and Parameter Store `GetParameter` and `PutParameter`. If initialization stopped after storing the private key, recovery may also need `GetSecretValue` before the final policy is applied. Initialization blocks EC2 access before uploading the private key. Terraform replaces that initial policy before starting the instances and also needs `GetResourcePolicy`. The shared instance role needs `GetSecretValue`, and the final resource policy denies reads unless the EC2 credentials were delivered to the configured Auth private IP in the QA VPC. MS-Auth reads the secret at startup and checks that it matches the configured public key. MS-Patients receives the public key and validates JWTs locally. Its Auth URL remains in the bootstrap health check. Terraform retains the legacy shared secret during the migration so it remains available if the deployment is rolled back.
+
+Review the Terraform plan before approving the first QA deployment. The bootstrap change replaces the backend instances. Once deployed, confirm that MS-Auth can start and an attempt from MS-Patients to retrieve the signing secret returns `AccessDenied`, without outputting the secret value. Verify patient and staff sign-in, both patient `/me` endpoints with a patient who has a profile, and the staff role restrictions. After logout, Auth should return `401` for the revoked JWT, while Patients continues to accept it until `exp`. Both should reject expired and invalid JWTs.
 
 ### Optional QA staff accounts
 

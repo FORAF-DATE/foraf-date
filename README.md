@@ -8,6 +8,7 @@ Monorepo for the FORAF Foundation's ophthalmology appointment platform. It conta
 # 1. Clone and configure
 git clone <repo-url>
 Copy-Item .env.example .env
+.\scripts\generate-jwt-keys.ps1 -UpdateEnv
 
 # 2. Start all services (MS-Auth + Web)
 docker compose up --build -d --wait
@@ -18,7 +19,7 @@ Start-Process http://localhost:4173
 
 ## Start here
 
-Use the repository-root `.env` for local configuration. Docker Compose loads it automatically; it is ignored by Git. Do not copy local test credentials into `.env.example`. GitHub Actions reads QA configuration from the GitHub `QA` environment's variables and secrets, not from `.env`.
+Use the repository-root `.env` for local configuration and set up the [JWT signing keys](#jwt-signing-keys-rs256) before starting Compose. Docker Compose loads `.env` automatically and Git ignores it. Keep local test credentials out of `.env.example`. GitHub Actions reads QA configuration from the GitHub `QA` environment's variables and secrets.
 
 ```powershell
 # Start MS-Auth, PostgreSQL, and the web client
@@ -31,7 +32,7 @@ docker compose --profile patients up --build -d --wait
 docker compose --profile load-test run --rm ms-auth-k6
 
 # Optionally run MS-Patients profile load testing (configure PATIENTS_LOAD_* in .env)
-docker compose -f compose.yml -f compose.patients-load.yml --profile patients --profile load-test run --rm ms-patients-k6
+docker compose --profile patients --profile load-test run --rm ms-patients-k6
 ```
 
 **🔗 QA Platforms Available:** [Web](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com) | [Android APK](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/android/app.apk) | [Desktop Installer](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/desktop/installer.exe)
@@ -61,10 +62,16 @@ foraf-date/
 │   ├── desktop/       # Electron + Vite + React staff portal
 │   └── web/           # React + Vite + TypeScript PWA
 ├── integrations/n8n/  # Patient welcome-event workflow
-├── terraform/environments/qa/  # QA configuration, modules, and scripts
+├── scripts/
+│   ├── generate-jwt-keys.ps1  # Generate local RS256 keys for .env
+│   ├── start-mobile.ps1      # Build or link an Android APK and generate its QR code
+│   └── start-n8n-local.ps1   # Run n8n locally
 ├── services/
 │   ├── ms-auth/       # Spring Boot authentication service
 │   └── ms-patients/   # Spring Boot patient profiles service
+├── terraform/
+│   ├── environments/qa/  # QA configuration, modules, and publication scripts
+│   └── README.md         # Infrastructure and deployment guide
 ├── tests/load/
 │   ├── ms-auth/       # k6 patient/staff login scenarios
 │   └── ms-patients/   # k6 profile load and one-recipient welcome smoke
@@ -72,7 +79,6 @@ foraf-date/
 ├── .env               # Local configuration; ignored by Git
 ├── .env.example       # Tracked example; not loaded by the QA workflow
 ├── compose.yml
-├── compose.patients-load.yml
 ├── pom.xml
 └── README.md
 ```
@@ -187,7 +193,7 @@ on `http://localhost:5678`. Set `PATIENTS_WEBHOOK_ENABLED=true`,
 
 For a local JVM instead of Compose, set
 `PATIENTS_WEBHOOK_URL=http://localhost:5678/webhook/welcome`, run
-`.\start-n8n-local.ps1`, and configure the workflow and credentials manually in
+`.\scripts\start-n8n-local.ps1`, and configure the workflow and credentials manually in
 the UI: Header Auth (`Authorization: Bearer <PATIENTS_WEBHOOK_TOKEN>`) and SMTP
 (`smtp.gmail.com`, port `465`, SSL/TLS enabled, `GMAIL_SENDER_EMAIL` and
 `GMAIL_APP_PASSWORD`). In n8n 2.x activate the workflow and publish the production
@@ -206,11 +212,11 @@ that profile. Setup traffic is excluded from k6 thresholds. Test accounts,
 profiles, and acknowledged outbox events remain in the local database; use a
 fresh `PATIENTS_LOAD_RUN_ID` when intentionally repeating a run.
 
-The load scenario must not send email. Its Compose override points the Patients
-webhook to a small authenticated sink that returns HTTP 202 without delivering
-anything, so the outbox event is acknowledged instead of left pending. Configure
-the following local-only values in the repository-root `.env` (replace both
-placeholders; do not put real credentials in `.env.example`):
+The load scenario must not send email. Point `PATIENTS_WEBHOOK_URL` at a no-email
+sink that returns HTTP 202 without delivering anything, so the outbox event is
+acknowledged instead of left pending. Configure the following local-only values
+in the repository-root `.env` (replace both placeholders; do not put real
+credentials in `.env.example`):
 
 ```dotenv
 PATIENTS_LOAD_AUTH_PASSWORD=replace-with-a-private-password-of-15-or-more-characters
@@ -221,10 +227,10 @@ The password is used to register the synthetic MS-Auth accounts and must be
 15-128 characters. `GMAIL_RECIPIENT_EMAIL` must be a Gmail inbox you control; the
 test script creates plus aliases for profile contact addresses. This variable
 is only the k6 address base; n8n still sends to each profile's `contactEmail`.
-Load mode routes events to the sink, so it does not send those messages. The
-local stack must also have `PATIENTS_AUTH_SERVICE_KEY` and
-`PATIENTS_WEBHOOK_TOKEN` configured as described under
-[Local startup](#local-startup).
+Load mode uses the configured webhook URL, so it does not send those messages
+when that URL is a no-email sink. The local stack must also have
+the MS-Auth JWT key pair and `PATIENTS_WEBHOOK_TOKEN` configured as described
+under [Local startup](#local-startup).
 
 Compose defaults are `PATIENTS_LOAD_USERNAME_PREFIX=patload`,
 `PATIENTS_LOAD_MAX_VUS=5`, `PATIENTS_LOAD_RAMP_DURATION=5s`,
@@ -233,16 +239,15 @@ and `PATIENTS_LOAD_ERROR_RATE_THRESHOLD=0.01`. These can be overridden in the
 local `.env`; a run ID is generated automatically unless
 `PATIENTS_LOAD_RUN_ID` is set.
 
-Run the local load test with the sink override:
+Run the local load test with the Patients webhook pointed at the no-email sink:
 
 ```powershell
-docker compose -f compose.yml -f compose.patients-load.yml --profile patients --profile load-test run --rm ms-patients-k6
+docker compose --profile patients --profile load-test run --rm ms-patients-k6
 ```
 
-The override changes only the running MS-Patients webhook destination; it does
-not edit the n8n workflow or its Gmail credentials. Compose may leave the
-dependency containers running after k6 exits. Restore the normal n8n destination
-from `.env` after the load test:
+This does not edit the n8n workflow or its Gmail credentials. Compose may leave
+the dependency containers running after k6 exits. Restore the normal n8n
+destination from `.env` after the load test:
 
 ```powershell
 docker compose --profile patients up -d ms-patients
@@ -258,7 +263,7 @@ The separate `welcome-smoke` mode creates one profile and queues exactly one
 welcome event to the configured Gmail address. It uses the regular n8n webhook,
 not the no-email sink. Confirm `PATIENTS_WEBHOOK_ENABLED=true`, the n8n/Gmail
 configuration (`GMAIL_SENDER_EMAIL` and `GMAIL_APP_PASSWORD`), and the dedicated
-test inbox above. Run without the load override:
+test inbox above. Run with the regular n8n webhook:
 
 ```powershell
 docker compose --profile patients --profile load-test run --rm -e PATIENTS_LOAD_MODE=welcome-smoke ms-patients-k6
@@ -286,14 +291,14 @@ The workflow does not read `.env`.
 
 #### Docker Compose
 
-From the repository root, configure the local `.env` with `PATIENTS_AUTH_SERVICE_KEY` set to a private random value, for example with `openssl rand -hex 32`. Do not copy local credentials into `.env.example`. Compose passes the same key to both backend services. Start MS-Patients and its dependencies with:
+From the repository root, configure the local `.env` with the MS-Auth RS256 key pair described under [JWT signing keys](#jwt-signing-keys-rs256). Do not copy local credentials into `.env.example`. Compose passes the signing keys to MS-Auth and the public key to MS-Patients, which validates JWTs locally. Start MS-Patients and its dependencies with:
 
 ```sh
 docker compose --profile patients up --build -d --wait
 docker compose ps
 ```
 
-This starts MS-Auth, both PostgreSQL instances, n8n, and the web container. MS-Patients connects to `ms-auth:8080`, `ms-patients-db:5432`, and `n8n:5678` on the Compose network. Access the Patients API on `http://localhost:8081` and the n8n UI on `http://localhost:5678` by default. The published ports can be changed with `PATIENTS_PORT` and `N8N_PORT`.
+This starts MS-Auth, both PostgreSQL instances, n8n, and the web container. MS-Patients connects to `ms-patients-db:5432` and `n8n:5678` on the Compose network and validates JWTs locally with the public key, without calling MS-Auth per request. Access the Patients API on `http://localhost:8081` and the n8n UI on `http://localhost:5678` by default. The published ports can be changed with `PATIENTS_PORT` and `N8N_PORT`.
 
 The Web container forwards `/api/patients` and its subpaths to MS-Patients on port `8081` inside Compose. Vite forwards the same paths to the local `PATIENTS_PORT`. Both serve the API on the frontend's origin, including the Web app loaded by the Android APK.
 
@@ -309,10 +314,9 @@ Install Java 21 and start Docker with Compose for PostgreSQL. Before starting th
 | `PATIENTS_DB_USER` | `ms_patients_user` |
 | `PATIENTS_DB_PASSWORD` | Use the same value as PostgreSQL. The example uses `ms_patients_pass`. |
 | `PATIENTS_PORT` | `8081` |
-| `PATIENTS_AUTH_BASE_URL` | `http://localhost:8080` for local MS-Auth |
-| `PATIENTS_AUTH_SERVICE_KEY` | A private random value shared by MS-Auth and MS-Patients |
+| `PATIENTS_JWT_PUBLIC_KEY_B64` | The same base64-encoded public key as `AUTH_JWT_PUBLIC_KEY_B64` |
 
-Generate a local service key (for example, with `openssl rand -hex 32`), save it in `.env`, and use the same value wherever either service runs. If MS-Auth runs in Compose, run `docker compose up -d --build --wait ms-auth` from the repository root to load the key and the internal endpoint. The key stays server-side.
+MS-Patients validates tokens locally and never receives the private key. When running outside Compose, set `PATIENTS_JWT_PUBLIC_KEY_B64` to the value of `AUTH_JWT_PUBLIC_KEY_B64`. The issuer, audience, and key id default to `ms-auth`, `foraf-date`, and `primary`, matching MS-Auth; override them only if you changed the MS-Auth values.
 
 In Bash, run these commands from the repository root with your local values.
 
@@ -323,8 +327,7 @@ export PATIENTS_DB_NAME=ms_patients
 export PATIENTS_DB_USER=ms_patients_user
 export PATIENTS_DB_PASSWORD=ms_patients_pass
 export PATIENTS_PORT=8081
-export PATIENTS_AUTH_BASE_URL=http://localhost:8080
-export PATIENTS_AUTH_SERVICE_KEY='<same-key-as-in-.env>'
+export PATIENTS_JWT_PUBLIC_KEY_B64='<same-public-key-as-in-.env>'
 docker compose up -d --wait ms-patients-db
 cd services/ms-patients
 ./mvnw verify
@@ -340,8 +343,7 @@ $env:PATIENTS_DB_NAME = 'ms_patients'
 $env:PATIENTS_DB_USER = 'ms_patients_user'
 $env:PATIENTS_DB_PASSWORD = 'ms_patients_pass'
 $env:PATIENTS_PORT = '8081'
-$env:PATIENTS_AUTH_BASE_URL = 'http://localhost:8080'
-$env:PATIENTS_AUTH_SERVICE_KEY = '<same-key-as-in-.env>'
+$env:PATIENTS_JWT_PUBLIC_KEY_B64 = '<same-public-key-as-in-.env>'
 docker compose up -d --wait ms-patients-db
 Set-Location services/ms-patients
 .\mvnw.cmd verify
@@ -362,17 +364,18 @@ If PostgreSQL becomes unavailable after startup, overall health and readiness re
 
 ### Patient session validation
 
-Call `GET http://localhost:8081/api/patients/me` with the patient's opaque bearer token. MS-Patients calls `GET /internal/auth/patient-session` on MS-Auth with that token and the `X-Patients-Service-Key` header. MS-Auth returns `accountId` (UUID) and `role` for a valid active account session. MS-Patients requires the patient role and looks up the profile by that UUID. The response includes `mobileNumber` in local format (`09XXXXXXXX`).
+Call `GET http://localhost:8081/api/patients/me` with the patient's bearer JWT. MS-Patients validates the token locally with the MS-Auth public key: RS256 signature, issuer, audience, expiration, key id, and a `sub` that must be a UUID. It requires the `PATIENT` role and looks up the profile by that UUID, without calling MS-Auth per request. The response includes `mobileNumber` in local format (`09XXXXXXXX`).
 
 | Response | Meaning |
 |---|---|
 | `200` | The validated patient's stored profile |
-| `401 UNAUTHENTICATED` | Missing, unrecognized, expired, or revoked bearer token |
-| `403 FORBIDDEN` | Session belongs to a role without patient access |
-| `404 PROFILE_NOT_FOUND` | Valid patient session with no profile yet |
-| `503 SERVICE_UNAVAILABLE` | Auth unavailable or its internal contract could not be used |
+| `401 UNAUTHENTICATED` | Missing, malformed, expired, wrongly signed, or invalid bearer token |
+| `403 FORBIDDEN` | Token belongs to a role without patient access |
+| `404 PROFILE_NOT_FOUND` | Valid patient token with no profile yet |
 
-Run the Auth `PatientSignInIntegrationTest` and Patients `MsPatientsApplicationTest` with Maven and Docker for verification. They exercise the internal service key, the stable identity, token revocation, and profile selection by account UUID.
+Because validation is local, MS-Patients cannot see a logout or other revocation until the JWT expires. With the current 24-hour session lifetime, a revoked token can still be used against MS-Patients until its `exp`; MS-Auth rejects it immediately.
+
+Run the Auth `PatientSignInIntegrationTest` and Patients `MsPatientsApplicationTest` with Maven and Docker for verification. They cover JWT claims, local rejection of invalid or expired JWTs, role restriction, and profile selection by account UUID.
 
 ### Create a patient profile
 
@@ -415,7 +418,7 @@ A successful edit returns `200` with the same profile shape as `GET /api/patient
 | `400 EMPTY_PATCH` | No fields were submitted |
 | `400 INVALID_FIELD` | An unknown field or invalid value was submitted |
 | `403 READ_ONLY_FIELD` | A protected field was submitted |
-| `401 UNAUTHENTICATED` | Missing, invalid, expired, or revoked session |
+| `401 UNAUTHENTICATED` | Missing, invalid, or expired bearer JWT |
 | `404 PROFILE_NOT_FOUND` | Valid patient session with no profile |
 
 ### Verify the containerized API
@@ -430,11 +433,11 @@ Register and sign in a synthetic patient through MS-Auth on `localhost:8080` usi
 | Reuse that cédula with a second account | `409 ID_ALREADY_USED` |
 | `GET /api/patients/me` and then `PATCH /api/patients/me` | `200` and the edited contact fields |
 | Submit a cédula change in PATCH | `403 READ_ONLY_FIELD` |
-| Reuse the token after `POST /api/auth/logout` | `401 UNAUTHENTICATED` |
+| Reuse the token after `POST /api/auth/logout` | MS-Auth returns `401`; MS-Patients still accepts the JWT until `exp` |
 
 ### Complete a profile in the patient app
 
-Start the stack with the `patients` profile and a configured `PATIENTS_AUTH_SERVICE_KEY`. Sign in on Web or Android with a test patient who has no profile. **Completar mi perfil** appears after MS-Patients reports `PROFILE_NOT_FOUND`. Fill the form and select **Guardar mi perfil**. A confirmed save hides the banner, including when the welcome is pending. Reload the page to check that the banner stays hidden. Field errors appear beside their inputs, and connection errors keep the draft available for retry.
+Start the stack with the `patients` profile and the MS-Auth JWT key pair configured. Sign in on Web or Android with a test patient who has no profile. **Completar mi perfil** appears after MS-Patients reports `PROFILE_NOT_FOUND`. Fill the form and select **Guardar mi perfil**. A confirmed save hides the banner, including when the welcome is pending. Reload the page to check that the banner stays hidden. Field errors appear beside their inputs, and connection errors keep the draft available for retry.
 
 ## React Web Client
 
@@ -452,7 +455,7 @@ The registration form validates the same rules as MS-Auth, shows field and form 
 
 `react-router-dom` redirects `/` to `/iniciar-sesion`, exposes `/registro` for registration, and protects `/bienvenida`.
 
-A successful sign-in stores the opaque token in `sessionStorage` and opens the private view, which calls `GET /api/auth/patients/me` with `Authorization: Bearer <token>` to display the username. Navigating to `/bienvenida` without a token redirects to sign-in; expired or invalid sessions show `Tu sesión expiró. Ingresa de nuevo.` or `No pudimos cargar tu cuenta. Inténtalo de nuevo.` and return to sign-in. `Cerrar sesión` revokes the token with `POST /api/auth/logout`; only a `2xx` response clears the local session and returns to sign-in. If the request fails, the client keeps the token and shows `No pudimos cerrar la sesión. Inténtalo de nuevo.`
+A successful sign-in stores the bearer JWT in `sessionStorage` and opens the private view, which calls `GET /api/auth/patients/me` with `Authorization: Bearer <token>` to display the username. Navigating to `/bienvenida` without a token redirects to sign-in; expired or invalid sessions show `Tu sesión expiró. Ingresa de nuevo.` or `No pudimos cargar tu cuenta. Inténtalo de nuevo.` and return to sign-in. `Cerrar sesión` revokes the token with `POST /api/auth/logout`; only a `2xx` response clears the local session and returns to sign-in. If the request fails, the client keeps the token and shows `No pudimos cerrar la sesión. Inténtalo de nuevo.`
 
 Sign-in errors use the MS-Auth codes: `INVALID_CREDENTIALS` → `El usuario o la contraseña no son correctos.`, `ACCOUNT_INACTIVE` → `Activa tu cuenta para continuar.`, and `ACCOUNT_DISABLED` → `Tu cuenta no está disponible. Contacta al soporte.`; connection failures show `No pudimos conectar con FORAF-DATE. Revisa tu conexión e inténtalo de nuevo.` with a `Reintentar` button. The welcome view follows the provided `vistas/03-bienvenida-paciente` layout but displays the username returned by MS-Auth instead of a display name, which the endpoint does not provide.
 
@@ -520,7 +523,7 @@ The React client is also installable as a PWA: `clients/web/public/manifest.webm
 
 A PWA keeps the same origin as the Nginx `/api/` proxy, so `VITE_API_BASE_URL=/api/auth` works without CORS. The S3 website endpoint is a separate origin from any API and only supports HTTP. A separate API therefore needs HTTPS and CORS; the auth client supports a configurable API URL through `VITE_API_BASE_URL`, and the patient-profile client uses `VITE_PATIENTS_API_BASE_URL` when set, falling back to same-origin `/api/patients`. S3 website HTTP also does not provide the secure context needed for PWA service-worker installation.
 
-The QR flow uses `clients/android/`, a Capacitor wrapper around that SPA. It owns the Capacitor config, scripts and dependencies, so `clients/web/` only contains the React client. Its `capacitor.config.ts` points `webDir` at `../web/dist` and keeps the native project in the same directory (`android.path: '.'`). It uses `applicationId` `org.forafdate.patient`, `minSdkVersion` 24 and `compileSdkVersion`/`targetSdkVersion` 36. For an APK that loads a hosted or local web server, set `CAPACITOR_SERVER_URL` before syncing; it will be a thin container and needs that server to remain reachable. For a standalone APK, leave the variable unset so Capacitor bundles the web assets. The standalone QA APK calls the HTTPS API Gateway endpoint. The app reuses the React registration, sign-in and sign-out views. The opaque token stays in `sessionStorage`, so a cold start returns to sign-in. Android Back follows the React Router stack: a router push returns to the previous view, and the initial screen exits the app through Capacitor.
+The QR flow uses `clients/android/`, a Capacitor wrapper around that SPA. It owns the Capacitor config, scripts and dependencies, so `clients/web/` only contains the React client. Its `capacitor.config.ts` points `webDir` at `../web/dist` and keeps the native project in the same directory (`android.path: '.'`). It uses `applicationId` `org.forafdate.patient`, `minSdkVersion` 24 and `compileSdkVersion`/`targetSdkVersion` 36. For an APK that loads a hosted or local web server, set `CAPACITOR_SERVER_URL` before syncing; it will be a thin container and needs that server to remain reachable. For a standalone APK, leave the variable unset so Capacitor bundles the web assets. The standalone QA APK calls the HTTPS API Gateway endpoint. The app reuses the React registration, sign-in and sign-out views. The bearer JWT stays in `sessionStorage`, so a cold start returns to sign-in. Android Back follows the React Router stack: a router push returns to the previous view, and the initial screen exits the app through Capacitor.
 
 Run these from `clients/android`:
 
@@ -535,7 +538,7 @@ Run these from `clients/android`:
 From PowerShell in the repository root, with Docker, JDK 21, Android SDK 36 and port 8000 available:
 
 ```powershell
-.\start-mobile.ps1
+.\scripts\start-mobile.ps1
 ```
 
 The script detects the LAN IPv4, starts Compose with the `patients` profile, and reads the published Web port to set `CAPACITOR_SERVER_URL`. It syncs Capacitor, builds `app-debug.apk`, serves it on port `8000`, generates the QR at `artifacts/app-qr.png` and opens it. If that port already serves the APK, the script reuses it. If another service occupies the port, specify a different one with `-ApkPort`. Keep the Android phone on the same Wi-Fi, scan the QR to download the APK, and allow installation from unknown sources. Stop the local stack with `docker compose --profile patients down`. Stop the APK server with `Stop-Process -Id <PID>` where `<PID>` comes from `Get-NetTCPConnection -LocalPort 8000 -State Listen`.
@@ -547,14 +550,14 @@ If the emulator cannot reach `10.0.2.2`, run `adb reverse tcp:4173 tcp:4173` and
 To build the APK against a hosted web URL instead of the local one:
 
 ```powershell
-.\start-mobile.ps1 -AppUrl https://app.tudominio.com
+.\scripts\start-mobile.ps1 -AppUrl https://app.tudominio.com
 ```
 
 To generate a QR for a publicly reachable APK, pass its S3 website URL after the frontend has been published:
 
 ```powershell
 $apkUrl = terraform -chdir=terraform/environments/qa output -raw frontend_android_download_url
-.\start-mobile.ps1 -ApkUrl $apkUrl -NoOpen
+.\scripts\start-mobile.ps1 -ApkUrl $apkUrl -NoOpen
 ```
 
 With `-ApkUrl`, no Docker, Gradle or local APK server is used. Use `-NoCompose` when the web stack is already running, `-NoOpen` to only generate the QR image, and `-ApkPort` to change the local APK download port. The debug APK is for QA; Play Store distribution requires a signed release AAB.
@@ -687,7 +690,7 @@ The Spring MVC code is organized into `controller`, `dto`, `service`, `model`, a
 
 ### Setup
 
-1. Configure the repository-root `.env` with the local database and application settings. Docker Compose reads `.env` at startup. Keep credentials in this ignored file; `.env.example` is not loaded by local Compose or the QA workflow.
+1. Configure the repository-root `.env` with the local database, JWT signing keys, and application settings. Docker Compose reads `.env` at startup. Keep credentials and private keys in this ignored file; `.env.example` is not loaded by local Compose or the QA workflow.
 
 2. Build and start PostgreSQL, MS-Auth and the web frontend from the repository root:
 
@@ -705,7 +708,7 @@ docker compose ps
 
 `ms-auth-db`, `ms-auth` and `web` should be up, with their healthchecks reported as healthy.
 
-4. For a local Maven or JAR run, start PostgreSQL and export `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` in the launch terminal with the values from your local `.env`. For example, in Bash:
+4. For a local Maven or JAR run, set `AUTH_JWT_PRIVATE_KEY_B64` and `AUTH_JWT_PUBLIC_KEY_B64` in the launch terminal using the values from `.env`. Export `AUTH_JWT_ISSUER`, `AUTH_JWT_AUDIENCE` and `AUTH_JWT_KEY_ID` there if you changed the defaults. Then start PostgreSQL and set its connection variables. For example, in Bash:
 
 ```bash
 export DB_HOST=localhost DB_PORT=5434 DB_NAME=ms_auth DB_USER=ms_auth_user DB_PASSWORD=ms_auth_pass
@@ -728,6 +731,31 @@ Set-Location services/ms-auth
 ```
 
 Spring reads those variables at startup. With the service running, check `http://localhost:8080/actuator/health` for HTTP 200 and PostgreSQL status `UP`.
+
+### JWT signing keys (RS256)
+
+MS-Auth signs bearer JWTs with RS256 and requires both keys at startup. From the repository root, run the PowerShell script with OpenSSL installed. On Windows it can also use the OpenSSL bundled with Git for Windows.
+
+```powershell
+# Create .env from the example if you do not already have one.
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+.\scripts\generate-jwt-keys.ps1 -UpdateEnv
+```
+
+If Windows PowerShell blocks script execution, run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\generate-jwt-keys.ps1 -UpdateEnv` to apply the execution policy only to that process.
+
+The script generates a 2048-bit RSA key pair and writes these single-line Base64-encoded PEM values. Run it without `-UpdateEnv` to print the assignments for manual setup. Running it again generates a new pair, so previously issued JWTs will fail signature verification after the services reload the keys.
+
+```dotenv
+AUTH_JWT_ISSUER=ms-auth
+AUTH_JWT_AUDIENCE=foraf-date
+AUTH_JWT_KEY_ID=primary
+AUTH_JWT_PRIVATE_KEY_B64=<base64 PKCS#8 private key>
+AUTH_JWT_PUBLIC_KEY_B64=<base64 X.509 public key>
+PATIENTS_JWT_PUBLIC_KEY_B64=<same public key>
+```
+
+Commit only the empty key placeholders in `.env.example`. Compose shares the issuer, audience and key ID between the services. MS-Patients receives only the public key and falls back to `AUTH_JWT_PUBLIC_KEY_B64` when its own variable is empty. The script updates the three key values; issuer, audience and key ID come from `.env` or the shown Compose defaults.
 
 ### Flyway Verification
 
@@ -840,13 +868,13 @@ curl -i -X POST http://localhost:8080/api/auth/patients/login \
   -d '{"username":"docker.test","password":"Example password 42"}'
 
 curl -i http://localhost:8080/api/auth/patients/me \
-  -H "Authorization: Bearer <opaque-token>"
+  -H "Authorization: Bearer <jwt-token>"
 
 curl -i -X POST http://localhost:8080/api/auth/logout \
-  -H "Authorization: Bearer <opaque-token>"
+  -H "Authorization: Bearer <jwt-token>"
 
 curl -i http://localhost:8080/api/auth/patients/me \
-  -H "Authorization: Bearer <opaque-token>"
+  -H "Authorization: Bearer <jwt-token>"
 ```
 
 Expected statuses: `201`, `200`, `200`, `204`, and `401 SESSION_INVALID` for the final protected request.
@@ -897,16 +925,16 @@ curl -i -X POST http://localhost:8080/api/auth/patients/login \
 `200 OK`:
 
 ```json
-{"token":"<opaque-token>","username":"ana.vera"}
+{"token":"<jwt-token>","username":"ana.vera"}
 ```
 
-Only the SHA-256 hexadecimal hash is stored in `auth_sessions.token_hash`. Sessions expire after 24 hours by default (`auth.session.ttl-minutes=1440`).
+The response token is an RS256-signed JWT with a `kid` header identifying the signing key. Its `jti` claim is the session id, and its claims include `iss`, `aud`, `sub` (account id), `iat`, `exp`, `username` and `role`. Only the SHA-256 hexadecimal hash of the JWT is stored in `auth_sessions.token_hash`. MS-Auth validates the signature, issuer, audience and expiration, then checks the active session row by `jti`. Sessions expire after 24 hours by default (`auth.session.ttl-minutes=1440`).
 
 Protected request:
 
 ```bash
 curl -i http://localhost:8080/api/auth/patients/me \
-  -H "Authorization: Bearer <opaque-token>"
+  -H "Authorization: Bearer <jwt-token>"
 ```
 
 `200 OK`:
@@ -940,7 +968,7 @@ curl -i -X POST http://localhost:8080/api/auth/staff/login \
 `200 OK`:
 
 ```json
-{"token":"<opaque-token>","name":"Lucía Torres","username":"lucia.torres","role":"RECEPTIONIST"}
+{"token":"<jwt-token>","name":"Lucía Torres","username":"lucia.torres","role":"RECEPTIONIST"}
 ```
 
 Supported roles are `ADMINISTRATOR`, `RECEPTIONIST` and `OPHTHALMOLOGIST`. A patient account using this route receives `403 ACCOUNT_TYPE_FORBIDDEN`. Reuse `POST /api/auth/logout` with the returned token to revoke the session.
@@ -993,10 +1021,10 @@ Revoke the presented token:
 
 ```bash
 curl -i -X POST http://localhost:8080/api/auth/logout \
-  -H "Authorization: Bearer <opaque-token>"
+  -H "Authorization: Bearer <jwt-token>"
 ```
 
-`204 No Content` with no response body. Only that session gets `auth_sessions.revoked_at`; other valid sessions for the same user keep access. A revoked token receives `401 SESSION_INVALID` on later protected requests.
+`204 No Content` with no response body. Logout sets `auth_sessions.revoked_at` for that session, and other valid sessions for the same user keep access. MS-Auth returns `401 SESSION_INVALID` when the revoked JWT is reused. MS-Patients validates locally and continues to accept that JWT until `exp`.
 
 | Status | code | field |
 |---|---|---|
@@ -1026,13 +1054,13 @@ The `MS-Auth load test` GitHub Actions workflow runs after a successful GitHub d
 
 ### Communication and Proposed Initial Schema
 
-MS-Auth exposes synchronous REST for patient registration, patient and staff sign-in, and sign-out (AUTH-DOC-02). Staff registration remains pending. In local development it uses PostgreSQL with opaque tokens: the client receives the token and the database stores its hash, expiration, and revocation.
+MS-Auth exposes synchronous REST for patient registration, patient and staff sign-in, and sign-out (AUTH-DOC-02). Staff registration remains pending. MS-Auth issues bearer JWTs signed with RS256. PostgreSQL stores the SHA-256 hash, expiration and revocation timestamp for each session. MS-Patients validates the JWT locally with the public key, so logout revocation takes effect there when the token expires, within 24 hours under the local defaults.
 
 The V1 schema is a proposed implementation based on `FORAF-DATE_MS-Auth_Modelo_de_Datos.md`, pending formal validation in AUTH-DOC-01:
 
 | Table | Purpose | Key fields |
 |---|---|---|
 | `users` | Access account and role | `id`, `username` (unique, 4-30), `password_hash`, `display_name`, `role`, `status`, `created_at` |
-| `auth_sessions` | Local opaque sessions | `id`, `user_id` (FK), `token_hash` (SHA-256, unique), `created_at`, `expires_at`, `revoked_at` |
+| `auth_sessions` | JWT sessions with SHA-256 token hashes, expiration and revocation | `id`, `user_id` (FK), `token_hash` (SHA-256, unique), `created_at`, `expires_at`, `revoked_at` |
 
 Relationship: a `user` can have zero or many `auth_sessions`; each session belongs to a single user.

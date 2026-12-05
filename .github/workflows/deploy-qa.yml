@@ -50,6 +50,9 @@ jobs:
       TF_IN_AUTOMATION: "true"
       TF_STATE_BUCKET: ${{ vars.QA_TF_STATE_BUCKET }}
       QA_ENVIRONMENT: ${{ vars.TF_ENVIRONMENT || 'qa' }}
+      QA_JWT_ISSUER: ${{ vars.QA_JWT_ISSUER || 'ms-auth' }}
+      QA_JWT_AUDIENCE: ${{ vars.QA_JWT_AUDIENCE || 'foraf-date' }}
+      QA_JWT_KEY_ID: ${{ vars.QA_JWT_KEY_ID || 'qa-rs256-v1' }}
       TF_VAR_aws_region: ${{ vars.AWS_REGION || 'us-east-1' }}
       TF_VAR_backend_instance_type: ${{ vars.BACKEND_INSTANCE_TYPE || 't3.micro' }}
       TF_VAR_db_instance_class: ${{ vars.DB_INSTANCE_CLASS || 'db.t3.micro' }}
@@ -86,6 +89,7 @@ jobs:
             echo "::error::The runner is authenticated to a different AWS account than QA."
             exit 1
           fi
+          bash scripts/configure-qa-jwt.sh
           if aws s3api head-bucket --bucket "$TF_STATE_BUCKET" --region "$AWS_REGION" 2>/dev/null; then
             echo "State bucket exists: $TF_STATE_BUCKET"
           else

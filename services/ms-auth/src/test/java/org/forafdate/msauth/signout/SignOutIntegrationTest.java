@@ -3,9 +3,11 @@ package org.forafdate.msauth.signout;
 import org.forafdate.msauth.model.AuthSessionEntity;
 import org.forafdate.msauth.repository.AuthSessionRepository;
 import org.forafdate.msauth.service.SessionTokenGenerator;
+import org.forafdate.msauth.testsupport.TestJwtKeys;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -44,6 +46,7 @@ class SignOutIntegrationTest {
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
+        TestJwtKeys.register(registry);
     }
 
     @Autowired
@@ -68,8 +71,10 @@ class SignOutIntegrationTest {
         assertEquals(HttpStatus.NO_CONTENT.value(), logoutResponse.getStatusCode().value());
         assertNull(logoutResponse.getBody());
 
+        String revokedHash = tokenGenerator.hash(revokedToken);
+        assertTrue(revokedHash.matches("[0-9a-f]{64}"));
         AuthSessionEntity revokedSession = authSessionRepository
-                .findByTokenHash(tokenGenerator.hash(revokedToken))
+                .findByTokenHash(revokedHash)
                 .orElseThrow();
         AuthSessionEntity activeSession = authSessionRepository
                 .findByTokenHash(tokenGenerator.hash(activeToken))
@@ -83,6 +88,20 @@ class SignOutIntegrationTest {
         assertEquals(HttpStatus.OK.value(), activeResponse.getStatusCode().value());
         JsonNode body = objectMapper.readTree(activeResponse.getBody());
         assertEquals(username, body.get("username").asText());
+    }
+
+    @Test
+    void rejectsTamperedTokenWithoutRevokingTheSession() throws Exception {
+        String username = "logout.tampered";
+        registerPatient(username);
+        String token = signInAndGetToken(username);
+
+        assertError(postLogout("Bearer " + TestJwtKeys.tamperedSignature(token)),
+                HttpStatus.UNAUTHORIZED.value(), "SESSION_INVALID", null);
+
+        AuthSessionEntity session = authSessionRepository.findByTokenHash(tokenGenerator.hash(token)).orElseThrow();
+        assertNull(session.getRevokedAt());
+        assertEquals(HttpStatus.OK.value(), getMe("Bearer " + token).getStatusCode().value());
     }
 
     @Test

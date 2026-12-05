@@ -20,24 +20,24 @@ public class PatientProfileService {
     private static final Set<String> EDITABLE_FIELDS = Set.of("mobileNumber", "contactEmail", "address");
     private static final Set<String> READ_ONLY_FIELDS = Set.of(
             "fullName", "birthDate", "identificationNumber", "accountId", "authAccountId", "id", "patientId");
-    private final PatientSessionClient sessions;
+    private final PatientTokenVerifier tokens;
     private final PatientProfileRepository profiles;
     private final Validator validator;
 
-    public PatientProfileService(PatientSessionClient sessions, PatientProfileRepository profiles,
+    public PatientProfileService(PatientTokenVerifier tokens, PatientProfileRepository profiles,
             Validator validator) {
-        this.sessions = sessions;
+        this.tokens = tokens;
         this.profiles = profiles;
         this.validator = validator;
     }
 
     public PatientProfile currentProfile(String authorization) {
-        return profiles.findByAuthAccountId(sessions.requirePatientAccount(authorization))
+        return profiles.findByAuthAccountId(tokens.requirePatientAccount(authorization))
                 .orElseThrow(PatientProfileService::profileNotFound);
     }
 
     public PatientProfile editProfile(String authorization, JsonNode changes) {
-        UUID accountId = sessions.requirePatientAccount(authorization);
+        UUID accountId = tokens.requirePatientAccount(authorization);
         if (!changes.isObject()) {
             throw new ProfileRequestException(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST");
         }
@@ -91,7 +91,7 @@ public class PatientProfileService {
     }
 
     public PatientProfile createProfile(String authorization, CreatePatientProfileRequest request) {
-        UUID accountId = sessions.requirePatientAccount(authorization);
+        UUID accountId = tokens.requirePatientAccount(authorization);
         LocalDate birthDate;
         try {
             birthDate = LocalDate.parse(request.birthDate());

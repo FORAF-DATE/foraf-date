@@ -6,7 +6,9 @@ import org.forafdate.msauth.model.AuthSessionEntity;
 import org.forafdate.msauth.model.UserEntity;
 import org.forafdate.msauth.repository.AuthSessionRepository;
 import org.forafdate.msauth.repository.UserRepository;
+import org.forafdate.msauth.service.JwtTokenService;
 import org.forafdate.msauth.service.SessionTokenGenerator;
+import org.forafdate.msauth.testsupport.TestJwtKeys;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -33,6 +35,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -42,8 +46,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Testcontainers
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "auth.internal.patients-service-key=local-contract-test")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureTestRestTemplate
 class PatientSignInIntegrationTest {
 
@@ -59,6 +62,7 @@ class PatientSignInIntegrationTest {
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
         registry.add("auth.cors.allowed-origins", () -> "http://localhost,https://localhost,capacitor://localhost,android-app://org.forafdate.patient");
+        TestJwtKeys.register(registry);
     }
 
     @Autowired
@@ -76,6 +80,12 @@ class PatientSignInIntegrationTest {
     @Autowired
     private SessionTokenGenerator tokenGenerator;
 
+    @Autowired
+    private JwtTokenService jwtTokenService;
+
+    @Autowired
+    private JwtDecoder jwtDecoder;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Test
@@ -91,12 +101,24 @@ class PatientSignInIntegrationTest {
 
         String hash = tokenGenerator.hash(token);
         assertEquals(64, hash.length());
+        assertTrue(hash.matches("[0-9a-f]{64}"));
         assertNotEquals(token, hash);
         AuthSessionEntity session = authSessionRepository.findByTokenHash(hash).orElseThrow();
         assertEquals(hash, session.getTokenHash());
         assertEquals("patient.signin", session.getUser().getUsername());
         assertNull(session.getRevokedAt());
         assertTrue(session.getExpiresAt().isAfter(OffsetDateTime.now().plusMinutes(1439)));
+
+        Jwt jwt = jwtDecoder.decode(token);
+        assertEquals("RS256", jwt.getHeaders().get("alg"));
+        assertEquals(TestJwtKeys.KEY_ID, jwt.getHeaders().get("kid"));
+        assertEquals(TestJwtKeys.ISSUER, jwt.getClaimAsString("iss"));
+        assertTrue(jwt.getAudience().contains(TestJwtKeys.AUDIENCE));
+        assertEquals(session.getUser().getId().toString(), jwt.getSubject());
+        assertEquals(session.getId().toString(), jwt.getId());
+        assertEquals("patient.signin", jwt.getClaimAsString("username"));
+        assertEquals("PATIENT", jwt.getClaimAsString("role"));
+        assertTrue(jwt.getExpiresAt().isAfter(OffsetDateTime.now().plusMinutes(1439).toInstant()));
     }
 
     @Test
@@ -184,65 +206,79 @@ class PatientSignInIntegrationTest {
     }
 
     @Test
-    void internalValidationReturnsStableIdentityAndRejectsRevocation() throws Exception {
-        String username = "internal.patient";
-        registerPatient(username);
-        String token = signInAndGetToken(username);
-        assertEquals(403, getInternalIdentity(token, "wrong-key").getStatusCode().value());
-        assertEquals(403, getInternalIdentity(token, null).getStatusCode().value());
-
-        ResponseEntity<String> response = getInternalIdentity(token, "local-contract-test");
-        assertEquals(200, response.getStatusCode().value());
-        JsonNode identity = objectMapper.readTree(response.getBody());
-        assertEquals(userRepository.findByUsername(username).orElseThrow().getId().toString(),
-                identity.get("accountId").asText());
-        assertEquals("PATIENT", identity.get("role").asText());
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(token);
-        assertEquals(204, restTemplate.exchange("/api/auth/logout", HttpMethod.POST,
-                new HttpEntity<>(headers), Void.class).getStatusCode().value());
-        assertError(getInternalIdentity(token, "local-contract-test"), 401, "SESSION_INVALID", null);
-        assertError(getInternalIdentity("unknown-token", "local-contract-test"), 401, "SESSION_INVALID", null);
-    }
-
-    @Test
     void rejectsExpiredSession() throws Exception {
         String username = "expired.patient";
         registerPatient(username);
         UserEntity user = userRepository.findByUsername(username).orElseThrow();
-        String token = "expired.session.token";
+        UUID sessionId = UUID.randomUUID();
         OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime createdAt = now.minusMinutes(10);
+        OffsetDateTime expiresAt = now.minusMinutes(1);
+        String token = jwtTokenService.issue(user, sessionId, createdAt, expiresAt);
         authSessionRepository.saveAndFlush(new AuthSessionEntity(
-                UUID.randomUUID(),
+                sessionId,
                 user,
                 tokenGenerator.hash(token),
-                now.minusMinutes(10),
-                now.minusMinutes(1)
+                createdAt,
+                expiresAt
         ));
 
         assertError(getMe("Bearer " + token), HttpStatus.UNAUTHORIZED.value(), "SESSION_EXPIRED", null);
-        assertError(getInternalIdentity(token, "local-contract-test"), 401, "SESSION_EXPIRED", null);
     }
 
     @Test
     void rejectsMissingInvalidAndRevokedSessions() throws Exception {
         assertError(getMe(null), HttpStatus.UNAUTHORIZED.value(), "SESSION_REQUIRED", null);
         assertError(getMe("Basic xyz"), HttpStatus.UNAUTHORIZED.value(), "SESSION_REQUIRED", null);
-        assertError(getMe("Bearer unknown-token"), HttpStatus.UNAUTHORIZED.value(), "SESSION_INVALID", null);
+        assertError(getMe("Bearer " + TestJwtKeys.MALFORMED_TOKEN), HttpStatus.UNAUTHORIZED.value(),
+                "SESSION_INVALID", null);
 
         String username = "revoked.patient";
         registerPatient(username);
         UserEntity user = userRepository.findByUsername(username).orElseThrow();
-        String token = "revoked.session.token";
+        UUID sessionId = UUID.randomUUID();
         OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime expiresAt = now.plusHours(1);
+        String token = jwtTokenService.issue(user, sessionId, now.minusMinutes(5), expiresAt);
         authSessionRepository.saveAndFlush(new AuthSessionEntity(
-                UUID.randomUUID(),
+                sessionId,
                 user,
                 tokenGenerator.hash(token),
                 now.minusMinutes(5),
-                now.plusHours(1),
+                expiresAt,
                 now.minusMinutes(1)
+        ));
+
+        assertError(getMe("Bearer " + token), HttpStatus.UNAUTHORIZED.value(), "SESSION_INVALID", null);
+    }
+
+    @Test
+    void rejectsTamperedTokensAndTokensWithWrongIssuerOrAudience() throws Exception {
+        String username = "forged.patient";
+        registerPatient(username);
+        String valid = signInAndGetToken(username);
+
+        assertError(getMe("Bearer " + TestJwtKeys.tamperedSignature(valid)),
+                HttpStatus.UNAUTHORIZED.value(), "SESSION_INVALID", null);
+        assertError(getMe("Bearer " + TestJwtKeys.wrongIssuerToken()),
+                HttpStatus.UNAUTHORIZED.value(), "SESSION_INVALID", null);
+        assertError(getMe("Bearer " + TestJwtKeys.wrongAudienceToken()),
+                HttpStatus.UNAUTHORIZED.value(), "SESSION_INVALID", null);
+    }
+
+    @Test
+    void rejectsStaffRoleTokenOnPatientRoute() throws Exception {
+        UserEntity staff = saveUser("staff.token.patient", Role.RECEPTIONIST, AccountStatus.ACTIVE);
+        UUID sessionId = UUID.randomUUID();
+        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime expiresAt = now.plusHours(1);
+        String token = jwtTokenService.issue(staff, sessionId, now.minusMinutes(1), expiresAt);
+        authSessionRepository.saveAndFlush(new AuthSessionEntity(
+                sessionId,
+                staff,
+                tokenGenerator.hash(token),
+                now.minusMinutes(1),
+                expiresAt
         ));
 
         assertError(getMe("Bearer " + token), HttpStatus.UNAUTHORIZED.value(), "SESSION_INVALID", null);
@@ -332,16 +368,6 @@ class PatientSignInIntegrationTest {
                 new HttpEntity<>(headers),
                 String.class
         );
-    }
-
-    private ResponseEntity<String> getInternalIdentity(String token, String key) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(token);
-        if (key != null) {
-            headers.set("X-Patients-Service-Key", key);
-        }
-        return restTemplate.exchange("/internal/auth/patient-session", HttpMethod.GET,
-                new HttpEntity<>(headers), String.class);
     }
 
     private String toJson(Map<String, String> payload) {

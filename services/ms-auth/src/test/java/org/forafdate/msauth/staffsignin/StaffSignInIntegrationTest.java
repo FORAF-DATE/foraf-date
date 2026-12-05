@@ -7,6 +7,7 @@ import org.forafdate.msauth.model.UserEntity;
 import org.forafdate.msauth.repository.AuthSessionRepository;
 import org.forafdate.msauth.repository.UserRepository;
 import org.forafdate.msauth.service.SessionTokenGenerator;
+import org.forafdate.msauth.testsupport.TestJwtKeys;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -34,6 +35,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -59,6 +62,7 @@ class StaffSignInIntegrationTest {
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
+        TestJwtKeys.register(registry);
     }
 
     @Autowired
@@ -75,6 +79,9 @@ class StaffSignInIntegrationTest {
 
     @Autowired
     private SessionTokenGenerator tokenGenerator;
+
+    @Autowired
+    private JwtDecoder jwtDecoder;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -102,6 +109,17 @@ class StaffSignInIntegrationTest {
         assertEquals(username, session.getUser().getUsername());
         assertNull(session.getRevokedAt());
         assertTrue(session.getExpiresAt().isAfter(OffsetDateTime.now().plusMinutes(1439)));
+
+        Jwt jwt = jwtDecoder.decode(token);
+        assertEquals("RS256", jwt.getHeaders().get("alg"));
+        assertEquals(TestJwtKeys.KEY_ID, jwt.getHeaders().get("kid"));
+        assertEquals(TestJwtKeys.ISSUER, jwt.getClaimAsString("iss"));
+        assertTrue(jwt.getAudience().contains(TestJwtKeys.AUDIENCE));
+        assertTrue(jwt.getExpiresAt().isAfter(OffsetDateTime.now().plusMinutes(1439).toInstant()));
+        assertEquals(session.getUser().getId().toString(), jwt.getSubject());
+        assertEquals(session.getId().toString(), jwt.getId());
+        assertEquals(username, jwt.getClaimAsString("username"));
+        assertEquals(role.name(), jwt.getClaimAsString("role"));
     }
 
     @Test

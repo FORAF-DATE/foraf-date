@@ -7,7 +7,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-Set-Location -LiteralPath $PSScriptRoot
+$repoRoot = Split-Path -Parent $PSScriptRoot
+Set-Location -LiteralPath $repoRoot
 
 function Get-LanIpv4 {
     $adapter = Get-NetIPAddress -AddressFamily IPv4 | Where-Object {
@@ -84,7 +85,7 @@ if (-not [string]::IsNullOrWhiteSpace($ApkUrl)) {
     $AppUrl = Assert-PublicUrl -Url $AppUrl -Name 'AppUrl'
     Wait-ForUrl -Url $AppUrl -Method Get
 
-    $androidDir = Join-Path $PSScriptRoot 'clients\android'
+    $androidDir = Join-Path $repoRoot 'clients\android'
     Push-Location -LiteralPath $androidDir
     try {
         $env:CAPACITOR_SERVER_URL = $AppUrl
@@ -117,7 +118,7 @@ if (-not [string]::IsNullOrWhiteSpace($ApkUrl)) {
         Pop-Location
     }
 
-    $apkDir = Join-Path $PSScriptRoot 'clients\android\app\build\outputs\apk\debug'
+    $apkDir = Join-Path $androidDir 'app\build\outputs\apk\debug'
     $apk = Join-Path $apkDir 'app-debug.apk'
     if (-not (Test-Path -LiteralPath $apk)) {
         throw "APK not found: $apk"
@@ -134,13 +135,13 @@ if (-not [string]::IsNullOrWhiteSpace($ApkUrl)) {
     }
     if (-not $listener) {
         $serveArgs = "/c npx --yes serve -l tcp://0.0.0.0:$ApkPort `"$apkDir`""
-        Start-Process -FilePath 'cmd.exe' -ArgumentList $serveArgs -WorkingDirectory $PSScriptRoot -WindowStyle Hidden | Out-Null
+        Start-Process -FilePath 'cmd.exe' -ArgumentList $serveArgs -WorkingDirectory $repoRoot -WindowStyle Hidden | Out-Null
     }
 
     Wait-ForUrl -Url $ApkUrl -Method Head
 }
 
-$qrDir = Join-Path $PSScriptRoot 'artifacts'
+$qrDir = Join-Path $repoRoot 'artifacts'
 if (-not (Test-Path -LiteralPath $qrDir)) {
     New-Item -ItemType Directory -Path $qrDir | Out-Null
 }

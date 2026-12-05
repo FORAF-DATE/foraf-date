@@ -1,0 +1,31 @@
+name: Initialize QA JWT
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: foraf-date-qa
+  cancel-in-progress: false
+
+jobs:
+  initialize:
+    if: github.ref == 'refs/heads/QA'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: QA
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      AWS_PAGER: ''
+      TF_VAR_aws_account_id: ${{ vars.QA_AWS_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Initialize the QA signing key and public parameter
+        run: bash terraform/environments/qa/scripts/configure-qa-jwt.sh --initialize-only
