@@ -1,0 +1,25 @@
+services:
+  ms-patients:
+    environment:
+      PATIENTS_WEBHOOK_ENABLED: 'true'
+      PATIENTS_WEBHOOK_URL: http://webhook-sink:5679/webhook/welcome
+    depends_on: !override
+      ms-patients-db:
+        condition: service_healthy
+      webhook-sink:
+        condition: service_healthy
+
+  ms-patients-k6:
+    environment:
+      PATIENTS_LOAD_WEBHOOK_MODE: test-sink
+
+  webhook-sink:
+    build:
+      context: ./tests/load/ms-patients/webhook-sink
+    environment:
+      PATIENTS_WEBHOOK_TOKEN: ${PATIENTS_WEBHOOK_TOKEN:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5679/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 15

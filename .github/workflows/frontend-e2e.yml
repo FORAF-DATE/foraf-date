@@ -1,0 +1,46 @@
+name: Frontend E2E
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Web (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: clients/web/package-lock.json
+      - name: Install web and browser dependencies
+        working-directory: clients/web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Start isolated MS-Auth
+        shell: bash
+        run: |
+          export AUTH_JWT_PRIVATE_KEY_B64="$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | base64 -w0)"
+          export AUTH_JWT_PUBLIC_KEY_B64="$(printf '%s' "$AUTH_JWT_PRIVATE_KEY_B64" | base64 -d | openssl pkey -pubout | base64 -w0)"
+          docker compose --env-file .env.example up --build --wait --wait-timeout 120 ms-auth
+      - name: Run Playwright
+        working-directory: clients/web
+        run: npm run e2e
+      - name: Show service logs on failure
+        if: failure()
+        run: docker compose --env-file .env.example logs --no-color ms-auth ms-auth-db
+      - name: Upload Playwright reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-e2e
+          path: |
+            clients/web/playwright-report/
+            clients/web/test-results/
