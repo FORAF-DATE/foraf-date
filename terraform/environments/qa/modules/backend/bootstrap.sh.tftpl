@@ -18,7 +18,7 @@ retry() {
     return 1
 }
 
-retry dnf -y install docker jq
+retry dnf -y install docker jq openssl
 systemctl enable --now docker
 
 work_dir=$(mktemp -d)
@@ -41,7 +41,21 @@ read_secret() {
 database_secret=$(retry read_secret '${database.master_secret_arn}')
 database_user=$(jq -er '.username' <<< "$database_secret")
 database_password=$(jq -er '.password' <<< "$database_secret")
-service_key=$(retry read_secret '${shared_secret_arn}')
+jwt_public_key='${jwt_public_key_b64}'
+
+%{ if jwt_private_key_secret_arn != "" }
+jwt_private_key=$(retry read_secret '${jwt_private_key_secret_arn}')
+if [[ ! "$jwt_private_key" =~ ^[A-Za-z0-9+/]+={0,2}$ ]]; then
+    printf '%s\n' 'The Auth signing secret must contain a single Base64-encoded private key.' >&2
+    exit 1
+fi
+if ! derived_public_key=$(printf '%s' "$jwt_private_key" | base64 --decode | openssl pkey -pubout -outform DER 2>/dev/null | base64 -w0) ||
+    ! configured_public_key=$(printf '%s' "$jwt_public_key" | base64 --decode | openssl pkey -pubin -outform DER 2>/dev/null | base64 -w0) ||
+    [[ "$derived_public_key" != "$configured_public_key" ]]; then
+    printf '%s\n' 'The QA signing key does not match the configured public key.' >&2
+    exit 1
+fi
+%{ endif }
 
 umask 077
 {
@@ -49,7 +63,18 @@ umask 077
         '${database.host}' '${database.port}' '${database.name}'
     printf 'SPRING_DATASOURCE_USERNAME=%s\n' "$database_user"
     printf 'SPRING_DATASOURCE_PASSWORD=%s\n' "$database_password"
-    printf 'PATIENTS_AUTH_SERVICE_KEY=%s\n' "$service_key"
+%{ if jwt_private_key_secret_arn != "" }
+    printf 'AUTH_JWT_PRIVATE_KEY_B64=%s\n' "$jwt_private_key"
+    printf 'AUTH_JWT_PUBLIC_KEY_B64=%s\n' "$jwt_public_key"
+    printf 'AUTH_JWT_ISSUER=%s\n' '${jwt_issuer}'
+    printf 'AUTH_JWT_AUDIENCE=%s\n' '${jwt_audience}'
+    printf 'AUTH_JWT_KEY_ID=%s\n' '${jwt_key_id}'
+%{ else }
+    printf 'PATIENTS_JWT_PUBLIC_KEY_B64=%s\n' "$jwt_public_key"
+    printf 'PATIENTS_JWT_ISSUER=%s\n' '${jwt_issuer}'
+    printf 'PATIENTS_JWT_AUDIENCE=%s\n' '${jwt_audience}'
+    printf 'PATIENTS_JWT_KEY_ID=%s\n' '${jwt_key_id}'
+%{ endif }
 
     if [[ "$service" == 'ms-auth' && -n "$cors_allowed_origins" ]]; then
         printf 'AUTH_CORS_ALLOWED_ORIGINS=%s\n' "$cors_allowed_origins"
@@ -68,7 +93,6 @@ umask 077
     if [[ "$service" == 'ms-patients' ]]; then
         : "$webhook_secret_version"
         printf 'PATIENTS_PORT=%s\n' "$port"
-        printf 'PATIENTS_AUTH_BASE_URL=%s\n' '${auth_base_url}'
         if [[ -n "$patients_cors_allowed_origins" ]]; then
             printf 'PATIENTS_CORS_ALLOWED_ORIGINS=%s\n' "$patients_cors_allowed_origins"
         fi

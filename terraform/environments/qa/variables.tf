@@ -91,6 +91,18 @@ variable "backend_instance_profile_name" {
   default     = "LabInstanceProfile"
 }
 
+variable "jwt" {
+  description = "QA RS256 configuration. The dedicated Secrets Manager secret contains the Base64-encoded PKCS#8 private key as its SecretString."
+  type = object({
+    private_key_secret_arn = string
+    public_key_b64         = string
+    issuer                 = string
+    audience               = string
+    key_id                 = string
+  })
+  default = null
+}
+
 variable "n8n_enabled" {
   description = "Deploy QA n8n and enable the MS-Patients welcome-email webhook."
   type        = bool
