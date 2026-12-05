@@ -63,6 +63,7 @@ resource "aws_instance" "backend" {
     database                      = var.databases[each.key]
     auth_base_url                 = "http://${var.auth_private_ip}:${var.ports["ms-auth"]}"
     jwt_private_key_secret_arn    = each.key == "ms-auth" ? var.jwt.private_key_secret_arn : ""
+    jwt_access_probe_secret_arn   = each.key == "ms-patients" ? var.jwt.private_key_secret_arn : ""
     jwt_public_key_b64            = var.jwt.public_key_b64
     jwt_issuer                    = var.jwt.issuer
     jwt_audience                  = var.jwt.audience
