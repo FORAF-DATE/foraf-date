@@ -112,8 +112,10 @@ class StaffSignInIntegrationTest {
 
         Jwt jwt = jwtDecoder.decode(token);
         assertEquals("RS256", jwt.getHeaders().get("alg"));
+        assertEquals(TestJwtKeys.KEY_ID, jwt.getHeaders().get("kid"));
         assertEquals(TestJwtKeys.ISSUER, jwt.getClaimAsString("iss"));
         assertTrue(jwt.getAudience().contains(TestJwtKeys.AUDIENCE));
+        assertTrue(jwt.getExpiresAt().isAfter(OffsetDateTime.now().plusMinutes(1439).toInstant()));
         assertEquals(session.getUser().getId().toString(), jwt.getSubject());
         assertEquals(session.getId().toString(), jwt.getId());
         assertEquals(username, jwt.getClaimAsString("username"));

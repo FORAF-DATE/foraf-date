@@ -101,6 +101,7 @@ class PatientSignInIntegrationTest {
 
         String hash = tokenGenerator.hash(token);
         assertEquals(64, hash.length());
+        assertTrue(hash.matches("[0-9a-f]{64}"));
         assertNotEquals(token, hash);
         AuthSessionEntity session = authSessionRepository.findByTokenHash(hash).orElseThrow();
         assertEquals(hash, session.getTokenHash());
@@ -110,6 +111,7 @@ class PatientSignInIntegrationTest {
 
         Jwt jwt = jwtDecoder.decode(token);
         assertEquals("RS256", jwt.getHeaders().get("alg"));
+        assertEquals(TestJwtKeys.KEY_ID, jwt.getHeaders().get("kid"));
         assertEquals(TestJwtKeys.ISSUER, jwt.getClaimAsString("iss"));
         assertTrue(jwt.getAudience().contains(TestJwtKeys.AUDIENCE));
         assertEquals(session.getUser().getId().toString(), jwt.getSubject());
@@ -228,7 +230,8 @@ class PatientSignInIntegrationTest {
     void rejectsMissingInvalidAndRevokedSessions() throws Exception {
         assertError(getMe(null), HttpStatus.UNAUTHORIZED.value(), "SESSION_REQUIRED", null);
         assertError(getMe("Basic xyz"), HttpStatus.UNAUTHORIZED.value(), "SESSION_REQUIRED", null);
-        assertError(getMe("Bearer unknown-token"), HttpStatus.UNAUTHORIZED.value(), "SESSION_INVALID", null);
+        assertError(getMe("Bearer " + TestJwtKeys.MALFORMED_TOKEN), HttpStatus.UNAUTHORIZED.value(),
+                "SESSION_INVALID", null);
 
         String username = "revoked.patient";
         registerPatient(username);
@@ -244,6 +247,38 @@ class PatientSignInIntegrationTest {
                 now.minusMinutes(5),
                 expiresAt,
                 now.minusMinutes(1)
+        ));
+
+        assertError(getMe("Bearer " + token), HttpStatus.UNAUTHORIZED.value(), "SESSION_INVALID", null);
+    }
+
+    @Test
+    void rejectsTamperedTokensAndTokensWithWrongIssuerOrAudience() throws Exception {
+        String username = "forged.patient";
+        registerPatient(username);
+        String valid = signInAndGetToken(username);
+
+        assertError(getMe("Bearer " + TestJwtKeys.tamperedSignature(valid)),
+                HttpStatus.UNAUTHORIZED.value(), "SESSION_INVALID", null);
+        assertError(getMe("Bearer " + TestJwtKeys.wrongIssuerToken()),
+                HttpStatus.UNAUTHORIZED.value(), "SESSION_INVALID", null);
+        assertError(getMe("Bearer " + TestJwtKeys.wrongAudienceToken()),
+                HttpStatus.UNAUTHORIZED.value(), "SESSION_INVALID", null);
+    }
+
+    @Test
+    void rejectsStaffRoleTokenOnPatientRoute() throws Exception {
+        UserEntity staff = saveUser("staff.token.patient", Role.RECEPTIONIST, AccountStatus.ACTIVE);
+        UUID sessionId = UUID.randomUUID();
+        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime expiresAt = now.plusHours(1);
+        String token = jwtTokenService.issue(staff, sessionId, now.minusMinutes(1), expiresAt);
+        authSessionRepository.saveAndFlush(new AuthSessionEntity(
+                sessionId,
+                staff,
+                tokenGenerator.hash(token),
+                now.minusMinutes(1),
+                expiresAt
         ));
 
         assertError(getMe("Bearer " + token), HttpStatus.UNAUTHORIZED.value(), "SESSION_INVALID", null);
