@@ -1,0 +1,114 @@
+name: FORAF CI and promotion
+on:
+  pull_request:
+    branches: [dev, QA, main]
+  push:
+    branches: [QA, main]
+permissions:
+  contents: read
+jobs:
+  route:
+    name: FORAF promotion route
+    runs-on: ubuntu-latest
+    env:
+      EVENT: ${{ github.event_name }}
+      BASE: ${{ github.base_ref }}
+      HEAD: ${{ github.head_ref }}
+      SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    steps:
+      - name: Validate source and target
+        shell: bash
+        run: |
+          if [[ "$EVENT" == push ]]; then exit 0; fi
+          case "$BASE:$HEAD:$SAME_REPO" in
+            dev:feature/*:true|dev:fix/*:true|dev:test/*:true|QA:dev:true|main:QA:true) ;;
+            *) echo "Invalid promotion route"; exit 1 ;;
+          esac
+  suite:
+    name: FORAF demo - ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [functional, integration, load, e2e]
+    env:
+      SUITE: ${{ matrix.suite }}
+    steps:
+      - name: Run HTTP fixture checks
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import concurrent.futures
+          import functools
+          import http.server
+          import os
+          import pathlib
+          import tempfile
+          import threading
+          import urllib.error
+          import urllib.request
+
+          class Handler(http.server.SimpleHTTPRequestHandler):
+              def log_message(self, *_):
+                  pass
+
+          def get(path):
+              with urllib.request.urlopen(base + path, timeout=5) as response:
+                  return response.read()
+
+          with tempfile.TemporaryDirectory() as directory:
+              root = pathlib.Path(directory)
+              (root / 'index.html').write_text('<a href="/health">Health</a>')
+              (root / 'health').write_text('ok')
+              with http.server.ThreadingHTTPServer(('127.0.0.1', 0),
+                      functools.partial(Handler, directory=directory)) as server:
+                  base = f'http://127.0.0.1:{server.server_port}'
+                  threading.Thread(target=server.serve_forever, daemon=True).start()
+                  try:
+                      suite = os.environ['SUITE']
+                      if suite == 'functional':
+                          assert get('/health') == b'ok'
+                          try:
+                              get('/missing')
+                          except urllib.error.HTTPError as error:
+                              assert error.code == 404
+                          else:
+                              raise AssertionError('Expected 404')
+                      elif suite == 'integration':
+                          (root / 'health').write_text('updated')
+                          assert get('/health') == b'updated'
+                      elif suite == 'load':
+                          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+                              assert all(body == b'ok' for body in pool.map(get, ['/health'] * 40))
+                      elif suite == 'e2e':
+                          from html.parser import HTMLParser
+
+                          class LinkParser(HTMLParser):
+                              hrefs = []
+
+                              def handle_starttag(self, tag, attrs):
+                                  if tag == 'a':
+                                      self.hrefs.append(dict(attrs)['href'])
+
+                          parser = LinkParser()
+                          parser.feed(get('/').decode())
+                          assert parser.hrefs == ['/health']
+                          assert get(parser.hrefs[0]) == b'ok'
+                      else:
+                          raise AssertionError(f'Unknown suite: {suite}')
+                  finally:
+                      server.shutdown()
+          print(f'{suite}: passed')
+          PY
+  gate:
+    name: FORAF promotion gate
+    if: always()
+    needs: [route, suite]
+    runs-on: ubuntu-latest
+    env:
+      ROUTE_RESULT: ${{ needs.route.result }}
+      SUITE_RESULT: ${{ needs.suite.result }}
+    steps:
+      - shell: bash
+        run: '[[ "$ROUTE_RESULT" == success && "$SUITE_RESULT" == success ]]'

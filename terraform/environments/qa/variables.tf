@@ -1,0 +1,168 @@
+variable "aws_region" {
+  description = "AWS region for QA."
+  type        = string
+  default     = "us-east-1"
+}
+
+variable "aws_account_id" {
+  description = "AWS account allowed to host QA resources."
+  type        = string
+  default     = "590183758160"
+}
+
+variable "db_instance_class" {
+  description = "RDS instance class for each QA database."
+  type        = string
+  default     = "db.t3.micro"
+}
+
+variable "postgres_version" {
+  description = "RDS PostgreSQL engine version for QA."
+  type        = string
+  default     = "16.16"
+}
+
+variable "skip_final_snapshot" {
+  description = "Evita snapshots finales al destruir las RDS en QA."
+  type        = bool
+  default     = true
+}
+
+variable "backend_image_tag" {
+  description = "Legacy shared image tag. Used only when backend_image_tags is null."
+  type        = string
+  default     = null
+  nullable    = true
+
+  validation {
+    condition     = var.backend_image_tag == null ? true : can(regex("^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$", var.backend_image_tag))
+    error_message = "The backend image tag must be a valid Docker tag."
+  }
+}
+
+variable "backend_image_tags" {
+  description = "Published ECR tags by backend service. Leave both image tag variables null to stage ECR without EC2."
+  type        = map(string)
+  default     = null
+
+  validation {
+    condition = var.backend_image_tags == null ? true : (
+      toset(keys(var.backend_image_tags)) == toset(keys(local.backend_ports)) &&
+      alltrue([
+        for tag in values(var.backend_image_tags) : can(regex("^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$", tag))
+      ])
+    )
+    error_message = "Provide a valid Docker tag for each backend service (ms-auth and ms-patients)."
+  }
+}
+
+variable "backend_instance_type" {
+  description = "x86_64 EC2 type for each QA backend service."
+  type        = string
+  default     = "t3.micro"
+}
+
+variable "auth_staff_seed_secret_arn" {
+  description = "Optional ARN of the Secrets Manager secret containing QA staff seed passwords."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.auth_staff_seed_secret_arn == "" || can(regex("^arn:aws:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]+$", var.auth_staff_seed_secret_arn))
+    error_message = "Use a Secrets Manager secret ARN or an empty string to disable staff seeding."
+  }
+}
+
+variable "auth_cors_allowed_origins" {
+  description = "Origins allowed to call ms-auth from a browser. Empty leaves CORS disabled."
+  type        = list(string)
+  default     = []
+}
+
+variable "patients_cors_allowed_origins" {
+  description = "Origins allowed to call ms-patients from a browser. Empty leaves CORS disabled."
+  type        = list(string)
+  default     = []
+}
+
+variable "backend_instance_profile_name" {
+  description = "Existing EC2 instance profile for backend instances. The Learner Lab provides LabInstanceProfile."
+  type        = string
+  default     = "LabInstanceProfile"
+}
+
+variable "n8n_enabled" {
+  description = "Deploy QA n8n and enable the MS-Patients welcome-email webhook."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = var.n8n_enabled ? (var.backend_image_tags != null || var.backend_image_tag != null) : true
+    error_message = "Enable n8n only when backend image tags are configured."
+  }
+}
+
+variable "n8n_instance_type" {
+  description = "EC2 instance type for the QA n8n service."
+  type        = string
+  default     = "t3.micro"
+}
+
+variable "n8n_gmail_sender_email" {
+  description = "Gmail address used by the QA n8n welcome-email workflow."
+  type        = string
+  default     = null
+  nullable    = true
+
+  validation {
+    condition     = var.n8n_enabled ? can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.n8n_gmail_sender_email)) : true
+    error_message = "Set a valid n8n_gmail_sender_email when n8n is enabled."
+  }
+}
+
+variable "n8n_gmail_app_password" {
+  description = "Gmail app password stored as a write-only Secrets Manager value."
+  type        = string
+  default     = null
+  nullable    = true
+  sensitive   = true
+
+  validation {
+    condition     = var.n8n_enabled ? can(regex("\\S", var.n8n_gmail_app_password)) : true
+    error_message = "Set n8n_gmail_app_password when n8n is enabled."
+  }
+}
+
+variable "n8n_credentials_version" {
+  description = "Increment to write rotated n8n Gmail credentials or webhook token to Secrets Manager."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.n8n_credentials_version >= 1
+    error_message = "n8n_credentials_version must be at least 1."
+  }
+}
+
+variable "frontend_bucket_name" {
+  description = "Globally unique S3 bucket for the QA static site and downloads."
+  type        = string
+  default     = "foraf-date-qa"
+
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", var.frontend_bucket_name))
+    error_message = "The frontend bucket name must be a valid lowercase S3 bucket name."
+  }
+}
+
+variable "frontend_upload_enabled" {
+  description = "Build and publish the SPA, APK, and desktop installer during apply. Requires backend images and an ALB."
+  type        = bool
+  default     = true
+}
+
+variable "frontend_native_downloads_enabled" {
+  description = "Publish the prebuilt APK and Windows installer alongside the QA web app."
+  type        = bool
+  default     = true
+}
