@@ -105,8 +105,6 @@ services:
       dockerfile: services/ms-patients/Dockerfile
     restart: unless-stopped
     depends_on:
-      ms-auth:
-        condition: service_healthy
       ms-patients-db:
         condition: service_healthy
       n8n:
@@ -118,8 +116,10 @@ services:
       PATIENTS_DB_USER: ${PATIENTS_DB_USER}
       PATIENTS_DB_PASSWORD: ${PATIENTS_DB_PASSWORD}
       PATIENTS_PORT: "8081"
-      PATIENTS_AUTH_BASE_URL: http://ms-auth:8080
-      PATIENTS_AUTH_SERVICE_KEY: ${PATIENTS_AUTH_SERVICE_KEY:-}
+      PATIENTS_JWT_ISSUER: ${AUTH_JWT_ISSUER:-ms-auth}
+      PATIENTS_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-foraf-date}
+      PATIENTS_JWT_KEY_ID: ${AUTH_JWT_KEY_ID:-primary}
+      PATIENTS_JWT_PUBLIC_KEY_B64: ${AUTH_JWT_PUBLIC_KEY_B64:-}
       PATIENTS_WEBHOOK_ENABLED: ${PATIENTS_WEBHOOK_ENABLED:-false}
       PATIENTS_WEBHOOK_URL: ${PATIENTS_WEBHOOK_URL:-http://n8n:5678/webhook/welcome}
       PATIENTS_WEBHOOK_TOKEN: ${PATIENTS_WEBHOOK_TOKEN:-}

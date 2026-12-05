@@ -1,14 +1,10 @@
 package org.forafdate.mspatients;
 
-import com.sun.net.httpserver.HttpServer;
-import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.forafdate.mspatients.model.PatientProfile;
 import org.forafdate.mspatients.repository.PatientProfileRepository;
-import org.junit.jupiter.api.AfterAll;
+import org.forafdate.mspatients.testsupport.TestJwtKeys;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -42,13 +38,25 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Testcontainers
 class MsPatientsApplicationTest {
 
-    private static final HttpServer AUTH = startAuthServer();
     private static final UUID AUTH_ACCOUNT_ID = UUID.randomUUID();
     private static final UUID CREATION_ACCOUNT_ID = UUID.randomUUID();
     private static final UUID OTHER_CREATION_ACCOUNT_ID = UUID.randomUUID();
     private static final UUID ISOLATION_ACCOUNT_ID = UUID.randomUUID();
     private static final UUID EDIT_ACCOUNT_ID = UUID.randomUUID();
     private static final UUID ROLLBACK_ACCOUNT_ID = UUID.randomUUID();
+    private static final String AUTH_TOKEN = TestJwtKeys.token(AUTH_ACCOUNT_ID, "PATIENT");
+    private static final String CREATION_TOKEN = TestJwtKeys.token(CREATION_ACCOUNT_ID, "PATIENT");
+    private static final String OTHER_CREATION_TOKEN = TestJwtKeys.token(OTHER_CREATION_ACCOUNT_ID, "PATIENT");
+    private static final String ISOLATION_TOKEN = TestJwtKeys.token(ISOLATION_ACCOUNT_ID, "PATIENT");
+    private static final String EDIT_TOKEN = TestJwtKeys.token(EDIT_ACCOUNT_ID, "PATIENT");
+    private static final String ABSENT_PROFILE_TOKEN = TestJwtKeys.token(UUID.randomUUID(), "PATIENT");
+    private static final String STAFF_TOKEN = TestJwtKeys.token(UUID.randomUUID(), "RECEPTIONIST");
+    private static final String EXPIRED_TOKEN = TestJwtKeys.expiredToken(UUID.randomUUID());
+    private static final String INVALID_SIGNATURE_TOKEN = TestJwtKeys.tokenSignedWithAnotherKey(UUID.randomUUID());
+    private static final String WRONG_ISSUER_TOKEN = TestJwtKeys.wrongIssuerToken();
+    private static final String WRONG_AUDIENCE_TOKEN = TestJwtKeys.wrongAudienceToken();
+    private static final String WRONG_KEY_ID_TOKEN = TestJwtKeys.wrongKeyIdToken();
+    private static final String NON_UUID_SUBJECT_TOKEN = TestJwtKeys.nonUuidSubjectToken();
     private static final String PROFILE_REQUEST = """
             {"fullName":"  María-José O'Neill  ","identificationNumber":"0100000017",
              "birthDate":"1995-05-10","mobileNumber":"0900000000","contactEmail":"ana@gmail.com","address":"  Quito  "}
@@ -70,13 +78,7 @@ class MsPatientsApplicationTest {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
-        registry.add("patients.auth.base-url", () -> "http://127.0.0.1:" + AUTH.getAddress().getPort());
-        registry.add("patients.auth.service-key", () -> "local-contract-test");
-    }
-
-    @AfterAll
-    static void stopAuthServer() {
-        AUTH.stop(0);
+        TestJwtKeys.register(registry);
     }
 
     @Autowired
@@ -93,56 +95,55 @@ class MsPatientsApplicationTest {
         insertProfile(AUTH_ACCOUNT_ID, "0100000058", BIRTH_DATE, WHATSAPP);
         insertProfile(ISOLATION_ACCOUNT_ID, "0100000033", BIRTH_DATE, WHATSAPP);
 
-        mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer patient"))
+        mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer " + AUTH_TOKEN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.identificationNumber").value("0100000058"))
                 .andExpect(jsonPath("$.birthDate").value(BIRTH_DATE.toString()))
                 .andExpect(jsonPath("$.mobileNumber").value("0900000000"));
 
-        mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer second-patient"))
+        mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer " + ISOLATION_TOKEN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.identificationNumber").value("0100000033"));
 
-        mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer absent-profile"))
+        mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer " + ABSENT_PROFILE_TOKEN))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("PROFILE_NOT_FOUND"));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"invalid", "revoked"})
-    void rejectsSessionsWithoutAValidatedPatientAccount(String token) throws Exception {
-        mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer " + token))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    @Test
+    void rejectsInvalidTokensWithoutAValidatedPatientAccount() throws Exception {
+        for (String token : new String[] {EXPIRED_TOKEN, INVALID_SIGNATURE_TOKEN, WRONG_ISSUER_TOKEN,
+                WRONG_AUDIENCE_TOKEN, WRONG_KEY_ID_TOKEN, NON_UUID_SUBJECT_TOKEN, TestJwtKeys.MALFORMED_TOKEN}) {
+            mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer " + token))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+        }
     }
 
     @Test
-    void rejectsMissingTokenAndFailsClosedOnUpstreamErrors() throws Exception {
+    void rejectsMissingToken() throws Exception {
         mockMvc.perform(get("/api/patients/me"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
-        mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer unavailable"))
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
     }
 
     @Test
     void createsProfileAndOnePendingWelcomeAndReportsBothDuplicateConflicts() throws Exception {
-        create("create", PROFILE_REQUEST)
+        create(CREATION_TOKEN, PROFILE_REQUEST)
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "/api/patients/me"))
                 .andExpect(jsonPath("$.fullName").value("María-José O'Neill"))
                 .andExpect(jsonPath("$.welcomeStatus").value("PENDING"))
                 .andExpect(jsonPath("$.identificationNumber").doesNotExist());
 
-        mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer create"))
+        mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer " + CREATION_TOKEN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mobileNumber").value("0900000000"))
                 .andExpect(jsonPath("$.address").value("Quito"));
 
-        create("create", PROFILE_REQUEST)
+        create(CREATION_TOKEN, PROFILE_REQUEST)
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROFILE_EXISTS"));
-        create("other-create", PROFILE_REQUEST)
+        create(OTHER_CREATION_TOKEN, PROFILE_REQUEST)
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ID_ALREADY_USED"))
                 .andExpect(jsonPath("$.field").value("identificationNumber"));
 
@@ -203,33 +204,31 @@ class MsPatientsApplicationTest {
     }
 
     @Test
-    void rejectsInvalidFieldsAndUnavailableOrForbiddenSessions() throws Exception {
-        create("other-create", PROFILE_REQUEST.replace("0900000000", "0800000000"))
+    void rejectsInvalidFieldsAndForbiddenSessions() throws Exception {
+        create(OTHER_CREATION_TOKEN, PROFILE_REQUEST.replace("0900000000", "0800000000"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_FIELD"))
                 .andExpect(jsonPath("$.field").value("mobileNumber"));
-        create("other-create", PROFILE_REQUEST.replace("1995-05-10", "1995-02-30"))
+        create(OTHER_CREATION_TOKEN, PROFILE_REQUEST.replace("1995-05-10", "1995-02-30"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("birthDate"));
-        create("other-create", PROFILE_REQUEST.replace("0100000017", "0100000018"))
+        create(OTHER_CREATION_TOKEN, PROFILE_REQUEST.replace("0100000017", "0100000018"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("identificationNumber"));
-        create("other-create", PROFILE_REQUEST.replace("\"0100000017\"", "100000017"))
+        create(OTHER_CREATION_TOKEN, PROFILE_REQUEST.replace("\"0100000017\"", "100000017"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_FIELD"))
                 .andExpect(jsonPath("$.field").value("identificationNumber"));
-        create("other-create", PROFILE_REQUEST.replace("  María-José O'Neill  ", " "))
+        create(OTHER_CREATION_TOKEN, PROFILE_REQUEST.replace("  María-José O'Neill  ", " "))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REQUIRED"))
                 .andExpect(jsonPath("$.field").value("fullName"));
-        create("other-create", PROFILE_REQUEST.replace("\"contactEmail\":\"ana@gmail.com\",", ""))
+        create(OTHER_CREATION_TOKEN, PROFILE_REQUEST.replace("\"contactEmail\":\"ana@gmail.com\",", ""))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REQUIRED"))
                 .andExpect(jsonPath("$.field").value("contactEmail"));
-        create("other-create", PROFILE_REQUEST.replace("ana@gmail.com", "ana@example.com"))
+        create(OTHER_CREATION_TOKEN, PROFILE_REQUEST.replace("ana@gmail.com", "ana@example.com"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("contactEmail"));
-        create("other-create", PROFILE_REQUEST.replace("\"address\"", "\"accountId\""))
+        create(OTHER_CREATION_TOKEN, PROFILE_REQUEST.replace("\"address\"", "\"accountId\""))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
-        create("staff", PROFILE_REQUEST)
+        create(STAFF_TOKEN, PROFILE_REQUEST)
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
-        create("revoked", PROFILE_REQUEST)
+        create(EXPIRED_TOKEN, PROFILE_REQUEST)
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
-        create("unavailable", PROFILE_REQUEST)
-                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
     }
 
     private ResultActions create(String token, String payload) throws Exception {
@@ -239,43 +238,43 @@ class MsPatientsApplicationTest {
 
     @Test
     void editsOnlySubmittedContactFieldsAndKeepsTheFirstWelcomeSnapshot() throws Exception {
-        create("edit", PROFILE_REQUEST.replace("0100000017", "0100000025"))
+        create(EDIT_TOKEN, PROFILE_REQUEST.replace("0100000017", "0100000025"))
                 .andExpect(status().isCreated());
         jdbc.update("UPDATE patient_profiles SET updated_at = created_at - INTERVAL '1 minute' WHERE auth_account_id = ?",
                 EDIT_ACCOUNT_ID);
 
-        edit("edit", """
+        edit(EDIT_TOKEN, """
                 {"mobileNumber":"0981234567","contactEmail":"new@gmail.com"}
                 """)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mobileNumber").value("0981234567"))
                 .andExpect(jsonPath("$.contactEmail").value("new@gmail.com"))
                 .andExpect(jsonPath("$.address").value("Quito"));
-        edit("edit", """
+        edit(EDIT_TOKEN, """
                 {"mobileNumber":"0981234567","contactEmail":"new@example.com"}
                 """)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_FIELD"))
                 .andExpect(jsonPath("$.field").value("contactEmail"));
-        edit("edit", """
+        edit(EDIT_TOKEN, """
                 {"contactEmail":null,"address":"  Cuenca  "}
                 """)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mobileNumber").value("0981234567"))
                 .andExpect(jsonPath("$.contactEmail").isEmpty())
                 .andExpect(jsonPath("$.address").value("Cuenca"));
-        edit("edit", """
+        edit(EDIT_TOKEN, """
                 {"address":null}
                 """).andExpect(status().isOk()).andExpect(jsonPath("$.address").isEmpty());
 
-        edit("edit", """
+        edit(EDIT_TOKEN, """
                 {"mobileNumber":"0900000000","contactEmail":"invalid email"}
                 """)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_FIELD"))
                 .andExpect(jsonPath("$.field").value("contactEmail"));
 
-        mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer edit"))
+        mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer " + EDIT_TOKEN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.fullName").value("María-José O'Neill"))
                 .andExpect(jsonPath("$.identificationNumber").value("0100000025"))
@@ -293,26 +292,26 @@ class MsPatientsApplicationTest {
     @ParameterizedTest
     @ValueSource(strings = {"fullName", "birthDate", "identificationNumber", "accountId"})
     void rejectsReadOnlyProfileFields(String field) throws Exception {
-        edit("edit", "{\"%s\":null}".formatted(field))
+        edit(EDIT_TOKEN, "{\"%s\":null}".formatted(field))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("READ_ONLY_FIELD"))
                 .andExpect(jsonPath("$.field").value(field));
     }
 
     @Test
-    void distinguishesMissingProfileFromRevokedSessionAndRejectsInvalidPatches() throws Exception {
+    void distinguishesMissingProfileAndRejectsInvalidPatches() throws Exception {
         String change = "{\"address\":\"Cuenca\"}";
-        edit("absent-profile", change)
+        edit(ABSENT_PROFILE_TOKEN, change)
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("PROFILE_NOT_FOUND"));
-        edit("revoked", change)
+        edit(EXPIRED_TOKEN, change)
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
-        edit("edit", "{}")
+        edit(EDIT_TOKEN, "{}")
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("EMPTY_PATCH"));
-        edit("edit", "{\"unknownField\":true}")
+        edit(EDIT_TOKEN, "{\"unknownField\":true}")
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("unknownField"));
-        edit("edit", "{\"mobileNumber\":null}")
+        edit(EDIT_TOKEN, "{\"mobileNumber\":null}")
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("mobileNumber"));
-        mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer edit")
+        mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer " + EDIT_TOKEN)
                         .param("accountId", OTHER_CREATION_ACCOUNT_ID.toString()))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
@@ -320,46 +319,6 @@ class MsPatientsApplicationTest {
     private ResultActions edit(String token, String payload) throws Exception {
         return mockMvc.perform(patch("/api/patients/me").header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON).content(payload));
-    }
-
-    private static HttpServer startAuthServer() {
-        try {
-            HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-            server.createContext("/internal/auth/patient-session", exchange -> {
-                try (exchange) {
-                    if (!"local-contract-test".equals(exchange.getRequestHeaders().getFirst("X-Patients-Service-Key"))) {
-                        exchange.sendResponseHeaders(403, -1);
-                        return;
-                    }
-                    String authorization = exchange.getRequestHeaders().getFirst("Authorization");
-                    switch (authorization) {
-                        case "Bearer invalid", "Bearer revoked" -> exchange.sendResponseHeaders(401, -1);
-                        case "Bearer unavailable" -> exchange.sendResponseHeaders(500, -1);
-                        default -> {
-                            UUID accountId = switch (authorization) {
-                                case "Bearer absent-profile" -> UUID.randomUUID();
-                                case "Bearer create" -> CREATION_ACCOUNT_ID;
-                                case "Bearer other-create" -> OTHER_CREATION_ACCOUNT_ID;
-                                case "Bearer second-patient" -> ISOLATION_ACCOUNT_ID;
-                                case "Bearer edit" -> EDIT_ACCOUNT_ID;
-                                case "Bearer rollback" -> ROLLBACK_ACCOUNT_ID;
-                                default -> AUTH_ACCOUNT_ID;
-                            };
-                            String role = "Bearer staff".equals(authorization) ? "RECEPTIONIST" : "PATIENT";
-                            byte[] body = ("{\"accountId\":\"%s\",\"role\":\"%s\"}".formatted(accountId, role))
-                                    .getBytes(StandardCharsets.UTF_8);
-                            exchange.getResponseHeaders().set("Content-Type", "application/json");
-                            exchange.sendResponseHeaders(200, body.length);
-                            exchange.getResponseBody().write(body);
-                        }
-                    }
-                }
-            });
-            server.start();
-            return server;
-        } catch (IOException exception) {
-            throw new IllegalStateException("Could not start Auth test server", exception);
-        }
     }
 
     @Test
