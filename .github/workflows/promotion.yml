@@ -54,8 +54,6 @@ jobs:
     needs: route
     if: needs.route.outputs.load-required == 'true'
     uses: ./.github/workflows/backend-load.yml
-    with:
-      isolated_candidate: true
 
   gate:
     name: FORAF promotion gate
