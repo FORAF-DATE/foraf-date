@@ -45,6 +45,7 @@ class MsPatientsApplicationTest {
     private static final UUID EDIT_ACCOUNT_ID = UUID.randomUUID();
     private static final UUID ROLLBACK_ACCOUNT_ID = UUID.randomUUID();
     private static final String AUTH_TOKEN = TestJwtKeys.token(AUTH_ACCOUNT_ID, "PATIENT");
+    private static final String TAMPERED_TOKEN = TestJwtKeys.tamperedSignature(AUTH_TOKEN);
     private static final String CREATION_TOKEN = TestJwtKeys.token(CREATION_ACCOUNT_ID, "PATIENT");
     private static final String OTHER_CREATION_TOKEN = TestJwtKeys.token(OTHER_CREATION_ACCOUNT_ID, "PATIENT");
     private static final String ISOLATION_TOKEN = TestJwtKeys.token(ISOLATION_ACCOUNT_ID, "PATIENT");
@@ -112,8 +113,9 @@ class MsPatientsApplicationTest {
 
     @Test
     void rejectsInvalidTokensWithoutAValidatedPatientAccount() throws Exception {
-        for (String token : new String[] {EXPIRED_TOKEN, INVALID_SIGNATURE_TOKEN, WRONG_ISSUER_TOKEN,
-                WRONG_AUDIENCE_TOKEN, WRONG_KEY_ID_TOKEN, NON_UUID_SUBJECT_TOKEN, TestJwtKeys.MALFORMED_TOKEN}) {
+        for (String token : new String[] {EXPIRED_TOKEN, TAMPERED_TOKEN, INVALID_SIGNATURE_TOKEN,
+                WRONG_ISSUER_TOKEN, WRONG_AUDIENCE_TOKEN, WRONG_KEY_ID_TOKEN, NON_UUID_SUBJECT_TOKEN,
+                TestJwtKeys.MALFORMED_TOKEN}) {
             mockMvc.perform(get("/api/patients/me").header("Authorization", "Bearer " + token))
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));

@@ -27,6 +27,8 @@ class PatientTokenVerifierUnitTest {
         assertUnauthenticated("Bearer ");
         assertUnauthenticated("Basic abc");
         assertUnauthenticated("Bearer " + TestJwtKeys.MALFORMED_TOKEN);
+        assertUnauthenticated("Bearer " + TestJwtKeys.tamperedSignature(
+                TestJwtKeys.token(UUID.randomUUID(), "PATIENT")));
         assertUnauthenticated("Bearer " + TestJwtKeys.expiredToken(UUID.randomUUID()));
         assertUnauthenticated("Bearer " + TestJwtKeys.tokenSignedWithAnotherKey(UUID.randomUUID()));
         assertUnauthenticated("Bearer " + TestJwtKeys.wrongIssuerToken());

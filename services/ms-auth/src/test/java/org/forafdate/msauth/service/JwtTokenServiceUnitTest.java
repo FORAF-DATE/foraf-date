@@ -64,7 +64,7 @@ class JwtTokenServiceUnitTest {
     void rejectsTamperedSignatureAsInvalid() {
         String token = service.issue(patient(), UUID.randomUUID(), OffsetDateTime.now(),
                 OffsetDateTime.now().plusHours(1));
-        String tampered = tamperSignature(token);
+        String tampered = TestJwtKeys.tamperedSignature(token);
 
         ApiException exception = assertThrows(ApiException.class, () -> service.decode(tampered));
 
@@ -73,8 +73,7 @@ class JwtTokenServiceUnitTest {
 
     @Test
     void rejectsExpiredTokenAsExpired() {
-        OffsetDateTime now = OffsetDateTime.now();
-        String token = service.issue(patient(), UUID.randomUUID(), now.minusMinutes(10), now.minusMinutes(1));
+        String token = TestJwtKeys.expiredToken(patient().getId(), UUID.randomUUID());
 
         ApiException exception = assertThrows(ApiException.class, () -> service.decode(token));
 
@@ -83,10 +82,7 @@ class JwtTokenServiceUnitTest {
 
     @Test
     void rejectsWrongIssuerAsInvalid() {
-        JwtTokenService wrongIssuer = new JwtTokenService(jwtConfig.jwtEncoder(), jwtDecoder,
-                "other-issuer", TestJwtKeys.AUDIENCE, TestJwtKeys.KEY_ID);
-        String token = wrongIssuer.issue(patient(), UUID.randomUUID(), OffsetDateTime.now(),
-                OffsetDateTime.now().plusHours(1));
+        String token = TestJwtKeys.wrongIssuerToken();
 
         ApiException exception = assertThrows(ApiException.class, () -> service.decode(token));
 
@@ -95,14 +91,34 @@ class JwtTokenServiceUnitTest {
 
     @Test
     void rejectsWrongAudienceAsInvalid() {
-        JwtTokenService wrongAudience = new JwtTokenService(jwtConfig.jwtEncoder(), jwtDecoder,
-                TestJwtKeys.ISSUER, "other-audience", TestJwtKeys.KEY_ID);
-        String token = wrongAudience.issue(patient(), UUID.randomUUID(), OffsetDateTime.now(),
-                OffsetDateTime.now().plusHours(1));
+        String token = TestJwtKeys.wrongAudienceToken();
 
         ApiException exception = assertThrows(ApiException.class, () -> service.decode(token));
 
         assertEquals(ErrorCode.SESSION_INVALID, exception.code());
+    }
+
+    @Test
+    void rejectsTokenSignedWithAnotherKeyAsInvalid() {
+        String token = TestJwtKeys.tokenSignedWithAnotherKey(patient().getId(), UUID.randomUUID());
+
+        ApiException exception = assertThrows(ApiException.class, () -> service.decode(token));
+
+        assertEquals(ErrorCode.SESSION_INVALID, exception.code());
+    }
+
+    @Test
+    void decodesStaffRoleClaim() {
+        UUID userId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        String token = TestJwtKeys.token(userId, sessionId, "staff.user", "RECEPTIONIST");
+
+        JwtTokenService.JwtClaims claims = service.decode(token);
+
+        assertEquals(sessionId.toString(), claims.jti());
+        assertEquals(userId.toString(), claims.subject());
+        assertEquals("staff.user", claims.username());
+        assertEquals("RECEPTIONIST", claims.role());
     }
 
     @Test
@@ -133,12 +149,5 @@ class JwtTokenServiceUnitTest {
 
     private static UserEntity patient() {
         return new UserEntity(UUID.randomUUID(), "ana.vera", "stored-hash", Role.PATIENT, AccountStatus.ACTIVE);
-    }
-
-    private static String tamperSignature(String token) {
-        String[] parts = token.split("\\.");
-        char[] signature = parts[2].toCharArray();
-        signature[0] = signature[0] == 'A' ? 'B' : 'A';
-        return parts[0] + "." + parts[1] + "." + new String(signature);
     }
 }

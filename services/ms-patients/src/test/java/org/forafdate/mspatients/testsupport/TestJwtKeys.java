@@ -89,6 +89,13 @@ public final class TestJwtKeys {
                 Instant.now().minusSeconds(60), Instant.now().plusSeconds(3600), ENCODER);
     }
 
+    public static String tamperedSignature(String token) {
+        String[] parts = token.split("\\.");
+        char[] signature = parts[2].toCharArray();
+        signature[0] = signature[0] == 'A' ? 'B' : 'A';
+        return parts[0] + "." + parts[1] + "." + new String(signature);
+    }
+
     private static String token(String subject, String role, String issuer, String audience, String keyId,
             Instant issuedAt, Instant expiresAt, JwtEncoder encoder) {
         JwtClaimsSet claims = JwtClaimsSet.builder()
