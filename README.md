@@ -31,7 +31,7 @@ docker compose --profile patients up --build -d --wait
 docker compose --profile load-test run --rm ms-auth-k6
 
 # Optionally run MS-Patients profile load testing (configure PATIENTS_LOAD_* in .env)
-docker compose -f compose.yml -f compose.patients-load.yml --profile patients --profile load-test run --rm ms-patients-k6
+docker compose --profile patients --profile load-test run --rm ms-patients-k6
 ```
 
 **🔗 QA Platforms Available:** [Web](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com) | [Android APK](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/android/app.apk) | [Desktop Installer](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/desktop/installer.exe)
@@ -72,7 +72,6 @@ foraf-date/
 ├── .env               # Local configuration; ignored by Git
 ├── .env.example       # Tracked example; not loaded by the QA workflow
 ├── compose.yml
-├── compose.patients-load.yml
 ├── pom.xml
 └── README.md
 ```
@@ -206,11 +205,11 @@ that profile. Setup traffic is excluded from k6 thresholds. Test accounts,
 profiles, and acknowledged outbox events remain in the local database; use a
 fresh `PATIENTS_LOAD_RUN_ID` when intentionally repeating a run.
 
-The load scenario must not send email. Its Compose override points the Patients
-webhook to a small authenticated sink that returns HTTP 202 without delivering
-anything, so the outbox event is acknowledged instead of left pending. Configure
-the following local-only values in the repository-root `.env` (replace both
-placeholders; do not put real credentials in `.env.example`):
+The load scenario must not send email. Point `PATIENTS_WEBHOOK_URL` at a no-email
+sink that returns HTTP 202 without delivering anything, so the outbox event is
+acknowledged instead of left pending. Configure the following local-only values
+in the repository-root `.env` (replace both placeholders; do not put real
+credentials in `.env.example`):
 
 ```dotenv
 PATIENTS_LOAD_AUTH_PASSWORD=replace-with-a-private-password-of-15-or-more-characters
@@ -221,10 +220,10 @@ The password is used to register the synthetic MS-Auth accounts and must be
 15-128 characters. `GMAIL_RECIPIENT_EMAIL` must be a Gmail inbox you control; the
 test script creates plus aliases for profile contact addresses. This variable
 is only the k6 address base; n8n still sends to each profile's `contactEmail`.
-Load mode routes events to the sink, so it does not send those messages. The
-local stack must also have `PATIENTS_AUTH_SERVICE_KEY` and
-`PATIENTS_WEBHOOK_TOKEN` configured as described under
-[Local startup](#local-startup).
+Load mode uses the configured webhook URL, so it does not send those messages
+when that URL is a no-email sink. The local stack must also have
+`PATIENTS_AUTH_SERVICE_KEY` and `PATIENTS_WEBHOOK_TOKEN` configured as described
+under [Local startup](#local-startup).
 
 Compose defaults are `PATIENTS_LOAD_USERNAME_PREFIX=patload`,
 `PATIENTS_LOAD_MAX_VUS=5`, `PATIENTS_LOAD_RAMP_DURATION=5s`,
@@ -233,16 +232,15 @@ and `PATIENTS_LOAD_ERROR_RATE_THRESHOLD=0.01`. These can be overridden in the
 local `.env`; a run ID is generated automatically unless
 `PATIENTS_LOAD_RUN_ID` is set.
 
-Run the local load test with the sink override:
+Run the local load test with the Patients webhook pointed at the no-email sink:
 
 ```powershell
-docker compose -f compose.yml -f compose.patients-load.yml --profile patients --profile load-test run --rm ms-patients-k6
+docker compose --profile patients --profile load-test run --rm ms-patients-k6
 ```
 
-The override changes only the running MS-Patients webhook destination; it does
-not edit the n8n workflow or its Gmail credentials. Compose may leave the
-dependency containers running after k6 exits. Restore the normal n8n destination
-from `.env` after the load test:
+This does not edit the n8n workflow or its Gmail credentials. Compose may leave
+the dependency containers running after k6 exits. Restore the normal n8n
+destination from `.env` after the load test:
 
 ```powershell
 docker compose --profile patients up -d ms-patients
@@ -258,7 +256,7 @@ The separate `welcome-smoke` mode creates one profile and queues exactly one
 welcome event to the configured Gmail address. It uses the regular n8n webhook,
 not the no-email sink. Confirm `PATIENTS_WEBHOOK_ENABLED=true`, the n8n/Gmail
 configuration (`GMAIL_SENDER_EMAIL` and `GMAIL_APP_PASSWORD`), and the dedicated
-test inbox above. Run without the load override:
+test inbox above. Run with the regular n8n webhook:
 
 ```powershell
 docker compose --profile patients --profile load-test run --rm -e PATIENTS_LOAD_MODE=welcome-smoke ms-patients-k6
