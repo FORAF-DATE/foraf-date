@@ -286,7 +286,7 @@ The workflow does not read `.env`.
 
 #### Docker Compose
 
-From the repository root, configure the local `.env` with `PATIENTS_AUTH_SERVICE_KEY` set to a private random value, for example with `openssl rand -hex 32`. Do not copy local credentials into `.env.example`. Compose passes the same key to both backend services. Start MS-Patients and its dependencies with:
+From the repository root, configure the local `.env` with `PATIENTS_AUTH_SERVICE_KEY` set to a private random value, for example with `openssl rand -hex 32`, and with the MS-Auth RS256 key pair described under [JWT signing keys](#jwt-signing-keys-rs256). Do not copy local credentials into `.env.example`. Compose passes the service key to MS-Patients and the JWT keys to MS-Auth. Start MS-Patients and its dependencies with:
 
 ```sh
 docker compose --profile patients up --build -d --wait
@@ -362,7 +362,7 @@ If PostgreSQL becomes unavailable after startup, overall health and readiness re
 
 ### Patient session validation
 
-Call `GET http://localhost:8081/api/patients/me` with the patient's opaque bearer token. MS-Patients calls `GET /internal/auth/patient-session` on MS-Auth with that token and the `X-Patients-Service-Key` header. MS-Auth returns `accountId` (UUID) and `role` for a valid active account session. MS-Patients requires the patient role and looks up the profile by that UUID. The response includes `mobileNumber` in local format (`09XXXXXXXX`).
+Call `GET http://localhost:8081/api/patients/me` with the patient's bearer JWT. MS-Patients calls `GET /internal/auth/patient-session` on MS-Auth with that token and the `X-Patients-Service-Key` header. MS-Auth returns `accountId` (UUID) and `role` for a valid active account session. MS-Patients requires the patient role and looks up the profile by that UUID. The response includes `mobileNumber` in local format (`09XXXXXXXX`).
 
 | Response | Meaning |
 |---|---|
@@ -452,7 +452,7 @@ The registration form validates the same rules as MS-Auth, shows field and form 
 
 `react-router-dom` redirects `/` to `/iniciar-sesion`, exposes `/registro` for registration, and protects `/bienvenida`.
 
-A successful sign-in stores the opaque token in `sessionStorage` and opens the private view, which calls `GET /api/auth/patients/me` with `Authorization: Bearer <token>` to display the username. Navigating to `/bienvenida` without a token redirects to sign-in; expired or invalid sessions show `Tu sesión expiró. Ingresa de nuevo.` or `No pudimos cargar tu cuenta. Inténtalo de nuevo.` and return to sign-in. `Cerrar sesión` revokes the token with `POST /api/auth/logout`; only a `2xx` response clears the local session and returns to sign-in. If the request fails, the client keeps the token and shows `No pudimos cerrar la sesión. Inténtalo de nuevo.`
+A successful sign-in stores the bearer JWT in `sessionStorage` and opens the private view, which calls `GET /api/auth/patients/me` with `Authorization: Bearer <token>` to display the username. Navigating to `/bienvenida` without a token redirects to sign-in; expired or invalid sessions show `Tu sesión expiró. Ingresa de nuevo.` or `No pudimos cargar tu cuenta. Inténtalo de nuevo.` and return to sign-in. `Cerrar sesión` revokes the token with `POST /api/auth/logout`; only a `2xx` response clears the local session and returns to sign-in. If the request fails, the client keeps the token and shows `No pudimos cerrar la sesión. Inténtalo de nuevo.`
 
 Sign-in errors use the MS-Auth codes: `INVALID_CREDENTIALS` → `El usuario o la contraseña no son correctos.`, `ACCOUNT_INACTIVE` → `Activa tu cuenta para continuar.`, and `ACCOUNT_DISABLED` → `Tu cuenta no está disponible. Contacta al soporte.`; connection failures show `No pudimos conectar con FORAF-DATE. Revisa tu conexión e inténtalo de nuevo.` with a `Reintentar` button. The welcome view follows the provided `vistas/03-bienvenida-paciente` layout but displays the username returned by MS-Auth instead of a display name, which the endpoint does not provide.
 
@@ -520,7 +520,7 @@ The React client is also installable as a PWA: `clients/web/public/manifest.webm
 
 A PWA keeps the same origin as the Nginx `/api/` proxy, so `VITE_API_BASE_URL=/api/auth` works without CORS. The S3 website endpoint is a separate origin from any API and only supports HTTP. A separate API therefore needs HTTPS and CORS; the auth client supports a configurable API URL through `VITE_API_BASE_URL`, and the patient-profile client uses `VITE_PATIENTS_API_BASE_URL` when set, falling back to same-origin `/api/patients`. S3 website HTTP also does not provide the secure context needed for PWA service-worker installation.
 
-The QR flow uses `clients/android/`, a Capacitor wrapper around that SPA. It owns the Capacitor config, scripts and dependencies, so `clients/web/` only contains the React client. Its `capacitor.config.ts` points `webDir` at `../web/dist` and keeps the native project in the same directory (`android.path: '.'`). It uses `applicationId` `org.forafdate.patient`, `minSdkVersion` 24 and `compileSdkVersion`/`targetSdkVersion` 36. For an APK that loads a hosted or local web server, set `CAPACITOR_SERVER_URL` before syncing; it will be a thin container and needs that server to remain reachable. For a standalone APK, leave the variable unset so Capacitor bundles the web assets. The standalone QA APK calls the HTTPS API Gateway endpoint. The app reuses the React registration, sign-in and sign-out views. The opaque token stays in `sessionStorage`, so a cold start returns to sign-in. Android Back follows the React Router stack: a router push returns to the previous view, and the initial screen exits the app through Capacitor.
+The QR flow uses `clients/android/`, a Capacitor wrapper around that SPA. It owns the Capacitor config, scripts and dependencies, so `clients/web/` only contains the React client. Its `capacitor.config.ts` points `webDir` at `../web/dist` and keeps the native project in the same directory (`android.path: '.'`). It uses `applicationId` `org.forafdate.patient`, `minSdkVersion` 24 and `compileSdkVersion`/`targetSdkVersion` 36. For an APK that loads a hosted or local web server, set `CAPACITOR_SERVER_URL` before syncing; it will be a thin container and needs that server to remain reachable. For a standalone APK, leave the variable unset so Capacitor bundles the web assets. The standalone QA APK calls the HTTPS API Gateway endpoint. The app reuses the React registration, sign-in and sign-out views. The bearer JWT stays in `sessionStorage`, so a cold start returns to sign-in. Android Back follows the React Router stack: a router push returns to the previous view, and the initial screen exits the app through Capacitor.
 
 Run these from `clients/android`:
 
@@ -687,7 +687,7 @@ The Spring MVC code is organized into `controller`, `dto`, `service`, `model`, a
 
 ### Setup
 
-1. Configure the repository-root `.env` with the local database and application settings. Docker Compose reads `.env` at startup. Keep credentials in this ignored file; `.env.example` is not loaded by local Compose or the QA workflow.
+1. Configure the repository-root `.env` with the local database, JWT signing keys, and application settings. Docker Compose reads `.env` at startup. Keep credentials and private keys in this ignored file; `.env.example` is not loaded by local Compose or the QA workflow.
 
 2. Build and start PostgreSQL, MS-Auth and the web frontend from the repository root:
 
@@ -728,6 +728,34 @@ Set-Location services/ms-auth
 ```
 
 Spring reads those variables at startup. With the service running, check `http://localhost:8080/actuator/health` for HTTP 200 and PostgreSQL status `UP`.
+
+### JWT signing keys (RS256)
+
+MS-Auth signs access tokens with RS256 and validates incoming tokens locally with the matching public key. The service fails on startup when either key is missing. Generate a development key pair with OpenSSL:
+
+```bash
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out auth-private.pem
+openssl rsa -pubout -in auth-private.pem -out auth-public.pem
+```
+
+Store the base64-encoded PEM contents in the repository-root `.env`. The values must remain on a single line:
+
+```dotenv
+AUTH_JWT_ISSUER=ms-auth
+AUTH_JWT_AUDIENCE=foraf-date
+AUTH_JWT_KEY_ID=primary
+AUTH_JWT_PRIVATE_KEY_B64=<base64 of auth-private.pem>
+AUTH_JWT_PUBLIC_KEY_B64=<base64 of auth-public.pem>
+```
+
+On Linux use `base64 -w0 auth-private.pem`. On macOS use `base64 -i auth-private.pem`. On Windows PowerShell use:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes('auth-private.pem'))
+[Convert]::ToBase64String([IO.File]::ReadAllBytes('auth-public.pem'))
+```
+
+Never commit `auth-private.pem`, `auth-public.pem` or the produced `.env` values. MS-Auth reads the private and public keys as base64-encoded PEM (or DER); `AUTH_JWT_ISSUER`, `AUTH_JWT_AUDIENCE` and `AUTH_JWT_KEY_ID` default to `ms-auth`, `foraf-date` and `primary` when omitted.
 
 ### Flyway Verification
 
@@ -840,13 +868,13 @@ curl -i -X POST http://localhost:8080/api/auth/patients/login \
   -d '{"username":"docker.test","password":"Example password 42"}'
 
 curl -i http://localhost:8080/api/auth/patients/me \
-  -H "Authorization: Bearer <opaque-token>"
+  -H "Authorization: Bearer <jwt-token>"
 
 curl -i -X POST http://localhost:8080/api/auth/logout \
-  -H "Authorization: Bearer <opaque-token>"
+  -H "Authorization: Bearer <jwt-token>"
 
 curl -i http://localhost:8080/api/auth/patients/me \
-  -H "Authorization: Bearer <opaque-token>"
+  -H "Authorization: Bearer <jwt-token>"
 ```
 
 Expected statuses: `201`, `200`, `200`, `204`, and `401 SESSION_INVALID` for the final protected request.
@@ -897,16 +925,16 @@ curl -i -X POST http://localhost:8080/api/auth/patients/login \
 `200 OK`:
 
 ```json
-{"token":"<opaque-token>","username":"ana.vera"}
+{"token":"<jwt-token>","username":"ana.vera"}
 ```
 
-Only the SHA-256 hexadecimal hash is stored in `auth_sessions.token_hash`. Sessions expire after 24 hours by default (`auth.session.ttl-minutes=1440`).
+The response token is an RS256-signed JWT. Its `jti` claim is the session id, and its claims include `iss`, `aud`, `sub` (account id), `iat`, `exp`, `username` and `role`. Only the SHA-256 hexadecimal hash of the JWT is stored in `auth_sessions.token_hash`. MS-Auth validates the signature, issuer, audience and expiration, then checks the active session row by `jti`. Sessions expire after 24 hours by default (`auth.session.ttl-minutes=1440`).
 
 Protected request:
 
 ```bash
 curl -i http://localhost:8080/api/auth/patients/me \
-  -H "Authorization: Bearer <opaque-token>"
+  -H "Authorization: Bearer <jwt-token>"
 ```
 
 `200 OK`:
@@ -940,7 +968,7 @@ curl -i -X POST http://localhost:8080/api/auth/staff/login \
 `200 OK`:
 
 ```json
-{"token":"<opaque-token>","name":"Lucía Torres","username":"lucia.torres","role":"RECEPTIONIST"}
+{"token":"<jwt-token>","name":"Lucía Torres","username":"lucia.torres","role":"RECEPTIONIST"}
 ```
 
 Supported roles are `ADMINISTRATOR`, `RECEPTIONIST` and `OPHTHALMOLOGIST`. A patient account using this route receives `403 ACCOUNT_TYPE_FORBIDDEN`. Reuse `POST /api/auth/logout` with the returned token to revoke the session.
@@ -993,7 +1021,7 @@ Revoke the presented token:
 
 ```bash
 curl -i -X POST http://localhost:8080/api/auth/logout \
-  -H "Authorization: Bearer <opaque-token>"
+  -H "Authorization: Bearer <jwt-token>"
 ```
 
 `204 No Content` with no response body. Only that session gets `auth_sessions.revoked_at`; other valid sessions for the same user keep access. A revoked token receives `401 SESSION_INVALID` on later protected requests.
