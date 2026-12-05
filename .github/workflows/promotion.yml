@@ -54,8 +54,6 @@ jobs:
     needs: route
     if: needs.route.outputs.load-required == 'true'
     uses: ./.github/workflows/backend-load.yml
-    with:
-      isolated_candidate: true
 
   gate:
     name: FORAF promotion gate
@@ -65,10 +63,23 @@ jobs:
     env:
       ALL_CHECKS_PASSED: ${{ needs.route.result == 'success' && needs.build.result == 'success' && needs.backend-unit.result == 'success' && needs.backend-functional.result == 'success' && needs.frontend-e2e.result == 'success' }}
       LOAD_CHECK_PASSED: ${{ needs.route.outputs.load-required == 'false' || needs.backend-load.result == 'success' }}
+      ROUTE_RESULT: ${{ needs.route.result }}
+      BUILD_RESULT: ${{ needs.build.result }}
+      UT_RESULT: ${{ needs.backend-unit.result }}
+      FT_RESULT: ${{ needs.backend-functional.result }}
+      E2E_RESULT: ${{ needs.frontend-e2e.result }}
+      LT_RESULT: ${{ needs.backend-load.result }}
+      LT_REQUIRED: ${{ needs.route.outputs.load-required }}
     steps:
       - name: Require every check to pass
         shell: bash
-        run: test "$ALL_CHECKS_PASSED" = true && test "$LOAD_CHECK_PASSED" = true
+        run: |
+          printf 'Ruta: %s\nCI: %s\nUT: %s\nFT: %s\nE2E: %s\nLT: %s (requerido: %s)\n' \
+            "$ROUTE_RESULT" "$BUILD_RESULT" "$UT_RESULT" "$FT_RESULT" "$E2E_RESULT" "$LT_RESULT" "$LT_REQUIRED"
+          if [[ "$ALL_CHECKS_PASSED" != true || "$LOAD_CHECK_PASSED" != true ]]; then
+            echo '::error::Fallaron uno o mas checks requeridos para la promocion'
+            exit 1
+          fi
 
   deploy-qa:
     if: github.event_name == 'push' && github.ref == 'refs/heads/QA'
