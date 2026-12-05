@@ -122,3 +122,19 @@ if [[ "$service" == 'ms-patients' ]]; then
     retry curl --fail --silent --output /dev/null '${auth_base_url}/actuator/health'
     printf '%s\n' 'QA ms-patients can reach ms-auth over the private network.' | tee /dev/console
 fi
+%{ if jwt_access_probe_secret_arn != "" ~}
+
+# Request a deliberately absent version so this probe cannot retrieve key material.
+if jwt_probe_error=$(AWS_MAX_ATTEMPTS=1 aws secretsmanager get-secret-value --region "$region" \
+    --cli-connect-timeout 3 --cli-read-timeout 5 \
+    --secret-id '${jwt_access_probe_secret_arn}' --version-stage 'FORAF-QA-PATIENTS-ACCESS-PROBE-NO-VERSION' \
+    2>&1 >/dev/null); then
+    printf '%s\n' 'QA MS-Patients JWT secret access probe: FAIL (unexpected read success).' | tee /dev/console
+elif [[ "$jwt_probe_error" == *AccessDenied* && "$jwt_probe_error" == *'explicit deny in a resource-based policy'* ]]; then
+    printf '%s\n' 'QA MS-Patients JWT secret access probe: PASS (AccessDenied by the secret policy).' | tee /dev/console
+elif [[ "$jwt_probe_error" == *ResourceNotFoundException* ]]; then
+    printf '%s\n' 'QA MS-Patients JWT secret access probe: FAIL (AWS reached version lookup).' | tee /dev/console
+else
+    printf '%s\n' 'QA MS-Patients JWT secret access probe: INCONCLUSIVE (expected policy denial not observed).' | tee /dev/console
+fi
+%{ endif ~}
