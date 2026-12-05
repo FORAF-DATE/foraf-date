@@ -4,6 +4,7 @@ import org.forafdate.msauth.account.AccountStatus;
 import org.forafdate.msauth.account.Role;
 import org.forafdate.msauth.model.UserEntity;
 import org.forafdate.msauth.repository.UserRepository;
+import org.forafdate.msauth.testsupport.TestJwtKeys;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -55,6 +56,7 @@ class PatientRegistrationIntegrationTest {
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
+        TestJwtKeys.register(registry);
     }
 
     @Autowired
