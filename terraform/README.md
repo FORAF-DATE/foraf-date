@@ -75,7 +75,7 @@ To create a QR code that downloads the published APK:
 
 ```powershell
 $apkUrl = terraform -chdir=terraform/environments/qa output -raw frontend_android_download_url
-.\start-mobile.ps1 -ApkUrl $apkUrl -NoOpen
+.\scripts\start-mobile.ps1 -ApkUrl $apkUrl -NoOpen
 ```
 
 The website's `index.html` is configured as the S3 error document for client-side routes; S3 may return an HTTP `404` status for a route while serving that page. Direct S3 website URLs use HTTP, and there is no API path routing.

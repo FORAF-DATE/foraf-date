@@ -62,10 +62,16 @@ foraf-date/
 │   ├── desktop/       # Electron + Vite + React staff portal
 │   └── web/           # React + Vite + TypeScript PWA
 ├── integrations/n8n/  # Patient welcome-event workflow
-├── terraform/environments/qa/  # QA configuration, modules, and scripts
+├── scripts/
+│   ├── generate-jwt-keys.ps1  # Generate local RS256 keys for .env
+│   ├── start-mobile.ps1      # Build or link an Android APK and generate its QR code
+│   └── start-n8n-local.ps1   # Run n8n locally
 ├── services/
 │   ├── ms-auth/       # Spring Boot authentication service
 │   └── ms-patients/   # Spring Boot patient profiles service
+├── terraform/
+│   ├── environments/qa/  # QA configuration, modules, and publication scripts
+│   └── README.md         # Infrastructure and deployment guide
 ├── tests/load/
 │   ├── ms-auth/       # k6 patient/staff login scenarios
 │   └── ms-patients/   # k6 profile load and one-recipient welcome smoke
@@ -187,7 +193,7 @@ on `http://localhost:5678`. Set `PATIENTS_WEBHOOK_ENABLED=true`,
 
 For a local JVM instead of Compose, set
 `PATIENTS_WEBHOOK_URL=http://localhost:5678/webhook/welcome`, run
-`.\start-n8n-local.ps1`, and configure the workflow and credentials manually in
+`.\scripts\start-n8n-local.ps1`, and configure the workflow and credentials manually in
 the UI: Header Auth (`Authorization: Bearer <PATIENTS_WEBHOOK_TOKEN>`) and SMTP
 (`smtp.gmail.com`, port `465`, SSL/TLS enabled, `GMAIL_SENDER_EMAIL` and
 `GMAIL_APP_PASSWORD`). In n8n 2.x activate the workflow and publish the production
@@ -532,7 +538,7 @@ Run these from `clients/android`:
 From PowerShell in the repository root, with Docker, JDK 21, Android SDK 36 and port 8000 available:
 
 ```powershell
-.\start-mobile.ps1
+.\scripts\start-mobile.ps1
 ```
 
 The script detects the LAN IPv4, starts Compose with the `patients` profile, and reads the published Web port to set `CAPACITOR_SERVER_URL`. It syncs Capacitor, builds `app-debug.apk`, serves it on port `8000`, generates the QR at `artifacts/app-qr.png` and opens it. If that port already serves the APK, the script reuses it. If another service occupies the port, specify a different one with `-ApkPort`. Keep the Android phone on the same Wi-Fi, scan the QR to download the APK, and allow installation from unknown sources. Stop the local stack with `docker compose --profile patients down`. Stop the APK server with `Stop-Process -Id <PID>` where `<PID>` comes from `Get-NetTCPConnection -LocalPort 8000 -State Listen`.
@@ -544,14 +550,14 @@ If the emulator cannot reach `10.0.2.2`, run `adb reverse tcp:4173 tcp:4173` and
 To build the APK against a hosted web URL instead of the local one:
 
 ```powershell
-.\start-mobile.ps1 -AppUrl https://app.tudominio.com
+.\scripts\start-mobile.ps1 -AppUrl https://app.tudominio.com
 ```
 
 To generate a QR for a publicly reachable APK, pass its S3 website URL after the frontend has been published:
 
 ```powershell
 $apkUrl = terraform -chdir=terraform/environments/qa output -raw frontend_android_download_url
-.\start-mobile.ps1 -ApkUrl $apkUrl -NoOpen
+.\scripts\start-mobile.ps1 -ApkUrl $apkUrl -NoOpen
 ```
 
 With `-ApkUrl`, no Docker, Gradle or local APK server is used. Use `-NoCompose` when the web stack is already running, `-NoOpen` to only generate the QR image, and `-ApkPort` to change the local APK download port. The debug APK is for QA; Play Store distribution requires a signed release AAB.
