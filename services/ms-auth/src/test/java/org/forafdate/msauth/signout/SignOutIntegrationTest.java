@@ -3,6 +3,7 @@ package org.forafdate.msauth.signout;
 import org.forafdate.msauth.model.AuthSessionEntity;
 import org.forafdate.msauth.repository.AuthSessionRepository;
 import org.forafdate.msauth.service.SessionTokenGenerator;
+import org.forafdate.msauth.testsupport.TestJwtKeys;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -44,6 +45,7 @@ class SignOutIntegrationTest {
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
+        TestJwtKeys.register(registry);
     }
 
     @Autowired

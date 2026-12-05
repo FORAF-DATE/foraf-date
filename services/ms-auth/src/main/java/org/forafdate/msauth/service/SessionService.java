@@ -20,25 +20,30 @@ public class SessionService {
 
     private final AuthSessionRepository authSessionRepository;
     private final SessionTokenGenerator tokenGenerator;
+    private final JwtTokenService jwtTokenService;
     private final Duration ttl;
 
     public SessionService(AuthSessionRepository authSessionRepository,
                           SessionTokenGenerator tokenGenerator,
+                          JwtTokenService jwtTokenService,
                           @Value("${auth.session.ttl-minutes}") long ttlMinutes) {
         this.authSessionRepository = authSessionRepository;
         this.tokenGenerator = tokenGenerator;
+        this.jwtTokenService = jwtTokenService;
         this.ttl = Duration.ofMinutes(ttlMinutes);
     }
 
     public IssuedSession issue(UserEntity user) {
         OffsetDateTime createdAt = OffsetDateTime.now();
-        String token = tokenGenerator.generate();
+        OffsetDateTime expiresAt = createdAt.plus(ttl);
+        UUID sessionId = UUID.randomUUID();
+        String token = jwtTokenService.issue(user, sessionId, createdAt, expiresAt);
         AuthSessionEntity session = new AuthSessionEntity(
-                UUID.randomUUID(),
+                sessionId,
                 user,
                 tokenGenerator.hash(token),
                 createdAt,
-                createdAt.plus(ttl)
+                expiresAt
         );
         authSessionRepository.saveAndFlush(session);
         return new IssuedSession(token, session);
@@ -71,8 +76,13 @@ public class SessionService {
 
     private AuthSessionEntity requireActiveSession(String authorizationHeader) {
         String token = extractToken(authorizationHeader);
-        AuthSessionEntity session = authSessionRepository.findByTokenHash(tokenGenerator.hash(token))
+        JwtTokenService.JwtClaims claims = jwtTokenService.decode(token);
+        UUID sessionId = parseSessionId(claims.jti());
+        AuthSessionEntity session = authSessionRepository.findWithUserById(sessionId)
                 .orElseThrow(() -> new ApiException(ErrorCode.SESSION_INVALID, null));
+        if (!tokenGenerator.hash(token).equals(session.getTokenHash())) {
+            throw new ApiException(ErrorCode.SESSION_INVALID, null);
+        }
         if (session.getRevokedAt() != null) {
             throw new ApiException(ErrorCode.SESSION_INVALID, null);
         }
@@ -80,6 +90,14 @@ public class SessionService {
             throw new ApiException(ErrorCode.SESSION_EXPIRED, null);
         }
         return session;
+    }
+
+    private UUID parseSessionId(String jti) {
+        try {
+            return UUID.fromString(jti);
+        } catch (RuntimeException exception) {
+            throw new ApiException(ErrorCode.SESSION_INVALID, null);
+        }
     }
 
     private String extractToken(String authorizationHeader) {
