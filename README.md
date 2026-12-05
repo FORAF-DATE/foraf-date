@@ -8,6 +8,7 @@ Monorepo for the FORAF Foundation's ophthalmology appointment platform. It conta
 # 1. Clone and configure
 git clone <repo-url>
 Copy-Item .env.example .env
+.\scripts\generate-jwt-keys.ps1 -UpdateEnv
 
 # 2. Start all services (MS-Auth + Web)
 docker compose up --build -d --wait
@@ -18,7 +19,7 @@ Start-Process http://localhost:4173
 
 ## Start here
 
-Use the repository-root `.env` for local configuration. Docker Compose loads it automatically; it is ignored by Git. Do not copy local test credentials into `.env.example`. GitHub Actions reads QA configuration from the GitHub `QA` environment's variables and secrets, not from `.env`.
+Use the repository-root `.env` for local configuration and set up the [JWT signing keys](#jwt-signing-keys-rs256) before starting Compose. Docker Compose loads `.env` automatically and Git ignores it. Keep local test credentials out of `.env.example`. GitHub Actions reads QA configuration from the GitHub `QA` environment's variables and secrets.
 
 ```powershell
 # Start MS-Auth, PostgreSQL, and the web client
@@ -61,10 +62,16 @@ foraf-date/
 │   ├── desktop/       # Electron + Vite + React staff portal
 │   └── web/           # React + Vite + TypeScript PWA
 ├── integrations/n8n/  # Patient welcome-event workflow
-├── terraform/environments/qa/  # QA configuration, modules, and scripts
+├── scripts/
+│   ├── generate-jwt-keys.ps1  # Generate local RS256 keys for .env
+│   ├── start-mobile.ps1      # Build or link an Android APK and generate its QR code
+│   └── start-n8n-local.ps1   # Run n8n locally
 ├── services/
 │   ├── ms-auth/       # Spring Boot authentication service
 │   └── ms-patients/   # Spring Boot patient profiles service
+├── terraform/
+│   ├── environments/qa/  # QA configuration, modules, and publication scripts
+│   └── README.md         # Infrastructure and deployment guide
 ├── tests/load/
 │   ├── ms-auth/       # k6 patient/staff login scenarios
 │   └── ms-patients/   # k6 profile load and one-recipient welcome smoke
@@ -186,7 +193,7 @@ on `http://localhost:5678`. Set `PATIENTS_WEBHOOK_ENABLED=true`,
 
 For a local JVM instead of Compose, set
 `PATIENTS_WEBHOOK_URL=http://localhost:5678/webhook/welcome`, run
-`.\start-n8n-local.ps1`, and configure the workflow and credentials manually in
+`.\scripts\start-n8n-local.ps1`, and configure the workflow and credentials manually in
 the UI: Header Auth (`Authorization: Bearer <PATIENTS_WEBHOOK_TOKEN>`) and SMTP
 (`smtp.gmail.com`, port `465`, SSL/TLS enabled, `GMAIL_SENDER_EMAIL` and
 `GMAIL_APP_PASSWORD`). In n8n 2.x activate the workflow and publish the production
@@ -368,7 +375,7 @@ Call `GET http://localhost:8081/api/patients/me` with the patient's bearer JWT. 
 
 Because validation is local, MS-Patients cannot see a logout or other revocation until the JWT expires. With the current 24-hour session lifetime, a revoked token can still be used against MS-Patients until its `exp`; MS-Auth rejects it immediately.
 
-Run the Auth `PatientSignInIntegrationTest` and Patients `MsPatientsApplicationTest` with Maven and Docker for verification. They exercise the JWT claims, local validation, role restriction, and profile selection by account UUID.
+Run the Auth `PatientSignInIntegrationTest` and Patients `MsPatientsApplicationTest` with Maven and Docker for verification. They cover JWT claims, local rejection of invalid or expired JWTs, role restriction, and profile selection by account UUID.
 
 ### Create a patient profile
 
@@ -411,7 +418,7 @@ A successful edit returns `200` with the same profile shape as `GET /api/patient
 | `400 EMPTY_PATCH` | No fields were submitted |
 | `400 INVALID_FIELD` | An unknown field or invalid value was submitted |
 | `403 READ_ONLY_FIELD` | A protected field was submitted |
-| `401 UNAUTHENTICATED` | Missing, invalid, expired, or revoked session |
+| `401 UNAUTHENTICATED` | Missing, invalid, or expired bearer JWT |
 | `404 PROFILE_NOT_FOUND` | Valid patient session with no profile |
 
 ### Verify the containerized API
@@ -426,7 +433,7 @@ Register and sign in a synthetic patient through MS-Auth on `localhost:8080` usi
 | Reuse that cédula with a second account | `409 ID_ALREADY_USED` |
 | `GET /api/patients/me` and then `PATCH /api/patients/me` | `200` and the edited contact fields |
 | Submit a cédula change in PATCH | `403 READ_ONLY_FIELD` |
-| Reuse the token after `POST /api/auth/logout` | `401 UNAUTHENTICATED` |
+| Reuse the token after `POST /api/auth/logout` | MS-Auth returns `401`; MS-Patients still accepts the JWT until `exp` |
 
 ### Complete a profile in the patient app
 
@@ -531,7 +538,7 @@ Run these from `clients/android`:
 From PowerShell in the repository root, with Docker, JDK 21, Android SDK 36 and port 8000 available:
 
 ```powershell
-.\start-mobile.ps1
+.\scripts\start-mobile.ps1
 ```
 
 The script detects the LAN IPv4, starts Compose with the `patients` profile, and reads the published Web port to set `CAPACITOR_SERVER_URL`. It syncs Capacitor, builds `app-debug.apk`, serves it on port `8000`, generates the QR at `artifacts/app-qr.png` and opens it. If that port already serves the APK, the script reuses it. If another service occupies the port, specify a different one with `-ApkPort`. Keep the Android phone on the same Wi-Fi, scan the QR to download the APK, and allow installation from unknown sources. Stop the local stack with `docker compose --profile patients down`. Stop the APK server with `Stop-Process -Id <PID>` where `<PID>` comes from `Get-NetTCPConnection -LocalPort 8000 -State Listen`.
@@ -543,14 +550,14 @@ If the emulator cannot reach `10.0.2.2`, run `adb reverse tcp:4173 tcp:4173` and
 To build the APK against a hosted web URL instead of the local one:
 
 ```powershell
-.\start-mobile.ps1 -AppUrl https://app.tudominio.com
+.\scripts\start-mobile.ps1 -AppUrl https://app.tudominio.com
 ```
 
 To generate a QR for a publicly reachable APK, pass its S3 website URL after the frontend has been published:
 
 ```powershell
 $apkUrl = terraform -chdir=terraform/environments/qa output -raw frontend_android_download_url
-.\start-mobile.ps1 -ApkUrl $apkUrl -NoOpen
+.\scripts\start-mobile.ps1 -ApkUrl $apkUrl -NoOpen
 ```
 
 With `-ApkUrl`, no Docker, Gradle or local APK server is used. Use `-NoCompose` when the web stack is already running, `-NoOpen` to only generate the QR image, and `-ApkPort` to change the local APK download port. The debug APK is for QA; Play Store distribution requires a signed release AAB.
@@ -701,7 +708,7 @@ docker compose ps
 
 `ms-auth-db`, `ms-auth` and `web` should be up, with their healthchecks reported as healthy.
 
-4. For a local Maven or JAR run, start PostgreSQL and export `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` in the launch terminal with the values from your local `.env`. For example, in Bash:
+4. For a local Maven or JAR run, set `AUTH_JWT_PRIVATE_KEY_B64` and `AUTH_JWT_PUBLIC_KEY_B64` in the launch terminal using the values from `.env`. Export `AUTH_JWT_ISSUER`, `AUTH_JWT_AUDIENCE` and `AUTH_JWT_KEY_ID` there if you changed the defaults. Then start PostgreSQL and set its connection variables. For example, in Bash:
 
 ```bash
 export DB_HOST=localhost DB_PORT=5434 DB_NAME=ms_auth DB_USER=ms_auth_user DB_PASSWORD=ms_auth_pass
@@ -727,31 +734,28 @@ Spring reads those variables at startup. With the service running, check `http:/
 
 ### JWT signing keys (RS256)
 
-MS-Auth signs access tokens with RS256 and validates incoming tokens locally with the matching public key. The service fails on startup when either key is missing. Generate a development key pair with OpenSSL:
+MS-Auth signs bearer JWTs with RS256 and requires both keys at startup. From the repository root, run the PowerShell script with OpenSSL installed. On Windows it can also use the OpenSSL bundled with Git for Windows.
 
-```bash
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out auth-private.pem
-openssl rsa -pubout -in auth-private.pem -out auth-public.pem
+```powershell
+# Create .env from the example if you do not already have one.
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+.\scripts\generate-jwt-keys.ps1 -UpdateEnv
 ```
 
-Store the base64-encoded PEM contents in the repository-root `.env`. The values must remain on a single line:
+If Windows PowerShell blocks script execution, run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\generate-jwt-keys.ps1 -UpdateEnv` to apply the execution policy only to that process.
+
+The script generates a 2048-bit RSA key pair and writes these single-line Base64-encoded PEM values. Run it without `-UpdateEnv` to print the assignments for manual setup. Running it again generates a new pair, so previously issued JWTs will fail signature verification after the services reload the keys.
 
 ```dotenv
 AUTH_JWT_ISSUER=ms-auth
 AUTH_JWT_AUDIENCE=foraf-date
 AUTH_JWT_KEY_ID=primary
-AUTH_JWT_PRIVATE_KEY_B64=<base64 of auth-private.pem>
-AUTH_JWT_PUBLIC_KEY_B64=<base64 of auth-public.pem>
+AUTH_JWT_PRIVATE_KEY_B64=<base64 PKCS#8 private key>
+AUTH_JWT_PUBLIC_KEY_B64=<base64 X.509 public key>
+PATIENTS_JWT_PUBLIC_KEY_B64=<same public key>
 ```
 
-On Linux use `base64 -w0 auth-private.pem`. On macOS use `base64 -i auth-private.pem`. On Windows PowerShell use:
-
-```powershell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes('auth-private.pem'))
-[Convert]::ToBase64String([IO.File]::ReadAllBytes('auth-public.pem'))
-```
-
-Never commit `auth-private.pem`, `auth-public.pem` or the produced `.env` values. MS-Auth reads the private and public keys as base64-encoded PEM (or DER); `AUTH_JWT_ISSUER`, `AUTH_JWT_AUDIENCE` and `AUTH_JWT_KEY_ID` default to `ms-auth`, `foraf-date` and `primary` when omitted.
+Commit only the empty key placeholders in `.env.example`. Compose shares the issuer, audience and key ID between the services. MS-Patients receives only the public key and falls back to `AUTH_JWT_PUBLIC_KEY_B64` when its own variable is empty. The script updates the three key values; issuer, audience and key ID come from `.env` or the shown Compose defaults.
 
 ### Flyway Verification
 
@@ -924,7 +928,7 @@ curl -i -X POST http://localhost:8080/api/auth/patients/login \
 {"token":"<jwt-token>","username":"ana.vera"}
 ```
 
-The response token is an RS256-signed JWT. Its `jti` claim is the session id, and its claims include `iss`, `aud`, `sub` (account id), `iat`, `exp`, `username` and `role`. Only the SHA-256 hexadecimal hash of the JWT is stored in `auth_sessions.token_hash`. MS-Auth validates the signature, issuer, audience and expiration, then checks the active session row by `jti`. Sessions expire after 24 hours by default (`auth.session.ttl-minutes=1440`).
+The response token is an RS256-signed JWT with a `kid` header identifying the signing key. Its `jti` claim is the session id, and its claims include `iss`, `aud`, `sub` (account id), `iat`, `exp`, `username` and `role`. Only the SHA-256 hexadecimal hash of the JWT is stored in `auth_sessions.token_hash`. MS-Auth validates the signature, issuer, audience and expiration, then checks the active session row by `jti`. Sessions expire after 24 hours by default (`auth.session.ttl-minutes=1440`).
 
 Protected request:
 
@@ -1020,7 +1024,7 @@ curl -i -X POST http://localhost:8080/api/auth/logout \
   -H "Authorization: Bearer <jwt-token>"
 ```
 
-`204 No Content` with no response body. Only that session gets `auth_sessions.revoked_at`; other valid sessions for the same user keep access. A revoked token receives `401 SESSION_INVALID` on later protected requests.
+`204 No Content` with no response body. Logout sets `auth_sessions.revoked_at` for that session, and other valid sessions for the same user keep access. MS-Auth returns `401 SESSION_INVALID` when the revoked JWT is reused. MS-Patients validates locally and continues to accept that JWT until `exp`.
 
 | Status | code | field |
 |---|---|---|
@@ -1050,13 +1054,13 @@ The `MS-Auth load test` GitHub Actions workflow runs after a successful GitHub d
 
 ### Communication and Proposed Initial Schema
 
-MS-Auth exposes synchronous REST for patient registration, patient and staff sign-in, and sign-out (AUTH-DOC-02). Staff registration remains pending. In local development it uses PostgreSQL with opaque tokens: the client receives the token and the database stores its hash, expiration, and revocation.
+MS-Auth exposes synchronous REST for patient registration, patient and staff sign-in, and sign-out (AUTH-DOC-02). Staff registration remains pending. MS-Auth issues bearer JWTs signed with RS256. PostgreSQL stores the SHA-256 hash, expiration and revocation timestamp for each session. MS-Patients validates the JWT locally with the public key, so logout revocation takes effect there when the token expires, within 24 hours under the local defaults.
 
 The V1 schema is a proposed implementation based on `FORAF-DATE_MS-Auth_Modelo_de_Datos.md`, pending formal validation in AUTH-DOC-01:
 
 | Table | Purpose | Key fields |
 |---|---|---|
 | `users` | Access account and role | `id`, `username` (unique, 4-30), `password_hash`, `display_name`, `role`, `status`, `created_at` |
-| `auth_sessions` | Local opaque sessions | `id`, `user_id` (FK), `token_hash` (SHA-256, unique), `created_at`, `expires_at`, `revoked_at` |
+| `auth_sessions` | JWT sessions with SHA-256 token hashes, expiration and revocation | `id`, `user_id` (FK), `token_hash` (SHA-256, unique), `created_at`, `expires_at`, `revoked_at` |
 
 Relationship: a `user` can have zero or many `auth_sessions`; each session belongs to a single user.
