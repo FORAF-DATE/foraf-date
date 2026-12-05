@@ -17,6 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.forafdate.mspatients.repository.PatientProfileRepository;
 import org.forafdate.mspatients.model.PatientProfile;
 import org.forafdate.mspatients.repository.WelcomeEventOutbox;
+import org.forafdate.mspatients.testsupport.TestJwtKeys;
 import org.forafdate.mspatients.webhook.WelcomeEventDispatcher;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,8 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@SpringBootTest(properties = {"server.port=0", "patients.auth.base-url=http://localhost",
-        "patients.auth.service-key=test", "patients.webhook.enabled=false"})
+@SpringBootTest(properties = {"server.port=0", "patients.webhook.enabled=false"})
 @Testcontainers
 class WelcomeEventDispatcherTest {
 
@@ -47,6 +47,7 @@ class WelcomeEventDispatcherTest {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
+        TestJwtKeys.register(registry);
     }
 
     @Autowired

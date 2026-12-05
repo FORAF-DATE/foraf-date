@@ -222,7 +222,7 @@ test script creates plus aliases for profile contact addresses. This variable
 is only the k6 address base; n8n still sends to each profile's `contactEmail`.
 Load mode uses the configured webhook URL, so it does not send those messages
 when that URL is a no-email sink. The local stack must also have
-`PATIENTS_AUTH_SERVICE_KEY` and `PATIENTS_WEBHOOK_TOKEN` configured as described
+the MS-Auth JWT key pair and `PATIENTS_WEBHOOK_TOKEN` configured as described
 under [Local startup](#local-startup).
 
 Compose defaults are `PATIENTS_LOAD_USERNAME_PREFIX=patload`,
@@ -284,14 +284,14 @@ The workflow does not read `.env`.
 
 #### Docker Compose
 
-From the repository root, configure the local `.env` with `PATIENTS_AUTH_SERVICE_KEY` set to a private random value, for example with `openssl rand -hex 32`, and with the MS-Auth RS256 key pair described under [JWT signing keys](#jwt-signing-keys-rs256). Do not copy local credentials into `.env.example`. Compose passes the service key to MS-Patients and the JWT keys to MS-Auth. Start MS-Patients and its dependencies with:
+From the repository root, configure the local `.env` with the MS-Auth RS256 key pair described under [JWT signing keys](#jwt-signing-keys-rs256). Do not copy local credentials into `.env.example`. Compose passes the signing keys to MS-Auth and the public key to MS-Patients, which validates JWTs locally. Start MS-Patients and its dependencies with:
 
 ```sh
 docker compose --profile patients up --build -d --wait
 docker compose ps
 ```
 
-This starts MS-Auth, both PostgreSQL instances, n8n, and the web container. MS-Patients connects to `ms-auth:8080`, `ms-patients-db:5432`, and `n8n:5678` on the Compose network. Access the Patients API on `http://localhost:8081` and the n8n UI on `http://localhost:5678` by default. The published ports can be changed with `PATIENTS_PORT` and `N8N_PORT`.
+This starts MS-Auth, both PostgreSQL instances, n8n, and the web container. MS-Patients connects to `ms-patients-db:5432` and `n8n:5678` on the Compose network and validates JWTs locally with the public key, without calling MS-Auth per request. Access the Patients API on `http://localhost:8081` and the n8n UI on `http://localhost:5678` by default. The published ports can be changed with `PATIENTS_PORT` and `N8N_PORT`.
 
 The Web container forwards `/api/patients` and its subpaths to MS-Patients on port `8081` inside Compose. Vite forwards the same paths to the local `PATIENTS_PORT`. Both serve the API on the frontend's origin, including the Web app loaded by the Android APK.
 
@@ -307,10 +307,9 @@ Install Java 21 and start Docker with Compose for PostgreSQL. Before starting th
 | `PATIENTS_DB_USER` | `ms_patients_user` |
 | `PATIENTS_DB_PASSWORD` | Use the same value as PostgreSQL. The example uses `ms_patients_pass`. |
 | `PATIENTS_PORT` | `8081` |
-| `PATIENTS_AUTH_BASE_URL` | `http://localhost:8080` for local MS-Auth |
-| `PATIENTS_AUTH_SERVICE_KEY` | A private random value shared by MS-Auth and MS-Patients |
+| `PATIENTS_JWT_PUBLIC_KEY_B64` | The same base64-encoded public key as `AUTH_JWT_PUBLIC_KEY_B64` |
 
-Generate a local service key (for example, with `openssl rand -hex 32`), save it in `.env`, and use the same value wherever either service runs. If MS-Auth runs in Compose, run `docker compose up -d --build --wait ms-auth` from the repository root to load the key and the internal endpoint. The key stays server-side.
+MS-Patients validates tokens locally and never receives the private key. When running outside Compose, set `PATIENTS_JWT_PUBLIC_KEY_B64` to the value of `AUTH_JWT_PUBLIC_KEY_B64`. The issuer, audience, and key id default to `ms-auth`, `foraf-date`, and `primary`, matching MS-Auth; override them only if you changed the MS-Auth values.
 
 In Bash, run these commands from the repository root with your local values.
 
@@ -321,8 +320,7 @@ export PATIENTS_DB_NAME=ms_patients
 export PATIENTS_DB_USER=ms_patients_user
 export PATIENTS_DB_PASSWORD=ms_patients_pass
 export PATIENTS_PORT=8081
-export PATIENTS_AUTH_BASE_URL=http://localhost:8080
-export PATIENTS_AUTH_SERVICE_KEY='<same-key-as-in-.env>'
+export PATIENTS_JWT_PUBLIC_KEY_B64='<same-public-key-as-in-.env>'
 docker compose up -d --wait ms-patients-db
 cd services/ms-patients
 ./mvnw verify
@@ -338,8 +336,7 @@ $env:PATIENTS_DB_NAME = 'ms_patients'
 $env:PATIENTS_DB_USER = 'ms_patients_user'
 $env:PATIENTS_DB_PASSWORD = 'ms_patients_pass'
 $env:PATIENTS_PORT = '8081'
-$env:PATIENTS_AUTH_BASE_URL = 'http://localhost:8080'
-$env:PATIENTS_AUTH_SERVICE_KEY = '<same-key-as-in-.env>'
+$env:PATIENTS_JWT_PUBLIC_KEY_B64 = '<same-public-key-as-in-.env>'
 docker compose up -d --wait ms-patients-db
 Set-Location services/ms-patients
 .\mvnw.cmd verify
@@ -360,17 +357,18 @@ If PostgreSQL becomes unavailable after startup, overall health and readiness re
 
 ### Patient session validation
 
-Call `GET http://localhost:8081/api/patients/me` with the patient's bearer JWT. MS-Patients calls `GET /internal/auth/patient-session` on MS-Auth with that token and the `X-Patients-Service-Key` header. MS-Auth returns `accountId` (UUID) and `role` for a valid active account session. MS-Patients requires the patient role and looks up the profile by that UUID. The response includes `mobileNumber` in local format (`09XXXXXXXX`).
+Call `GET http://localhost:8081/api/patients/me` with the patient's bearer JWT. MS-Patients validates the token locally with the MS-Auth public key: RS256 signature, issuer, audience, expiration, key id, and a `sub` that must be a UUID. It requires the `PATIENT` role and looks up the profile by that UUID, without calling MS-Auth per request. The response includes `mobileNumber` in local format (`09XXXXXXXX`).
 
 | Response | Meaning |
 |---|---|
 | `200` | The validated patient's stored profile |
-| `401 UNAUTHENTICATED` | Missing, unrecognized, expired, or revoked bearer token |
-| `403 FORBIDDEN` | Session belongs to a role without patient access |
-| `404 PROFILE_NOT_FOUND` | Valid patient session with no profile yet |
-| `503 SERVICE_UNAVAILABLE` | Auth unavailable or its internal contract could not be used |
+| `401 UNAUTHENTICATED` | Missing, malformed, expired, wrongly signed, or invalid bearer token |
+| `403 FORBIDDEN` | Token belongs to a role without patient access |
+| `404 PROFILE_NOT_FOUND` | Valid patient token with no profile yet |
 
-Run the Auth `PatientSignInIntegrationTest` and Patients `MsPatientsApplicationTest` with Maven and Docker for verification. They exercise the internal service key, the stable identity, token revocation, and profile selection by account UUID.
+Because validation is local, MS-Patients cannot see a logout or other revocation until the JWT expires. With the current 24-hour session lifetime, a revoked token can still be used against MS-Patients until its `exp`; MS-Auth rejects it immediately.
+
+Run the Auth `PatientSignInIntegrationTest` and Patients `MsPatientsApplicationTest` with Maven and Docker for verification. They exercise the JWT claims, local validation, role restriction, and profile selection by account UUID.
 
 ### Create a patient profile
 
@@ -432,7 +430,7 @@ Register and sign in a synthetic patient through MS-Auth on `localhost:8080` usi
 
 ### Complete a profile in the patient app
 
-Start the stack with the `patients` profile and a configured `PATIENTS_AUTH_SERVICE_KEY`. Sign in on Web or Android with a test patient who has no profile. **Completar mi perfil** appears after MS-Patients reports `PROFILE_NOT_FOUND`. Fill the form and select **Guardar mi perfil**. A confirmed save hides the banner, including when the welcome is pending. Reload the page to check that the banner stays hidden. Field errors appear beside their inputs, and connection errors keep the draft available for retry.
+Start the stack with the `patients` profile and the MS-Auth JWT key pair configured. Sign in on Web or Android with a test patient who has no profile. **Completar mi perfil** appears after MS-Patients reports `PROFILE_NOT_FOUND`. Fill the form and select **Guardar mi perfil**. A confirmed save hides the banner, including when the welcome is pending. Reload the page to check that the banner stays hidden. Field errors appear beside their inputs, and connection errors keep the draft available for retry.
 
 ## React Web Client
 
