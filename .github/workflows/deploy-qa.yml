@@ -236,12 +236,11 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v2
+        uses: android-actions/setup-android@v4
         with:
-          sdk-components: 'platforms;android-36'
+          packages: 'platform-tools platforms;android-36'
       - name: Build QA APK
         run: |
-          sdkmanager "platforms;android-36"
           npm ci --prefix clients/web
           npm ci --prefix clients/android
           npm --prefix clients/android run cap:sync
