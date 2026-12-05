@@ -1,0 +1,342 @@
+name: Deploy QA
+
+on:
+  workflow_call:
+    secrets:
+      AWS_ACCESS_KEY_ID:
+        required: false
+      AWS_SECRET_ACCESS_KEY:
+        required: false
+      AWS_SESSION_TOKEN:
+        required: false
+      AUTH_SEED_ADMIN_PASSWORD:
+        required: false
+      AUTH_SEED_OPHTHALMOLOGIST_PASSWORD:
+        required: false
+      AUTH_SEED_RECEPTIONIST_PASSWORD:
+        required: false
+      N8N_GMAIL_APP_PASSWORD:
+        required: false
+      N8N_GMAIL_SENDER_EMAIL:
+        required: false
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: foraf-date-qa
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/QA'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: QA
+    outputs:
+      api_base_url: ${{ steps.verify.outputs.api_base_url }}
+      aws_account_id: ${{ steps.verify.outputs.aws_account_id }}
+      aws_region: ${{ steps.verify.outputs.aws_region }}
+      frontend_bucket: ${{ steps.verify.outputs.frontend_bucket }}
+      state_bucket: ${{ steps.verify.outputs.state_bucket }}
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      AWS_PAGER: ""
+      TF_VAR_aws_account_id: ${{ vars.QA_AWS_ACCOUNT_ID }}
+      TF_IN_AUTOMATION: "true"
+      TF_STATE_BUCKET: ${{ vars.QA_TF_STATE_BUCKET }}
+      QA_ENVIRONMENT: ${{ vars.TF_ENVIRONMENT || 'qa' }}
+      TF_VAR_aws_region: ${{ vars.AWS_REGION || 'us-east-1' }}
+      TF_VAR_backend_instance_type: ${{ vars.BACKEND_INSTANCE_TYPE || 't3.micro' }}
+      TF_VAR_db_instance_class: ${{ vars.DB_INSTANCE_CLASS || 'db.t3.micro' }}
+      TF_VAR_frontend_bucket_name: ${{ vars.FRONTEND_BUCKET_NAME || 'foraf-date-qa' }}
+      TF_VAR_auth_cors_allowed_origins: ${{ vars.CORS_ALLOWED_ORIGINS || '[]' }}
+      TF_VAR_patients_cors_allowed_origins: ${{ vars.CORS_ALLOWED_ORIGINS || '[]' }}
+      TF_VAR_frontend_native_downloads_enabled: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.3
+          terraform_wrapper: false
+
+      - name: Check runner and initialize remote state
+        working-directory: terraform/environments/qa
+        run: |
+          set -euo pipefail
+          test "$QA_ENVIRONMENT" = qa
+          : "${TF_STATE_BUCKET:?Set QA_TF_STATE_BUCKET to the existing QA Terraform state bucket}"
+          : "${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID in the QA GitHub environment}"
+          : "${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY in the QA GitHub environment}"
+          : "${AWS_SESSION_TOKEN:?Set AWS_SESSION_TOKEN in the QA GitHub environment}"
+          command -v jq
+          command -v pwsh
+          docker buildx version
+          account=$(aws sts get-caller-identity --query Account --output text)
+          if [[ "$account" != "$TF_VAR_aws_account_id" ]]; then
+            echo "::error::The runner is authenticated to a different AWS account than QA."
+            exit 1
+          fi
+          if aws s3api head-bucket --bucket "$TF_STATE_BUCKET" --region "$AWS_REGION" 2>/dev/null; then
+            echo "State bucket exists: $TF_STATE_BUCKET"
+          else
+            echo "Creating state bucket: $TF_STATE_BUCKET"
+            if [[ "$AWS_REGION" == "us-east-1" ]]; then
+              aws s3api create-bucket --bucket "$TF_STATE_BUCKET" --region "$AWS_REGION"
+            else
+              aws s3api create-bucket --bucket "$TF_STATE_BUCKET" --region "$AWS_REGION" \
+                --create-bucket-configuration LocationConstraint="$AWS_REGION"
+            fi
+            aws s3api put-public-access-block --bucket "$TF_STATE_BUCKET" \
+              --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+            aws s3api put-bucket-encryption --bucket "$TF_STATE_BUCKET" \
+              --server-side-encryption-configuration '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
+          fi
+          if [[ "$(aws s3api get-bucket-versioning --bucket "$TF_STATE_BUCKET" --query Status --output text)" != Enabled ]]; then
+            aws s3api put-bucket-versioning --bucket "$TF_STATE_BUCKET" --versioning-configuration Status=Enabled
+          fi
+          printf 'terraform {\n  backend "s3" {}\n}\n' > ci_backend.tf
+          terraform init -input=false -reconfigure \
+            -backend-config="bucket=$TF_STATE_BUCKET" \
+            -backend-config="key=foraf-date/qa/terraform.tfstate" \
+            -backend-config="region=$AWS_REGION" \
+            -backend-config="use_lockfile=true"
+          terraform validate
+          bash scripts/check-qa-vpc.sh
+
+      - name: Prepare ECR repositories
+        working-directory: terraform/environments/qa
+        run: |
+          set -euo pipefail
+          services=$(terraform console -no-color <<< 'jsonencode(keys(local.backend_ports))' |
+            jq -cer 'fromjson | select(length > 0)')
+          repositories=$(terraform state pull | jq -cs '
+            [.[] | .resources[]? |
+             select(.mode == "managed" and .type == "aws_ecr_repository" and .name == "backend" and .module == null) |
+             .instances[]? | .index_key] | unique')
+          if ! jq -e --argjson expected "$services" '($expected - .) == []' <<< "$repositories" >/dev/null; then
+            terraform apply -input=false -auto-approve -lock-timeout=5m -target=aws_ecr_repository.backend
+          fi
+          printf 'QA_BACKEND_SERVICES=%s\n' "$services" >> "$GITHUB_ENV"
+
+      - name: Resolve and publish backend images
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d)
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          # The Dockerfiles build each Maven module directly, outside the reactor.
+          parent_pom_hash=$(git show HEAD:pom.xml |
+            node -e 'process.stdout.write(require("node:fs").readFileSync(0, "utf8").replace(/^[ \t]*<modules>[\s\S]*?<\/modules>[ \t]*\r?\n/gm, ""))' |
+            sha256sum)
+          image_tags='{}'
+          while IFS= read -r service; do
+            fingerprint=$(
+              {
+                printf '%s\n' "$parent_pom_hash"
+                git ls-tree -r -z HEAD -- .dockerignore .gitattributes "services/$service"
+              } | sha256sum
+            )
+            tag="sha256-${fingerprint%% *}"
+            repository="foraf-date-qa-$service"
+            if lookup=$(aws ecr describe-images --repository-name "$repository" \
+              --image-ids "imageTag=$tag" 2>&1); then
+              printf 'Reusing %s:%s\n' "$repository" "$tag"
+            elif [[ "$lookup" == *ImageNotFoundException* ]]; then
+              if ! bash terraform/environments/qa/scripts/images.sh "$service" "$tag"; then
+                # An overlapping publisher may have reserved this immutable tag.
+                aws ecr describe-images --repository-name "$repository" \
+                  --image-ids "imageTag=$tag" >/dev/null
+              fi
+            else
+              printf '%s\n' "$lookup" >&2
+              exit 1
+            fi
+            image_tags=$(jq -c --arg service "$service" --arg tag "$tag" \
+              '.[$service] = $tag' <<< "$image_tags")
+          done <<< "$(jq -er '.[]' <<< "$QA_BACKEND_SERVICES")"
+          printf 'TF_VAR_backend_image_tags=%s\n' "$image_tags" >> "$GITHUB_ENV"
+
+      - name: Install web dependencies
+        run: npm ci --prefix clients/web
+
+      - name: Configure QA staff accounts
+        env:
+          AUTH_SEED_ADMIN_PASSWORD: ${{ secrets.AUTH_SEED_ADMIN_PASSWORD }}
+          AUTH_SEED_OPHTHALMOLOGIST_PASSWORD: ${{ secrets.AUTH_SEED_OPHTHALMOLOGIST_PASSWORD }}
+          AUTH_SEED_RECEPTIONIST_PASSWORD: ${{ secrets.AUTH_SEED_RECEPTIONIST_PASSWORD }}
+        run: bash terraform/environments/qa/scripts/configure-qa-staff.sh
+
+      - name: Deploy QA infrastructure and web
+        working-directory: terraform/environments/qa
+        env:
+          TF_VAR_n8n_enabled: ${{ vars.N8N_ENABLED || 'false' }}
+          TF_VAR_n8n_gmail_sender_email: ${{ secrets.N8N_GMAIL_SENDER_EMAIL }}
+          TF_VAR_n8n_gmail_app_password: ${{ secrets.N8N_GMAIL_APP_PASSWORD }}
+        run: terraform apply -input=false -auto-approve -lock-timeout=5m
+
+      - name: Verify backend and website
+        id: verify
+        working-directory: terraform/environments/qa
+        run: |
+          set -euo pipefail
+          groups=$(terraform output -json backend_target_groups)
+          while IFS= read -r service; do
+            group_arn=$(jq -er --arg service "$service" '.[$service]' <<< "$groups")
+            aws elbv2 wait target-in-service --target-group-arn "$group_arn"
+          done <<< "$(jq -er '.[]' <<< "$QA_BACKEND_SERVICES")"
+          site=$(terraform output -raw frontend_site_url)
+          curl --fail --silent --show-error --retry 5 "$site" -o /dev/null
+          api_base_url=$(terraform output -raw api_base_url)
+          for path in /api/auth/patients/me /api/patients/me; do
+            status=$(curl --silent --show-error --retry 5 --output /dev/null --write-out '%{http_code}' "$api_base_url$path")
+            if [[ "$status" != 401 ]]; then
+              printf '::error::Expected HTTP 401 from API Gateway for %s, got %s\n' "$path" "$status"
+              exit 1
+            fi
+          done
+          printf 'QA website: %s\nQA API: %s\n' "$site" "$api_base_url" >> "$GITHUB_STEP_SUMMARY"
+          {
+            printf 'api_base_url=%s\n' "$api_base_url"
+            printf 'aws_account_id=%s\n' "$TF_VAR_aws_account_id"
+            printf 'aws_region=%s\n' "$AWS_REGION"
+            printf 'frontend_bucket=%s\n' "$TF_VAR_frontend_bucket_name"
+            printf 'state_bucket=%s\n' "$TF_STATE_BUCKET"
+          } >> "$GITHUB_OUTPUT"
+
+  package-android:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VITE_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/auth
+      VITE_PATIENTS_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/patients
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            clients/web/package-lock.json
+            clients/android/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build QA APK
+        run: |
+          sdkmanager "platforms;android-36"
+          npm ci --prefix clients/web
+          npm ci --prefix clients/android
+          npm --prefix clients/android run cap:sync
+          cd clients/android
+          bash gradlew --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-android
+          path: clients/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 3
+
+  package-windows:
+    needs: deploy
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      VITE_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/auth
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: clients/desktop/package-lock.json
+      - name: Build QA Windows installer
+        working-directory: clients/desktop
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build:installer -- --publish never
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-windows
+          path: clients/desktop/release/FORAF-DATE-Desktop-Setup-*-x64.exe
+          if-no-files-found: error
+          retention-days: 3
+
+  publish-downloads:
+    needs: [deploy, package-android, package-windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: QA
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+      AWS_REGION: ${{ needs.deploy.outputs.aws_region }}
+      AWS_PAGER: ""
+      TF_IN_AUTOMATION: 'true'
+      TF_STATE_BUCKET: ${{ needs.deploy.outputs.state_bucket }}
+      TF_VAR_aws_region: ${{ needs.deploy.outputs.aws_region }}
+      TF_VAR_aws_account_id: ${{ needs.deploy.outputs.aws_account_id }}
+      TF_VAR_frontend_bucket_name: ${{ needs.deploy.outputs.frontend_bucket }}
+    defaults:
+      run:
+        working-directory: terraform/environments/qa/modules/clients/downloads
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa-android
+          path: terraform/environments/qa/modules/clients/downloads/dist/android
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa-windows
+          path: terraform/environments/qa/modules/clients/downloads/dist/windows
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.3
+          terraform_wrapper: false
+      - name: Publish downloads with Terraform
+        run: |
+          set -euo pipefail
+          : "${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID in the QA GitHub environment}"
+          : "${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY in the QA GitHub environment}"
+          : "${AWS_SESSION_TOKEN:?Set AWS_SESSION_TOKEN in the QA GitHub environment}"
+          account=$(aws sts get-caller-identity --query Account --output text)
+          if [[ "$account" != "$TF_VAR_aws_account_id" ]]; then
+            echo "::error::The runner is authenticated to a different AWS account than QA."
+            exit 1
+          fi
+          terraform init -input=false \
+            -backend-config="bucket=$TF_STATE_BUCKET" \
+            -backend-config="key=foraf-date/qa/downloads.tfstate" \
+            -backend-config="region=$AWS_REGION" \
+            -backend-config="use_lockfile=true"
+          terraform apply -input=false -auto-approve -lock-timeout=5m
+      - name: Verify public download URLs
+        run: |
+          set -euo pipefail
+          apk=$(terraform output -raw android_download_url)
+          installer=$(terraform output -raw desktop_download_url)
+          curl --fail --silent --show-error --head --retry 4 "$apk" -o /dev/null
+          curl --fail --silent --show-error --head --retry 4 "$installer" -o /dev/null
+          printf '[Android APK](%s) | [Windows installer](%s)\n' "$apk" "$installer" >> "$GITHUB_STEP_SUMMARY"

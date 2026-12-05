@@ -27,6 +27,7 @@ playwright/.cache/
 clients/android/app/build/
 clients/android/build/
 clients/android/.gradle/
+clients/desktop/release/
 clients/android/local.properties
 clients/android/app/src/main/assets/public/
 clients/android/app/src/main/assets/capacitor.config.json
@@ -34,3 +35,11 @@ clients/android/app/src/main/assets/capacitor.plugins.json
 clients/android/app/src/main/res/xml/config.xml
 *.jks
 *.keystore
+
+# Terraform
+/terraform/**/.terraform/
+/terraform/**/*.tfstate
+/terraform/**/*.tfstate.*
+/terraform/**/*.tfplan
+/terraform/**/*.tfvars
+/terraform/**/*.tfvars.json

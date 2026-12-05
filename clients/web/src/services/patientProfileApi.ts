@@ -1,5 +1,12 @@
 import { ApiConnectionError, ApiRequestError, parseErrorResponse } from './authApi'
 
+const configuredBaseUrl = import.meta.env.VITE_PATIENTS_API_BASE_URL
+const baseUrl = (
+  typeof configuredBaseUrl === 'string' && configuredBaseUrl.length > 0
+    ? configuredBaseUrl
+    : '/api/patients'
+).replace(/\/+$/, '')
+
 export interface CreatePatientProfile {
   fullName: string
   identificationNumber: string
@@ -27,7 +34,7 @@ export interface UpdatePatientProfile {
 async function requestProfile(path: string, token: string, method?: string, body?: object) {
   let response: Response
   try {
-    response = await fetch(`/api/patients${path}`, {
+    response = await fetch(`${baseUrl}${path}`, {
       headers: {
         Authorization: `Bearer ${token}`,
         ...(body ? { 'Content-Type': 'application/json' } : {}),

@@ -1,0 +1,11 @@
+output "api_base_url" {
+  value = aws_api_gateway_stage.qa.invoke_url
+}
+
+output "alb_arn" {
+  value = aws_lb.alb.arn
+}
+
+output "target_group_arns" {
+  value = { for service, target_group in aws_lb_target_group.backend : service => target_group.arn }
+}

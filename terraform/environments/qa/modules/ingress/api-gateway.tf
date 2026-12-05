@@ -1,0 +1,92 @@
+resource "aws_security_group" "api_gateway" {
+  name        = "${var.name}-api-gateway-sg"
+  description = "API Gateway VPC link traffic to the internal ALB"
+  vpc_id      = var.vpc_id
+}
+
+resource "aws_vpc_security_group_egress_rule" "api_gateway_to_alb" {
+  security_group_id            = aws_security_group.api_gateway.id
+  referenced_security_group_id = aws_security_group.alb.id
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+}
+
+resource "aws_apigatewayv2_vpc_link" "qa" {
+  name               = "${var.name}-api-vpc-link"
+  security_group_ids = [aws_security_group.api_gateway.id]
+  subnet_ids         = var.private_subnet_ids
+
+  depends_on = [aws_vpc_security_group_egress_rule.api_gateway_to_alb]
+}
+
+resource "aws_api_gateway_rest_api" "qa" {
+  name = "${var.name}-api"
+
+  endpoint_configuration {
+    types = ["REGIONAL"]
+  }
+}
+
+resource "aws_api_gateway_resource" "api" {
+  rest_api_id = aws_api_gateway_rest_api.qa.id
+  parent_id   = aws_api_gateway_rest_api.qa.root_resource_id
+  path_part   = "api"
+}
+
+resource "aws_api_gateway_resource" "proxy" {
+  rest_api_id = aws_api_gateway_rest_api.qa.id
+  parent_id   = aws_api_gateway_resource.api.id
+  path_part   = "{proxy+}"
+}
+
+resource "aws_api_gateway_method" "proxy" {
+  rest_api_id   = aws_api_gateway_rest_api.qa.id
+  resource_id   = aws_api_gateway_resource.proxy.id
+  http_method   = "ANY"
+  authorization = "NONE"
+
+  request_parameters = {
+    "method.request.path.proxy" = true
+  }
+}
+
+resource "aws_api_gateway_integration" "proxy" {
+  rest_api_id             = aws_api_gateway_rest_api.qa.id
+  resource_id             = aws_api_gateway_resource.proxy.id
+  http_method             = aws_api_gateway_method.proxy.http_method
+  integration_http_method = "ANY"
+  type                    = "HTTP_PROXY"
+  connection_type         = "VPC_LINK"
+  connection_id           = aws_apigatewayv2_vpc_link.qa.id
+  integration_target      = aws_lb.alb.arn
+  uri                     = "http://${aws_lb.alb.dns_name}/api/{proxy}"
+
+  request_parameters = {
+    "integration.request.path.proxy" = "method.request.path.proxy"
+  }
+
+  depends_on = [aws_lb_listener_rule.auth, aws_lb_listener_rule.patients]
+}
+
+resource "aws_api_gateway_deployment" "qa" {
+  rest_api_id = aws_api_gateway_rest_api.qa.id
+
+  triggers = {
+    redeployment = sha1(jsonencode([
+      aws_api_gateway_resource.proxy.path,
+      aws_api_gateway_method.proxy.authorization,
+      aws_api_gateway_integration.proxy,
+    ]))
+  }
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "aws_api_gateway_stage" "qa" {
+  rest_api_id   = aws_api_gateway_rest_api.qa.id
+  deployment_id = aws_api_gateway_deployment.qa.id
+  stage_name    = "qa"
+}

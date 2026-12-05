@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+service='${service}'
+region='${region}'
+image='${image}'
+port='${port}'
+webhook_secret_version='${webhook_secret_version}'
+cors_allowed_origins='${auth_cors_allowed_origins}'
+patients_cors_allowed_origins='${patients_cors_allowed_origins}'
+
+retry() {
+    local attempt
+    for attempt in {1..12}; do
+        if "$@"; then return 0; fi
+        sleep 10
+    done
+    return 1
+}
+
+retry dnf -y install docker jq
+systemctl enable --now docker
+
+work_dir=$(mktemp -d)
+trap 'rm -f -- "$work_dir/env" "$work_dir/config.json"; rmdir -- "$work_dir"' EXIT
+export DOCKER_CONFIG="$work_dir"
+
+ecr_login() {
+    aws ecr get-login-password --region "$region" |
+        docker login --username AWS --password-stdin '${registry}'
+}
+
+retry ecr_login
+retry docker pull "$image"
+
+read_secret() {
+    aws secretsmanager get-secret-value --region "$region" --secret-id "$1" \
+        --query SecretString --output text
+}
+
+database_secret=$(retry read_secret '${database.master_secret_arn}')
+database_user=$(jq -er '.username' <<< "$database_secret")
+database_password=$(jq -er '.password' <<< "$database_secret")
+service_key=$(retry read_secret '${shared_secret_arn}')
+
+umask 077
+{
+    printf 'SPRING_DATASOURCE_URL=jdbc:postgresql://%s:%s/%s?sslmode=require\n' \
+        '${database.host}' '${database.port}' '${database.name}'
+    printf 'SPRING_DATASOURCE_USERNAME=%s\n' "$database_user"
+    printf 'SPRING_DATASOURCE_PASSWORD=%s\n' "$database_password"
+    printf 'PATIENTS_AUTH_SERVICE_KEY=%s\n' "$service_key"
+
+    if [[ "$service" == 'ms-auth' && -n "$cors_allowed_origins" ]]; then
+        printf 'AUTH_CORS_ALLOWED_ORIGINS=%s\n' "$cors_allowed_origins"
+    fi%{ if auth_staff_seed_secret_arn != "" }
+
+    (
+        staff_seed_secret=$(retry read_secret '${auth_staff_seed_secret_arn}')
+        printf '%s\n' 'AUTH_SEED_ENABLED=true'
+        for role in ADMIN RECEPTIONIST OPHTHALMOLOGIST; do
+            key="AUTH_SEED_$${role}_PASSWORD"
+            password=$(jq -er --arg key "$key" '.[$key] | select(type == "string" and test("[^[:space:]]") and (test("[\r\n]") | not))' <<< "$staff_seed_secret")
+            printf '%s=%s\n' "$key" "$password"
+        done
+    )%{ endif }
+
+    if [[ "$service" == 'ms-patients' ]]; then
+        : "$webhook_secret_version"
+        printf 'PATIENTS_PORT=%s\n' "$port"
+        printf 'PATIENTS_AUTH_BASE_URL=%s\n' '${auth_base_url}'
+        if [[ -n "$patients_cors_allowed_origins" ]]; then
+            printf 'PATIENTS_CORS_ALLOWED_ORIGINS=%s\n' "$patients_cors_allowed_origins"
+        fi
+        if [[ '${webhook_enabled}' == 'true' ]]; then
+            webhook_secret=$(retry read_secret '${webhook_runtime_secret_arn}')
+            webhook_token=$(jq -er '.patients_webhook_token' <<< "$webhook_secret")
+            printf '%s\n' 'PATIENTS_WEBHOOK_ENABLED=true'
+            printf 'PATIENTS_WEBHOOK_URL=%s\n' '${webhook_url}'
+            printf 'PATIENTS_WEBHOOK_TOKEN=%s\n' "$webhook_token"
+        else
+            printf '%s\n' 'PATIENTS_WEBHOOK_ENABLED=false'
+        fi
+    fi
+} > "$work_dir/env"
+
+docker run --detach --restart unless-stopped --name "$service" \
+    --env-file "$work_dir/env" --publish "$port:$port" "$image"
+
+if retry curl --fail --silent --output /dev/null "http://127.0.0.1:$port/actuator/health"; then
+    printf 'QA backend %s is healthy.\n' "$service" | tee /dev/console
+else
+    printf 'QA backend %s did not become healthy.\n' "$service" | tee /dev/console >&2
+    exit 1
+fi
+
+if [[ "$service" == 'ms-patients' ]]; then
+    retry curl --fail --silent --output /dev/null '${auth_base_url}/actuator/health'
+    printf '%s\n' 'QA ms-patients can reach ms-auth over the private network.' | tee /dev/console
+fi
