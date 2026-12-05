@@ -3,112 +3,83 @@ on:
   pull_request:
     branches: [dev, QA, main]
   push:
-    branches: [QA, main]
+    branches: [dev, QA, main]
 permissions:
   contents: read
 jobs:
   route:
     name: FORAF promotion route
     runs-on: ubuntu-latest
+    outputs:
+      load-required: ${{ steps.validate.outputs.load-required }}
     env:
       EVENT: ${{ github.event_name }}
       BASE: ${{ github.base_ref }}
       HEAD: ${{ github.head_ref }}
+      REF: ${{ github.ref }}
       SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
       - name: Validate source and target
+        id: validate
         shell: bash
         run: |
-          if [[ "$EVENT" == push ]]; then exit 0; fi
+          if [[ "$EVENT" == push ]]; then
+            if [[ "$REF" == refs/heads/dev || "$REF" == refs/heads/QA ]]; then
+              echo 'load-required=true' >> "$GITHUB_OUTPUT"
+            else
+              echo 'load-required=false' >> "$GITHUB_OUTPUT"
+            fi
+            exit 0
+          fi
           case "$BASE:$HEAD:$SAME_REPO" in
-            dev:feature/*:true|dev:fix/*:true|dev:test/*:true|QA:dev:true|main:QA:true) ;;
+            dev:feature/*:true|dev:fix/*:true|dev:test/*:true)
+              echo 'load-required=false' >> "$GITHUB_OUTPUT" ;;
+            QA:dev:true|main:QA:true)
+              echo 'load-required=true' >> "$GITHUB_OUTPUT" ;;
             *) echo "Invalid promotion route"; exit 1 ;;
           esac
-  suite:
-    name: FORAF demo - ${{ matrix.suite }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      matrix:
-        suite: [functional, integration, load, e2e]
-    env:
-      SUITE: ${{ matrix.suite }}
-    steps:
-      - name: Run HTTP fixture checks
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          import concurrent.futures
-          import functools
-          import http.server
-          import os
-          import pathlib
-          import tempfile
-          import threading
-          import urllib.error
-          import urllib.request
+  build:
+    uses: ./.github/workflows/ci.yml
 
-          class Handler(http.server.SimpleHTTPRequestHandler):
-              def log_message(self, *_):
-                  pass
+  backend-unit:
+    uses: ./.github/workflows/backend-unit.yml
 
-          def get(path):
-              with urllib.request.urlopen(base + path, timeout=5) as response:
-                  return response.read()
+  backend-functional:
+    uses: ./.github/workflows/backend-functional.yml
 
-          with tempfile.TemporaryDirectory() as directory:
-              root = pathlib.Path(directory)
-              (root / 'index.html').write_text('<a href="/health">Health</a>')
-              (root / 'health').write_text('ok')
-              with http.server.ThreadingHTTPServer(('127.0.0.1', 0),
-                      functools.partial(Handler, directory=directory)) as server:
-                  base = f'http://127.0.0.1:{server.server_port}'
-                  threading.Thread(target=server.serve_forever, daemon=True).start()
-                  try:
-                      suite = os.environ['SUITE']
-                      if suite == 'functional':
-                          assert get('/health') == b'ok'
-                          try:
-                              get('/missing')
-                          except urllib.error.HTTPError as error:
-                              assert error.code == 404
-                          else:
-                              raise AssertionError('Expected 404')
-                      elif suite == 'integration':
-                          (root / 'health').write_text('updated')
-                          assert get('/health') == b'updated'
-                      elif suite == 'load':
-                          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-                              assert all(body == b'ok' for body in pool.map(get, ['/health'] * 40))
-                      elif suite == 'e2e':
-                          from html.parser import HTMLParser
+  frontend-e2e:
+    uses: ./.github/workflows/frontend-e2e.yml
 
-                          class LinkParser(HTMLParser):
-                              hrefs = []
+  backend-load:
+    needs: route
+    if: needs.route.outputs.load-required == 'true'
+    uses: ./.github/workflows/backend-load.yml
+    with:
+      isolated_candidate: true
 
-                              def handle_starttag(self, tag, attrs):
-                                  if tag == 'a':
-                                      self.hrefs.append(dict(attrs)['href'])
-
-                          parser = LinkParser()
-                          parser.feed(get('/').decode())
-                          assert parser.hrefs == ['/health']
-                          assert get(parser.hrefs[0]) == b'ok'
-                      else:
-                          raise AssertionError(f'Unknown suite: {suite}')
-                  finally:
-                      server.shutdown()
-          print(f'{suite}: passed')
-          PY
   gate:
     name: FORAF promotion gate
     if: always()
-    needs: [route, suite]
+    needs: [route, build, backend-unit, backend-functional, frontend-e2e, backend-load]
     runs-on: ubuntu-latest
     env:
-      ROUTE_RESULT: ${{ needs.route.result }}
-      SUITE_RESULT: ${{ needs.suite.result }}
+      ALL_CHECKS_PASSED: ${{ needs.route.result == 'success' && needs.build.result == 'success' && needs.backend-unit.result == 'success' && needs.backend-functional.result == 'success' && needs.frontend-e2e.result == 'success' }}
+      LOAD_CHECK_PASSED: ${{ needs.route.outputs.load-required == 'false' || needs.backend-load.result == 'success' }}
     steps:
-      - shell: bash
-        run: '[[ "$ROUTE_RESULT" == success && "$SUITE_RESULT" == success ]]'
+      - name: Require every check to pass
+        shell: bash
+        run: test "$ALL_CHECKS_PASSED" = true && test "$LOAD_CHECK_PASSED" = true
+
+  deploy-qa:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/QA'
+    needs: gate
+    uses: ./.github/workflows/deploy-qa.yml
+    secrets:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+      AUTH_SEED_ADMIN_PASSWORD: ${{ secrets.AUTH_SEED_ADMIN_PASSWORD }}
+      AUTH_SEED_OPHTHALMOLOGIST_PASSWORD: ${{ secrets.AUTH_SEED_OPHTHALMOLOGIST_PASSWORD }}
+      AUTH_SEED_RECEPTIONIST_PASSWORD: ${{ secrets.AUTH_SEED_RECEPTIONIST_PASSWORD }}
+      N8N_GMAIL_APP_PASSWORD: ${{ secrets.N8N_GMAIL_APP_PASSWORD }}
+      N8N_GMAIL_SENDER_EMAIL: ${{ secrets.N8N_GMAIL_SENDER_EMAIL }}
