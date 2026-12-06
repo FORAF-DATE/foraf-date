@@ -5,15 +5,18 @@ import secrets
 import sys
 from http.cookiejar import CookieJar
 from urllib.error import HTTPError
+from urllib.parse import urlsplit
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 
 def check_session(base):
     jar = CookieJar()
     client = build_opener(HTTPCookieProcessor(jar))
+    endpoint = urlsplit(base)
+    origin = f"{endpoint.scheme}://{endpoint.netloc}"
 
     def request(path, method="GET", payload=None, cookie=None):
-        headers = {"X-Session-Request": "1"} if method != "GET" else {}
+        headers = {"Origin": origin, "X-Session-Request": "1"} if method != "GET" else {}
         if payload is not None:
             headers["Content-Type"] = "application/json"
         if cookie is not None:

@@ -90,9 +90,9 @@ module "backend" {
   databases                     = module.database.databases
   ports                         = local.backend_ports
   repositories                  = aws_ecr_repository.backend
-  auth_cors_allowed_origins     = var.auth_cors_allowed_origins
+  auth_cors_allowed_origins     = distinct(concat(var.auth_cors_allowed_origins, [module.ingress[0].api_origin]))
   auth_staff_seed_secret_arn    = var.auth_staff_seed_secret_arn
-  patients_cors_allowed_origins = var.patients_cors_allowed_origins
+  patients_cors_allowed_origins = distinct(concat(var.patients_cors_allowed_origins, [module.ingress[0].api_origin]))
   instance_profile_name         = var.backend_instance_profile_name
   jwt                           = var.jwt
   webhook_enabled               = var.n8n_enabled
