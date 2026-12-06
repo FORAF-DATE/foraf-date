@@ -39,6 +39,11 @@ variable "frontend_instance_type" {
   default = "t3.micro"
 }
 
+variable "frontend_enabled" {
+  type    = bool
+  default = false
+}
+
 variable "frontend_artifact_bucket" {
   type = string
 }

@@ -54,7 +54,7 @@ resource "aws_vpc_security_group_egress_rule" "alb_to_backend" {
 }
 
 resource "aws_security_group" "frontend" {
-  count = var.frontend_artifact_prefix == null ? 0 : 1
+  count = var.frontend_enabled ? 1 : 0
 
   name        = "${var.name}-frontend-sg"
   description = "Nginx frontend traffic from the internal load balancer"
@@ -66,7 +66,7 @@ resource "aws_security_group" "frontend" {
 }
 
 resource "aws_vpc_security_group_egress_rule" "alb_to_frontend" {
-  count = var.frontend_artifact_prefix == null ? 0 : 1
+  count = var.frontend_enabled ? 1 : 0
 
   security_group_id            = aws_security_group.alb.id
   referenced_security_group_id = aws_security_group.frontend[0].id
@@ -80,7 +80,7 @@ resource "aws_vpc_security_group_egress_rule" "alb_to_frontend" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "frontend_from_alb" {
-  count = var.frontend_artifact_prefix == null ? 0 : 1
+  count = var.frontend_enabled ? 1 : 0
 
   security_group_id            = aws_security_group.frontend[0].id
   referenced_security_group_id = aws_security_group.alb.id
@@ -94,7 +94,7 @@ resource "aws_vpc_security_group_ingress_rule" "frontend_from_alb" {
 }
 
 resource "aws_vpc_security_group_egress_rule" "frontend_to_s3" {
-  count = var.frontend_artifact_prefix == null ? 0 : 1
+  count = var.frontend_enabled ? 1 : 0
 
   security_group_id = aws_security_group.frontend[0].id
   prefix_list_id    = var.s3_prefix_list_id
@@ -159,7 +159,7 @@ resource "aws_lb_target_group" "backend" {
 }
 
 resource "aws_lb_target_group" "frontend" {
-  count = var.frontend_artifact_prefix == null ? 0 : 1
+  count = var.frontend_enabled ? 1 : 0
 
   name                 = "${var.name}-web-tg"
   port                 = 80
@@ -192,7 +192,7 @@ resource "aws_lb_target_group_attachment" "backend" {
 }
 
 resource "aws_instance" "frontend" {
-  count = var.frontend_artifact_prefix == null ? 0 : 1
+  count = var.frontend_enabled ? 1 : 0
 
   ami                         = data.aws_ami.amazon_linux.id
   instance_type               = var.frontend_instance_type
@@ -237,7 +237,7 @@ resource "aws_instance" "frontend" {
 }
 
 resource "aws_lb_target_group_attachment" "frontend" {
-  count = var.frontend_artifact_prefix == null ? 0 : 1
+  count = var.frontend_enabled ? 1 : 0
 
   target_group_arn = aws_lb_target_group.frontend[0].arn
   target_id        = aws_instance.frontend[0].id
@@ -250,7 +250,7 @@ resource "aws_lb_listener" "http" {
   protocol          = "HTTP"
 
   dynamic "default_action" {
-    for_each = var.frontend_artifact_prefix == null ? [] : [aws_lb_target_group.frontend[0].arn]
+    for_each = var.frontend_enabled ? [aws_lb_target_group.frontend[0].arn] : []
     content {
       type             = "forward"
       target_group_arn = default_action.value
@@ -258,7 +258,7 @@ resource "aws_lb_listener" "http" {
   }
 
   dynamic "default_action" {
-    for_each = var.frontend_artifact_prefix == null ? [true] : []
+    for_each = var.frontend_enabled ? [] : [true]
     content {
       type = "fixed-response"
 

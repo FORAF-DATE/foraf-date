@@ -136,7 +136,7 @@ The x64 installer is generated in `clients\desktop\release\`. It is currently un
 
 ## QA Platform Deployments
 
-The QA workflow stores the web build in a private S3 artifact bucket and serves it from Nginx behind the internal ALB and HTTPS API Gateway. The public `foraf-date-qa` bucket is used only for Android and Windows downloads. After the backend is healthy, the workflow builds the native clients against the QA API and publishes their downloads. For manual publication with prebuilt files, use `.\terraform\environments\qa\scripts\publish-frontend.ps1`. See the [Terraform layout and deployment guide](terraform/README.md#frontend-and-downloads).
+The QA workflow stores the web build in a private S3 artifact bucket and serves it from Nginx behind the internal ALB and HTTPS API Gateway. Open the web app with the `frontend_site_url` output; the private Nginx instance and artifact bucket are not direct public entry points. The public `foraf-date-qa` bucket is used only for Android and Windows downloads. After the backend is healthy, the workflow builds the native clients against the QA API and publishes their downloads. Set `frontend_upload_enabled = false` in the QA Terraform configuration to skip frontend publication and omit the Nginx instance. For manual publication with prebuilt files, use `.\terraform\environments\qa\scripts\publish-frontend.ps1`. See the [Terraform layout and deployment guide](terraform/README.md#frontend-and-downloads).
 
 ### Web Application (React PWA)
 - **URL:** Read `frontend_site_url` from Terraform output after deployment.

@@ -114,6 +114,7 @@ module "ingress" {
   ports                      = local.backend_ports
   instance_profile_name      = var.backend_instance_profile_name
   s3_prefix_list_id          = local.backend_image_tags == null ? "" : module.backend[0].s3_prefix_list_id
+  frontend_enabled           = var.frontend_upload_enabled
   frontend_artifact_bucket   = module.frontend.artifact_bucket_name
   frontend_artifact_prefix   = module.frontend.artifact_prefix
   instance_ids = local.backend_image_tags == null ? {} : {
