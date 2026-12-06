@@ -57,6 +57,6 @@ class PatientTokenVerifierUnitTest {
     private static PatientTokenVerifier verifier() {
         JwtConfig config = new JwtConfig(TestJwtKeys.ISSUER, TestJwtKeys.AUDIENCE, TestJwtKeys.KEY_ID,
                 TestJwtKeys.publicKeyB64());
-        return new PatientTokenVerifier(config.jwtDecoder(), config);
+        return new PatientTokenVerifier(config.jwtDecoder(), config, org.mockito.Mockito.mock(PatientSessionStatus.class));
     }
 }
