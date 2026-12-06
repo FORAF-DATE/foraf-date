@@ -120,8 +120,6 @@ module "ingress" {
   instance_ids = local.backend_image_tags == null ? {} : {
     for service, instance in module.backend[0].instances : service => instance.id
   }
-
-  depends_on = [module.network, module.backend, module.frontend]
 }
 
 module "frontend" {

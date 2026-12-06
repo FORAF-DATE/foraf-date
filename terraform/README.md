@@ -46,6 +46,8 @@ Set `frontend_upload_enabled = false` to create the buckets without publishing t
 
 This boolean is also the plan-time switch for creating the Nginx security group, instance, and target group. The versioned S3 artifact prefix is computed during apply, so it is passed to Nginx as configuration and must not be used to decide Terraform resource counts.
 
+The ingress module consumes the frontend bucket and artifact prefix through its inputs, which provides the required dependency ordering. Do not add a module-wide `depends_on` on `module.frontend`; it can create a dependency cycle when Terraform replaces the frontend publishing resource.
+
 ### QA URLs
 
 ```powershell
