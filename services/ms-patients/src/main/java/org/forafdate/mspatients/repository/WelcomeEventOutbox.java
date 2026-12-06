@@ -1,6 +1,7 @@
 package org.forafdate.mspatients.repository;
 
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Value;
 import org.forafdate.mspatients.model.WelcomeEventAttempt;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -9,9 +10,12 @@ import org.springframework.stereotype.Repository;
 public class WelcomeEventOutbox {
 
     private final JdbcClient jdbc;
+    private final boolean includeWhatsapp;
 
-    public WelcomeEventOutbox(JdbcClient jdbc) {
+    public WelcomeEventOutbox(JdbcClient jdbc,
+            @Value("${patients.webhook.whatsapp-enabled:false}") boolean includeWhatsapp) {
         this.jdbc = jdbc;
+        this.includeWhatsapp = includeWhatsapp;
     }
 
     public Optional<WelcomeEventAttempt> claim(int maxAttempts) {
@@ -27,10 +31,14 @@ public class WelcomeEventOutbox {
                     LIMIT 1 FOR UPDATE SKIP LOCKED
                 )
                 RETURNING event_id, attempt_count,
-                    jsonb_build_object('eventId', event_id, 'name', payload->>'fullName',
-                                       'contactEmail', payload->>'contactEmail')::text AS body
+                    (jsonb_build_object('eventId', event_id, 'name', payload->>'fullName',
+                                        'contactEmail', payload->>'contactEmail')
+                     || CASE WHEN :includeWhatsapp THEN jsonb_build_object('whatsappNumber', (
+                            SELECT whatsapp_number FROM patient_profiles WHERE id = outbox.patient_profile_id
+                        )) ELSE '{}'::jsonb END)::text AS body
                 """)
                 .param("maxAttempts", maxAttempts)
+                .param("includeWhatsapp", includeWhatsapp)
                 .query(WelcomeEventAttempt.class)
                 .optional();
     }

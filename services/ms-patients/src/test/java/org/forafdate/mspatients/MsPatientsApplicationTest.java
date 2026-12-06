@@ -275,7 +275,7 @@ class MsPatientsApplicationTest {
                 EDIT_ACCOUNT_ID);
 
         edit(EDIT_TOKEN, """
-                {"mobileNumber":"0981234567","contactEmail":"new@gmail.com"}
+                {"mobileNumber":"+593981234567","contactEmail":"new@gmail.com"}
                 """)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mobileNumber").value("0981234567"))
