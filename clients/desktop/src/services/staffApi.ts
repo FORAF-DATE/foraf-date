@@ -53,59 +53,56 @@ async function parseErrorResponse(response: Response): Promise<ApiRequestError> 
   return new ApiRequestError('MALFORMED_REQUEST')
 }
 
-export async function signInStaff(request: StaffSignInRequest): Promise<StaffSignInResponse> {
-  const baseUrl = getApiBaseUrl()
-  let response: Response
+type StaffOperation = 'login' | 'me' | 'logout'
+type NativeStaffResponse = { status: number; body: string }
+
+declare global {
+  interface Window {
+    staffSession?: { request: (operation: StaffOperation, body?: StaffSignInRequest) => Promise<NativeStaffResponse> }
+  }
+}
+
+async function requestStaff(operation: StaffOperation, payload?: StaffSignInRequest): Promise<Response> {
   try {
-    response = await fetch(`${baseUrl}/staff/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(request),
+    if (window.staffSession) {
+      const result = await window.staffSession.request(operation, payload)
+      return new Response(result.status === 204 ? null : result.body, { status: result.status })
+    }
+    return await fetch(`${getApiBaseUrl()}/${operation === 'logout' ? 'logout' : `staff/${operation}`}`, {
+      method: operation === 'me' ? 'GET' : 'POST',
+      credentials: 'include',
+      headers: {
+        ...(operation === 'me' ? {} : { 'X-Session-Request': '1' }),
+        ...(payload ? { 'Content-Type': 'application/json' } : {}),
+      },
+      ...(payload ? { body: JSON.stringify(payload) } : {}),
     })
   } catch {
     throw new ApiConnectionError()
   }
+}
 
-  if (!response.ok) {
-    throw await parseErrorResponse(response)
-  }
-
+async function readIdentity(response: Response): Promise<StaffSignInResponse> {
+  if (!response.ok) throw await parseErrorResponse(response)
   const data: unknown = await response.json()
-  if (
-    data !== null &&
-    typeof data === 'object' &&
-    'token' in data &&
-    typeof data.token === 'string' &&
-    'name' in data &&
-    typeof data.name === 'string' &&
-    'username' in data &&
-    typeof data.username === 'string' &&
-    'role' in data &&
-    typeof data.role === 'string'
-  ) {
-    return {
-      token: data.token,
-      name: data.name,
-      username: data.username,
-      role: data.role,
-    }
+  if (data !== null && typeof data === 'object'
+    && 'name' in data && typeof data.name === 'string'
+    && 'username' in data && typeof data.username === 'string'
+    && 'role' in data && typeof data.role === 'string') {
+    return { name: data.name, username: data.username, role: data.role }
   }
   throw new ApiRequestError('MALFORMED_REQUEST')
 }
 
-export async function signOut(token: string): Promise<void> {
-  const baseUrl = getApiBaseUrl()
-  let response: Response
-  try {
-    response = await fetch(`${baseUrl}/logout`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-    })
-  } catch {
-    throw new ApiConnectionError()
-  }
+export async function signInStaff(request: StaffSignInRequest): Promise<StaffSignInResponse> {
+  return readIdentity(await requestStaff('login', request))
+}
 
-  if (!response.ok) {
-    throw await parseErrorResponse(response)
-  }
+export async function getCurrentStaff(): Promise<StaffSignInResponse> {
+  return readIdentity(await requestStaff('me'))
+}
+
+export async function signOut(): Promise<void> {
+  const response = await requestStaff('logout')
+  if (!response.ok && response.status !== 401) throw await parseErrorResponse(response)
 }

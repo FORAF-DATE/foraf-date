@@ -2,6 +2,9 @@ package org.forafdate.mspatients;
 
 import java.time.LocalDate;
 import java.util.UUID;
+import jakarta.servlet.http.Cookie;
+import org.forafdate.mspatients.error.ProfileRequestException;
+import org.forafdate.mspatients.service.PatientSessionStatus;
 import org.forafdate.mspatients.model.PatientProfile;
 import org.forafdate.mspatients.repository.PatientProfileRepository;
 import org.forafdate.mspatients.testsupport.TestJwtKeys;
@@ -15,6 +18,8 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -26,6 +31,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -37,6 +43,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Testcontainers
 class MsPatientsApplicationTest {
+
+    @MockitoBean
+    private PatientSessionStatus sessionStatus;
 
     private static final UUID AUTH_ACCOUNT_ID = UUID.randomUUID();
     private static final UUID CREATION_ACCOUNT_ID = UUID.randomUUID();
@@ -127,6 +136,26 @@ class MsPatientsApplicationTest {
         mockMvc.perform(get("/api/patients/me"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
+
+    @Test
+    void checksCookieSessionWithAuthAndRejectsWritesWithoutCsrfHeader() throws Exception {
+        Cookie cookie = new Cookie("foraf_session", ABSENT_PROFILE_TOKEN);
+        mockMvc.perform(post("/api/patients").cookie(cookie).contentType(MediaType.APPLICATION_JSON)
+                        .content(PROFILE_REQUEST))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/patients/me").cookie(cookie))
+                .andExpect(status().isNotFound());
+
+        doThrow(new ProfileRequestException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"))
+                .when(sessionStatus).requireActive("Bearer " + ABSENT_PROFILE_TOKEN);
+        mockMvc.perform(get("/api/patients/me").cookie(cookie))
+                .andExpect(status().isUnauthorized());
+
+        doThrow(new ProfileRequestException(HttpStatus.SERVICE_UNAVAILABLE, "SESSION_UNAVAILABLE"))
+                .when(sessionStatus).requireActive("Bearer " + ABSENT_PROFILE_TOKEN);
+        mockMvc.perform(get("/api/patients/me").cookie(cookie))
+                .andExpect(status().isServiceUnavailable());
     }
 
     @Test

@@ -83,7 +83,7 @@ export const options = {
     },
 };
 
-const jsonHeaders = { headers: { 'Content-Type': 'application/json' } };
+const jsonHeaders = { headers: { 'Content-Type': 'application/json', 'X-Session-Request': '1' } };
 
 function patientUsername(index) {
     return `${PATIENT_USERNAME_PREFIX}${index + 1}`;
@@ -148,21 +148,11 @@ export function setup() {
 }
 
 function recordLogin(response, endpoint) {
-    let hasToken = false;
-    if (response.status === 200) {
-        try {
-            const body = response.json();
-            hasToken = Boolean(body && typeof body.token === 'string' && body.token.length > 0);
-        } catch {
-            hasToken = false;
-        }
-    }
-
-    const succeeded = response.status === 200 && hasToken;
+    const succeeded = response.status === 200 && Boolean(response.cookies.foraf_session?.[0]?.value);
     loginDuration.add(response.timings.duration, { endpoint });
     loginFailureRate.add(!succeeded, { endpoint });
     check(response, {
-        [`${endpoint} login returns a token`]: () => succeeded,
+        [`${endpoint} login sets a session cookie`]: () => succeeded,
     });
 
     if (!succeeded) {

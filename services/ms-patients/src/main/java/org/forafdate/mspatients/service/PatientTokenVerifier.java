@@ -15,8 +15,10 @@ public class PatientTokenVerifier {
     private static final int BEARER_PREFIX_LENGTH = "Bearer ".length();
     private final JwtDecoder decoder;
     private final String keyId;
+    private final PatientSessionStatus sessions;
 
-    public PatientTokenVerifier(JwtDecoder decoder, JwtConfig jwtConfig) {
+    public PatientTokenVerifier(JwtDecoder decoder, JwtConfig jwtConfig, PatientSessionStatus sessions) {
+        this.sessions = sessions;
         this.decoder = decoder;
         this.keyId = jwtConfig.keyId();
     }
@@ -53,6 +55,7 @@ public class PatientTokenVerifier {
         if (!"PATIENT".equals(jwt.getClaimAsString("role"))) {
             throw new ProfileRequestException(HttpStatus.FORBIDDEN, "FORBIDDEN");
         }
+        sessions.requireActive(authorization);
         return accountId;
     }
 

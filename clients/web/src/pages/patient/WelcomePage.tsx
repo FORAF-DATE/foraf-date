@@ -7,7 +7,6 @@ import {
   ApiRequestError,
   getCurrentPatient,
 } from '../../services/authApi'
-import { clearToken, getToken } from '../../services/session'
 import PatientProfileCompletion from './PatientProfileCompletion'
 
 const SESSION_ERROR_CODES = ['SESSION_EXPIRED', 'SESSION_INVALID', 'SESSION_REQUIRED']
@@ -21,24 +20,16 @@ export default function WelcomePage() {
   const [attempt, setAttempt] = useState(0)
   const [activeSection, setActiveSection] = useState<'home' | 'profile'>('home')
   const [profileFormOpen, setProfileFormOpen] = useState(false)
-  const token = getToken()
   const handleProfileSessionLost = useCallback(() => {
-    clearToken()
     navigate('/iniciar-sesion', { replace: true, state: { message: 'Inicia sesión para continuar.' } })
   }, [navigate])
 
   useEffect(() => {
-    const token = getToken()
-    if (!token) {
-      navigate('/iniciar-sesion', { replace: true })
-      return
-    }
-
     let active = true
     setIsLoading(true)
     setError(null)
 
-    getCurrentPatient(token)
+    getCurrentPatient()
       .then(({ username: currentUsername }) => {
         if (active) {
           setUsername(currentUsername)
@@ -50,7 +41,10 @@ export default function WelcomePage() {
         }
 
         if (error instanceof ApiRequestError && SESSION_ERROR_CODES.includes(error.code)) {
-          clearToken()
+          if (error.code === 'SESSION_REQUIRED') {
+            navigate('/iniciar-sesion', { replace: true })
+            return
+          }
           const message =
             error.code === 'SESSION_EXPIRED'
               ? 'Tu sesión expiró. Ingresa de nuevo.'
@@ -88,8 +82,8 @@ export default function WelcomePage() {
           <h1>Mis datos</h1>
           <p className="subtitle">Administra tus datos personales y de contacto.</p>
         </header>
-        {token && <PatientProfileCompletion token={token} open={profileFormOpen}
-          onOpenChange={setProfileFormOpen} onSessionLost={handleProfileSessionLost} />}
+        <PatientProfileCompletion open={profileFormOpen}
+          onOpenChange={setProfileFormOpen} onSessionLost={handleProfileSessionLost} />
       </>
     )
   }

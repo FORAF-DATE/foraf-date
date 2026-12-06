@@ -36,7 +36,7 @@ export default function (data) {
     const response = http.post(
         `${config.patientsBaseUrl}/api/patients`,
         JSON.stringify(profilePayload(account.index, data.runId)),
-        requestParams(account.token),
+        requestParams(account.session),
     );
     const body = responseJson(response);
     const succeeded = response.status === 201 && body && body.welcomeStatus === 'PENDING';

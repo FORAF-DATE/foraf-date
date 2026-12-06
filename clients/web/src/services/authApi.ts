@@ -1,3 +1,4 @@
+import { sessionRequest } from './sessionRequest'
 import type {
   PatientMeResponse,
   PatientRegistrationRequest,
@@ -55,7 +56,7 @@ export async function registerPatient(
 ): Promise<PatientRegistrationResponse> {
   let response: Response
   try {
-    response = await fetch(`${baseUrl}/patients/registration`, {
+    response = await sessionRequest(`${baseUrl}/patients/registration`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),
@@ -85,38 +86,10 @@ export async function signInPatient(
 ): Promise<PatientSignInResponse> {
   let response: Response
   try {
-    response = await fetch(`${baseUrl}/patients/login`, {
+    response = await sessionRequest(`${baseUrl}/patients/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),
-    })
-  } catch {
-    throw new ApiConnectionError()
-  }
-
-  if (!response.ok) {
-    throw await parseErrorResponse(response)
-  }
-
-  const data: unknown = await response.json()
-  if (
-    data !== null &&
-    typeof data === 'object' &&
-    'token' in data &&
-    typeof data.token === 'string' &&
-    'username' in data &&
-    typeof data.username === 'string'
-  ) {
-    return { token: data.token, username: data.username }
-  }
-  throw new ApiRequestError('MALFORMED_REQUEST')
-}
-
-export async function getCurrentPatient(token: string): Promise<PatientMeResponse> {
-  let response: Response
-  try {
-    response = await fetch(`${baseUrl}/patients/me`, {
-      headers: { Authorization: `Bearer ${token}` },
     })
   } catch {
     throw new ApiConnectionError()
@@ -138,18 +111,41 @@ export async function getCurrentPatient(token: string): Promise<PatientMeRespons
   throw new ApiRequestError('MALFORMED_REQUEST')
 }
 
-export async function signOut(token: string): Promise<void> {
+export async function getCurrentPatient(): Promise<PatientMeResponse> {
   let response: Response
   try {
-    response = await fetch(`${baseUrl}/logout`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-    })
+    response = await sessionRequest(`${baseUrl}/patients/me`)
   } catch {
     throw new ApiConnectionError()
   }
 
   if (!response.ok) {
+    throw await parseErrorResponse(response)
+  }
+
+  const data: unknown = await response.json()
+  if (
+    data !== null &&
+    typeof data === 'object' &&
+    'username' in data &&
+    typeof data.username === 'string'
+  ) {
+    return { username: data.username }
+  }
+  throw new ApiRequestError('MALFORMED_REQUEST')
+}
+
+export async function signOut(): Promise<void> {
+  let response: Response
+  try {
+    response = await sessionRequest(`${baseUrl}/logout`, {
+      method: 'POST',
+    })
+  } catch {
+    throw new ApiConnectionError()
+  }
+
+  if (!response.ok && response.status !== 401) {
     throw await parseErrorResponse(response)
   }
 }

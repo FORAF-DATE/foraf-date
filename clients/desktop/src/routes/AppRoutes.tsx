@@ -1,15 +1,14 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import StaffDashboardPage from '../pages/staff/StaffDashboardPage'
 import StaffSignInPage from '../pages/staff/StaffSignInPage'
-import ProtectedRoute from './ProtectedRoute'
 
 export function AppRoutes() {
   return (
     <main className="page">
       <Routes>
-        <Route path="/" element={<Navigate to="/iniciar-sesion" replace />} />
+        <Route path="/" element={<Navigate to="/panel" replace />} />
         <Route path="/iniciar-sesion" element={<StaffSignInPage />} />
-        <Route path="/panel" element={<ProtectedRoute><StaffDashboardPage /></ProtectedRoute>} />
+        <Route path="/panel" element={<StaffDashboardPage />} />
         <Route path="*" element={<Navigate to="/iniciar-sesion" replace />} />
       </Routes>
     </main>

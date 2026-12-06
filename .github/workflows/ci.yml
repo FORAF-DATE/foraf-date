@@ -19,21 +19,9 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Cache Maven Wrapper
-        uses: actions/cache@v4
-        with:
-          path: ~/.m2/wrapper
-          key: ${{ runner.os }}-maven-wrapper-${{ hashFiles('services/ms-auth/.mvn/wrapper/maven-wrapper.properties') }}
-          restore-keys: ${{ runner.os }}-maven-wrapper-
       - name: Build with Maven
         working-directory: services/ms-auth
-        run: |
-          for i in 1 2 3; do
-            ./mvnw --batch-mode --update-snapshots -DskipTests verify && break
-            if [ "$i" -eq 3 ]; then exit 1; fi
-            echo "Retrying Maven Wrapper download ($i/3)..."
-            sleep 10
-          done
+        run: mvn --batch-mode --update-snapshots -DskipTests verify
 
   patients:
     runs-on: ubuntu-latest
@@ -46,21 +34,9 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Cache MS-Patients Maven Wrapper
-        uses: actions/cache@v4
-        with:
-          path: ~/.m2/wrapper
-          key: ${{ runner.os }}-maven-wrapper-${{ hashFiles('services/ms-patients/.mvn/wrapper/maven-wrapper.properties') }}
-          restore-keys: ${{ runner.os }}-maven-wrapper-
       - name: Build MS-Patients with Maven
         working-directory: services/ms-patients
-        run: |
-          for i in 1 2 3; do
-            ./mvnw --batch-mode --update-snapshots -DskipTests verify && break
-            if [ "$i" -eq 3 ]; then exit 1; fi
-            echo "Retrying Maven Wrapper download ($i/3)..."
-            sleep 10
-          done
+        run: mvn --batch-mode --update-snapshots -DskipTests verify
 
   web:
     runs-on: ubuntu-latest

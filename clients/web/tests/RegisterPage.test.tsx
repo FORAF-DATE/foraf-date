@@ -175,16 +175,17 @@ describe('Registro de pacientes', () => {
     expect(await screen.findByText('Cuenta creada')).toBeInTheDocument()
   })
 
-  it('abre el login como pantalla inicial', () => {
+  it('abre el login como pantalla inicial', async () => {
+    fetchMock.mockResolvedValue(apiResponse(401, { code: 'SESSION_REQUIRED' }))
     renderApp('/')
 
-    expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
   })
 
   it('conecta el registro con el login y la vista privada', async () => {
     fetchMock
       .mockResolvedValueOnce(apiResponse(201, { username: 'ana.vera' }))
-      .mockResolvedValueOnce(apiResponse(200, { token: 'opaque-token', username: 'ana.vera' }))
+      .mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
       .mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
       .mockResolvedValueOnce(apiResponse(404, { code: 'PROFILE_NOT_FOUND' }))
     const user = userEvent.setup()

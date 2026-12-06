@@ -95,7 +95,8 @@ class StaffSignInIntegrationTest {
 
         assertEquals(HttpStatus.OK.value(), response.getStatusCode().value());
         JsonNode body = objectMapper.readTree(response.getBody());
-        String token = body.get("token").asText();
+        assertFalse(body.has("token"));
+        String token = sessionCookie(response);
         assertEquals(name, body.get("name").asText());
         assertEquals(username, body.get("username").asText());
         assertEquals(role.name(), body.get("role").asText());
@@ -185,6 +186,7 @@ class StaffSignInIntegrationTest {
     void rejectsMalformedJson() throws Exception {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("X-Session-Request", "1");
         ResponseEntity<String> response = restTemplate.postForEntity(
                 LOGIN_PATH,
                 new HttpEntity<>("{ not json", headers),
@@ -222,10 +224,14 @@ class StaffSignInIntegrationTest {
         ));
     }
 
+    private static String sessionCookie(ResponseEntity<String> response) {
+        return java.net.HttpCookie.parse(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE)).getFirst().getValue();
+    }
+
     private String signInAndGetToken(String username) throws Exception {
         ResponseEntity<String> response = postLogin(username, PASSWORD);
         assertEquals(HttpStatus.OK.value(), response.getStatusCode().value());
-        return objectMapper.readTree(response.getBody()).get("token").asText();
+        return sessionCookie(response);
     }
 
     private ResponseEntity<String> postLogin(String username, String password) {
@@ -249,6 +255,7 @@ class StaffSignInIntegrationTest {
     private ResponseEntity<String> postJson(String path, Map<String, String> payload) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("X-Session-Request", "1");
         return restTemplate.postForEntity(path, new HttpEntity<>(toJson(payload), headers), String.class);
     }
 
