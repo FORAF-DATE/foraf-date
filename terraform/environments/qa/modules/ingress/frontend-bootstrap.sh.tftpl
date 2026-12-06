@@ -21,39 +21,53 @@ dnf install -y nginx
 echo "Downloading frontend artifact"
 aws s3 sync "s3://${artifact_bucket}/${artifact_prefix}/" /usr/share/nginx/html/ --region "${region}" --delete
 test -s /usr/share/nginx/html/index.html
-rm -f /etc/nginx/conf.d/default.conf
 
 echo "Writing Nginx frontend configuration"
-cat > /etc/nginx/conf.d/foraf-date-frontend.conf <<'NGINX'
-server {
-    listen 80 default_server;
-    listen [::]:80 default_server;
-    server_name _;
-    root /usr/share/nginx/html;
-    index index.html;
+cat > /etc/nginx/nginx.conf <<'NGINX'
+user nginx;
+worker_processes auto;
+error_log /var/log/nginx/error.log warn;
+pid /run/nginx.pid;
 
-    location = /healthz {
-        access_log off;
-        default_type text/plain;
-        return 200 "ok";
-    }
+events {
+    worker_connections 1024;
+}
 
-    location = /manifest.webmanifest {
-        default_type application/manifest+json;
-    }
+http {
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+    sendfile on;
+    keepalive_timeout 65;
 
-    location = /index.html {
-        add_header Cache-Control "no-cache" always;
-        try_files $uri =404;
-    }
+    server {
+        listen 80 default_server;
+        server_name _;
+        root /usr/share/nginx/html;
+        index index.html;
 
-    location = /sw.js {
-        add_header Cache-Control "no-cache" always;
-        try_files $uri =404;
-    }
+        location = /healthz {
+            access_log off;
+            default_type text/plain;
+            return 200 "ok";
+        }
 
-    location / {
-        try_files $uri $uri/ /index.html;
+        location = /manifest.webmanifest {
+            default_type application/manifest+json;
+        }
+
+        location = /index.html {
+            add_header Cache-Control "no-cache" always;
+            try_files $uri =404;
+        }
+
+        location = /sw.js {
+            add_header Cache-Control "no-cache" always;
+            try_files $uri =404;
+        }
+
+        location / {
+            try_files $uri $uri/ /index.html;
+        }
     }
 }
 NGINX
@@ -63,3 +77,7 @@ nginx -t
 
 echo "Enabling and starting Nginx"
 systemctl enable --now nginx
+
+echo "Checking local frontend health endpoint"
+curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 1 \
+    http://127.0.0.1/healthz | grep -qx ok
