@@ -28,8 +28,9 @@ echo "Installing Nginx"
 retry dnf install -y nginx
 
 echo "Downloading frontend artifact"
-retry aws s3 sync "s3://${artifact_bucket}/${artifact_prefix}/" /usr/share/nginx/html/ --region "${region}" --delete
-test -s /usr/share/nginx/html/index.html
+install -d -m 0755 /usr/share/nginx/html/foraf-date
+retry aws s3 sync "s3://${artifact_bucket}/${artifact_prefix}/" /usr/share/nginx/html/foraf-date/ --region "${region}" --delete
+test -s /usr/share/nginx/html/foraf-date/index.html
 
 echo "Writing Nginx frontend configuration"
 cat > /etc/nginx/nginx.conf <<'NGINX'
@@ -51,7 +52,8 @@ http {
     server {
         listen 80 default_server;
         server_name _;
-        root /usr/share/nginx/html;
+        absolute_redirect off;
+        root /usr/share/nginx/html/foraf-date;
         index index.html;
 
         location = /healthz {
