@@ -4,8 +4,8 @@ output "site_bucket_name" {
 }
 
 output "site_url" {
-  description = "URL of the S3 static website."
-  value       = "http://${aws_s3_bucket_website_configuration.site.website_endpoint}"
+  description = "HTTPS URL for the deployed web client and its same-origin API."
+  value       = try("https://${aws_cloudfront_distribution.site[0].domain_name}", null)
 }
 
 output "android_download_url" {

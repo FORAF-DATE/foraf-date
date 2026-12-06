@@ -143,8 +143,8 @@ resource "terraform_data" "publish" {
     interpreter = [abspath("/") == "/" ? "pwsh" : "powershell", "-NoProfile", "-Command"]
     command     = <<-EOT
       Set-Location -LiteralPath "${local.repo_root}" -ErrorAction Stop
-      $env:VITE_API_BASE_URL = "${var.api_base_url}"
-      $env:VITE_PATIENTS_API_BASE_URL = "${var.patients_api_base_url}"
+      $env:VITE_API_BASE_URL = "/api/auth"
+      $env:VITE_PATIENTS_API_BASE_URL = "/api/patients"
 
       Write-Output "Building web frontend..."
       npm --prefix "./clients/web" run build
