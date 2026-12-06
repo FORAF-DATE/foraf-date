@@ -210,6 +210,14 @@ jobs:
               --output table; then
               echo "::error::Unable to retrieve target health details for $name."
             fi
+            for instance_id in $(aws elbv2 describe-target-health \
+              --target-group-arn "$group_arn" \
+              --query 'TargetHealthDescriptions[].Target.Id' \
+              --output text 2>/dev/null || true); do
+              echo "=== EC2 console output for $instance_id ==="
+              aws ec2 get-console-output --instance-id "$instance_id" --latest --query 'Output' --output text 2>/dev/null || \
+                aws ec2 get-console-output --instance-id "$instance_id" --query 'Output' --output text || true
+            done
             return 1
           }
 
@@ -291,6 +299,7 @@ jobs:
     timeout-minutes: 30
     env:
       VITE_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/auth
+      VITE_PATIENTS_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/patients
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - uses: actions/checkout@v4
