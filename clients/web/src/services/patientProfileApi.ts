@@ -1,3 +1,4 @@
+import { sessionRequest } from './sessionRequest'
 import { ApiConnectionError, ApiRequestError, parseErrorResponse } from './authApi'
 
 const configuredBaseUrl = import.meta.env.VITE_PATIENTS_API_BASE_URL
@@ -31,12 +32,11 @@ export interface UpdatePatientProfile {
   address: string | null
 }
 
-async function requestProfile(path: string, token: string, method?: string, body?: object) {
+async function requestProfile(path: string, method?: string, body?: object) {
   let response: Response
   try {
-    response = await fetch(`${baseUrl}${path}`, {
+    response = await sessionRequest(`${baseUrl}${path}`, {
       headers: {
-        Authorization: `Bearer ${token}`,
         ...(body ? { 'Content-Type': 'application/json' } : {}),
       },
       ...(method ? { method } : {}),
@@ -62,9 +62,9 @@ function isPatientProfile(value: unknown): value is PatientProfile {
     && (typeof profile.address === 'string' || profile.address === null)
 }
 
-export async function getPatientProfile(token: string): Promise<PatientProfile | null> {
+export async function getPatientProfile(): Promise<PatientProfile | null> {
   try {
-    const response = await requestProfile('/me', token)
+    const response = await requestProfile('/me')
     const profile: unknown = await response.json()
     if (response.status === 200 && isPatientProfile(profile)) return profile
     throw new ApiRequestError('MALFORMED_REQUEST')
@@ -74,13 +74,13 @@ export async function getPatientProfile(token: string): Promise<PatientProfile |
   }
 }
 
-export async function createPatientProfile(token: string, profile: CreatePatientProfile): Promise<void> {
-  const response = await requestProfile('', token, 'POST', profile)
+export async function createPatientProfile(profile: CreatePatientProfile): Promise<void> {
+  const response = await requestProfile('', 'POST', profile)
   if (response.status !== 201) throw new ApiRequestError('MALFORMED_REQUEST')
 }
 
-export async function updatePatientProfile(token: string, profile: UpdatePatientProfile): Promise<PatientProfile> {
-  const response = await requestProfile('/me', token, 'PATCH', profile)
+export async function updatePatientProfile(profile: UpdatePatientProfile): Promise<PatientProfile> {
+  const response = await requestProfile('/me', 'PATCH', profile)
   const updated: unknown = await response.json()
   if (response.status === 200 && isPatientProfile(updated)) return updated
   throw new ApiRequestError('MALFORMED_REQUEST')

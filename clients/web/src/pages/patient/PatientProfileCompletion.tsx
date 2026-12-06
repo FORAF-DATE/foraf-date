@@ -38,13 +38,12 @@ function fromBirthDate(value: string): string {
 }
 
 interface Props {
-  token: string
   open: boolean
   onOpenChange: (open: boolean) => void
   onSessionLost: () => void
 }
 
-export default function PatientProfileCompletion({ token, open, onOpenChange, onSessionLost }: Props) {
+export default function PatientProfileCompletion({ open, onOpenChange, onSessionLost }: Props) {
   const [profile, setProfile] = useState<'loading' | 'present' | 'missing' | 'error'>('loading')
   const [patientProfile, setPatientProfile] = useState<PatientProfile | null>(null)
   const [lookupAttempt, setLookupAttempt] = useState(0)
@@ -60,7 +59,7 @@ export default function PatientProfileCompletion({ token, open, onOpenChange, on
     let active = true
     setProfile('loading')
     setPatientProfile(null)
-    getPatientProfile(token).then((currentProfile) => {
+    getPatientProfile().then((currentProfile) => {
       if (active) {
         setPatientProfile(currentProfile)
         setProfile(currentProfile ? 'present' : 'missing')
@@ -75,7 +74,7 @@ export default function PatientProfileCompletion({ token, open, onOpenChange, on
       setProfile('error')
     })
     return () => { active = false }
-  }, [token, lookupAttempt, onSessionLost])
+  }, [lookupAttempt, onSessionLost])
 
   useEffect(() => {
     if (!open) return
@@ -137,7 +136,7 @@ export default function PatientProfileCompletion({ token, open, onOpenChange, on
     setSaving(true)
     try {
       if (profile === 'present') {
-        const updatedProfile = await updatePatientProfile(token, {
+        const updatedProfile = await updatePatientProfile({
           mobileNumber: clean.mobileNumber,
           contactEmail: clean.contactEmail || null,
           address: clean.address || null,
@@ -145,7 +144,7 @@ export default function PatientProfileCompletion({ token, open, onOpenChange, on
         setPatientProfile(updatedProfile)
         setConfirmation('Tus datos se actualizaron correctamente.')
       } else {
-        await createPatientProfile(token, {
+        await createPatientProfile({
           fullName: clean.fullName, identificationNumber: clean.identificationNumber, birthDate,
           mobileNumber: clean.mobileNumber, contactEmail: clean.contactEmail || undefined,
           address: clean.address || undefined,

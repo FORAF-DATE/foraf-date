@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CONNECTION_ERROR_MESSAGE } from '../src/services/authApi'
-import { TOKEN_KEY } from '../src/services/session'
 import { AppRoutes } from '../src/routes/AppRoutes'
 
 const fetchMock = vi.fn()
@@ -58,8 +57,8 @@ describe('Inicio de sesión de pacientes', () => {
     )
   })
 
-  it('guarda el token y abre la vista privada con el usuario', async () => {
-    fetchMock.mockResolvedValueOnce(apiResponse(200, { token: 'opaque-token', username: 'ana.vera' }))
+  it('usa la sesión del servidor y abre la vista privada con el usuario', async () => {
+    fetchMock.mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
     fetchMock.mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
     const user = userEvent.setup()
     renderApp()
@@ -68,7 +67,7 @@ describe('Inicio de sesión de pacientes', () => {
     await user.click(screen.getByRole('button', { name: 'Ingresar' }))
 
     expect(await screen.findByRole('heading', { name: 'Bienvenido/a' })).toBeInTheDocument()
-    expect(sessionStorage.getItem(TOKEN_KEY)).toBe('opaque-token')
+    expect(sessionStorage.getItem('foraf-date.patient.token')).toBeNull()
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
       '/api/auth/patients/login',
@@ -80,7 +79,7 @@ describe('Inicio de sesión de pacientes', () => {
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
       '/api/auth/patients/me',
-      expect.objectContaining({ headers: { Authorization: 'Bearer opaque-token' } }),
+      expect.objectContaining({ credentials: 'include' }),
     )
   })
 
@@ -96,7 +95,7 @@ describe('Inicio de sesión de pacientes', () => {
       await screen.findByText('El usuario o la contraseña no son correctos.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
-    expect(sessionStorage.getItem(TOKEN_KEY)).toBeNull()
+    expect(sessionStorage.getItem('foraf-date.patient.token')).toBeNull()
   })
 
   it('muestra el estado de activación pendiente', async () => {
@@ -136,7 +135,7 @@ describe('Inicio de sesión de pacientes', () => {
 
   it('reintenta tras un fallo de conexión sin perder el usuario', async () => {
     fetchMock.mockRejectedValueOnce(new Error('network down'))
-    fetchMock.mockResolvedValueOnce(apiResponse(200, { token: 'opaque-token', username: 'ana.vera' }))
+    fetchMock.mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
     fetchMock.mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
     const user = userEvent.setup()
     renderApp()
@@ -153,12 +152,11 @@ describe('Inicio de sesión de pacientes', () => {
   })
 
   it('redirige al sign-in cuando la sesión expiró', async () => {
-    sessionStorage.setItem(TOKEN_KEY, 'expired-token')
     fetchMock.mockResolvedValue(apiResponse(401, { code: 'SESSION_EXPIRED' }))
     renderApp('/bienvenida')
 
     expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
     expect(await screen.findByText('Tu sesión expiró. Ingresa de nuevo.')).toBeInTheDocument()
-    expect(sessionStorage.getItem(TOKEN_KEY)).toBeNull()
+    expect(sessionStorage.getItem('foraf-date.patient.token')).toBeNull()
   })
 })

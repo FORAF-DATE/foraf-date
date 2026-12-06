@@ -16,7 +16,6 @@ export interface PatientSignInRequest {
 }
 
 export interface PatientSignInResponse {
-  token: string
   username: string
 }
 
