@@ -198,31 +198,19 @@ locals {
       for file in local.web_source_files : "${file}:${filesha256("${local.repo_root}/clients/web/${file}")}"
     ],
   )))
+  web_artifact_prefix = "web/${local.web_artifact_version}"
 }
 
 resource "terraform_data" "publish" {
   count = var.upload_frontend ? 1 : 0
 
-  input = {
-    artifact_bucket = var.artifact_bucket_name
-    artifact_prefix = "web/${local.web_artifact_version}"
-  }
-
   triggers_replace = [
-    timestamp(),
     var.site_bucket_name,
     var.artifact_bucket_name,
     var.aws_region,
-    var.web_base_path,
-    var.api_base_url,
-    var.patients_api_base_url,
     local.web_artifact_version,
-    var.upload_android_apk,
-    var.upload_desktop_installer,
-    local.android_apk_path,
-    local.desktop_installer_path,
-    filemd5("${local.repo_root}/clients/web/package.json"),
-    filemd5("${local.repo_root}/clients/web/package-lock.json"),
+    var.upload_android_apk ? try(filesha256(local.android_apk_path), null) : null,
+    var.upload_desktop_installer ? try(filesha256(local.desktop_installer_path), null) : null,
   ]
 
   lifecycle {
@@ -252,8 +240,8 @@ resource "terraform_data" "publish" {
       npm --prefix "./clients/web" run build
       if ($LASTEXITCODE -ne 0) { throw "Web build failed" }
 
-      Write-Output "Uploading private web artifact to s3://${var.artifact_bucket_name}/web/${local.web_artifact_version}/ ..."
-      aws s3 sync "./clients/web/dist" "s3://${var.artifact_bucket_name}/web/${local.web_artifact_version}/" --delete --cache-control "no-cache" --region "${var.aws_region}" --no-cli-pager
+      Write-Output "Uploading private web artifact to s3://${var.artifact_bucket_name}/${local.web_artifact_prefix}/ ..."
+      aws s3 sync "./clients/web/dist" "s3://${var.artifact_bucket_name}/${local.web_artifact_prefix}/" --delete --cache-control "no-cache" --region "${var.aws_region}" --no-cli-pager
       if ($LASTEXITCODE -ne 0) { throw "Web sync failed" }
 
       if ("${var.upload_android_apk}" -eq "true") {
@@ -268,7 +256,7 @@ resource "terraform_data" "publish" {
         if ($LASTEXITCODE -ne 0) { throw "Desktop installer upload failed" }
       }
 
-      Write-Output "Published private web artifact: s3://${var.artifact_bucket_name}/web/${local.web_artifact_version}/"
+      Write-Output "Published private web artifact: s3://${var.artifact_bucket_name}/${local.web_artifact_prefix}/"
     EOT
   }
 

@@ -10,7 +10,8 @@ output "artifact_bucket_name" {
 
 output "artifact_prefix" {
   description = "Versioned S3 prefix for the uploaded web build."
-  value       = try(terraform_data.publish[0].output.artifact_prefix, null)
+  value       = var.upload_frontend ? local.web_artifact_prefix : null
+  depends_on  = [terraform_data.publish]
 }
 
 output "android_download_url" {
