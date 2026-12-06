@@ -77,7 +77,7 @@ if (process.env.WELCOME_WHATSAPP_ENABLED === "true") {
       typeVersion: 2,
       position: [520, -200],
       parameters: { jsCode: `
-const { whatsappNumber, name, eventId } = $input.first().json.body;
+const { whatsappNumber, name } = $input.first().json.body;
 if (typeof whatsappNumber !== "string") return [];
 const phone = whatsappNumber.trim();
 if (!/^(?:0|[+]593)9[0-9]{8}$/.test(phone)) return [];
@@ -89,9 +89,7 @@ const template = {
   language: { code: ${JSON.stringify(language)} },
 };
 if (template.name !== "hello_world") {
-  const parameters = [{ type: "text", text: name }];
-  if (template.name === "foraf_bienvenida") parameters.push({ type: "text", text: eventId });
-  template.components = [{ type: "body", parameters }];
+  template.components = [{ type: "body", parameters: [{ type: "text", text: name }] }];
 }
 return [{ json: { messaging_product: "whatsapp", to, type: "template", template } }];
 ` },
