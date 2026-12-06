@@ -9,3 +9,7 @@ output "alb_arn" {
 output "target_group_arns" {
   value = { for service, target_group in aws_lb_target_group.backend : service => target_group.arn }
 }
+
+output "frontend_target_group_arn" {
+  value = try(aws_lb_target_group.frontend[0].arn, null)
+}

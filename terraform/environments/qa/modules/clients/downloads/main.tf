@@ -12,7 +12,7 @@ terraform {
 }
 
 variable "aws_region" {
-  description = "Region of the QA website bucket."
+  description = "Region of the QA public downloads bucket."
   type        = string
 }
 
@@ -22,7 +22,7 @@ variable "aws_account_id" {
 }
 
 variable "frontend_bucket_name" {
-  description = "Existing QA website bucket that serves the downloads."
+  description = "Existing QA bucket that serves the public downloads."
   type        = string
 }
 

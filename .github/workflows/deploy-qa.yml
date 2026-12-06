@@ -188,7 +188,7 @@ jobs:
           TF_VAR_n8n_gmail_app_password: ${{ secrets.N8N_GMAIL_APP_PASSWORD }}
         run: terraform apply -input=false -auto-approve -lock-timeout=5m
 
-      - name: Verify backend and website
+      - name: Verify services and frontend
         id: verify
         working-directory: terraform/environments/qa
         run: |
@@ -198,8 +198,15 @@ jobs:
             group_arn=$(jq -er --arg service "$service" '.[$service]' <<< "$groups")
             aws elbv2 wait target-in-service --target-group-arn "$group_arn"
           done <<< "$(jq -er '.[]' <<< "$QA_BACKEND_SERVICES")"
+          frontend_group=$(terraform output -json frontend_target_group_arn | jq -r '. // empty')
+          if [[ -n "$frontend_group" ]]; then
+            aws elbv2 wait target-in-service --target-group-arn "$frontend_group"
+          fi
           site=$(terraform output -raw frontend_site_url)
-          curl --fail --silent --show-error --retry 5 "$site" -o /dev/null
+          curl --fail --silent --show-error --retry 5 "${site%/}/" -o /dev/null
+          for asset in manifest.webmanifest sw.js; do
+            curl --fail --silent --show-error --retry 5 "${site%/}/$asset" -o /dev/null
+          done
           api_base_url=$(terraform output -raw api_base_url)
           for path in /api/auth/patients/me /api/patients/me; do
             status=$(curl --silent --show-error --retry 5 --output /dev/null --write-out '%{http_code}' "$api_base_url$path")

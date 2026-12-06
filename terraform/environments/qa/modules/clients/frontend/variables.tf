@@ -1,5 +1,5 @@
 variable "site_bucket_name" {
-  description = "Name of the globally unique S3 website bucket. The bucket is created and deleted by Terraform via the AWS CLI."
+  description = "Name of the S3 bucket for public native-client downloads. The bucket is created and deleted via the AWS CLI."
   type        = string
   nullable    = false
 
@@ -9,37 +9,60 @@ variable "site_bucket_name" {
   }
 }
 
+variable "artifact_bucket_name" {
+  description = "Name of the private S3 bucket used to store versioned frontend build artifacts."
+  type        = string
+  nullable    = false
+}
+
+variable "artifact_reader_role_arn" {
+  description = "IAM role ARN allowed to read the private frontend build artifacts."
+  type        = string
+  nullable    = false
+}
+
 variable "aws_region" {
-  description = "AWS region for static frontend delivery."
+  description = "AWS region for frontend artifacts and downloads."
   type        = string
   default     = "us-east-1"
 }
 
 variable "upload_frontend" {
-  description = "Whether to build and upload the frontend and artifacts to S3."
+  description = "Whether to build and upload the frontend artifact and enabled native downloads."
   type        = bool
   default     = true
 }
 
 variable "api_base_url" {
-  description = "Absolute URL of the auth API, baked into the web build as VITE_API_BASE_URL."
+  description = "Relative path or absolute URL of the auth API, baked into the web build as VITE_API_BASE_URL."
   type        = string
   default     = ""
 
   validation {
-    condition     = var.api_base_url == "" || can(regex("^https?://", var.api_base_url))
-    error_message = "api_base_url must be empty or an absolute http(s) URL."
+    condition     = var.api_base_url == "" || can(regex("^(/|https?://)", var.api_base_url))
+    error_message = "api_base_url must be empty, a relative path, or an absolute http(s) URL."
   }
 }
 
 variable "patients_api_base_url" {
-  description = "Absolute URL of the patients API, baked into the web build as VITE_PATIENTS_API_BASE_URL."
+  description = "Relative path or absolute URL of the patients API, baked into the web build as VITE_PATIENTS_API_BASE_URL."
   type        = string
   default     = ""
 
   validation {
-    condition     = var.patients_api_base_url == "" || can(regex("^https?://", var.patients_api_base_url))
-    error_message = "patients_api_base_url must be empty or an absolute http(s) URL."
+    condition     = var.patients_api_base_url == "" || can(regex("^(/|https?://)", var.patients_api_base_url))
+    error_message = "patients_api_base_url must be empty, a relative path, or an absolute http(s) URL."
+  }
+}
+
+variable "web_base_path" {
+  description = "Base path at which the web frontend is mounted, including leading and trailing slashes."
+  type        = string
+  default     = "/"
+
+  validation {
+    condition     = startswith(var.web_base_path, "/") && endswith(var.web_base_path, "/")
+    error_message = "web_base_path must start and end with a slash."
   }
 }
 

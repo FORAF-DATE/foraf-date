@@ -2,6 +2,21 @@ locals {
   services = toset(keys(var.ports))
 }
 
+data "aws_ami" "amazon_linux" {
+  most_recent = true
+  owners      = ["amazon"]
+
+  filter {
+    name   = "name"
+    values = ["al2023-ami-2023.*-kernel-*-x86_64"]
+  }
+
+  filter {
+    name   = "virtualization-type"
+    values = ["hvm"]
+  }
+}
+
 resource "aws_security_group" "alb" {
   name        = "${var.name}-alb-sg"
   description = "HTTP access to the QA load balancer from API Gateway"
@@ -35,6 +50,60 @@ resource "aws_vpc_security_group_egress_rule" "alb_to_backend" {
 
   tags = {
     Name = "${var.name}-alb-to-${each.key}"
+  }
+}
+
+resource "aws_security_group" "frontend" {
+  count = var.frontend_artifact_prefix == null ? 0 : 1
+
+  name        = "${var.name}-frontend-sg"
+  description = "Nginx frontend traffic from the internal load balancer"
+  vpc_id      = var.vpc_id
+
+  tags = {
+    Name = "${var.name}-frontend-sg"
+  }
+}
+
+resource "aws_vpc_security_group_egress_rule" "alb_to_frontend" {
+  count = var.frontend_artifact_prefix == null ? 0 : 1
+
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = aws_security_group.frontend[0].id
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+
+  tags = {
+    Name = "${var.name}-alb-to-frontend"
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "frontend_from_alb" {
+  count = var.frontend_artifact_prefix == null ? 0 : 1
+
+  security_group_id            = aws_security_group.frontend[0].id
+  referenced_security_group_id = aws_security_group.alb.id
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+
+  tags = {
+    Name = "${var.name}-frontend-from-alb"
+  }
+}
+
+resource "aws_vpc_security_group_egress_rule" "frontend_to_s3" {
+  count = var.frontend_artifact_prefix == null ? 0 : 1
+
+  security_group_id = aws_security_group.frontend[0].id
+  prefix_list_id    = var.s3_prefix_list_id
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+
+  tags = {
+    Name = "${var.name}-frontend-to-s3"
   }
 }
 
@@ -89,6 +158,31 @@ resource "aws_lb_target_group" "backend" {
   }
 }
 
+resource "aws_lb_target_group" "frontend" {
+  count = var.frontend_artifact_prefix == null ? 0 : 1
+
+  name                 = "${var.name}-web-tg"
+  port                 = 80
+  protocol             = "HTTP"
+  vpc_id               = var.vpc_id
+  deregistration_delay = 30
+
+  health_check {
+    enabled             = true
+    path                = "/healthz"
+    protocol            = "HTTP"
+    matcher             = "200"
+    interval            = 30
+    timeout             = 5
+    healthy_threshold   = 2
+    unhealthy_threshold = 3
+  }
+
+  tags = {
+    Name = "${var.name}-web-tg"
+  }
+}
+
 resource "aws_lb_target_group_attachment" "backend" {
   for_each = local.services
 
@@ -97,18 +191,82 @@ resource "aws_lb_target_group_attachment" "backend" {
   port             = var.ports[each.key]
 }
 
+resource "aws_instance" "frontend" {
+  count = var.frontend_artifact_prefix == null ? 0 : 1
+
+  ami                         = data.aws_ami.amazon_linux.id
+  instance_type               = var.frontend_instance_type
+  subnet_id                   = var.private_subnet_ids[0]
+  associate_public_ip_address = false
+  vpc_security_group_ids      = [aws_security_group.frontend[0].id]
+  iam_instance_profile        = var.instance_profile_name
+  user_data_replace_on_change = true
+
+  lifecycle {
+    ignore_changes = [ami]
+  }
+
+  metadata_options {
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 1
+  }
+
+  root_block_device {
+    encrypted   = true
+    volume_type = "gp3"
+
+    tags = {
+      Name = "${var.name}-frontend-root"
+    }
+  }
+
+  user_data = templatefile("${path.module}/frontend-bootstrap.sh.tftpl", {
+    region          = var.aws_region
+    artifact_bucket = var.frontend_artifact_bucket
+    artifact_prefix = var.frontend_artifact_prefix
+  })
+
+  depends_on = [
+    aws_vpc_security_group_egress_rule.frontend_to_s3,
+    aws_vpc_security_group_ingress_rule.frontend_from_alb,
+  ]
+
+  tags = {
+    Name = "${var.name}-frontend-ec2"
+  }
+}
+
+resource "aws_lb_target_group_attachment" "frontend" {
+  count = var.frontend_artifact_prefix == null ? 0 : 1
+
+  target_group_arn = aws_lb_target_group.frontend[0].arn
+  target_id        = aws_instance.frontend[0].id
+  port             = 80
+}
+
 resource "aws_lb_listener" "http" {
   load_balancer_arn = aws_lb.alb.arn
   port              = 80
   protocol          = "HTTP"
 
-  default_action {
-    type = "fixed-response"
+  dynamic "default_action" {
+    for_each = var.frontend_artifact_prefix == null ? [] : [aws_lb_target_group.frontend[0].arn]
+    content {
+      type             = "forward"
+      target_group_arn = default_action.value
+    }
+  }
 
-    fixed_response {
-      content_type = "text/plain"
-      message_body = "Not Found"
-      status_code  = "404"
+  dynamic "default_action" {
+    for_each = var.frontend_artifact_prefix == null ? [true] : []
+    content {
+      type = "fixed-response"
+
+      fixed_response {
+        content_type = "text/plain"
+        message_body = "Not Found"
+        status_code  = "404"
+      }
     }
   }
 
@@ -154,6 +312,31 @@ resource "aws_lb_listener_rule" "auth" {
 
   tags = {
     Name = "${var.name}-auth-route"
+  }
+}
+
+resource "aws_lb_listener_rule" "api_not_found" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 30
+
+  action {
+    type = "fixed-response"
+
+    fixed_response {
+      content_type = "application/json"
+      message_body = "{\"error\":\"Not Found\"}"
+      status_code  = "404"
+    }
+  }
+
+  condition {
+    path_pattern {
+      values = ["/api", "/api/*"]
+    }
+  }
+
+  tags = {
+    Name = "${var.name}-unknown-api-route"
   }
 }
 
@@ -228,5 +411,7 @@ resource "aws_wafv2_web_acl_association" "alb" {
     aws_lb_listener.http,
     aws_lb_listener_rule.patients,
     aws_lb_listener_rule.auth,
+    aws_lb_listener_rule.api_not_found,
+    aws_lb_target_group_attachment.frontend,
   ]
 }

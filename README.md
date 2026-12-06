@@ -35,7 +35,7 @@ docker compose --profile load-test run --rm ms-auth-k6
 docker compose --profile patients --profile load-test run --rm ms-patients-k6
 ```
 
-**🔗 QA Platforms Available:** [Web](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com) | [Android APK](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/android/app.apk) | [Desktop Installer](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/desktop/installer.exe)
+**🔗 QA Platforms Available:** Web URL: `terraform -chdir=terraform/environments/qa output -raw frontend_site_url` | [Android APK](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/android/app.apk) | [Desktop Installer](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/desktop/installer.exe)
 
 ## Documentation
 
@@ -136,12 +136,12 @@ The x64 installer is generated in `clients\desktop\release\`. It is currently un
 
 ## QA Platform Deployments
 
-The QA workflow publishes the web app to `foraf-date-qa`. After the backend is healthy, it builds the Android APK and Windows installer against the live QA API. Terraform runs from `terraform/environments/qa/modules/clients/downloads` to publish and verify the two S3 downloads. For manual publication with prebuilt files, use `.\terraform\environments\qa\scripts\publish-frontend.ps1`. See the [Terraform layout and deployment guide](terraform/README.md#directory-structure).
+The QA workflow stores the web build in a private S3 artifact bucket and serves it from Nginx behind the internal ALB and HTTPS API Gateway. The public `foraf-date-qa` bucket is used only for Android and Windows downloads. After the backend is healthy, the workflow builds the native clients against the QA API and publishes their downloads. For manual publication with prebuilt files, use `.\terraform\environments\qa\scripts\publish-frontend.ps1`. See the [Terraform layout and deployment guide](terraform/README.md#frontend-and-downloads).
 
 ### Web Application (React PWA)
-- **URL:** [http://foraf-date-qa.s3-website-us-east-1.amazonaws.com](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com)
-- **Status:** HTTPS web client and same-origin API through CloudFront. S3 supplies the static assets.
-- **Note:** The SPA calls QA API Gateway over HTTPS across origins; do not enter real credentials
+- **URL:** Read `frontend_site_url` from Terraform output after deployment.
+- **Status:** HTTPS web client and same-origin API through API Gateway and the private ALB. Nginx serves the SPA; S3 stores its private build artifact.
+- **Note:** The web client uses the API Gateway `/qa/` base path so browser cookies and API requests share one origin.
 
 ### Android Application (Capacitor)
 - **APK Download:** [https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/android/app.apk](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/android/app.apk)
@@ -496,7 +496,7 @@ docker compose ps
 
 For a clean-slate verification, run `docker compose down -v` first. The `web` service is published at `http://localhost:4173` (`WEB_PORT=4173` in `.env`); `ms-auth` stays on `8080` and PostgreSQL on `DB_PORT`. All three services should report healthy.
 
-Nginx serves the SPA and proxies `/api/patients` to MS-Patients and the other `/api/` requests to MS-Auth. Vite and Nginx preserve `Set-Cookie` and `Cookie`. In QA, CloudFront serves the S3 assets over HTTPS and forwards `/api/*` to API Gateway with API caching disabled. The ALB routes each API to its private service.
+Nginx serves the SPA and proxies `/api/patients` to MS-Patients and the other `/api/` requests to MS-Auth. Vite and Nginx preserve `Set-Cookie` and `Cookie`. In QA, API Gateway serves the frontend over HTTPS through the internal ALB; Nginx is the ALB default target, while the API-specific ALB rules continue forwarding to their private services.
 
 Verification commands:
 
@@ -519,7 +519,7 @@ All SPA routes (`/`, `/iniciar-sesion`, `/registro`, `/bienvenida` and unknown p
 
 ### Mobile clients
 
-The React client is also installable as a PWA: `clients/web/public/manifest.webmanifest`, the icons in `clients/web/public/icons/` and `clients/web/public/sw.js` enable `Install app` on Chrome Android and `Add to Home Screen` on Safari iOS. The service worker precaches the app shell and excludes `/api/` from caching.
+The React client is also installable as a PWA: `clients/web/public/manifest.webmanifest`, the icons in `clients/web/public/icons/` and `clients/web/public/sw.js` enable `Install app` on Chrome Android and `Add to Home Screen` on Safari iOS. The service worker precaches the app shell and excludes the configured base path's `/api/` routes from caching.
 
 Use the same origin for the PWA and both API paths. In QA, open `frontend_site_url` from Terraform. It provides HTTPS and supports the service worker. Use the API Gateway URL for native packages.
 
@@ -553,7 +553,7 @@ To build the APK against a hosted web URL instead of the local one:
 .\scripts\start-mobile.ps1 -AppUrl https://app.tudominio.com
 ```
 
-To generate a QR for a publicly reachable APK, pass its S3 website URL after the frontend has been published:
+To generate a QR for the publicly reachable APK, pass its S3 download URL after the download has been published:
 
 ```powershell
 $apkUrl = terraform -chdir=terraform/environments/qa output -raw frontend_android_download_url
@@ -1056,7 +1056,7 @@ The `MS-Auth load test` GitHub Actions workflow runs after a successful GitHub d
 ### Session cookies in local and QA
 
 - **Local:** copy `.env.example` to `.env`. Keep `AUTH_COOKIE_SECURE=false` for HTTP development and use the same host name for both APIs. Compose sets `PATIENTS_AUTH_BASE_URL=http://ms-auth:8080`. When running the JVMs directly, the default is `http://localhost:8080`.
-- **QA deployment:** Auth uses `Secure` cookies. The web uses the CloudFront site origin for both API paths. Android and Electron use the HTTPS gateway URL and their native cookie stores. Keep any credentialed browser CORS origins explicit. Auth's `/internal/auth/patient-session` endpoint is reached by Patients over the private network, outside the public API routes.
+- **QA deployment:** Auth uses `Secure` cookies. The web uses the API Gateway stage origin for both API paths. Android and Electron use the HTTPS gateway URL and their native cookie stores. Keep any credentialed browser CORS origins explicit. Auth's `/internal/auth/patient-session` endpoint is reached by Patients over the private network, outside the public API routes.
 - **Contract:** login returns identity data and sets a host-only `HttpOnly` cookie. The cookie path is `/` so it also works when the QA gateway adds its stage prefix. `SameSite=Lax` is the default. Cookie-based writes and login require `X-Session-Request: 1`. The clients restore identity from `/me`; JavaScript storage holds no JWT.
 - **Checks:** the promotion runs UT, FT, E2E and k6. After deployment, CI runs `tests/smoke/session_cookies.py` against the HTTPS site, verifying access to both APIs, cookie clearing and HTTP 401 on replay. To reproduce over a running local Vite proxy, run `python tests/smoke/session_cookies.py http://localhost:5173`. Validate login, reopen and logout in the packaged APK and Electron against QA.
 - **Load tests:** k6 reads the login cookie and sends that cookie for each synthetic patient. The isolated load environment still uses the no-email sink.

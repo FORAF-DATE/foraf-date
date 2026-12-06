@@ -11,37 +11,38 @@ The QA environment is defined in `environments/qa/`. It creates:
 | **VPC** | Single VPC in `us-east-1` with public and private subnets |
 | **RDS** | Two PostgreSQL 16.16 instances for `ms_auth` and `ms_patients` |
 | **ECR** | Two Docker registries for backend service images |
-| **EC2** | Private instances for backend services (when enabled) |
-| **ALB** | Internal Application Load Balancer with path-based routing |
-| **API Gateway** | REST API with VPC Link V2 |
+| **EC2** | Private backend instances and a Nginx frontend instance (when published) |
+| **ALB** | Internal Application Load Balancer with API routing and a frontend default target |
+| **API Gateway** | HTTPS REST API with VPC Link V2 for the frontend and APIs |
 | **WAF** | Web Application Firewall |
-| **S3** | Static website for QA frontend and downloads |
+| **S3** | Private versioned frontend artifacts and public native-client downloads |
 
 The application subnets are named `foraf-date-qa-private-app-subnet-1` and `foraf-date-qa-private-app-subnet-2`. Their route table has no internet route. RDS manages the master passwords in AWS Secrets Manager.
 
-The regional API Gateway REST API serves HTTPS at stage `qa` and forwards `/api/*` through VPC Link V2 to the internal ALB. The load balancer listens on private HTTP port `80` and routes by path: `/api/patients*` to `ms-patients` on `8081` and `/api/auth*` to `ms-auth` on `8080`. Any other path returns `404`. This matches the same-origin `/api/auth` and `/api/patients` paths used by the local web proxy. The S3-hosted QA SPA and local Capacitor clients call API Gateway cross-origin, so both services allow their configured origins through CORS.
+The regional API Gateway REST API serves HTTPS at stage `qa` and forwards the root and SPA paths through VPC Link V2 to the internal ALB. Its `/api/{proxy+}` route remains dedicated to backend APIs. The ALB listens on private HTTP port `80`, routes `/api/patients*` to `ms-patients` on `8081` and `/api/auth*` to `ms-auth` on `8080`, and sends other paths to Nginx. Nginx serves the SPA from a versioned artifact in a private S3 bucket. The web build uses `/qa/` as its base path, keeping browser pages, API requests, cookies, and the service worker on the API Gateway origin. Native clients use the HTTPS API Gateway URL and configured CORS.
 
 ## Frontend and Downloads
 
 The frontend module (`modules/clients/frontend/`) configures:
-- **S3 static website** bucket (`foraf-date-qa`)
-- **Download section** for Android APK and Desktop installer
-- **Automatic publishing** during `terraform apply` (when backend is deployed)
+- **Private versioned artifact bucket** for the Vite build, readable by the EC2 instance profile
+- **Public download bucket** (`foraf-date-qa`) for the Android APK and Desktop installer only
+- **Automatic build and publishing** during `terraform apply` (when backend is deployed)
 
-The bucket name defaults to `foraf-date-qa` (`frontend_bucket_name`). The account SCP denies `s3:GetBucketObjectLockConfiguration`, so the module does not use `aws_s3_bucket`. A `terraform_data` resource creates the bucket with the AWS CLI, and a destroy-time provisioner empties and deletes it during `terraform destroy`. Terraform manages the website configuration, encryption, ownership controls, public-access settings, and read policy.
+The public download bucket defaults to `foraf-date-qa` (`frontend_bucket_name`). The private artifact bucket is named `foraf-date-qa-web-artifacts-<AWS_ACCOUNT_ID>`. The account SCP denies `s3:GetBucketObjectLockConfiguration`, so the module creates both buckets with the AWS CLI rather than `aws_s3_bucket`. A destroy-time provisioner empties and deletes them during `terraform destroy`. Terraform manages encryption and access policies; only `/downloads/*` is publicly readable in the download bucket. The private bucket grants the EC2 instance role access only to versioned web artifacts.
 
 ### Publishing during apply
 
 The module publishes during `terraform apply` when `backend_image_tags` is configured:
 
-1. Builds SPA with QA API URLs
-2. Syncs SPA to S3 bucket
-3. Uploads Android APK to `/downloads/android/app.apk`
-4. Uploads Windows installer to `/downloads/desktop/installer.exe`
+1. Builds SPA with `/qa/` and same-origin QA API paths
+2. Uploads the versioned build to the private S3 artifact bucket
+3. Starts or replaces the private Nginx instance, which downloads the artifact through the S3 VPC endpoint
+4. Uploads Android APK to `/downloads/android/app.apk`
+5. Uploads Windows installer to `/downloads/desktop/installer.exe`
 
-The APK and installer are required. If either file is missing, the apply fails with build commands. Build them before publishing (see [README](../README.md#build-client-applications-locally)); set both VITE API variables and clear `CAPACITOR_SERVER_URL` before building the APK so it points at the deployed API Gateway URL.
+The APK and installer are required when native downloads are enabled. If either file is missing, the apply fails with build commands. Build them before publishing (see [README](../README.md#build-client-applications-locally)); set both VITE API variables and clear `CAPACITOR_SERVER_URL` before building the APK so it points at the deployed API Gateway URL.
 
-Set `frontend_upload_enabled = false` to create the bucket and configure the site without publishing. The bucket is still created and destroyed with the environment.
+Set `frontend_upload_enabled = false` to create the buckets without publishing the web build or starting the frontend instance.
 
 ### QA URLs
 
@@ -54,22 +55,19 @@ terraform -chdir=terraform/environments/qa output -raw api_base_url
 ```
 
 **Notes:**
-- S3 website endpoints use HTTP only (not suitable for production)
-- Do not upload secrets or private files to the bucket
-- CORS origins are configured in `backend.auto.tfvars`
+- `frontend_site_url` is the HTTPS API Gateway stage URL, not an S3 website endpoint.
+- Do not upload secrets or private files to the artifact bucket.
+- CORS origins for native clients are configured in `backend.auto.tfvars`.
 
 ### Manual publish
 
-If you prefer to publish only the SPA manually, the equivalent is:
+Publishing the SPA requires both uploading its artifact and replacing the Nginx instance so it loads the new version. Run the deployment script instead of syncing files directly:
 
 ```powershell
-$env:VITE_API_BASE_URL = (terraform -chdir=terraform/environments/qa output -raw api_base_url) + "/api/auth"
-$env:VITE_PATIENTS_API_BASE_URL = (terraform -chdir=terraform/environments/qa output -raw api_base_url) + "/api/patients"
-npm --prefix .\clients\web run build
-aws s3 sync .\clients\web\dist "s3://foraf-date-qa/" --delete --exclude "downloads/*" --cache-control "no-cache" --region us-east-1
+.\terraform\environments\qa\scripts\publish-frontend.ps1
 ```
 
-This sync preserves the existing `downloads/` objects but does not upload a new APK or installer. `publish-frontend.ps1` wraps `terraform apply`, verifies that both artifacts exist, and prints the URLs above. It does not build the APK/EXE. There is no CDN cache to invalidate. Use a signed release APK for distribution; the current `app-debug.apk` is for QA. The Windows installer is unsigned.
+`publish-frontend.ps1` wraps `terraform apply`, verifies that both native artifacts exist, and prints the URLs above. It does not build the APK/EXE. Use a signed release APK for distribution; the current `app-debug.apk` is for QA. The Windows installer is unsigned.
 
 To create a QR code that downloads the published APK:
 
@@ -77,8 +75,6 @@ To create a QR code that downloads the published APK:
 $apkUrl = terraform -chdir=terraform/environments/qa output -raw frontend_android_download_url
 .\scripts\start-mobile.ps1 -ApkUrl $apkUrl -NoOpen
 ```
-
-The website's `index.html` is configured as the S3 error document for client-side routes; S3 may return an HTTP `404` status for a route while serving that page. Direct S3 website URLs use HTTP, and there is no API path routing.
 
 ## Directory structure
 
@@ -94,7 +90,7 @@ terraform/
         │   ├── network/
         │   ├── n8n/
         │   └── clients/
-        │       ├── frontend/    # S3 website and manual publishing
+        │   ├── frontend/    # Private frontend artifact and public downloads
         │       └── downloads/   # Terraform root for the CI-published APK and installer
         └── scripts/              # Local deployment, publishing, and teardown commands
 ```
