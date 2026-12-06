@@ -44,6 +44,8 @@ The APK and installer are required when native downloads are enabled. If either 
 
 Set `frontend_upload_enabled = false` to create the buckets without publishing the web build or starting the frontend instance.
 
+This boolean is also the plan-time switch for creating the Nginx security group, instance, and target group. The versioned S3 artifact prefix is computed during apply, so it is passed to Nginx as configuration and must not be used to decide Terraform resource counts.
+
 ### QA URLs
 
 ```powershell
@@ -163,7 +165,7 @@ If the query returns no options, verify a compatible class and pass `"-var=db_in
 terraform plan "-out=qa.tfplan"
 ```
 
-With empty state and backend compute disabled, the first plan should add the VPC, four subnets, two ECR repositories, two RDS instances with `publicly_accessible = false`, and the frontend bucket/website configuration. `start.sh` ignores configured image tags during this bootstrap; a manual plan with `backend.auto.tfvars` must override `backend_image_tags`, `backend_image_tag`, and `n8n_enabled`. If QA already contains the original VPC and RDS resources in Terraform state, verify that the plan adds the missing resources without replacing the existing ones. If the plan matches, apply the saved plan.
+With empty state and backend compute disabled, the first plan should add the VPC, four subnets, two ECR repositories, two RDS instances with `publicly_accessible = false`, and the frontend artifact and download buckets. The web artifact bucket is private; no S3 website endpoint is created. `start.sh` ignores configured image tags during this bootstrap; a manual plan with `backend.auto.tfvars` must override `backend_image_tags`, `backend_image_tag`, and `n8n_enabled`. If QA already contains the original VPC and RDS resources in Terraform state, verify that the plan adds the missing resources without replacing the existing ones. If the plan matches, apply the saved plan.
 
 ```powershell
 terraform apply "qa.tfplan"
