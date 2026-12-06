@@ -5,6 +5,7 @@ region='${region}'
 private_ip='${private_ip}'
 runtime_secret_arn='${runtime_secret_arn}'
 credentials_version='${credentials_version}'
+welcome_whatsapp_enabled='${welcome_whatsapp_enabled}'
 state_dir='/opt/${name}/n8n'
 
 retry() {
@@ -26,6 +27,11 @@ runtime_secret=$(retry aws secretsmanager get-secret-value --region "$region" \
 gmail_sender_email=$(jq -er '.gmail_sender_email' <<< "$runtime_secret")
 gmail_app_password=$(jq -er '.gmail_app_password' <<< "$runtime_secret")
 webhook_token=$(jq -er '.patients_webhook_token' <<< "$runtime_secret")
+if [[ "$welcome_whatsapp_enabled" == 'true' ]]; then
+    whatsapp_access_token=$(jq -er '.whatsapp_access_token | select(type == "string" and test("[^[:space:]]"))' <<< "$runtime_secret")
+else
+    whatsapp_access_token=''
+fi
 unset runtime_secret
 
 install -d -m 0750 "$state_dir/data" "$state_dir/import"
@@ -51,8 +57,15 @@ TZ=America/Guayaquil
 PATIENTS_WEBHOOK_TOKEN=$webhook_token
 GMAIL_SENDER_EMAIL=$gmail_sender_email
 GMAIL_APP_PASSWORD=$gmail_app_password
+WELCOME_WHATSAPP_ENABLED=$welcome_whatsapp_enabled
+WHATSAPP_ACCESS_TOKEN=$whatsapp_access_token
+WHATSAPP_PHONE_NUMBER_ID=${whatsapp_phone_number_id}
+WHATSAPP_GRAPH_API_VERSION=${whatsapp_graph_api_version}
+WHATSAPP_TEMPLATE_NAME=${whatsapp_template_name}
+WHATSAPP_TEMPLATE_LANGUAGE=${whatsapp_template_language}
+WHATSAPP_TEST_RECIPIENT=${whatsapp_test_recipient}
 EOF
-unset gmail_sender_email gmail_app_password webhook_token
+unset gmail_sender_email gmail_app_password webhook_token whatsapp_access_token
 
 docker run --detach --restart unless-stopped --name n8n \
     --env-file "$work_dir/env" \

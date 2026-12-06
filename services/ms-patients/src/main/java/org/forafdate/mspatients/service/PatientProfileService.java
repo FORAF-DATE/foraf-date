@@ -83,7 +83,7 @@ public class PatientProfileService {
     }
 
     private static String normalizeMobileNumber(String mobileNumber) {
-        return "+593" + mobileNumber.substring(1);
+        return mobileNumber.startsWith("+593") ? mobileNumber : "+593" + mobileNumber.substring(1);
     }
 
     private static ProfileRequestException profileNotFound() {

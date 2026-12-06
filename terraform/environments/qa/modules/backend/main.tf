@@ -72,6 +72,7 @@ resource "aws_instance" "backend" {
     auth_cors_allowed_origins     = join(",", var.auth_cors_allowed_origins)
     patients_cors_allowed_origins = join(",", var.patients_cors_allowed_origins)
     webhook_enabled               = each.key == "ms-patients" && var.webhook_enabled
+    welcome_whatsapp_enabled      = each.key == "ms-patients" && var.welcome_whatsapp_enabled
     webhook_url                   = each.key == "ms-patients" ? var.webhook_url : ""
     webhook_runtime_secret_arn    = each.key == "ms-patients" ? var.webhook_runtime_secret_arn : ""
     webhook_secret_version        = each.key == "ms-patients" ? var.webhook_secret_version : 0

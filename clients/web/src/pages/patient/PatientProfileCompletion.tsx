@@ -11,7 +11,7 @@ const fields = [
   { name: 'fullName', label: 'Nombre completo', required: true, requiredMessage: 'Ingresa tu nombre completo.', invalid: 'Ingresa un nombre válido.', inputMode: 'text' },
   { name: 'identificationNumber', label: 'Cédula', required: true, requiredMessage: 'Ingresa tu cédula.', invalid: 'Ingresa una cédula ecuatoriana válida.', inputMode: 'numeric' },
   { name: 'birthDate', label: 'Fecha de nacimiento', required: true, requiredMessage: 'Ingresa tu fecha de nacimiento.', invalid: 'Ingresa una fecha válida hasta hoy en formato DD/MM/AAAA.', inputMode: 'text', placeholder: 'DD/MM/AAAA' },
-  { name: 'mobileNumber', label: 'Celular / WhatsApp', required: true, requiredMessage: 'Ingresa tu número de celular.', invalid: 'El celular debe tener 10 dígitos y empezar por 09.', inputMode: 'numeric', placeholder: '09XXXXXXXX' },
+  { name: 'mobileNumber', label: 'Celular / WhatsApp', required: true, requiredMessage: 'Ingresa tu número de celular.', invalid: 'Ingresa un celular ecuatoriano con formato 09XXXXXXXX o +5939XXXXXXXX.', inputMode: 'tel', placeholder: '09XXXXXXXX o +5939XXXXXXXX' },
   { name: 'contactEmail', label: 'Correo de contacto', requiredOnCreate: true, requiredMessage: 'Ingresa tu correo de contacto.', invalid: 'Ingresa un correo de Gmail válido (@gmail.com).', inputMode: 'email', placeholder: 'ejemplo@gmail.com' },
   { name: 'address', label: 'Dirección domiciliaria', requiredMessage: 'Ingresa tu dirección.', invalid: 'Revisa la dirección.', inputMode: 'text' },
 ] as const
@@ -113,7 +113,7 @@ export default function PatientProfileCompletion({ open, onOpenChange, onSession
       fullName: !/^[\p{L}\p{M} '’\p{Pd}]+$/u.test(clean.fullName),
       identificationNumber: !/^\d{10}$/.test(clean.identificationNumber),
       birthDate: !birthDate,
-      mobileNumber: !/^09\d{8}$/.test(clean.mobileNumber),
+      mobileNumber: !/^(?:0|[+]593)9[0-9]{8}$/.test(clean.mobileNumber),
       contactEmail: Boolean(clean.contactEmail && !/^[^\s@]+@gmail\.com$/i.test(clean.contactEmail)),
     }
     const formFields = profile === 'present' ? editableFields : fields
