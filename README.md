@@ -140,6 +140,7 @@ The QA workflow stores the web build in a private S3 artifact bucket and serves 
 
 ### Web Application (React PWA)
 - **URL:** Read `frontend_site_url` from Terraform output after deployment.
+- **QA Login URL:** [https://eg20ssmul5.execute-api.us-east-1.amazonaws.com/qa/iniciar-sesion](https://eg20ssmul5.execute-api.us-east-1.amazonaws.com/qa/iniciar-sesion)
 - **Status:** HTTPS web client and same-origin API through API Gateway and the private ALB. Nginx serves the SPA; S3 stores its private build artifact.
 - **Note:** The web client uses the API Gateway `/qa/` base path so browser cookies and API requests share one origin.
 
@@ -1114,3 +1115,22 @@ API acceptance. Check the recipient's WhatsApp to confirm delivery. The outbox
 status tracks n8n's acknowledgment of the incoming webhook. A send failure can
 be inspected in the WhatsApp node's error output and leaves the email branch
 available. The existing outbox retries cover delivery to n8n.
+
+### QA WhatsApp deployment configuration
+
+In the GitHub `QA` environment, add `WHATSAPP_ACCESS_TOKEN` as a secret using a
+Meta System User token. Add these environment variables:
+
+- `N8N_ENABLED=true`
+- `WELCOME_WHATSAPP_ENABLED=true` only after the approved Meta template is ready
+- `WHATSAPP_PHONE_NUMBER_ID`
+- `WHATSAPP_GRAPH_API_VERSION`
+- `WHATSAPP_TEMPLATE_NAME`
+- `WHATSAPP_TEMPLATE_LANGUAGE`
+- `WHATSAPP_TEST_RECIPIENT` (required by the current QA recipient restriction;
+  use digits with Ecuador's country code, such as `5939XXXXXXXX`)
+
+The QA deploy workflow passes these settings to Terraform. Terraform stores the
+access token in the n8n runtime secret in AWS Secrets Manager; the n8n bootstrap
+reads it at startup instead of embedding it in EC2 user data. Keep
+`WELCOME_WHATSAPP_ENABLED=false` until the template is approved.

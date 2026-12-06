@@ -69,6 +69,13 @@ module "n8n" {
   ms_patients_security_group_id = module.network.application_security_group_ids["ms-patients"]
   gmail_sender_email            = var.n8n_gmail_sender_email
   gmail_app_password            = var.n8n_gmail_app_password
+  welcome_whatsapp_enabled      = var.welcome_whatsapp_enabled
+  whatsapp_access_token         = var.whatsapp_access_token
+  whatsapp_phone_number_id      = var.whatsapp_phone_number_id
+  whatsapp_graph_api_version    = var.whatsapp_graph_api_version
+  whatsapp_template_name        = var.whatsapp_template_name
+  whatsapp_template_language    = var.whatsapp_template_language
+  whatsapp_test_recipient       = var.whatsapp_test_recipient
   credentials_version           = var.n8n_credentials_version
 
   depends_on = [module.network]
@@ -96,6 +103,7 @@ module "backend" {
   instance_profile_name         = var.backend_instance_profile_name
   jwt                           = var.jwt
   webhook_enabled               = var.n8n_enabled
+  welcome_whatsapp_enabled      = var.welcome_whatsapp_enabled
   webhook_url                   = var.n8n_enabled ? module.n8n[0].webhook_url : ""
   webhook_runtime_secret_arn    = var.n8n_enabled ? module.n8n[0].runtime_secret_arn : ""
   webhook_secret_version        = var.n8n_enabled ? var.n8n_credentials_version : 0
