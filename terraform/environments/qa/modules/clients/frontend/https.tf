@@ -1,6 +1,5 @@
-data "aws_cloudfront_cache_policy" "disabled" {
-  count = var.upload_frontend ? 1 : 0
-  name  = "Managed-CachingDisabled"
+locals {
+  caching_disabled_policy_id = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
 }
 
 resource "aws_cloudfront_origin_request_policy" "session_api" {
@@ -76,7 +75,7 @@ resource "aws_cloudfront_distribution" "site" {
     viewer_protocol_policy = "redirect-to-https"
     allowed_methods        = ["GET", "HEAD"]
     cached_methods         = ["GET", "HEAD"]
-    cache_policy_id        = data.aws_cloudfront_cache_policy.disabled[0].id
+    cache_policy_id        = local.caching_disabled_policy_id
 
     function_association {
       event_type   = "viewer-request"
@@ -90,7 +89,7 @@ resource "aws_cloudfront_distribution" "site" {
     viewer_protocol_policy   = "https-only"
     allowed_methods          = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
     cached_methods           = ["GET", "HEAD"]
-    cache_policy_id          = data.aws_cloudfront_cache_policy.disabled[0].id
+    cache_policy_id          = local.caching_disabled_policy_id
     origin_request_policy_id = aws_cloudfront_origin_request_policy.session_api[0].id
   }
 
