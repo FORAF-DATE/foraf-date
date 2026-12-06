@@ -2,6 +2,10 @@ output "api_base_url" {
   value = aws_api_gateway_stage.qa.invoke_url
 }
 
+output "api_origin" {
+  value = "https://${aws_api_gateway_rest_api.qa.id}.execute-api.${var.aws_region}.amazonaws.com"
+}
+
 output "alb_arn" {
   value = aws_lb.alb.arn
 }
