@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CONNECTION_ERROR_MESSAGE } from '../src/services/staffApi'
-import { STAFF_SESSION_KEY } from '../src/services/session'
 import { AppRoutes } from '../src/routes/AppRoutes'
 
 const fetchMock = vi.fn()
@@ -36,7 +35,7 @@ async function fillSignInForm(
 
 describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    fetchMock.mockReset()
     vi.stubGlobal('fetch', fetchMock)
     sessionStorage.clear()
   })
@@ -78,9 +77,9 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
   })
 
   it('inicia sesión como Administrador y muestra la pantalla Administración', async () => {
-    fetchMock.mockResolvedValueOnce(
+    fetchMock.mockResolvedValue(
       apiResponse(200, {
-        token: 'admin-opaque-token',
+
         name: 'Lucía Torres',
         username: 'lucia.torres',
         role: 'ADMINISTRATOR',
@@ -98,16 +97,13 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
     expect(screen.getByTestId('staff-username')).toHaveTextContent('lucia.torres')
     expect(screen.getByTestId('staff-role')).toHaveTextContent('ROL · Administrador')
 
-    const stored = JSON.parse(sessionStorage.getItem(STAFF_SESSION_KEY) || '{}')
-    expect(stored.token).toBe('admin-opaque-token')
-    expect(stored.username).toBe('lucia.torres')
-    expect(stored.role).toBe('ADMINISTRATOR')
+    expect(sessionStorage.getItem('foraf-date.staff.session')).toBeNull()
   })
 
   it('inicia sesión como Recepcionista y muestra la pantalla Recepción', async () => {
-    fetchMock.mockResolvedValueOnce(
+    fetchMock.mockResolvedValue(
       apiResponse(200, {
-        token: 'recep-opaque-token',
+
         name: 'Elena Ruiz',
         username: 'elena.ruiz',
         role: 'RECEPTIONIST',
@@ -127,9 +123,9 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
   })
 
   it('inicia sesión como Oftalmólogo y muestra la pantalla Especialista', async () => {
-    fetchMock.mockResolvedValueOnce(
+    fetchMock.mockResolvedValue(
       apiResponse(200, {
-        token: 'ophth-opaque-token',
+
         name: 'Diego León',
         username: 'diego.leon',
         role: 'OPHTHALMOLOGIST',
@@ -160,7 +156,7 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
       await screen.findByText('El usuario o la contraseña no son correctos.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Acceso del personal' })).toBeInTheDocument()
-    expect(sessionStorage.getItem(STAFF_SESSION_KEY)).toBeNull()
+    expect(sessionStorage.getItem('foraf-date.staff.session')).toBeNull()
   })
 
   it('rechaza cuenta inactiva y muestra mensaje de activación', async () => {
@@ -173,7 +169,7 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
 
     expect(await screen.findByText('Activa tu cuenta para continuar.')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Acceso del personal' })).toBeInTheDocument()
-    expect(sessionStorage.getItem(STAFF_SESSION_KEY)).toBeNull()
+    expect(sessionStorage.getItem('foraf-date.staff.session')).toBeNull()
   })
 
   it('rechaza cuenta sin acceso a Electron / deshabilitada', async () => {
@@ -188,7 +184,7 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
       await screen.findByText('Esta cuenta no está habilitada para acceder al escritorio.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Acceso del personal' })).toBeInTheDocument()
-    expect(sessionStorage.getItem(STAFF_SESSION_KEY)).toBeNull()
+    expect(sessionStorage.getItem('foraf-date.staff.session')).toBeNull()
   })
 
   it('rechaza cuentas de paciente con mensaje de escritorio', async () => {
@@ -203,14 +199,14 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
       await screen.findByText('Esta cuenta no está habilitada para acceder al escritorio.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Acceso del personal' })).toBeInTheDocument()
-    expect(sessionStorage.getItem(STAFF_SESSION_KEY)).toBeNull()
+    expect(sessionStorage.getItem('foraf-date.staff.session')).toBeNull()
   })
 
   it('reintenta tras fallo de conexión conservando el usuario ingresado', async () => {
     fetchMock.mockRejectedValueOnce(new Error('Connection failure'))
-    fetchMock.mockResolvedValueOnce(
+    fetchMock.mockResolvedValue(
       apiResponse(200, {
-        token: 'reconnected-token',
+
         name: 'Elena Ruiz',
         username: 'elena.ruiz',
         role: 'RECEPTIONIST',

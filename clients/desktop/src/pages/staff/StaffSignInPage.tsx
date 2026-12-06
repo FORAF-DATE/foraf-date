@@ -8,7 +8,6 @@ import {
   CONNECTION_ERROR_MESSAGE,
   signInStaff,
 } from '../../services/staffApi'
-import { setStaffSession } from '../../services/session'
 import type { StaffSignInField } from '../../types/staff'
 
 type SignInValues = Record<StaffSignInField, string>
@@ -92,13 +91,7 @@ export default function StaffSignInPage() {
     setFormError(null)
 
     try {
-      const response = await signInStaff(values)
-      setStaffSession({
-        token: response.token,
-        name: response.name,
-        username: response.username,
-        role: response.role,
-      })
+      await signInStaff(values)
       navigate('/panel', { replace: true })
     } catch (error) {
       if (error instanceof ApiRequestError) {

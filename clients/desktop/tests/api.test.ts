@@ -3,15 +3,10 @@ import {
   ApiConnectionError,
   ApiRequestError,
   getApiBaseUrl,
+  getCurrentStaff,
   signInStaff,
   signOut,
 } from '../src/services/staffApi'
-import {
-  clearStaffSession,
-  getStaffSession,
-  setStaffSession,
-  STAFF_SESSION_KEY,
-} from '../src/services/session'
 
 const fetchMock = vi.fn()
 
@@ -47,7 +42,7 @@ describe('API y Manejo de Sesión de Personal', () => {
     it('retorna los datos del funcionario en status 200', async () => {
       fetchMock.mockResolvedValueOnce(
         apiResponse(200, {
-          token: 'test-token',
+
           name: 'Ana Ruiz',
           username: 'admin.test',
           role: 'ADMINISTRATOR',
@@ -60,7 +55,7 @@ describe('API y Manejo de Sesión de Personal', () => {
       })
 
       expect(result).toEqual({
-        token: 'test-token',
+
         name: 'Ana Ruiz',
         username: 'admin.test',
         role: 'ADMINISTRATOR',
@@ -89,43 +84,33 @@ describe('API y Manejo de Sesión de Personal', () => {
   })
 
   describe('signOut', () => {
-    it('llama a /logout con el header Authorization y no lanza error en 204', async () => {
+    it('llama a /logout con credenciales y CSRF y no lanza error en 204', async () => {
       fetchMock.mockResolvedValueOnce(apiResponse(204, null))
 
-      await expect(signOut('my-token')).resolves.toBeUndefined()
+      await expect(signOut()).resolves.toBeUndefined()
       expect(fetchMock).toHaveBeenCalledWith(
         expect.stringContaining('/logout'),
         expect.objectContaining({
           method: 'POST',
-          headers: { Authorization: 'Bearer my-token' },
+          credentials: 'include',
+          headers: { 'X-Session-Request': '1' },
         }),
       )
     })
 
     it('lanza ApiRequestError cuando el servidor rechaza el logout', async () => {
-      fetchMock.mockResolvedValueOnce(apiResponse(401, { code: 'SESSION_INVALID' }))
+      fetchMock.mockResolvedValueOnce(apiResponse(503, { code: 'SERVER_ERROR' }))
 
-      await expect(signOut('invalid-token')).rejects.toThrow(ApiRequestError)
+      await expect(signOut()).rejects.toThrow(ApiRequestError)
     })
   })
 
-  describe('Gestión de sesión local', () => {
-    it('almacena, recupera y limpia la sesión de funcionario', () => {
-      expect(getStaffSession()).toBeNull()
-
-      const staffData = {
-        token: 'tok-1',
-        name: 'Mateo Silva',
-        username: 'ophthalmologist.test',
-        role: 'OPHTHALMOLOGIST',
-      }
-
-      setStaffSession(staffData)
-      expect(getStaffSession()).toEqual(staffData)
-
-      clearStaffSession()
-      expect(getStaffSession()).toBeNull()
-      expect(sessionStorage.getItem(STAFF_SESSION_KEY)).toBeNull()
-    })
+  it('recupera la identidad con el transporte de Electron', async () => {
+    const identity = { name: 'Mateo Silva', username: 'ophthalmologist.test', role: 'OPHTHALMOLOGIST' }
+    const request = vi.fn().mockResolvedValue({ status: 200, body: JSON.stringify(identity) })
+    vi.stubGlobal('staffSession', { request })
+    await expect(getCurrentStaff()).resolves.toEqual(identity)
+    expect(request).toHaveBeenCalledWith('me', undefined)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
