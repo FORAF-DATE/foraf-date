@@ -54,7 +54,7 @@ export default function (data) {
 
     if (__ITER === 0) {
         const payload = profilePayload(account.index, data.runId);
-        const response = httpPostProfile(account.token, payload);
+        const response = httpPostProfile(account.session, payload);
         const body = responseJson(response);
         const succeeded = response.status === 201 && body && body.welcomeStatus === 'PENDING';
         createDuration.add(response.timings.duration);
@@ -64,7 +64,7 @@ export default function (data) {
     }
 
     if (profileCreated) {
-        const read = http.get(`${config.patientsBaseUrl}/api/patients/me`, requestParams(account.token));
+        const read = http.get(`${config.patientsBaseUrl}/api/patients/me`, requestParams(account.session));
         const readBody = responseJson(read);
         const readSucceeded = read.status === 200 && readBody && readBody.identificationNumber;
         readDuration.add(read.timings.duration);
@@ -78,7 +78,7 @@ export default function (data) {
         const update = http.patch(
             `${config.patientsBaseUrl}/api/patients/me`,
             JSON.stringify(payload),
-            requestParams(account.token),
+            requestParams(account.session),
         );
         const updateBody = responseJson(update);
         const updateSucceeded = update.status === 200

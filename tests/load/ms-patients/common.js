@@ -118,13 +118,14 @@ export function profilePayload(index, runId) {
     };
 }
 
-export function requestParams(token) {
+export function requestParams(session) {
     return {
         headers: {
-            Authorization: `Bearer ${token}`,
+            'X-Session-Request': '1',
             'Content-Type': 'application/json',
             Accept: 'application/json',
         },
+        cookies: { foraf_session: { value: session, replace: true } },
         timeout: '30s',
     };
 }
@@ -141,7 +142,7 @@ export function preparePatients(count) {
                 password: config.password,
                 passwordConfirmation: config.password,
             }),
-            { headers: { 'Content-Type': 'application/json' }, timeout: '30s' },
+            { headers: { 'Content-Type': 'application/json', 'X-Session-Request': '1' }, timeout: '30s' },
         );
         if (registration.status !== 201 && registration.status !== 409) {
             throw new Error(`Patient account setup failed with HTTP ${registration.status}`);
@@ -150,19 +151,19 @@ export function preparePatients(count) {
         const login = http.post(
             `${config.authBaseUrl}/api/auth/patients/login`,
             JSON.stringify({ username, password: config.password }),
-            { headers: { 'Content-Type': 'application/json' }, timeout: '30s' },
+            { headers: { 'Content-Type': 'application/json', 'X-Session-Request': '1' }, timeout: '30s' },
         );
         if (login.status !== 200) {
             throw new Error(`Patient login setup failed with HTTP ${login.status}`);
         }
-        const loginBody = login.json();
-        if (!loginBody || typeof loginBody.token !== 'string' || !loginBody.token) {
-            throw new Error('Patient login setup returned no session token');
+        const session = login.cookies.foraf_session?.[0]?.value;
+        if (!session) {
+            throw new Error('Patient login setup returned no session cookie');
         }
 
         const existingProfile = http.get(
             `${config.patientsBaseUrl}/api/patients/me`,
-            requestParams(loginBody.token),
+            requestParams(session),
         );
         if (existingProfile.status === 200) {
             throw new Error('Generated account already has a profile; use a new PATIENTS_LOAD_RUN_ID');
@@ -170,7 +171,7 @@ export function preparePatients(count) {
         if (existingProfile.status !== 404) {
             throw new Error(`Patient profile preflight failed with HTTP ${existingProfile.status}`);
         }
-        accounts.push({ index, token: loginBody.token });
+        accounts.push({ index, session });
     }
     return { accounts, runId: config.runId };
 }

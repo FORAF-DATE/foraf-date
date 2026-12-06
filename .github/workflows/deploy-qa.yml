@@ -208,6 +208,7 @@ jobs:
               exit 1
             fi
           done
+          python3 ../../../tests/smoke/session_cookies.py "$site"
           printf 'QA website: %s\nQA API: %s\n' "$site" "$api_base_url" >> "$GITHUB_STEP_SUMMARY"
           {
             printf 'api_base_url=%s\n' "$api_base_url"

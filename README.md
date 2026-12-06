@@ -140,7 +140,7 @@ The QA workflow publishes the web app to `foraf-date-qa`. After the backend is h
 
 ### Web Application (React PWA)
 - **URL:** [http://foraf-date-qa.s3-website-us-east-1.amazonaws.com](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com)
-- **Status:** Public S3 static website, HTTP-only
+- **Status:** HTTPS web client and same-origin API through CloudFront. S3 supplies the static assets.
 - **Note:** The SPA calls QA API Gateway over HTTPS across origins; do not enter real credentials
 
 ### Android Application (Capacitor)
@@ -154,7 +154,7 @@ The QA workflow publishes the web app to `foraf-date-qa`. After the backend is h
 - **Filename:** FORAF-DATE-Desktop-Setup-0.1.0-x64.exe
 
 **Important Notes:**
-- All deployments are public and HTTP-only with no CloudFront
+- The QA web client and API are served over HTTPS.
 - The APK and desktop installer must exist before apply; the apply fails if either is missing
 - Do not enter real credentials in the QA environment
 - These are for visual QA testing only
@@ -364,7 +364,7 @@ If PostgreSQL becomes unavailable after startup, overall health and readiness re
 
 ### Patient session validation
 
-Call `GET http://localhost:8081/api/patients/me` with the patient's bearer JWT. MS-Patients validates the token locally with the MS-Auth public key: RS256 signature, issuer, audience, expiration, key id, and a `sub` that must be a UUID. It requires the `PATIENT` role and looks up the profile by that UUID, without calling MS-Auth per request. The response includes `mobileNumber` in local format (`09XXXXXXXX`).
+Call `GET http://localhost:8081/api/patients/me` with the session cookie. MS-Patients validates the RS256 signature and JWT claims, then checks the active session with MS-Auth over the private API. The response includes `mobileNumber` in local format (`09XXXXXXXX`).
 
 | Response | Meaning |
 |---|---|
@@ -373,13 +373,13 @@ Call `GET http://localhost:8081/api/patients/me` with the patient's bearer JWT. 
 | `403 FORBIDDEN` | Token belongs to a role without patient access |
 | `404 PROFILE_NOT_FOUND` | Valid patient token with no profile yet |
 
-Because validation is local, MS-Patients cannot see a logout or other revocation until the JWT expires. With the current 24-hour session lifetime, a revoked token can still be used against MS-Patients until its `exp`; MS-Auth rejects it immediately.
+MS-Auth is the source of truth for revocations. Both services reject a revoked JWT immediately with HTTP 401. If MS-Patients cannot confirm the session because Auth is unavailable, it returns `503 SESSION_UNAVAILABLE`.
 
 Run the Auth `PatientSignInIntegrationTest` and Patients `MsPatientsApplicationTest` with Maven and Docker for verification. They cover JWT claims, local rejection of invalid or expired JWTs, role restriction, and profile selection by account UUID.
 
 ### Create a patient profile
 
-Send `POST /api/patients` to MS-Patients with the patient's bearer token and `Content-Type: application/json`.
+Send `POST /api/patients` with the session cookie, `X-Session-Request: 1` and `Content-Type: application/json`.
 
 ```json
 {
@@ -405,7 +405,7 @@ The profile and its pending welcome event are written atomically. The event cont
 
 ### Edit the current patient profile
 
-Send `PATCH /api/patients/me` with the patient's bearer token and `Content-Type: application/json`. The only editable fields are `mobileNumber`, `contactEmail`, and `address`. Omitted fields keep their current values. Use `null` to clear the email or address.
+Send `PATCH /api/patients/me` with the session cookie, `X-Session-Request: 1` and `Content-Type: application/json`. The editable fields are `mobileNumber`, `contactEmail` and `address`. Omitted fields keep their values. Use `null` to clear email or address.
 
 ```json
 { "mobileNumber": "0981234567", "address": null }
@@ -423,7 +423,7 @@ A successful edit returns `200` with the same profile shape as `GET /api/patient
 
 ### Verify the containerized API
 
-Register and sign in a synthetic patient through MS-Auth on `localhost:8080` using the registration and sign-in requests below. Use the returned bearer token for the profile requests against `localhost:8081`. Start with a fresh test account and a synthetic cédula that is unused in that database.
+Register and sign in on `localhost:8080`, then use the same cookie jar for Patients on `localhost:8081`. Start with a fresh test account and unused synthetic identification number.
 
 | Request | Expected result |
 |---|---|
@@ -433,7 +433,7 @@ Register and sign in a synthetic patient through MS-Auth on `localhost:8080` usi
 | Reuse that cédula with a second account | `409 ID_ALREADY_USED` |
 | `GET /api/patients/me` and then `PATCH /api/patients/me` | `200` and the edited contact fields |
 | Submit a cédula change in PATCH | `403 READ_ONLY_FIELD` |
-| Reuse the token after `POST /api/auth/logout` | MS-Auth returns `401`; MS-Patients still accepts the JWT until `exp` |
+| Replay the cookie after `POST /api/auth/logout` | Both services return HTTP 401 before the JWT expires |
 
 ### Complete a profile in the patient app
 
@@ -455,7 +455,7 @@ The registration form validates the same rules as MS-Auth, shows field and form 
 
 `react-router-dom` redirects `/` to `/iniciar-sesion`, exposes `/registro` for registration, and protects `/bienvenida`.
 
-A successful sign-in stores the bearer JWT in `sessionStorage` and opens the private view, which calls `GET /api/auth/patients/me` with `Authorization: Bearer <token>` to display the username. Navigating to `/bienvenida` without a token redirects to sign-in; expired or invalid sessions show `Tu sesión expiró. Ingresa de nuevo.` or `No pudimos cargar tu cuenta. Inténtalo de nuevo.` and return to sign-in. `Cerrar sesión` revokes the token with `POST /api/auth/logout`; only a `2xx` response clears the local session and returns to sign-in. If the request fails, the client keeps the token and shows `No pudimos cerrar la sesión. Inténtalo de nuevo.`
+The server sets the session cookie and returns the username. The private view calls `GET /api/auth/patients/me` with credentials to restore the identity. Missing, invalid and expired sessions return to sign-in. Logout revokes the session and clears the cookie. If the server cannot be reached, the UI allows retrying logout.
 
 Sign-in errors use the MS-Auth codes: `INVALID_CREDENTIALS` → `El usuario o la contraseña no son correctos.`, `ACCOUNT_INACTIVE` → `Activa tu cuenta para continuar.`, and `ACCOUNT_DISABLED` → `Tu cuenta no está disponible. Contacta al soporte.`; connection failures show `No pudimos conectar con FORAF-DATE. Revisa tu conexión e inténtalo de nuevo.` with a `Reintentar` button. The welcome view follows the provided `vistas/03-bienvenida-paciente` layout but displays the username returned by MS-Auth instead of a display name, which the endpoint does not provide.
 
@@ -471,7 +471,7 @@ Sign-in errors use the MS-Auth codes: `INVALID_CREDENTIALS` → `El usuario o la
 
 ### Browser E2E flow (Playwright)
 
-`e2e/auth-journey.spec.ts` drives a real browser through the complete patient journey: `/` redirects to sign-in, registration creates a dedicated `e2e.<timestamp>` account, sign-in opens the protected view, `Cerrar sesión` revokes the token and clears `sessionStorage`, and both browser Back and direct navigation to `/bienvenida` return to sign-in. The test asserts the logout response is `204` and that no session token remains after sign-out.
+`e2e/auth-journey.spec.ts` exercises registration, login, cookie attributes, session restoration after reload, authenticated access to Patients, logout, replay rejection by both services and protected navigation.
 
 With MS-Auth running on port 8080, run everything from `clients/web`:
 
@@ -496,7 +496,7 @@ docker compose ps
 
 For a clean-slate verification, run `docker compose down -v` first. The `web` service is published at `http://localhost:4173` (`WEB_PORT=4173` in `.env`); `ms-auth` stays on `8080` and PostgreSQL on `DB_PORT`. All three services should report healthy.
 
-Nginx serves the SPA, proxies `/api/patients` to the configured Patients service, and proxies the remaining `/api/` requests to `http://ms-auth:8080`; same-origin requests work without CORS. It clears the `Origin` header before proxying; otherwise the Android WebView sends the LAN origin and Spring MVC rejects the request with `403`. `try_files $uri $uri/ /index.html` makes direct navigation and refreshes of `/iniciar-sesion`, `/registro` and `/bienvenida` load the React app; `ProtectedRoute` then redirects to sign-in when no valid token exists. Compose passes `VITE_API_BASE_URL` as a build arg and Vite bakes it into the bundle. S3 static website hosting does not proxy API calls and only provides HTTP. The `qa` frontend module serves the SPA and downloads and builds both `VITE_API_BASE_URL` and `VITE_PATIENTS_API_BASE_URL` from the HTTPS QA API Gateway endpoint. API Gateway forwards requests to the internal ALB, which routes `/api/auth*` and `/api/patients*` to the corresponding private services.
+Nginx serves the SPA and proxies `/api/patients` to MS-Patients and the other `/api/` requests to MS-Auth. Vite and Nginx preserve `Set-Cookie` and `Cookie`. In QA, CloudFront serves the S3 assets over HTTPS and forwards `/api/*` to API Gateway with API caching disabled. The ALB routes each API to its private service.
 
 Verification commands:
 
@@ -521,9 +521,9 @@ All SPA routes (`/`, `/iniciar-sesion`, `/registro`, `/bienvenida` and unknown p
 
 The React client is also installable as a PWA: `clients/web/public/manifest.webmanifest`, the icons in `clients/web/public/icons/` and `clients/web/public/sw.js` enable `Install app` on Chrome Android and `Add to Home Screen` on Safari iOS. The service worker precaches the app shell and excludes `/api/` from caching.
 
-A PWA keeps the same origin as the Nginx `/api/` proxy, so `VITE_API_BASE_URL=/api/auth` works without CORS. The S3 website endpoint is a separate origin from any API and only supports HTTP. A separate API therefore needs HTTPS and CORS; the auth client supports a configurable API URL through `VITE_API_BASE_URL`, and the patient-profile client uses `VITE_PATIENTS_API_BASE_URL` when set, falling back to same-origin `/api/patients`. S3 website HTTP also does not provide the secure context needed for PWA service-worker installation.
+Use the same origin for the PWA and both API paths. In QA, open `frontend_site_url` from Terraform. It provides HTTPS and supports the service worker. Use the API Gateway URL for native packages.
 
-The QR flow uses `clients/android/`, a Capacitor wrapper around that SPA. It owns the Capacitor config, scripts and dependencies, so `clients/web/` only contains the React client. Its `capacitor.config.ts` points `webDir` at `../web/dist` and keeps the native project in the same directory (`android.path: '.'`). It uses `applicationId` `org.forafdate.patient`, `minSdkVersion` 24 and `compileSdkVersion`/`targetSdkVersion` 36. For an APK that loads a hosted or local web server, set `CAPACITOR_SERVER_URL` before syncing; it will be a thin container and needs that server to remain reachable. For a standalone APK, leave the variable unset so Capacitor bundles the web assets. The standalone QA APK calls the HTTPS API Gateway endpoint. The app reuses the React registration, sign-in and sign-out views. The bearer JWT stays in `sessionStorage`, so a cold start returns to sign-in. Android Back follows the React Router stack: a router push returns to the previous view, and the initial screen exits the app through Capacitor.
+The Capacitor app in `clients/android/` bundles the Web/PWA assets. The Android emulator defaults to Auth at `http://10.0.2.2:8080` and Patients at `http://10.0.2.2:8081`. For a physical device, configure both API URLs with a reachable common host. The QA APK uses the HTTPS API Gateway URL for both services. Capacitor HTTP uses the Android cookie store.
 
 Run these from `clients/android`:
 
@@ -636,7 +636,7 @@ Internal staff accounts authenticate against `POST /api/auth/staff/login`. The s
 
 ### Handled scenarios & error states
 
-- **Successful Sign-In**: Upon valid credentials, MS-Auth returns `{ token, name, username, role }`. The session is stored in secure local session storage and the app navigates to the role home screen (`/panel`).
+- **Successful Sign-In**: MS-Auth returns `{ name, username, role }` and sets the session cookie. The panel calls `GET /api/auth/staff/me` to load the role and identity.
 - **Role Home Screen**: Displays `Sesión de personal activa.` and the staff info panel with `NOMBRE`, `USUARIO`, and `ROL · <Rol>`.
 - **Invalid Credentials (`INVALID_CREDENTIALS` 422)**: Displays `El usuario o la contraseña no son correctos.` and retains the user on the sign-in screen without establishing a session.
 - **Pending Activation (`ACCOUNT_INACTIVE` 403)**: Displays `Activa tu cuenta para continuar.`
@@ -646,10 +646,10 @@ Internal staff accounts authenticate against `POST /api/auth/staff/login`. The s
 
 ### Sign-out & workstation account switching
 
-- Clicking `Cerrar sesión` executes `POST /api/auth/logout` with `Authorization: Bearer <token>`.
+- Clicking `Cerrar sesión` sends credentialed `POST /api/auth/logout` and returns to sign-in after the session is invalidated.
 - Only a successful `2xx` response revokes the session in MS-Auth, clears the local storage session, and redirects to `/iniciar-sesion`.
 - If the revocation request fails, the local session is preserved and `No pudimos cerrar la sesión. Inténtalo de nuevo.` is displayed.
-- Direct navigation or attempt to access `/panel` without an active session is intercepted by `ProtectedRoute` and redirected to `/iniciar-sesion`.
+- Opening `/panel` without an active session redirects to `/iniciar-sesion`. The packaged Electron app uses its Chromium cookie store through the main process.
 - On shared clinical workstations, after signing out, a second staff member can immediately sign in with their own credentials and see their respective role home screen and account identity.
 
 | Script | Purpose |
@@ -863,18 +863,18 @@ curl -i -X POST http://localhost:8080/api/auth/patients/registration \
   -H "Content-Type: application/json" \
   -d '{"username":"docker.test","password":"Example password 42","passwordConfirmation":"Example password 42"}'
 
-curl -i -X POST http://localhost:8080/api/auth/patients/login \
+curl -i -X POST http://localhost:8080/api/auth/patients/login -c foraf.cookies -H "X-Session-Request: 1" \
   -H "Content-Type: application/json" \
   -d '{"username":"docker.test","password":"Example password 42"}'
 
 curl -i http://localhost:8080/api/auth/patients/me \
-  -H "Authorization: Bearer <jwt-token>"
+  -b foraf.cookies -H "X-Session-Request: 1"
 
-curl -i -X POST http://localhost:8080/api/auth/logout \
-  -H "Authorization: Bearer <jwt-token>"
+curl -i -X POST http://localhost:8080/api/auth/logout -c foraf.cookies \
+  -b foraf.cookies -H "X-Session-Request: 1"
 
 curl -i http://localhost:8080/api/auth/patients/me \
-  -H "Authorization: Bearer <jwt-token>"
+  -b foraf.cookies -H "X-Session-Request: 1"
 ```
 
 Expected statuses: `201`, `200`, `200`, `204`, and `401 SESSION_INVALID` for the final protected request.
@@ -917,7 +917,7 @@ Field errors use `code` and `field`:
 Sign in with an active patient account:
 
 ```bash
-curl -i -X POST http://localhost:8080/api/auth/patients/login \
+curl -i -X POST http://localhost:8080/api/auth/patients/login -c foraf.cookies -H "X-Session-Request: 1" \
   -H "Content-Type: application/json" \
   -d '{"username":"ana.vera","password":"Example password 42"}'
 ```
@@ -925,16 +925,16 @@ curl -i -X POST http://localhost:8080/api/auth/patients/login \
 `200 OK`:
 
 ```json
-{"token":"<jwt-token>","username":"ana.vera"}
+{"username":"ana.vera"}
 ```
 
-The response token is an RS256-signed JWT with a `kid` header identifying the signing key. Its `jti` claim is the session id, and its claims include `iss`, `aud`, `sub` (account id), `iat`, `exp`, `username` and `role`. Only the SHA-256 hexadecimal hash of the JWT is stored in `auth_sessions.token_hash`. MS-Auth validates the signature, issuer, audience and expiration, then checks the active session row by `jti`. Sessions expire after 24 hours by default (`auth.session.ttl-minutes=1440`).
+Login sets the RS256 JWT in the `foraf_session` cookie. The `kid` identifies the signing key and `jti` identifies the session. Auth stores only the SHA-256 token hash and checks the session row. Sessions expire after 24 hours by default.
 
 Protected request:
 
 ```bash
 curl -i http://localhost:8080/api/auth/patients/me \
-  -H "Authorization: Bearer <jwt-token>"
+  -b foraf.cookies -H "X-Session-Request: 1"
 ```
 
 `200 OK`:
@@ -960,7 +960,7 @@ curl -i http://localhost:8080/api/auth/patients/me \
 Internal staff accounts are created outside this endpoint; locally you can use the optional seed described below. Sign in from Electron with an active account:
 
 ```bash
-curl -i -X POST http://localhost:8080/api/auth/staff/login \
+curl -i -X POST http://localhost:8080/api/auth/staff/login -c foraf.cookies -H "X-Session-Request: 1" \
   -H "Content-Type: application/json" \
   -d '{"username":"lucia.torres","password":"Example password 42"}'
 ```
@@ -968,10 +968,10 @@ curl -i -X POST http://localhost:8080/api/auth/staff/login \
 `200 OK`:
 
 ```json
-{"token":"<jwt-token>","name":"Lucía Torres","username":"lucia.torres","role":"RECEPTIONIST"}
+{"name":"Lucía Torres","username":"lucia.torres","role":"RECEPTIONIST"}
 ```
 
-Supported roles are `ADMINISTRATOR`, `RECEPTIONIST` and `OPHTHALMOLOGIST`. A patient account using this route receives `403 ACCOUNT_TYPE_FORBIDDEN`. Reuse `POST /api/auth/logout` with the returned token to revoke the session.
+Supported roles are `ADMINISTRATOR`, `RECEPTIONIST` and `OPHTHALMOLOGIST`. A patient account using this route receives `403 ACCOUNT_TYPE_FORBIDDEN`. Reuse `POST /api/auth/logout` with the session cookie to revoke the session.
 
 | Status | code | field |
 |---|---|---|
@@ -1008,20 +1008,20 @@ To verify, start with a clean volume and sign in as `receptionist.test` using th
 ```bash
 docker compose down -v
 docker compose up --build -d
-curl -i -X POST http://localhost:8080/api/auth/staff/login \
+curl -i -X POST http://localhost:8080/api/auth/staff/login -c foraf.cookies -H "X-Session-Request: 1" \
   -H "Content-Type: application/json" \
   -d '{"username":"receptionist.test","password":"<local-password>"}'
 ```
 
-Expected: `200 OK` with a `token`, `name`, `username` and `role` for the seeded account.
+Expected: `200 OK` with a `Set-Cookie` header and `name`, `username` and `role` in the body.
 
 ### Sign-Out
 
-Revoke the presented token:
+Revoke the active session using the cookie jar:
 
 ```bash
-curl -i -X POST http://localhost:8080/api/auth/logout \
-  -H "Authorization: Bearer <jwt-token>"
+curl -i -X POST http://localhost:8080/api/auth/logout -c foraf.cookies \
+  -b foraf.cookies -H "X-Session-Request: 1"
 ```
 
 `204 No Content` with no response body. Logout sets `auth_sessions.revoked_at` for that session, and other valid sessions for the same user keep access. MS-Auth returns `401 SESSION_INVALID` when the revoked JWT is reused. MS-Patients validates locally and continues to accept that JWT until `exp`.
@@ -1052,9 +1052,19 @@ To include staff login, prepare the local seeded staff account and set `AUTH_LOA
 
 The `MS-Auth load test` GitHub Actions workflow runs after a successful GitHub deployment status to the `QA` environment, or manually from the `QA` branch. Set these GitHub `QA` environment variables: `MS_AUTH_BASE_URL` (service root URL, without `/api/auth`), `MS_AUTH_K6_PATIENT_USERNAME_PREFIX`, `MS_AUTH_K6_PATIENT_ACCOUNT_COUNT`, `MS_AUTH_K6_INCLUDE_STAFF_LOGIN` (`true` or `false`), `MS_AUTH_K6_MAX_VUS`, `MS_AUTH_K6_RAMP_DURATION`, `MS_AUTH_K6_STEADY_DURATION`, `MS_AUTH_K6_P95_THRESHOLD_MS`, and `MS_AUTH_K6_ERROR_RATE_THRESHOLD`. Add `MS_AUTH_K6_PATIENT_PASSWORD` as a secret; when staff login is enabled, also add `MS_AUTH_K6_STAFF_USERNAME` and `MS_AUTH_K6_STAFF_PASSWORD` as secrets. The workflow does not read `.env` and has no hardcoded load settings: it requires the QA variables and secrets, passes them to k6, and uploads a report linked to the candidate commit SHA. Until the QA deployment process publishes a GitHub deployment status, start the workflow manually after deployment.
 
+
+### Session cookies in local and QA
+
+- **Local:** copy `.env.example` to `.env`. Keep `AUTH_COOKIE_SECURE=false` for HTTP development and use the same host name for both APIs. Compose sets `PATIENTS_AUTH_BASE_URL=http://ms-auth:8080`. When running the JVMs directly, the default is `http://localhost:8080`.
+- **QA deployment:** Auth uses `Secure` cookies. The web uses the CloudFront site origin for both API paths. Android and Electron use the HTTPS gateway URL and their native cookie stores. Keep any credentialed browser CORS origins explicit. Auth's `/internal/auth/patient-session` endpoint is reached by Patients over the private network, outside the public API routes.
+- **Contract:** login returns identity data and sets a host-only `HttpOnly` cookie. The cookie path is `/` so it also works when the QA gateway adds its stage prefix. `SameSite=Lax` is the default. Cookie-based writes and login require `X-Session-Request: 1`. The clients restore identity from `/me`; JavaScript storage holds no JWT.
+- **Checks:** the promotion runs UT, FT, E2E and k6. After deployment, CI runs `tests/smoke/session_cookies.py` against the HTTPS site, verifying access to both APIs, cookie clearing and HTTP 401 on replay. To reproduce over a running local Vite proxy, run `python tests/smoke/session_cookies.py http://localhost:5173`. Validate login, reopen and logout in the packaged APK and Electron against QA.
+- **Load tests:** k6 reads the login cookie and sends that cookie for each synthetic patient. The isolated load environment still uses the no-email sink.
+
+
 ### Communication and Proposed Initial Schema
 
-MS-Auth exposes synchronous REST for patient registration, patient and staff sign-in, and sign-out (AUTH-DOC-02). Staff registration remains pending. MS-Auth issues bearer JWTs signed with RS256. PostgreSQL stores the SHA-256 hash, expiration and revocation timestamp for each session. MS-Patients validates the JWT locally with the public key, so logout revocation takes effect there when the token expires, within 24 hours under the local defaults.
+MS-Auth exposes registration, sign-in and sign-out. It issues RS256 JWTs in HttpOnly cookies and persists their hashes, expiration and revocation timestamps. MS-Patients validates JWTs locally and checks the active session in MS-Auth on each protected request.
 
 The V1 schema is a proposed implementation based on `FORAF-DATE_MS-Auth_Modelo_de_Datos.md`, pending formal validation in AUTH-DOC-01:
 

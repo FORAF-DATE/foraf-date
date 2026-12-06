@@ -69,6 +69,7 @@ umask 077
     printf 'AUTH_JWT_ISSUER=%s\n' '${jwt_issuer}'
     printf 'AUTH_JWT_AUDIENCE=%s\n' '${jwt_audience}'
     printf 'AUTH_JWT_KEY_ID=%s\n' '${jwt_key_id}'
+    printf '%s\n' 'AUTH_COOKIE_SECURE=true'
 %{ else }
     printf 'PATIENTS_JWT_PUBLIC_KEY_B64=%s\n' "$jwt_public_key"
     printf 'PATIENTS_JWT_ISSUER=%s\n' '${jwt_issuer}'
@@ -93,6 +94,7 @@ umask 077
     if [[ "$service" == 'ms-patients' ]]; then
         : "$webhook_secret_version"
         printf 'PATIENTS_PORT=%s\n' "$port"
+        printf 'PATIENTS_AUTH_BASE_URL=%s\n' '${auth_base_url}'
         if [[ -n "$patients_cors_allowed_origins" ]]; then
             printf 'PATIENTS_CORS_ALLOWED_ORIGINS=%s\n' "$patients_cors_allowed_origins"
         fi
