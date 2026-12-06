@@ -17,7 +17,9 @@ locals {
     }
   )
 
-  repo_root = abspath("${path.root}/../../..")
+  repo_root                    = abspath("${path.root}/../../..")
+  frontend_artifact_bucket     = "foraf-date-qa-web-artifacts-${var.aws_account_id}"
+  frontend_artifact_reader_arn = "arn:aws:iam::${var.aws_account_id}:role/LabRole"
 }
 
 module "network" {
@@ -105,25 +107,35 @@ module "ingress" {
   source = "./modules/ingress"
 
   name                       = local.name
+  aws_region                 = var.aws_region
   vpc_id                     = module.network.vpc_id
   private_subnet_ids         = module.network.application_subnet_ids
   backend_security_group_ids = module.network.application_security_group_ids
   ports                      = local.backend_ports
+  instance_profile_name      = var.backend_instance_profile_name
+  s3_prefix_list_id          = local.backend_image_tags == null ? "" : module.backend[0].s3_prefix_list_id
+  frontend_artifact_bucket   = module.frontend.artifact_bucket_name
+  frontend_artifact_prefix   = module.frontend.artifact_prefix
   instance_ids = local.backend_image_tags == null ? {} : {
     for service, instance in module.backend[0].instances : service => instance.id
   }
+
+  depends_on = [module.network, module.backend, module.frontend]
 }
 
 module "frontend" {
   source = "./modules/clients/frontend"
 
-  site_bucket_name = var.frontend_bucket_name
-  aws_region       = var.aws_region
+  site_bucket_name         = var.frontend_bucket_name
+  artifact_bucket_name     = local.frontend_artifact_bucket
+  artifact_reader_role_arn = local.frontend_artifact_reader_arn
+  aws_region               = var.aws_region
+  web_base_path            = "/qa/"
 
   upload_frontend = var.frontend_upload_enabled && local.backend_image_tags != null
 
-  api_base_url          = try("${module.ingress[0].api_base_url}/api/auth", "")
-  patients_api_base_url = try("${module.ingress[0].api_base_url}/api/patients", "")
+  api_base_url          = "/qa/api/auth"
+  patients_api_base_url = "/qa/api/patients"
 
   upload_android_apk       = var.frontend_native_downloads_enabled
   upload_desktop_installer = var.frontend_native_downloads_enabled

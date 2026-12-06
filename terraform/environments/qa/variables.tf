@@ -157,7 +157,7 @@ variable "n8n_credentials_version" {
 }
 
 variable "frontend_bucket_name" {
-  description = "Globally unique S3 bucket for the QA static site and downloads."
+  description = "Globally unique S3 bucket for public QA native-client downloads."
   type        = string
   default     = "foraf-date-qa"
 
@@ -168,13 +168,13 @@ variable "frontend_bucket_name" {
 }
 
 variable "frontend_upload_enabled" {
-  description = "Build and publish the SPA, APK, and desktop installer during apply. Requires backend images and an ALB."
+  description = "Build and publish the private SPA artifact and enabled native downloads during apply. Requires backend images and an ALB."
   type        = bool
   default     = true
 }
 
 variable "frontend_native_downloads_enabled" {
-  description = "Publish the prebuilt APK and Windows installer alongside the QA web app."
+  description = "Publish the prebuilt APK and Windows installer to the public downloads bucket."
   type        = bool
   default     = true
 }

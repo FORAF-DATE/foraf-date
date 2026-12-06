@@ -1,5 +1,5 @@
-# Frontend S3 static website + artifact publish.
-# Bucket is CLI-managed to avoid the account SCP that denies s3:GetBucketObjectLockConfiguration.
+# Public client downloads and a private frontend build artifact.
+# Buckets are CLI-managed to avoid the account SCP that denies s3:GetBucketObjectLockConfiguration.
 
 resource "terraform_data" "bucket" {
   input            = { bucket = var.site_bucket_name, region = var.aws_region }
@@ -68,25 +68,11 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "site" {
   depends_on = [terraform_data.bucket]
 }
 
-resource "aws_s3_bucket_website_configuration" "site" {
-  bucket = var.site_bucket_name
-
-  index_document {
-    suffix = "index.html"
-  }
-
-  error_document {
-    key = "index.html"
-  }
-
-  depends_on = [terraform_data.bucket]
-}
-
 data "aws_iam_policy_document" "site_read" {
   statement {
-    sid       = "AllowPublicWebsiteRead"
+    sid       = "AllowPublicDownloadRead"
     actions   = ["s3:GetObject"]
-    resources = ["arn:aws:s3:::${var.site_bucket_name}/*"]
+    resources = ["arn:aws:s3:::${var.site_bucket_name}/downloads/*"]
 
     principals {
       type        = "*"
@@ -101,21 +87,136 @@ resource "aws_s3_bucket_policy" "site" {
   depends_on = [aws_s3_bucket_public_access_block.site, aws_s3_bucket_ownership_controls.site]
 }
 
+resource "terraform_data" "artifact_bucket" {
+  input            = { bucket = var.artifact_bucket_name, region = var.aws_region }
+  triggers_replace = [var.artifact_bucket_name, var.aws_region]
+
+  provisioner "local-exec" {
+    interpreter = [abspath("/") == "/" ? "pwsh" : "powershell", "-NoProfile", "-Command"]
+    command     = <<-EOT
+      $bucket = "${var.artifact_bucket_name}"
+      $region = "${var.aws_region}"
+      $null = aws s3api head-bucket --bucket $bucket 2>&1
+      if ($LASTEXITCODE -ne 0) {
+        if ($region -eq "us-east-1") {
+          $createOutput = aws s3api create-bucket --bucket $bucket --region $region 2>&1
+        } else {
+          $createOutput = aws s3api create-bucket --bucket $bucket --region $region --create-bucket-configuration "LocationConstraint=$region" 2>&1
+        }
+        if ($LASTEXITCODE -ne 0) { throw "Failed to create private artifact bucket $($bucket): $createOutput" }
+      }
+    EOT
+  }
+
+  provisioner "local-exec" {
+    when        = destroy
+    interpreter = [abspath("/") == "/" ? "pwsh" : "powershell", "-NoProfile", "-Command"]
+    command     = <<-EOT
+      $bucket = "${self.input.bucket}"
+      $region = "${self.input.region}"
+      $null = aws s3 rm "s3://$bucket/" --recursive --region $region 2>&1
+      $null = aws s3api delete-bucket --bucket $bucket --region $region 2>&1
+      exit 0
+    EOT
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "artifact" {
+  bucket = var.artifact_bucket_name
+
+  block_public_acls       = true
+  ignore_public_acls      = true
+  block_public_policy     = true
+  restrict_public_buckets = true
+
+  depends_on = [terraform_data.artifact_bucket]
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "artifact" {
+  bucket = var.artifact_bucket_name
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+
+  depends_on = [terraform_data.artifact_bucket]
+}
+
+data "aws_iam_policy_document" "artifact_read" {
+  statement {
+    sid       = "AllowFrontendHostToListArtifacts"
+    actions   = ["s3:ListBucket"]
+    resources = ["arn:aws:s3:::${var.artifact_bucket_name}"]
+
+    principals {
+      type        = "AWS"
+      identifiers = [var.artifact_reader_role_arn]
+    }
+
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["web/*"]
+    }
+  }
+
+  statement {
+    sid       = "AllowFrontendHostToReadArtifacts"
+    actions   = ["s3:GetObject"]
+    resources = ["arn:aws:s3:::${var.artifact_bucket_name}/web/*"]
+
+    principals {
+      type        = "AWS"
+      identifiers = [var.artifact_reader_role_arn]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "artifact" {
+  bucket     = var.artifact_bucket_name
+  policy     = data.aws_iam_policy_document.artifact_read.json
+  depends_on = [aws_s3_bucket_public_access_block.artifact]
+}
+
 locals {
   repo_root              = abspath("${path.root}/../../..")
   android_apk_path       = var.android_apk_path != "" ? var.android_apk_path : "${local.repo_root}/clients/android/app/build/outputs/apk/debug/app-debug.apk"
   desktop_installer_path = var.desktop_installer_path != "" ? var.desktop_installer_path : "${local.repo_root}/clients/desktop/release/FORAF-DATE-Desktop-Setup-0.1.0-x64.exe"
+  web_source_files = [
+    for file in sort(fileset("${local.repo_root}/clients/web", "**")) : file
+    if !startswith(file, "node_modules/") && !startswith(file, "dist/")
+  ]
+  web_artifact_version = sha256(join("", concat(
+    [
+      "base:${var.web_base_path}",
+      "auth:${var.api_base_url}",
+      "patients:${var.patients_api_base_url}",
+    ],
+    [
+      for file in local.web_source_files : "${file}:${filesha256("${local.repo_root}/clients/web/${file}")}"
+    ],
+  )))
 }
 
 resource "terraform_data" "publish" {
   count = var.upload_frontend ? 1 : 0
 
+  input = {
+    artifact_bucket = var.artifact_bucket_name
+    artifact_prefix = "web/${local.web_artifact_version}"
+  }
+
   triggers_replace = [
     timestamp(),
     var.site_bucket_name,
+    var.artifact_bucket_name,
     var.aws_region,
+    var.web_base_path,
     var.api_base_url,
     var.patients_api_base_url,
+    local.web_artifact_version,
     var.upload_android_apk,
     var.upload_desktop_installer,
     local.android_apk_path,
@@ -134,8 +235,8 @@ resource "terraform_data" "publish" {
       error_message = "Desktop installer is required but missing at '${local.desktop_installer_path}'. Build it first: npm --prefix .\\clients\\desktop run build:installer (set VITE_API_BASE_URL and VITE_PATIENTS_API_BASE_URL before building)."
     }
     precondition {
-      condition     = can(regex("^https?://", var.api_base_url)) && can(regex("^https?://", var.patients_api_base_url))
-      error_message = "api_base_url and patients_api_base_url must be absolute http(s) URLs when publishing the frontend."
+      condition     = can(regex("^(/|https?://)", var.api_base_url)) && can(regex("^(/|https?://)", var.patients_api_base_url))
+      error_message = "api_base_url and patients_api_base_url must be relative paths or absolute http(s) URLs when publishing the frontend."
     }
   }
 
@@ -143,15 +244,16 @@ resource "terraform_data" "publish" {
     interpreter = [abspath("/") == "/" ? "pwsh" : "powershell", "-NoProfile", "-Command"]
     command     = <<-EOT
       Set-Location -LiteralPath "${local.repo_root}" -ErrorAction Stop
-      $env:VITE_API_BASE_URL = "/api/auth"
-      $env:VITE_PATIENTS_API_BASE_URL = "/api/patients"
+      $env:VITE_BASE_PATH = "${var.web_base_path}"
+      $env:VITE_API_BASE_URL = "${var.api_base_url}"
+      $env:VITE_PATIENTS_API_BASE_URL = "${var.patients_api_base_url}"
 
       Write-Output "Building web frontend..."
       npm --prefix "./clients/web" run build
       if ($LASTEXITCODE -ne 0) { throw "Web build failed" }
 
-      Write-Output "Syncing web dist to s3://${var.site_bucket_name}/ ..."
-      aws s3 sync "./clients/web/dist" "s3://${var.site_bucket_name}/" --delete --exclude "downloads/*" --cache-control "no-cache" --region "${var.aws_region}" --no-cli-pager
+      Write-Output "Uploading private web artifact to s3://${var.artifact_bucket_name}/web/${local.web_artifact_version}/ ..."
+      aws s3 sync "./clients/web/dist" "s3://${var.artifact_bucket_name}/web/${local.web_artifact_version}/" --delete --cache-control "no-cache" --region "${var.aws_region}" --no-cli-pager
       if ($LASTEXITCODE -ne 0) { throw "Web sync failed" }
 
       if ("${var.upload_android_apk}" -eq "true") {
@@ -166,14 +268,16 @@ resource "terraform_data" "publish" {
         if ($LASTEXITCODE -ne 0) { throw "Desktop installer upload failed" }
       }
 
-      Write-Output "Published: http://${var.site_bucket_name}.s3-website-${var.aws_region}.amazonaws.com"
+      Write-Output "Published private web artifact: s3://${var.artifact_bucket_name}/web/${local.web_artifact_version}/"
     EOT
   }
 
   depends_on = [
-    aws_s3_bucket_website_configuration.site,
     aws_s3_bucket_policy.site,
     aws_s3_bucket_public_access_block.site,
     aws_s3_bucket_server_side_encryption_configuration.site,
+    aws_s3_bucket_policy.artifact,
+    aws_s3_bucket_public_access_block.artifact,
+    aws_s3_bucket_server_side_encryption_configuration.artifact,
   ]
 }

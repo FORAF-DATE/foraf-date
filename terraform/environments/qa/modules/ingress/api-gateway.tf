@@ -34,10 +34,34 @@ resource "aws_api_gateway_resource" "api" {
   path_part   = "api"
 }
 
+resource "aws_api_gateway_resource" "frontend_proxy" {
+  rest_api_id = aws_api_gateway_rest_api.qa.id
+  parent_id   = aws_api_gateway_rest_api.qa.root_resource_id
+  path_part   = "{proxy+}"
+}
+
 resource "aws_api_gateway_resource" "proxy" {
   rest_api_id = aws_api_gateway_rest_api.qa.id
   parent_id   = aws_api_gateway_resource.api.id
   path_part   = "{proxy+}"
+}
+
+resource "aws_api_gateway_method" "root" {
+  rest_api_id   = aws_api_gateway_rest_api.qa.id
+  resource_id   = aws_api_gateway_rest_api.qa.root_resource_id
+  http_method   = "ANY"
+  authorization = "NONE"
+}
+
+resource "aws_api_gateway_method" "frontend_proxy" {
+  rest_api_id   = aws_api_gateway_rest_api.qa.id
+  resource_id   = aws_api_gateway_resource.frontend_proxy.id
+  http_method   = "ANY"
+  authorization = "NONE"
+
+  request_parameters = {
+    "method.request.path.proxy" = true
+  }
 }
 
 resource "aws_api_gateway_method" "proxy" {
@@ -49,6 +73,38 @@ resource "aws_api_gateway_method" "proxy" {
   request_parameters = {
     "method.request.path.proxy" = true
   }
+}
+
+resource "aws_api_gateway_integration" "root" {
+  rest_api_id             = aws_api_gateway_rest_api.qa.id
+  resource_id             = aws_api_gateway_rest_api.qa.root_resource_id
+  http_method             = aws_api_gateway_method.root.http_method
+  integration_http_method = "ANY"
+  type                    = "HTTP_PROXY"
+  connection_type         = "VPC_LINK"
+  connection_id           = aws_apigatewayv2_vpc_link.qa.id
+  integration_target      = aws_lb.alb.arn
+  uri                     = "http://${aws_lb.alb.dns_name}/"
+
+  depends_on = [aws_lb_listener.http]
+}
+
+resource "aws_api_gateway_integration" "frontend_proxy" {
+  rest_api_id             = aws_api_gateway_rest_api.qa.id
+  resource_id             = aws_api_gateway_resource.frontend_proxy.id
+  http_method             = aws_api_gateway_method.frontend_proxy.http_method
+  integration_http_method = "ANY"
+  type                    = "HTTP_PROXY"
+  connection_type         = "VPC_LINK"
+  connection_id           = aws_apigatewayv2_vpc_link.qa.id
+  integration_target      = aws_lb.alb.arn
+  uri                     = "http://${aws_lb.alb.dns_name}/{proxy}"
+
+  request_parameters = {
+    "integration.request.path.proxy" = "method.request.path.proxy"
+  }
+
+  depends_on = [aws_lb_listener.http]
 }
 
 resource "aws_api_gateway_integration" "proxy" {
@@ -66,7 +122,11 @@ resource "aws_api_gateway_integration" "proxy" {
     "integration.request.path.proxy" = "method.request.path.proxy"
   }
 
-  depends_on = [aws_lb_listener_rule.auth, aws_lb_listener_rule.patients]
+  depends_on = [
+    aws_lb_listener_rule.auth,
+    aws_lb_listener_rule.patients,
+    aws_lb_listener_rule.api_not_found,
+  ]
 }
 
 resource "aws_api_gateway_deployment" "qa" {
@@ -74,6 +134,11 @@ resource "aws_api_gateway_deployment" "qa" {
 
   triggers = {
     redeployment = sha1(jsonencode([
+      aws_api_gateway_method.root,
+      aws_api_gateway_integration.root,
+      aws_api_gateway_resource.frontend_proxy.path,
+      aws_api_gateway_method.frontend_proxy,
+      aws_api_gateway_integration.frontend_proxy,
       aws_api_gateway_resource.proxy.path,
       aws_api_gateway_method.proxy.authorization,
       aws_api_gateway_integration.proxy,
