@@ -1094,21 +1094,13 @@ recipient. Keep the token in the local environment.
 Set `WELCOME_WHATSAPP_ENABLED=true` and `PATIENTS_WEBHOOK_ENABLED=true`.
 For a connectivity check use `WHATSAPP_TEMPLATE_NAME=hello_world` and
 `WHATSAPP_TEMPLATE_LANGUAGE=en_US`. This sends Meta's sample text. For the
-FORAF welcome, create a template named `foraf_bienvenida` with two positional
-body variables. Use Latin American Spanish wording and the exact language code
-WhatsApp Manager assigns to the template. The first variable is the full name.
-The second is the event ID. Use synthetic examples for Meta's review
-(`Ana María Vera` and `bfe023e7-c75b-4fa2-b5ba-5120fdaaa0a0`). Once approved,
-set `WHATSAPP_TEMPLATE_NAME=foraf_bienvenida` and the approved language code in
-`.env`. Paste this body in the template:
+FORAF welcome, create a template named `foraf_bienvenida` with one positional
+body variable: the patient's full name. Use the exact language code WhatsApp
+Manager assigns to the template. Once approved, set
+`WHATSAPP_TEMPLATE_NAME=foraf_bienvenida` and the approved language code in
+`.env`. Paste this concise body in the template:
 
-> ¡Bienvenido/a a FORAF-DATE, {{1}}!
->
-> Tu perfil de paciente en la Fundación FORAF (FORAF-DATE) se ha completado correctamente. A partir de ahora podrás gestionar tus citas oftalmológicas desde nuestra plataforma.
->
-> Si no reconoces este registro o necesitas actualizar tus datos, por favor comunícate con nuestro equipo de atención.
->
-> Notificación automática de Fundación FORAF. ID de evento: {{2}}.
+> ¡Hola, {{1}}! Tu registro en FORAF-DATE se completó correctamente. Ya puedes ingresar a la plataforma para gestionar tus citas.
 
 Apply the local configuration with:
 
