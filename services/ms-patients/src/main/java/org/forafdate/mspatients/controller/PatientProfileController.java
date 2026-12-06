@@ -14,6 +14,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -35,9 +36,12 @@ public class PatientProfileController {
 
     @PostMapping("/api/patients")
     public ResponseEntity<ProfileCreated> createProfile(
+            @CookieValue(value = "foraf_session", required = false) String session,
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestHeader(value = "X-Session-Request", required = false) String requestHeader,
             @Valid @RequestBody CreatePatientProfileRequest request) {
-        PatientProfile profile = profiles.createProfile(authorization, request);
+        requireSessionRequest(session, requestHeader);
+        PatientProfile profile = profiles.createProfile(credential(session, authorization), request);
         return ResponseEntity.created(URI.create("/api/patients/me"))
                 .cacheControl(CacheControl.noStore())
                 .body(new ProfileCreated(profile.fullName(), "PENDING"));
@@ -45,19 +49,33 @@ public class PatientProfileController {
 
     @GetMapping("/api/patients/me")
     public ResponseEntity<ProfileView> currentProfile(
+            @CookieValue(value = "foraf_session", required = false) String session,
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestParam Map<String, String> parameters) {
         rejectTarget(parameters);
-        return profileResponse(profiles.currentProfile(authorization));
+        return profileResponse(profiles.currentProfile(credential(session, authorization)));
     }
 
     @PatchMapping(path = "/api/patients/me", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ProfileView> editProfile(
+            @CookieValue(value = "foraf_session", required = false) String session,
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestParam Map<String, String> parameters,
+            @RequestHeader(value = "X-Session-Request", required = false) String requestHeader,
             @RequestBody JsonNode changes) {
         rejectTarget(parameters);
-        return profileResponse(profiles.editProfile(authorization, changes));
+        requireSessionRequest(session, requestHeader);
+        return profileResponse(profiles.editProfile(credential(session, authorization), changes));
+    }
+
+    private static String credential(String session, String authorization) {
+        return session == null ? authorization : "Bearer " + session;
+    }
+
+    private static void requireSessionRequest(String session, String requestHeader) {
+        if (session != null && !"1".equals(requestHeader)) {
+            throw new ProfileRequestException(HttpStatus.FORBIDDEN, "FORBIDDEN");
+        }
     }
 
     private static void rejectTarget(Map<String, String> parameters) {

@@ -5,7 +5,6 @@ import NativeBackButton from '../components/native/NativeBackButton'
 import RegisterPage from '../pages/patient/RegisterPage'
 import SignInPage from '../pages/patient/SignInPage'
 import WelcomePage from '../pages/patient/WelcomePage'
-import ProtectedRoute from './ProtectedRoute'
 
 export function AppRoutes() {
   const navigate = useNavigate()
@@ -29,10 +28,10 @@ export function AppRoutes() {
       <NativeBackButton />
       {showSuccess && <Notice>Cuenta creada</Notice>}
       <Routes>
-        <Route path="/" element={<Navigate to="/iniciar-sesion" replace />} />
+        <Route path="/" element={<Navigate to="/bienvenida" replace />} />
         <Route path="/registro" element={<RegisterPage onRegistered={handleRegistered} />} />
         <Route path="/iniciar-sesion" element={<SignInPage />} />
-        <Route path="/bienvenida" element={<ProtectedRoute><WelcomePage /></ProtectedRoute>} />
+        <Route path="/bienvenida" element={<WelcomePage />} />
         <Route path="*" element={<Navigate to="/iniciar-sesion" replace />} />
       </Routes>
     </main>

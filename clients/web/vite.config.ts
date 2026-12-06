@@ -10,11 +10,9 @@ export default defineConfig(({ mode }) => ({
     proxy: {
       '/api/patients': {
         target: `http://localhost:${loadEnv(mode, '../..', 'PATIENTS_').PATIENTS_PORT || '8081'}`,
-        changeOrigin: true,
       },
       '/api': {
         target: 'http://localhost:8080',
-        changeOrigin: true,
       },
     },
   },

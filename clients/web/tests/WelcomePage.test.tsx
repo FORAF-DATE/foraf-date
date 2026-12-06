@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CONNECTION_ERROR_MESSAGE } from '../src/services/authApi'
-import { TOKEN_KEY } from '../src/services/session'
 import { AppRoutes } from '../src/routes/AppRoutes'
 
 const fetchMock = vi.fn()
@@ -49,15 +48,15 @@ describe('Vista privada del paciente', () => {
     sessionStorage.clear()
   })
 
-  it('redirige al sign-in si no hay sesión', () => {
+  it('redirige al sign-in si no hay sesión', async () => {
+    fetchMock.mockResolvedValue(apiResponse(401, { code: 'SESSION_REQUIRED' }))
     renderApp()
 
-    expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/patients/me', expect.objectContaining({ credentials: 'include' }))
   })
 
   it('muestra solo el saludo hasta abrir la sección de datos', async () => {
-    sessionStorage.setItem(TOKEN_KEY, 'opaque-token')
     fetchMock.mockResolvedValue(apiResponse(200, { username: 'ana.vera' }))
     renderApp()
 
@@ -70,12 +69,11 @@ describe('Vista privada del paciente', () => {
     expect(profileFetchMock).not.toHaveBeenCalled()
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/auth/patients/me',
-      expect.objectContaining({ headers: { Authorization: 'Bearer opaque-token' } }),
+      expect.objectContaining({ credentials: 'include' }),
     )
   })
 
   it('abre el formulario desde el menú lateral y descarta cambios al cancelar', async () => {
-    sessionStorage.setItem(TOKEN_KEY, 'opaque-token')
     fetchMock.mockResolvedValue(apiResponse(200, { username: 'ana.vera' }))
     profileFetchMock.mockResolvedValueOnce(apiResponse(404, { code: 'PROFILE_NOT_FOUND' }))
     const user = userEvent.setup()
@@ -94,7 +92,6 @@ describe('Vista privada del paciente', () => {
   })
 
   it('oculta la barra al guardar el perfil', async () => {
-    sessionStorage.setItem(TOKEN_KEY, 'opaque-token')
     fetchMock.mockResolvedValue(apiResponse(200, { username: 'ana.vera' }))
     profileFetchMock.mockResolvedValueOnce(apiResponse(404, { code: 'PROFILE_NOT_FOUND' }))
     profileFetchMock.mockResolvedValueOnce(apiResponse(201, { fullName: 'Ana Vera', welcomeStatus: 'PENDING' }))
@@ -113,14 +110,13 @@ describe('Vista privada del paciente', () => {
     expect(screen.queryByRole('button', { name: 'Completar mis datos' })).not.toBeInTheDocument()
     expect(profileFetchMock).toHaveBeenLastCalledWith('/api/patients', expect.objectContaining({
       method: 'POST',
-      headers: { Authorization: 'Bearer opaque-token', 'Content-Type': 'application/json' },
+      headers: { 'x-session-request': '1', 'content-type': 'application/json' },
       body: JSON.stringify({ fullName: 'Ana Vera', identificationNumber: '0100000017',
         birthDate: '1996-08-12', mobileNumber: '0991234567', contactEmail: 'ana@gmail.com' }),
     }))
   })
 
   it('muestra el error de cédula y conserva el formulario al reintentar una desconexión', async () => {
-    sessionStorage.setItem(TOKEN_KEY, 'opaque-token')
     fetchMock.mockResolvedValue(apiResponse(200, { username: 'ana.vera' }))
     profileFetchMock.mockResolvedValueOnce(apiResponse(404, { code: 'PROFILE_NOT_FOUND' }))
     profileFetchMock.mockResolvedValueOnce(apiResponse(409, { code: 'ID_ALREADY_USED', field: 'identificationNumber' }))
@@ -145,7 +141,6 @@ describe('Vista privada del paciente', () => {
   })
 
   it('ofrece reintentar una consulta fallida sin tratarla como perfil ausente', async () => {
-    sessionStorage.setItem(TOKEN_KEY, 'opaque-token')
     fetchMock.mockResolvedValue(apiResponse(200, { username: 'ana.vera' }))
     profileFetchMock.mockResolvedValueOnce(apiResponse(503, { code: 'SERVICE_UNAVAILABLE' }))
     profileFetchMock.mockResolvedValueOnce(apiResponse(404, { code: 'PROFILE_NOT_FOUND' }))
@@ -159,7 +154,6 @@ describe('Vista privada del paciente', () => {
   })
 
   it('permite editar datos de contacto y mantiene visibles los datos de identidad', async () => {
-    sessionStorage.setItem(TOKEN_KEY, 'opaque-token')
     fetchMock.mockResolvedValue(apiResponse(200, { username: 'ana.vera' }))
     profileFetchMock.mockResolvedValueOnce(apiResponse(200, savedProfile))
     profileFetchMock.mockResolvedValueOnce(apiResponse(200, {
@@ -187,7 +181,7 @@ describe('Vista privada del paciente', () => {
     expect(screen.getByText('0981234567')).toBeInTheDocument()
     expect(profileFetchMock).toHaveBeenLastCalledWith('/api/patients/me', expect.objectContaining({
       method: 'PATCH',
-      headers: { Authorization: 'Bearer opaque-token', 'Content-Type': 'application/json' },
+      headers: { 'x-session-request': '1', 'content-type': 'application/json' },
       body: JSON.stringify({
         mobileNumber: '0981234567',
         contactEmail: 'ana@gmail.com',
@@ -197,7 +191,6 @@ describe('Vista privada del paciente', () => {
   })
 
   it('cierra sesión, revoca el token y vuelve al sign-in', async () => {
-    sessionStorage.setItem(TOKEN_KEY, 'opaque-token')
     fetchMock.mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
     fetchMock.mockResolvedValueOnce(apiResponse(204, undefined))
     const user = userEvent.setup()
@@ -207,19 +200,18 @@ describe('Vista privada del paciente', () => {
     await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
 
     expect(await screen.findByRole('heading', { name: 'Iniciar sesión' }, { timeout: 5000 })).toBeInTheDocument()
-    expect(sessionStorage.getItem(TOKEN_KEY)).toBeNull()
+    expect(sessionStorage.getItem('foraf-date.patient.token')).toBeNull()
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
       '/api/auth/logout',
       expect.objectContaining({
         method: 'POST',
-        headers: { Authorization: 'Bearer opaque-token' },
+        headers: { 'x-session-request': '1' },
       }),
     )
   })
 
   it('conserva la sesión si el servidor rechaza el sign-out', async () => {
-    sessionStorage.setItem(TOKEN_KEY, 'opaque-token')
     fetchMock.mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
     fetchMock.mockResolvedValueOnce(apiResponse(500, { code: 'INTERNAL_ERROR' }))
     const user = userEvent.setup()
@@ -232,11 +224,10 @@ describe('Vista privada del paciente', () => {
       await screen.findByText('No pudimos cerrar la sesión. Inténtalo de nuevo.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Bienvenido/a' })).toBeInTheDocument()
-    expect(sessionStorage.getItem(TOKEN_KEY)).toBe('opaque-token')
+    expect(sessionStorage.getItem('foraf-date.patient.token')).toBeNull()
   })
 
   it('conserva la sesión si falla la conexión al cerrar', async () => {
-    sessionStorage.setItem(TOKEN_KEY, 'opaque-token')
     fetchMock.mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
     fetchMock.mockRejectedValueOnce(new Error('network down'))
     const user = userEvent.setup()
@@ -248,18 +239,17 @@ describe('Vista privada del paciente', () => {
     expect(
       await screen.findByText('No pudimos cerrar la sesión. Inténtalo de nuevo.'),
     ).toBeInTheDocument()
-    expect(sessionStorage.getItem(TOKEN_KEY)).toBe('opaque-token')
+    expect(sessionStorage.getItem('foraf-date.patient.token')).toBeNull()
   })
 
   it('permite reintentar si falla la conexión al cargar la identidad', async () => {
-    sessionStorage.setItem(TOKEN_KEY, 'opaque-token')
     fetchMock.mockRejectedValueOnce(new Error('network down'))
     fetchMock.mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
     const user = userEvent.setup()
     renderApp()
 
     expect(await screen.findByText(CONNECTION_ERROR_MESSAGE)).toBeInTheDocument()
-    expect(sessionStorage.getItem(TOKEN_KEY)).toBe('opaque-token')
+    expect(sessionStorage.getItem('foraf-date.patient.token')).toBeNull()
 
     await user.click(screen.getByRole('button', { name: 'Reintentar' }))
 
@@ -267,7 +257,6 @@ describe('Vista privada del paciente', () => {
   })
 
   it('redirige con un mensaje si el token es inválido', async () => {
-    sessionStorage.setItem(TOKEN_KEY, 'opaque-token')
     fetchMock.mockResolvedValue(apiResponse(401, { code: 'SESSION_INVALID' }))
     renderApp()
 
@@ -275,7 +264,7 @@ describe('Vista privada del paciente', () => {
     expect(
       await screen.findByText('No pudimos cargar tu cuenta. Inténtalo de nuevo.'),
     ).toBeInTheDocument()
-    expect(sessionStorage.getItem(TOKEN_KEY)).toBeNull()
+    expect(sessionStorage.getItem('foraf-date.patient.token')).toBeNull()
   })
 })
 

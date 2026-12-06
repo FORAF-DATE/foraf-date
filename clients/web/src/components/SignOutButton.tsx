@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { signOut } from '../services/authApi'
-import { clearToken, getToken } from '../services/session'
 
 interface SignOutButtonProps {
   onError: (message: string | null) => void
@@ -13,15 +12,11 @@ export default function SignOutButton({ onError, onSignedOut }: SignOutButtonPro
   const [isSigningOut, setIsSigningOut] = useState(false)
 
   async function handleClick() {
-    const token = getToken()
     setIsSigningOut(true)
     onError(null)
 
     try {
-      if (token) {
-        await signOut(token)
-      }
-      clearToken()
+      await signOut()
       onSignedOut()
     } catch {
       onError(SIGN_OUT_ERROR_MESSAGE)

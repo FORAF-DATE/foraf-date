@@ -7,7 +7,6 @@ import {
   CONNECTION_ERROR_MESSAGE,
   signInPatient,
 } from '../../services/authApi'
-import { setToken } from '../../services/session'
 
 type SignInField = 'username' | 'password'
 type SignInValues = Record<SignInField, string>
@@ -94,8 +93,7 @@ export default function SignInPage() {
     setFormError(null)
 
     try {
-      const { token } = await signInPatient(values)
-      setToken(token)
+      await signInPatient(values)
       navigate('/bienvenida', { replace: true })
     } catch (error) {
       if (error instanceof ApiRequestError) {
