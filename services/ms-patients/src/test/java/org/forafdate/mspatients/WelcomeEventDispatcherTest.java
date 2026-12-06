@@ -39,6 +39,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Testcontainers
 class WelcomeEventDispatcherTest {
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    private org.forafdate.mspatients.service.PatientSessionStatus sessionStatus;
+
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
 
