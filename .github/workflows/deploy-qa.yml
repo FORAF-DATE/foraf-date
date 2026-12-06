@@ -231,11 +231,15 @@ jobs:
             wait_for_target_group frontend "$frontend_group"
           fi
           site=$(terraform output -raw frontend_site_url)
-          curl --fail --silent --show-error --retry 5 "${site%/}/" -o /dev/null
-          for asset in manifest.webmanifest sw.js; do
-            curl --fail --silent --show-error --retry 5 "${site%/}/$asset" -o /dev/null
-          done
           api_base_url=$(terraform output -raw api_base_url)
+          if [[ "$site" != https://* || "$api_base_url" != https://* ]]; then
+            echo "::error::QA website and native client API URLs must use HTTPS."
+            exit 1
+          fi
+          curl --fail --silent --show-error --location --proto-redir '=https' --retry 5 "${site%/}/" -o /dev/null
+          for asset in manifest.webmanifest sw.js; do
+            curl --fail --silent --show-error --location --proto-redir '=https' --retry 5 "${site%/}/$asset" -o /dev/null
+          done
           for path in /api/auth/patients/me /api/patients/me; do
             status=$(curl --silent --show-error --retry 5 --output /dev/null --write-out '%{http_code}' "$api_base_url$path")
             if [[ "$status" != 401 ]]; then
@@ -299,7 +303,6 @@ jobs:
     timeout-minutes: 30
     env:
       VITE_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/auth
-      VITE_PATIENTS_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/patients
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - uses: actions/checkout@v4
