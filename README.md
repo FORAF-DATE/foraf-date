@@ -170,7 +170,9 @@ Set `PATIENTS_WEBHOOK_ENABLED=true`, `PATIENTS_WEBHOOK_URL` to the n8n webhook U
 `Authorization` as the header name and `Bearer <token>` as its value. Use HTTPS
 outside local development.
 
-The dispatcher posts JSON with `eventId`, `name`, and `contactEmail`. It uses a
+The dispatcher posts JSON with `eventId`, `name`, and `contactEmail`. When the
+[local WhatsApp welcome channel](#local-whatsapp-welcome-channel) is enabled, it
+also sends `whatsappNumber`. It uses a
 2-second connection timeout and waits up to 5 seconds for a response. Network
 failures and HTTP 408, 429, and 5xx responses are retried with the original
 `eventId` after 5, 10, and 20 seconds, up to four total attempts. Other non-2xx
@@ -392,7 +394,7 @@ Send `POST /api/patients` with the session cookie, `X-Session-Request: 1` and `C
 }
 ```
 
-A Gmail contact email is required when the profile is created; address is optional. The cédula keeps leading zeros and must pass the check digit validation. The mobile number starts with `09` and is stored as `+5939XXXXXXXX`. The validated token provides the owner. On success, the API returns `201 Created` with `{"fullName":"Ana María Vera","welcomeStatus":"PENDING"}` and `Location: /api/patients/me`.
+A Gmail contact email is required when the profile is created; address is optional. The cédula keeps leading zeros and must pass the check digit validation. Enter the mobile number as `09XXXXXXXX` or `+5939XXXXXXXX`. Both are stored as `+5939XXXXXXXX`. The validated token provides the owner. On success, the API returns `201 Created` with `{"fullName":"Ana María Vera","welcomeStatus":"PENDING"}` and `Location: /api/patients/me`.
 
 | Response | Meaning |
 |---|---|
@@ -1074,3 +1076,49 @@ The V1 schema is a proposed implementation based on `FORAF-DATE_MS-Auth_Modelo_d
 | `auth_sessions` | JWT sessions with SHA-256 token hashes, expiration and revocation | `id`, `user_id` (FK), `token_hash` (SHA-256, unique), `created_at`, `expires_at`, `revoked_at` |
 
 Relationship: a `user` can have zero or many `auth_sessions`; each session belongs to a single user.
+
+### Local WhatsApp welcome channel
+
+The local Compose workflow can send WhatsApp alongside the welcome email when a
+new patient completes their profile. The HTTP node calls Meta Cloud API and
+normalizes the profile's Ecuadorian mobile number from `09XXXXXXXX` or
+`+5939XXXXXXXX` to `5939XXXXXXXX`.
+
+In Meta's WhatsApp API Testing panel, add and verify a test recipient you
+control. Put the token, **Phone number ID** (the sending number's ID), Graph API
+version shown in the example request, and template settings in the local
+`.env`. Use the same phone number in the patient's profile and in
+`WHATSAPP_TEST_RECIPIENT` (digits with country code) to restrict the demo to that
+recipient. Keep the token in the local environment.
+
+Set `WELCOME_WHATSAPP_ENABLED=true` and `PATIENTS_WEBHOOK_ENABLED=true`.
+For a connectivity check use `WHATSAPP_TEMPLATE_NAME=hello_world` and
+`WHATSAPP_TEMPLATE_LANGUAGE=en_US`. This sends Meta's sample text. For the
+FORAF welcome, create a template named `foraf_bienvenida` with two positional
+body variables. Use Latin American Spanish wording and the exact language code
+WhatsApp Manager assigns to the template. The first variable is the full name.
+The second is the event ID. Use synthetic examples for Meta's review
+(`Ana María Vera` and `bfe023e7-c75b-4fa2-b5ba-5120fdaaa0a0`). Once approved,
+set `WHATSAPP_TEMPLATE_NAME=foraf_bienvenida` and the approved language code in
+`.env`. Paste this body in the template:
+
+> ¡Bienvenido/a a FORAF-DATE, {{1}}!
+>
+> Tu perfil de paciente en la Fundación FORAF (FORAF-DATE) se ha completado correctamente. A partir de ahora podrás gestionar tus citas oftalmológicas desde nuestra plataforma.
+>
+> Si no reconoces este registro o necesitas actualizar tus datos, por favor comunícate con nuestro equipo de atención.
+>
+> Notificación automática de Fundación FORAF. ID de evento: {{2}}.
+
+Apply the local configuration with:
+
+```powershell
+docker compose --profile patients up -d --build n8n ms-patients
+```
+
+Complete a new test profile and inspect **Send Welcome WhatsApp** in the n8n
+execution to see Meta's response. A response with a WhatsApp message ID confirms
+API acceptance. Check the recipient's WhatsApp to confirm delivery. The outbox
+status tracks n8n's acknowledgment of the incoming webhook. A send failure can
+be inspected in the WhatsApp node's error output and leaves the email branch
+available. The existing outbox retries cover delivery to n8n.
