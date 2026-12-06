@@ -193,14 +193,34 @@ jobs:
         working-directory: terraform/environments/qa
         run: |
           set -euo pipefail
+          wait_for_target_group() {
+            local name="$1"
+            local group_arn="$2"
+
+            echo "Waiting for $name target group to become healthy."
+            if aws elbv2 wait target-in-service --target-group-arn "$group_arn"; then
+              echo "$name target group is healthy."
+              return 0
+            fi
+
+            echo "::error::$name target group did not become healthy. Current target health:"
+            if ! aws elbv2 describe-target-health \
+              --target-group-arn "$group_arn" \
+              --query 'TargetHealthDescriptions[].{TargetId:Target.Id,Port:Target.Port,State:TargetHealth.State,Reason:TargetHealth.Reason,Description:TargetHealth.Description}' \
+              --output table; then
+              echo "::error::Unable to retrieve target health details for $name."
+            fi
+            return 1
+          }
+
           groups=$(terraform output -json backend_target_groups)
           while IFS= read -r service; do
             group_arn=$(jq -er --arg service "$service" '.[$service]' <<< "$groups")
-            aws elbv2 wait target-in-service --target-group-arn "$group_arn"
+            wait_for_target_group "$service" "$group_arn"
           done <<< "$(jq -er '.[]' <<< "$QA_BACKEND_SERVICES")"
           frontend_group=$(terraform output -json frontend_target_group_arn | jq -r '. // empty')
           if [[ -n "$frontend_group" ]]; then
-            aws elbv2 wait target-in-service --target-group-arn "$frontend_group"
+            wait_for_target_group frontend "$frontend_group"
           fi
           site=$(terraform output -raw frontend_site_url)
           curl --fail --silent --show-error --retry 5 "${site%/}/" -o /dev/null
