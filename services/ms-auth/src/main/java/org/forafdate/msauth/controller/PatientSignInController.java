@@ -1,6 +1,10 @@
 package org.forafdate.msauth.controller;
 
 import jakarta.validation.Valid;
+import org.forafdate.msauth.service.SessionCookie;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.forafdate.msauth.dto.PatientMeResponse;
 import org.forafdate.msauth.dto.PatientSignInRequest;
 import org.forafdate.msauth.dto.PatientSignInResponse;
@@ -19,27 +23,35 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/auth/patients")
 public class PatientSignInController {
 
+    private final SessionCookie cookie;
     private final PatientSignInService patientSignInService;
     private final SessionService sessionService;
 
     public PatientSignInController(PatientSignInService patientSignInService,
-                                   SessionService sessionService) {
+                                   SessionService sessionService, SessionCookie cookie) {
+        this.cookie = cookie;
         this.patientSignInService = patientSignInService;
         this.sessionService = sessionService;
     }
 
     @PostMapping("/login")
-    public ResponseEntity<PatientSignInResponse> signIn(
-            @Valid @RequestBody PatientSignInRequest request
+    public ResponseEntity<PatientMeResponse> signIn(
+            @Valid @RequestBody PatientSignInRequest request,
+            @RequestHeader(value = SessionCookie.REQUEST_HEADER, required = false) String requestHeader
     ) {
-        return ResponseEntity.ok(patientSignInService.signIn(request));
+        SessionCookie.requireRequestHeader(requestHeader);
+        PatientSignInResponse result = patientSignInService.signIn(request);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.SET_COOKIE, cookie.issue(result.token()).toString())
+                .body(new PatientMeResponse(result.username()));
     }
 
     @GetMapping("/me")
     public ResponseEntity<PatientMeResponse> currentPatient(
+            @CookieValue(value = SessionCookie.NAME, required = false) String session,
             @RequestHeader(value = "Authorization", required = false) String authorization
     ) {
-        UserEntity user = sessionService.requireActivePatient(authorization);
-        return ResponseEntity.ok(new PatientMeResponse(user.getUsername()));
+        UserEntity user = sessionService.requireActivePatient(SessionCookie.credential(session, authorization));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new PatientMeResponse(user.getUsername()));
     }
 }

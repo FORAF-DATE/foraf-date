@@ -67,9 +67,20 @@ class SignOutIntegrationTest {
         String revokedToken = signInAndGetToken(username);
         String activeToken = signInAndGetToken(username);
 
-        ResponseEntity<String> logoutResponse = postLogout("Bearer " + revokedToken);
+        HttpHeaders logoutHeaders = new HttpHeaders();
+        logoutHeaders.set(HttpHeaders.COOKIE, "foraf_session=" + revokedToken);
+        ResponseEntity<String> withoutCsrf = restTemplate.exchange(
+                "/api/auth/logout", HttpMethod.POST, new HttpEntity<>(logoutHeaders), String.class);
+        assertEquals(HttpStatus.FORBIDDEN.value(), withoutCsrf.getStatusCode().value());
+        assertEquals(HttpStatus.NO_CONTENT.value(), checkInternalSession(revokedToken));
+
+        logoutHeaders.set("X-Session-Request", "1");
+        ResponseEntity<String> logoutResponse = restTemplate.exchange(
+                "/api/auth/logout", HttpMethod.POST, new HttpEntity<>(logoutHeaders), String.class);
         assertEquals(HttpStatus.NO_CONTENT.value(), logoutResponse.getStatusCode().value());
         assertNull(logoutResponse.getBody());
+        assertTrue(logoutResponse.getHeaders().getFirst(HttpHeaders.SET_COOKIE).contains("Max-Age=0"));
+        assertEquals(HttpStatus.UNAUTHORIZED.value(), checkInternalSession(revokedToken));
 
         String revokedHash = tokenGenerator.hash(revokedToken);
         assertTrue(revokedHash.matches("[0-9a-f]{64}"));
@@ -118,18 +129,23 @@ class SignOutIntegrationTest {
         assertEquals(HttpStatus.CREATED.value(), response.getStatusCode().value());
     }
 
+    private static String sessionCookie(ResponseEntity<String> response) {
+        return java.net.HttpCookie.parse(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE)).getFirst().getValue();
+    }
+
     private String signInAndGetToken(String username) throws Exception {
         Map<String, String> payload = new LinkedHashMap<>();
         payload.put("username", username);
         payload.put("password", PASSWORD);
         ResponseEntity<String> response = postJson("/api/auth/patients/login", payload);
         assertEquals(HttpStatus.OK.value(), response.getStatusCode().value());
-        return objectMapper.readTree(response.getBody()).get("token").asText();
+        return sessionCookie(response);
     }
 
     private ResponseEntity<String> postJson(String path, Map<String, String> payload) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("X-Session-Request", "1");
         return restTemplate.postForEntity(path, new HttpEntity<>(toJson(payload), headers), String.class);
     }
 
@@ -155,6 +171,13 @@ class SignOutIntegrationTest {
                 new HttpEntity<>(headers),
                 String.class
         );
+    }
+
+    private int checkInternalSession(String token) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        return restTemplate.exchange("/internal/auth/patient-session", HttpMethod.GET,
+                new HttpEntity<>(headers), String.class).getStatusCode().value();
     }
 
     private String toJson(Map<String, String> payload) {
