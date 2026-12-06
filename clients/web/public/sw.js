@@ -1,6 +1,15 @@
 const CACHE_NAME = 'foraf-date-v1'
+const SCOPE = self.registration.scope
+const API_PATH = new URL('api/', SCOPE).pathname
+const APP_SHELL = new URL('index.html', SCOPE).toString()
 
-const PRECACHE = ['/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png']
+const PRECACHE = [
+  './',
+  'index.html',
+  'manifest.webmanifest',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+].map((path) => new URL(path, SCOPE).toString())
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE)))
@@ -20,12 +29,17 @@ self.addEventListener('fetch', (event) => {
   const request = event.request
   const url = new URL(request.url)
 
-  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) {
+  if (
+    request.method !== 'GET' ||
+    url.origin !== new URL(SCOPE).origin ||
+    url.pathname.startsWith(API_PATH) ||
+    url.pathname === API_PATH.slice(0, -1)
+  ) {
     return
   }
 
   if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).catch(() => caches.match('/index.html')))
+    event.respondWith(fetch(request).catch(() => caches.match(APP_SHELL)))
     return
   }
 

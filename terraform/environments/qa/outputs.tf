@@ -41,8 +41,12 @@ output "backend_target_groups" {
   value = try(module.ingress[0].target_group_arns, {})
 }
 
+output "frontend_target_group_arn" {
+  value = try(module.ingress[0].frontend_target_group_arn, null)
+}
+
 output "frontend_site_url" {
-  value = module.frontend.site_url
+  value = try(module.ingress[0].api_base_url, null)
 }
 
 output "frontend_android_download_url" {
