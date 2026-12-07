@@ -173,14 +173,14 @@ outside local development.
 
 The dispatcher posts JSON with `eventId`, `name`, and `contactEmail`. It uses a
 2-second connection timeout and waits up to 5 seconds for a response. Network
-failures and HTTP 408, 429, and 5xx responses are retried with the original
-`eventId` after 5, 10, and 20 seconds, up to four total attempts. Other non-2xx
-responses mark the event failed. The workflow should deduplicate by `eventId`
-because a retry can follow a request that n8n received.
+failures, non-2xx responses, and invalid acknowledgments keep the event `PENDING`
+and retry indefinitely using the same `eventId`. Retry delays grow from 5
+seconds to a 60-second cap; an exhausted attempt never discards the outbox row.
 
-An HTTP 2xx sets the outbox row to `ACKNOWLEDGED` and records `acknowledged_at`.
-That timestamp represents n8n's acknowledgment. Email delivery has its own
-outcome in the downstream workflow.
+The outbox row becomes `ACKNOWLEDGED` only when n8n returns a 2xx response with
+JSON `{"eventId":"<matching-id>","status":"SENT"}` after SMTP succeeds. The n8n
+workflow remembers completed event IDs and acknowledges duplicates without
+resending, covering the case where SMTP succeeded but the HTTP response was lost.
 
 #### n8n welcome workflow (Gmail SMTP)
 
@@ -202,8 +202,8 @@ version.
 
 Create a patient profile with a Gmail address and verify that the welcome email
 arrives at that address and that `public.outbox` transitions to `ACKNOWLEDGED`.
-An HTTP 2xx only proves that n8n received the event; the delivery result is
-visible in the n8n execution and the inbox.
+The acknowledgment now follows a successful SMTP send, not merely webhook
+receipt.
 
 #### QA welcome email configuration
 
@@ -220,9 +220,10 @@ that profile. Setup traffic is excluded from k6 thresholds. Test accounts,
 profiles, and acknowledged outbox events remain in the local database; use a
 fresh `PATIENTS_LOAD_RUN_ID` when intentionally repeating a run.
 
-The load scenario must not send email. Point `PATIENTS_WEBHOOK_URL` at a no-email
-sink that returns HTTP 202 without delivering anything, so the outbox event is
-acknowledged instead of left pending. Configure the following local-only values
+The load scenario must not send email. Point `PATIENTS_WEBHOOK_URL` at the
+no-email test sink, which returns a synthetic `SENT` acknowledgment without
+delivering anything, so the outbox event is acknowledged instead of left
+pending. Do not use this sink outside tests. Configure the following local-only values
 in the repository-root `.env` (replace both placeholders; do not put real
 credentials in `.env.example`):
 
