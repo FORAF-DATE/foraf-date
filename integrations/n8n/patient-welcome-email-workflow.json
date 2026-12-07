@@ -6,7 +6,7 @@
         "httpMethod": "POST",
         "path": "welcome",
         "authentication": "headerAuth",
-        "responseMode": "onReceived",
+        "responseMode": "responseNode",
         "options": {}
       },
       "id": "webhook-trigger",
@@ -27,13 +27,11 @@
     },
     {
       "parameters": {
-        "operation": "removeItemsSeenInPreviousExecutions",
-        "dedupeValue": "={{ $json.body.eventId }}",
-        "options": {}
+        "jsCode": "const event = $json.body;\nif (!event || typeof event.eventId !== 'string' || !event.eventId\n    || typeof event.name !== 'string' || !event.name\n    || typeof event.contactEmail !== 'string' || !event.contactEmail) {\n  throw new Error('Invalid welcome event');\n}\nconst data = $getWorkflowStaticData('global');\ndata.sentEvents ||= {};\n        return [{ json: { ...event, alreadySent: data.sentEvents[event.eventId] ? 'true' : 'false' } }];"
       },
-      "id": "deduplicate-event",
-      "name": "Deduplicate by eventId",
-      "type": "n8n-nodes-base.removeDuplicates",
+      "id": "check-delivery-state",
+      "name": "Check delivery state",
+      "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         260,
@@ -42,11 +40,57 @@
     },
     {
       "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "event-already-sent",
+              "leftValue": "={{ $json.alreadySent }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "already-sent",
+      "name": "Already sent?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { eventId: $json.eventId, status: 'SENT' } }];"
+      },
+      "id": "prepare-duplicate-ack",
+      "name": "Prepare duplicate acknowledgment",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        -160
+      ]
+    },
+    {
+      "parameters": {
         "fromEmail": "javiesaransig2@gmail.com",
-        "toEmail": "={{ $json.body.contactEmail }}",
-        "subject": "=Bienvenido a FORAF-DATE - {{ $json.body.name }}",
+        "toEmail": "={{ $json.contactEmail }}",
+        "subject": "=Bienvenido a FORAF-DATE - {{ $json.name }}",
         "emailFormat": "html",
-        "html": "=<!DOCTYPE html>\n<html lang=\"es\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Bienvenido a FORAF-DATE</title>\n</head>\n<body style=\"font-family: Arial, sans-serif; color: #1f2937; line-height: 1.6; max-width: 600px; margin: 0 auto; padding: 24px;\">\n  <div style=\"border: 1px solid #e5e7eb; border-radius: 8px; padding: 24px; background-color: #ffffff;\">\n    <h2 style=\"color: #0f4c81; margin-top: 0;\">¡Bienvenido/a a FORAF-DATE, {{ $json.body.name }}!</h2>\n    <p>Estimado/a <strong>{{ $json.body.name }}</strong>,</p>\n    <p>Tu perfil de paciente en la Fundación FORAF (<strong>FORAF-DATE</strong>) se ha completado correctamente. A partir de ahora podrás gestionar tus citas oftalmológicas desde nuestra plataforma.</p>\n    <p>Si no reconoces este registro o necesitas actualizar tus datos, por favor comunícate con nuestro equipo de atención.</p>\n    <hr style=\"border: none; border-top: 1px solid #e5e7eb; margin: 20px 0;\">\n    <p style=\"font-size: 12px; color: #6b7280; margin: 0;\">Notificación automática de Fundación FORAF &middot; ID de evento: {{ $json.body.eventId }}</p>\n  </div>\n</body>\n</html>",
+        "html": "=<!DOCTYPE html>\n<html lang=\"es\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Bienvenido a FORAF-DATE</title>\n</head>\n<body style=\"font-family: Arial, sans-serif; color: #1f2937; line-height: 1.6; max-width: 600px; margin: 0 auto; padding: 24px;\">\n  <div style=\"border: 1px solid #e5e7eb; border-radius: 8px; padding: 24px; background-color: #ffffff;\">\n    <h2 style=\"color: #0f4c81; margin-top: 0;\">¡Bienvenido/a a FORAF-DATE, {{ $json.name }}!</h2>\n    <p>Estimado/a <strong>{{ $json.name }}</strong>,</p>\n    <p>Tu perfil de paciente en la Fundación FORAF (<strong>FORAF-DATE</strong>) se ha completado correctamente. A partir de ahora podrás gestionar tus citas oftalmológicas desde nuestra plataforma.</p>\n    <p>Si no reconoces este registro o necesitas actualizar tus datos, por favor comunícate con nuestro equipo de atención.</p>\n    <hr style=\"border: none; border-top: 1px solid #e5e7eb; margin: 20px 0;\">\n    <p style=\"font-size: 12px; color: #6b7280; margin: 0;\">Notificación automática de Fundación FORAF &middot; ID de evento: {{ $json.eventId }}</p>\n  </div>\n</body>\n</html>",
         "options": {}
       },
       "id": "send-welcome-email",
@@ -63,6 +107,36 @@
           "name": "FORAF Gmail SMTP"
         }
       }
+    },
+    {
+      "parameters": {
+        "jsCode": "const eventId = $('Check delivery state').item.json.eventId;\nconst data = $getWorkflowStaticData('global');\ndata.sentEvents ||= {};\ndata.sentEvents[eventId] = true;\n        return [{ json: { eventId, status: 'SENT' } }];"
+      },
+      "id": "mark-delivered",
+      "name": "Mark delivered",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "respond-to-webhook",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1000,
+        0
+      ]
     }
   ],
   "pinData": {},
@@ -71,18 +145,69 @@
       "main": [
         [
           {
-            "node": "Deduplicate by eventId",
+            "node": "Check delivery state",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Deduplicate by eventId": {
+    "Check delivery state": {
       "main": [
         [
           {
+            "node": "Already sent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already sent?": {
+      "main": [
+        [
+          {
+            "node": "Prepare duplicate acknowledgment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Send Welcome Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare duplicate acknowledgment": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Welcome Email": {
+      "main": [
+        [
+          {
+            "node": "Mark delivered",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark delivered": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
             "type": "main",
             "index": 0
           }

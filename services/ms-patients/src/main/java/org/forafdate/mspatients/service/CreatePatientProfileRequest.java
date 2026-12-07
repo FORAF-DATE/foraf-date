@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonAnySetter;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.util.Locale;
 import org.forafdate.mspatients.error.ProfileRequestException;
 import org.springframework.http.HttpStatus;
 import tools.jackson.core.JsonParser;
@@ -25,7 +27,9 @@ public record CreatePatientProfileRequest(
         @JsonDeserialize(using = StrictString.class) String mobileNumber,
         @NotBlank(message = "REQUIRED")
         @Email(message = "INVALID_FIELD")
-        @Pattern(regexp = "(?i)^[^\\s@]+@gmail\\.com$", message = "INVALID_FIELD") String contactEmail,
+        @Pattern(regexp = "[^\\s@]+@(?:gmail|hotmail|outlook)\\.com", message = "INVALID_FIELD")
+        @Size(max = 254, message = "INVALID_FIELD")
+        @JsonDeserialize(using = StrictString.class) String contactEmail,
         String address) {
 
     public CreatePatientProfileRequest {
@@ -33,7 +37,7 @@ public record CreatePatientProfileRequest(
         identificationNumber = blankToNull(identificationNumber);
         birthDate = blankToNull(birthDate);
         mobileNumber = blankToNull(mobileNumber);
-        contactEmail = stripToNull(contactEmail);
+        contactEmail = normalizeEmail(contactEmail);
         address = stripToNull(address);
     }
 
@@ -48,6 +52,11 @@ public record CreatePatientProfileRequest(
 
     static String stripToNull(String value) {
         return value == null || value.isBlank() ? null : value.strip();
+    }
+
+    static String normalizeEmail(String value) {
+        String email = stripToNull(value);
+        return email == null ? null : email.toLowerCase(Locale.ROOT);
     }
 
     private static String blankToNull(String value) {

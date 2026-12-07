@@ -423,6 +423,25 @@ body {
   margin-bottom: 14px;
 }
 
+.profile-email-input {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+}
+
+.profile-email-input input {
+  min-width: 0;
+}
+
+.profile-email-input select {
+  max-width: 100%;
+  padding-inline: 0.5rem;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  background: var(--surface, #fff);
+  color: inherit;
+}
+
 .profile-field-grid .field-error {
   display: block;
 }

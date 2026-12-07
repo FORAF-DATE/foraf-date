@@ -50,7 +50,7 @@ class CreatePatientProfileRequestUnitTest {
     }
 
     @Test
-    void rejectsInvalidNameDateMobileAndNonGmailContact() {
+    void rejectsInvalidNameDateMobileAndEmail() {
         assertHasInvalidField(new CreatePatientProfileRequest(
                 "Ana123", "0100000017", "1996-08-12", "0991234567", "ana@gmail.com", null), "fullName");
         assertHasInvalidField(new CreatePatientProfileRequest(
@@ -58,7 +58,19 @@ class CreatePatientProfileRequestUnitTest {
         assertHasInvalidField(new CreatePatientProfileRequest(
                 "Ana Vera", "0100000017", "1996-08-12", "0891234567", "ana@gmail.com", null), "mobileNumber");
         assertHasInvalidField(new CreatePatientProfileRequest(
-                "Ana Vera", "0100000017", "1996-08-12", "0991234567", "ana@example.com", null), "contactEmail");
+                "Ana Vera", "0100000017", "1996-08-12", "0991234567", "ana@example", null), "contactEmail");
+    }
+
+    @Test
+    void acceptsAndNormalizesSupportedProviders() {
+        for (String domain : java.util.List.of("gmail.com", "hotmail.com", "outlook.com")) {
+            var request = new CreatePatientProfileRequest(
+                    "Ana Vera", "0100000017", "1996-08-12", "0991234567", " ANA@" + domain + " ", null);
+            assertTrue(validator.validate(request).isEmpty());
+            assertEquals("ana@" + domain, request.contactEmail());
+        }
+        assertHasInvalidField(new CreatePatientProfileRequest(
+                "Ana Vera", "0100000017", "1996-08-12", "0991234567", "ana@institucion.edu.ec", null), "contactEmail");
     }
 
     @Test

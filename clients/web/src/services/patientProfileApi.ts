@@ -13,7 +13,7 @@ export interface CreatePatientProfile {
   identificationNumber: string
   birthDate: string
   mobileNumber: string
-  contactEmail?: string
+  contactEmail: string
   address?: string
 }
 
@@ -27,9 +27,9 @@ export interface PatientProfile {
 }
 
 export interface UpdatePatientProfile {
-  mobileNumber: string
-  contactEmail: string | null
-  address: string | null
+  mobileNumber?: string
+  contactEmail?: string | null
+  address?: string | null
 }
 
 async function requestProfile(path: string, method?: string, body?: object) {

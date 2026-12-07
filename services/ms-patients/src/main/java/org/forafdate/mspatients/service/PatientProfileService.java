@@ -76,7 +76,10 @@ public class PatientProfileService {
             throw new ProfileRequestException(HttpStatus.BAD_REQUEST, "INVALID_FIELD", field);
         }
         String value = nullable ? CreatePatientProfileRequest.stripToNull(node.asText()) : node.asText();
-        if (!validator.validateValue(CreatePatientProfileRequest.class, field, value).isEmpty()) {
+        if ("contactEmail".equals(field)) {
+            value = CreatePatientProfileRequest.normalizeEmail(value);
+        }
+        if (value != null && !validator.validateValue(CreatePatientProfileRequest.class, field, value).isEmpty()) {
             throw new ProfileRequestException(HttpStatus.BAD_REQUEST, "INVALID_FIELD", field);
         }
         return value;

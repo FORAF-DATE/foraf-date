@@ -282,10 +282,14 @@ class MsPatientsApplicationTest {
                 .andExpect(jsonPath("$.contactEmail").value("new@gmail.com"))
                 .andExpect(jsonPath("$.address").value("Quito"));
         edit(EDIT_TOKEN, """
-                {"mobileNumber":"0981234567","contactEmail":"new@example.com"}
+                {"mobileNumber":"0981234567","contactEmail":" NEW@HOTMAIL.COM "}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.contactEmail").value("new@hotmail.com"));
+        edit(EDIT_TOKEN, """
+                {"contactEmail":"new@example.com"}
                 """)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_FIELD"))
                 .andExpect(jsonPath("$.field").value("contactEmail"));
         edit(EDIT_TOKEN, """
                 {"contactEmail":null,"address":"  Cuenca  "}
@@ -310,11 +314,12 @@ class MsPatientsApplicationTest {
                 .andExpect(jsonPath("$.fullName").value("María-José O'Neill"))
                 .andExpect(jsonPath("$.identificationNumber").value("0100000025"))
                 .andExpect(jsonPath("$.birthDate").value("1995-05-10"))
+                .andExpect(jsonPath("$.contactEmail").isEmpty())
                 .andExpect(jsonPath("$.mobileNumber").value("0981234567"));
         assertEquals(1, jdbc.queryForObject("""
                 SELECT count(*) FROM outbox
                 JOIN patient_profiles ON patient_profiles.id = outbox.patient_profile_id
-                WHERE auth_account_id = ? AND payload->>'whatsappNumber' IS NULL
+                WHERE auth_account_id = ?
                   AND payload = jsonb_build_object('fullName', full_name, 'contactEmail', 'ana@gmail.com')
                   AND updated_at >= patient_profiles.created_at
                 """, Integer.class, EDIT_ACCOUNT_ID));

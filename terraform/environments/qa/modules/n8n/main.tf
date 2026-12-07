@@ -13,6 +13,29 @@ data "aws_ami" "amazon_linux" {
   }
 }
 
+data "aws_subnet" "n8n" {
+  id = var.public_subnet_id
+}
+
+resource "aws_ebs_volume" "n8n_data" {
+  availability_zone = data.aws_subnet.n8n.availability_zone
+  encrypted         = true
+  type              = "gp3"
+  size              = 8
+
+  tags = {
+    Name = "${var.name}-n8n-data"
+  }
+}
+
+resource "aws_volume_attachment" "n8n_data" {
+  device_name = "/dev/sdf"
+  volume_id   = aws_ebs_volume.n8n_data.id
+  instance_id = aws_instance.n8n.id
+  # EC2 detaches the data volume when the old instance terminates.
+  skip_destroy = true
+}
+
 resource "aws_instance" "n8n" {
   ami                         = data.aws_ami.amazon_linux.id
   instance_type               = var.instance_type
@@ -43,21 +66,19 @@ resource "aws_instance" "n8n" {
     }
   }
 
-  user_data = templatefile("${path.module}/bootstrap.sh.tftpl", {
-    name                       = var.name
-    region                     = var.aws_region
-    private_ip                 = var.private_ip
-    runtime_secret_arn         = aws_secretsmanager_secret.runtime.arn
-    credentials_version        = var.credentials_version
-    welcome_whatsapp_enabled   = var.welcome_whatsapp_enabled
-    whatsapp_phone_number_id   = var.whatsapp_phone_number_id
-    whatsapp_graph_api_version = var.whatsapp_graph_api_version
-    whatsapp_template_name     = var.whatsapp_template_name
-    whatsapp_template_language = var.whatsapp_template_language
-    whatsapp_test_recipient    = var.whatsapp_test_recipient
-    entrypoint_base64          = filebase64("${path.root}/../../../integrations/n8n/docker-entrypoint.sh")
-    workflow_base64            = filebase64("${path.root}/../../../integrations/n8n/patient-welcome-email-workflow.json")
-  })
+  user_data_base64 = base64gzip(templatefile("${path.module}/bootstrap.sh.tftpl", {
+    name                   = var.name
+    region                 = var.aws_region
+    private_ip             = var.private_ip
+    runtime_secret_arn     = aws_secretsmanager_secret.runtime.arn
+    credentials_version    = var.credentials_version
+    data_volume_serial     = replace(aws_ebs_volume.n8n_data.id, "-", "")
+    welcome_email_provider = var.welcome_email_provider
+    outlook_credential_id  = var.welcome_email_provider == "outlook" ? var.outlook_credential_id : ""
+    microsoft_ipv4_base64  = filebase64("${path.root}/../../../integrations/n8n/microsoft-ipv4.cjs")
+    entrypoint_base64      = filebase64("${path.root}/../../../integrations/n8n/docker-entrypoint.sh")
+    workflow_base64        = filebase64("${path.root}/../../../integrations/n8n/patient-welcome-email-workflow.json")
+  }))
 
   tags = {
     Name = "${var.name}-n8n-ec2"

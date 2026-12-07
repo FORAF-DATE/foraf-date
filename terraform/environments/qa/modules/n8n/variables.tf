@@ -39,35 +39,14 @@ variable "gmail_app_password" {
   sensitive = true
 }
 
-variable "welcome_whatsapp_enabled" {
-  type = bool
-}
-
-variable "whatsapp_access_token" {
-  type      = string
-  sensitive = true
-}
-
-variable "whatsapp_phone_number_id" {
-  type = string
-}
-
-variable "whatsapp_graph_api_version" {
-  type = string
-}
-
-variable "whatsapp_template_name" {
-  type = string
-}
-
-variable "whatsapp_template_language" {
-  type = string
-}
-
-variable "whatsapp_test_recipient" {
-  type = string
-}
-
 variable "credentials_version" {
   type = number
+}
+
+variable "welcome_email_provider" {
+  type = string
+}
+
+variable "outlook_credential_id" {
+  type = string
 }

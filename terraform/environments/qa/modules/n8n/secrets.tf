@@ -15,9 +15,8 @@ ephemeral "aws_secretsmanager_random_password" "patients_webhook_token" {
 resource "aws_secretsmanager_secret_version" "runtime" {
   secret_id = aws_secretsmanager_secret.runtime.id
   secret_string_wo = jsonencode({
-    gmail_sender_email     = var.gmail_sender_email
-    gmail_app_password     = var.gmail_app_password
-    whatsapp_access_token  = var.whatsapp_access_token
+    gmail_sender_email        = var.gmail_sender_email
+    gmail_app_password        = var.gmail_app_password
     patients_webhook_token = ephemeral.aws_secretsmanager_random_password.patients_webhook_token.random_password
   })
   secret_string_wo_version = var.credentials_version

@@ -41,7 +41,7 @@ test('sink validates auth and acknowledges a valid event without delivery', asyn
         body: JSON.stringify({ eventId: 'event-1', name: 'Test', contactEmail: 'test@gmail.com' }),
     });
     assert.equal(accepted.status, 202);
-    assert.deepEqual(await accepted.json(), { accepted: true });
+    assert.deepEqual(await accepted.json(), { eventId: 'event-1', status: 'SENT' });
 });
 
 after(async () => {

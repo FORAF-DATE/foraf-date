@@ -1,10 +1,30 @@
 #!/bin/sh
 set -eu
 
-if [ -z "${PATIENTS_WEBHOOK_TOKEN:-}" ] || [ -z "${GMAIL_SENDER_EMAIL:-}" ] || [ -z "${GMAIL_APP_PASSWORD:-}" ]; then
-  echo "PATIENTS_WEBHOOK_TOKEN, GMAIL_SENDER_EMAIL and GMAIL_APP_PASSWORD are required" >&2
+if [ -z "${PATIENTS_WEBHOOK_TOKEN:-}" ]; then
+  echo "PATIENTS_WEBHOOK_TOKEN is required" >&2
   exit 1
 fi
+
+export N8N_WELCOME_EMAIL_PROVIDER="${N8N_WELCOME_EMAIL_PROVIDER:-gmail}"
+case "$N8N_WELCOME_EMAIL_PROVIDER" in
+  gmail)
+    if [ -z "${GMAIL_SENDER_EMAIL:-}" ] || [ -z "${GMAIL_APP_PASSWORD:-}" ]; then
+      echo "GMAIL_SENDER_EMAIL and GMAIL_APP_PASSWORD are required for Gmail" >&2
+      exit 1
+    fi
+    ;;
+  outlook)
+    if [ -z "${N8N_OUTLOOK_CREDENTIAL_ID:-}" ]; then
+      echo "N8N_OUTLOOK_CREDENTIAL_ID must identify a connected n8n Outlook credential" >&2
+      exit 1
+    fi
+    ;;
+  *)
+    echo "N8N_WELCOME_EMAIL_PROVIDER must be gmail or outlook" >&2
+    exit 1
+    ;;
+esac
 
 node -e '
 const fs = require("fs");
@@ -18,7 +38,9 @@ const credentials = [
       value: `Bearer ${process.env.PATIENTS_WEBHOOK_TOKEN}`,
     },
   },
-  {
+];
+if (process.env.N8N_WELCOME_EMAIL_PROVIDER === "gmail") {
+  credentials.push({
     id: "forafGmailSmtp1",
     name: "FORAF Gmail SMTP",
     type: "smtp",
@@ -29,25 +51,6 @@ const credentials = [
       user: process.env.GMAIL_SENDER_EMAIL,
       password: process.env.GMAIL_APP_PASSWORD,
     },
-  },
-];
-if (process.env.WELCOME_WHATSAPP_ENABLED === "true") {
-  const token = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
-  const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
-  const version = process.env.WHATSAPP_GRAPH_API_VERSION;
-  const template = process.env.WHATSAPP_TEMPLATE_NAME;
-  const language = process.env.WHATSAPP_TEMPLATE_LANGUAGE;
-  const recipient = process.env.WHATSAPP_TEST_RECIPIENT?.trim();
-  if (!token || !/^\d+$/.test(phoneId || "") || !/^v\d+\.\d+$/.test(version || "")
-      || !/^[a-z0-9_]+$/.test(template || "") || !/^[a-z]{2}(?:_(?:[A-Z]{2}|[0-9]{3}))?$/.test(language || "")
-      || !/^5939\d{8}$/.test(recipient || "")) {
-    throw new Error("Check the WhatsApp token, phone number ID, API version, template, language and required Ecuadorian test recipient");
-  }
-  credentials.push({
-    id: "forafWhatsAppKey1",
-    name: "FORAF WhatsApp Cloud API",
-    type: "httpHeaderAuth",
-    data: { name: "Authorization", value: `Bearer ${token}` },
   });
 }
 fs.writeFileSync("/tmp/foraf-credentials.json", JSON.stringify(credentials));
@@ -63,66 +66,26 @@ const emailNode = workflow.nodes.find((node) => node.id === "send-welcome-email"
 if (!emailNode) {
   throw new Error("The n8n welcome workflow has no send-welcome-email node");
 }
-emailNode.parameters.fromEmail = process.env.GMAIL_SENDER_EMAIL;
-if (process.env.WELCOME_WHATSAPP_ENABLED === "true") {
-  const templateName = process.env.WHATSAPP_TEMPLATE_NAME;
-  const language = process.env.WHATSAPP_TEMPLATE_LANGUAGE;
-  const testRecipient = process.env.WHATSAPP_TEST_RECIPIENT?.trim() || "";
-  const endpoint = `https://graph.facebook.com/${process.env.WHATSAPP_GRAPH_API_VERSION}/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`;
-  workflow.nodes.push(
-    {
-      id: "prepare-welcome-whatsapp",
-      name: "Prepare Welcome WhatsApp",
-      type: "n8n-nodes-base.code",
-      typeVersion: 2,
-      position: [520, -200],
-      parameters: { jsCode: `
-const { whatsappNumber, name } = $input.first().json.body;
-if (typeof whatsappNumber !== "string") return [];
-const phone = whatsappNumber.trim();
-if (!/^(?:0|[+]593)9[0-9]{8}$/.test(phone)) return [];
-const to = phone.startsWith("+") ? phone.slice(1) : "593" + phone.slice(1);
-const testRecipient = ${JSON.stringify(testRecipient)};
-if (to !== testRecipient) return [];
-const template = {
-  name: ${JSON.stringify(templateName)},
-  language: { code: ${JSON.stringify(language)} },
-};
-if (template.name !== "hello_world") {
-  template.components = [{ type: "body", parameters: [{ type: "text", text: name }] }];
-}
-return [{ json: { messaging_product: "whatsapp", to, type: "template", template } }];
-` },
-    },
-    {
-      id: "send-welcome-whatsapp",
-      name: "Send Welcome WhatsApp",
-      type: "n8n-nodes-base.httpRequest",
-      typeVersion: 4.2,
-      position: [780, -200],
-      retryOnFail: true,
-      maxTries: 3,
-      waitBetweenTries: 5000,
-      onError: "continueErrorOutput",
-      parameters: {
-        method: "POST",
-        url: endpoint,
-        authentication: "genericCredentialType",
-        genericAuthType: "httpHeaderAuth",
-        sendBody: true,
-        specifyBody: "json",
-        jsonBody: "={{ JSON.stringify($json) }}",
-        options: { timeout: 10000 },
-      },
-      credentials: { httpHeaderAuth: { id: "forafWhatsAppKey1", name: "FORAF WhatsApp Cloud API" } },
-    },
-  );
-  workflow.connections["Deduplicate by eventId"].main[0].unshift(
-    { node: "Prepare Welcome WhatsApp", type: "main", index: 0 },
-  );
-  workflow.connections["Prepare Welcome WhatsApp"] = {
-    main: [[{ node: "Send Welcome WhatsApp", type: "main", index: 0 }]],
+if (process.env.N8N_WELCOME_EMAIL_PROVIDER === "outlook") {
+  const { toEmail, subject, html } = emailNode.parameters;
+  emailNode.type = "n8n-nodes-base.microsoftOutlook";
+  emailNode.typeVersion = 2;
+  emailNode.parameters = {
+    resource: "message",
+    operation: "send",
+    toRecipients: toEmail,
+    subject,
+    bodyContent: html,
+    additionalFields: { bodyContentType: "html" },
   };
+  emailNode.credentials = {
+    microsoftOutlookOAuth2Api: {
+      id: process.env.N8N_OUTLOOK_CREDENTIAL_ID,
+      name: "FORAF Outlook OAuth2",
+    },
+  };
+} else {
+  emailNode.parameters.fromEmail = process.env.GMAIL_SENDER_EMAIL;
 }
 fs.writeFileSync("/tmp/foraf-patient-welcome-email-workflow.json", JSON.stringify(workflow));
 '
