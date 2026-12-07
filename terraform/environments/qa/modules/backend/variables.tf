@@ -102,12 +102,6 @@ variable "webhook_enabled" {
   default     = false
 }
 
-variable "welcome_whatsapp_enabled" {
-  description = "Include the patient's WhatsApp number in welcome webhook events."
-  type        = bool
-  default     = false
-}
-
 variable "webhook_url" {
   description = "Private n8n webhook URL used by MS-Patients."
   type        = string

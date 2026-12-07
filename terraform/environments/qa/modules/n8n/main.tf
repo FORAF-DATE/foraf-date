@@ -44,19 +44,13 @@ resource "aws_instance" "n8n" {
   }
 
   user_data = templatefile("${path.module}/bootstrap.sh.tftpl", {
-    name                       = var.name
-    region                     = var.aws_region
-    private_ip                 = var.private_ip
-    runtime_secret_arn         = aws_secretsmanager_secret.runtime.arn
-    credentials_version        = var.credentials_version
-    welcome_whatsapp_enabled   = var.welcome_whatsapp_enabled
-    whatsapp_phone_number_id   = var.whatsapp_phone_number_id
-    whatsapp_graph_api_version = var.whatsapp_graph_api_version
-    whatsapp_template_name     = var.whatsapp_template_name
-    whatsapp_template_language = var.whatsapp_template_language
-    whatsapp_test_recipient    = var.whatsapp_test_recipient
-    entrypoint_base64          = filebase64("${path.root}/../../../integrations/n8n/docker-entrypoint.sh")
-    workflow_base64            = filebase64("${path.root}/../../../integrations/n8n/patient-welcome-email-workflow.json")
+    name                = var.name
+    region              = var.aws_region
+    private_ip          = var.private_ip
+    runtime_secret_arn  = aws_secretsmanager_secret.runtime.arn
+    credentials_version = var.credentials_version
+    entrypoint_base64   = filebase64("${path.root}/../../../integrations/n8n/docker-entrypoint.sh")
+    workflow_base64     = filebase64("${path.root}/../../../integrations/n8n/patient-welcome-email-workflow.json")
   })
 
   tags = {
