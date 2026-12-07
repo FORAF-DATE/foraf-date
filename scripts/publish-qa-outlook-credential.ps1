@@ -56,8 +56,12 @@ try {
 }
 
 if (-not $SkipVersionBump) {
+    $previousErrorAction = $ErrorActionPreference
+    $ErrorActionPreference = 'SilentlyContinue'
     $previous = & gh variable get N8N_CREDENTIALS_VERSION --env $Environment --repo $Repository 2>$null
-    $current = if ($LASTEXITCODE -eq 0 -and $previous) { "$previous".Trim() } else { $null }
+    $previousExitCode = $LASTEXITCODE
+    $ErrorActionPreference = $previousErrorAction
+    $current = if ($previousExitCode -eq 0 -and $previous) { "$previous".Trim() } else { $null }
     $next = if ($current -match '^\d+$') { [int] $current + 1 } else { 4 }
     & gh variable set N8N_CREDENTIALS_VERSION --env $Environment --repo $Repository --body "$next"
     if ($LASTEXITCODE -ne 0) { throw 'GitHub did not update N8N_CREDENTIALS_VERSION.' }
