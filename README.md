@@ -221,14 +221,26 @@ receipt.
 QA defaults to Gmail. In the GitHub `QA` environment set `N8N_ENABLED=true` and
 provide `N8N_GMAIL_SENDER_EMAIL` and `N8N_GMAIL_APP_PASSWORD` as secrets.
 
-To use a Microsoft (Outlook/Hotmail) sender, keep Gmail secrets configured as
-fallback, deploy once with `N8N_WELCOME_EMAIL_PROVIDER=gmail`, then connect a
-Microsoft Outlook OAuth2 API credential in the private n8n editor (see
-[Terraform README](terraform/README.md#enable-a-microsoft-sender-in-qa)), set
-`N8N_WELCOME_EMAIL_PROVIDER=outlook` and `N8N_OUTLOOK_CREDENTIAL_ID`, and deploy
-again. The deploy stores sender/runtime values in AWS Secrets Manager; the OAuth
-client secret stays in n8n. The welcome email is sent to the patient's
-registered `contactEmail`.
+To use a Microsoft (Outlook/Hotmail) sender, authorize the credential once in
+the local Compose n8n editor. Then publish it to QA without opening the QA
+editor:
+
+1. Connect a **Microsoft Outlook OAuth2 API** credential locally (scopes
+   `openid offline_access Mail.Send`) and note its credential ID.
+2. Run `.\scripts\publish-qa-outlook-credential.ps1 -Repository <org>/<repo>
+   -CredentialId <id>`. It exports the decrypted credential, stores it as the
+   `N8N_OUTLOOK_BOOTSTRAP_CREDENTIAL` secret in the `QA` environment, and bumps
+   `N8N_CREDENTIALS_VERSION` so Terraform writes the new secret version.
+3. Set `N8N_WELCOME_EMAIL_PROVIDER=outlook` and
+   `N8N_OUTLOOK_CREDENTIAL_ID=<id>` in the `QA` environment, then deploy.
+
+On first boot QA imports the credential and points the workflow at it. Later
+deploys and container restarts keep the credential already stored in n8n, so a
+token that n8n refreshes is never overwritten; the secret is only read when the
+credential is missing. The welcome email is sent to the patient's registered
+`contactEmail`. See the
+[Terraform README](terraform/README.md#enable-a-microsoft-sender-in-qa) for the
+direct Terraform flow.
 
 ### MS-Patients k6 tests
 

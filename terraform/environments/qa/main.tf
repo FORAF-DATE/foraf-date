@@ -71,6 +71,7 @@ module "n8n" {
   gmail_app_password            = var.n8n_gmail_app_password
   welcome_email_provider        = var.n8n_welcome_email_provider
   outlook_credential_id         = var.n8n_outlook_credential_id
+  outlook_bootstrap_credential  = var.n8n_outlook_bootstrap_credential
   credentials_version           = var.n8n_credentials_version
 
   depends_on = [module.network]
