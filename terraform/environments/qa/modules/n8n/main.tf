@@ -44,11 +44,11 @@ resource "aws_instance" "n8n" {
   }
 
   user_data = templatefile("${path.module}/bootstrap.sh.tftpl", {
-    name                = var.name
-    region              = var.aws_region
-    private_ip          = var.private_ip
-    runtime_secret_arn  = aws_secretsmanager_secret.runtime.arn
-    credentials_version = var.credentials_version
+    name                   = var.name
+    region                 = var.aws_region
+    private_ip             = var.private_ip
+    runtime_secret_arn     = aws_secretsmanager_secret.runtime.arn
+    credentials_version    = var.credentials_version
     entrypoint_base64   = filebase64("${path.root}/../../../integrations/n8n/docker-entrypoint.sh")
     workflow_base64     = filebase64("${path.root}/../../../integrations/n8n/patient-welcome-email-workflow.json")
   })

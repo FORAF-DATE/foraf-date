@@ -65,7 +65,7 @@ function createServer(token) {
                 return;
             }
             response.writeHead(202, { 'Content-Type': 'application/json' });
-            response.end('{"accepted":true}');
+            response.end(JSON.stringify({ eventId: event.eventId, status: 'SENT' }));
         });
     });
 }

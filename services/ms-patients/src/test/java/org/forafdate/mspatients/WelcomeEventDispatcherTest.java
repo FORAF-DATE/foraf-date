@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.forafdate.mspatients.repository.PatientProfileRepository;
 import org.forafdate.mspatients.model.PatientProfile;
 import org.forafdate.mspatients.repository.WelcomeEventOutbox;
@@ -29,6 +30,7 @@ import org.springframework.test.util.JsonExpectationsHelper;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import tools.jackson.databind.ObjectMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -62,12 +64,16 @@ class WelcomeEventDispatcherTest {
     @Autowired
     private WelcomeEventOutbox outbox;
 
+    @Autowired
+    private ObjectMapper objectMapper;
+
     @Test
-    void retriesWithTheStoredEventIdAndRecordsOnlyWebhookAcknowledgment() throws Exception {
+    void retriesWithTheStoredEventIdAndRecordsApplicationAcknowledgment() throws Exception {
         UUID eventId = createEvent("0100000017");
         var status = new AtomicInteger(503);
+        var responseBody = new AtomicReference<>("");
         var received = new ConcurrentLinkedQueue<Request>();
-        HttpServer server = startWebhook(status, received);
+        HttpServer server = startWebhook(status, responseBody, received);
         try {
             var dispatcher = dispatcher(server);
             dispatcher.deliverNext();
@@ -79,6 +85,7 @@ class WelcomeEventDispatcherTest {
 
             makeDue(eventId);
             status.set(202);
+            responseBody.set(acknowledgment(eventId));
             dispatcher.deliverNext();
             dispatcher.deliverNext();
             assertState(eventId, "ACKNOWLEDGED", 2);
@@ -104,31 +111,37 @@ class WelcomeEventDispatcherTest {
     }
 
     @Test
-    void stopsAtFourAttemptsAndDoesNotRetryAuthenticationFailures() throws Exception {
-        UUID exhausted = createEvent("0100000025");
-        var status = new AtomicInteger(429);
+    void keepsRetryingUntilTheMatchingSentAcknowledgmentArrives() throws Exception {
+        UUID eventId = createEvent("0100000025");
+        var status = new AtomicInteger(401);
+        var responseBody = new AtomicReference<>("");
         var received = new ConcurrentLinkedQueue<Request>();
-        HttpServer server = startWebhook(status, received);
+        HttpServer server = startWebhook(status, responseBody, received);
         try {
             var dispatcher = dispatcher(server);
-            for (int attempt = 1; attempt <= 4; attempt++) {
-                makeDue(exhausted);
+            for (int attempt = 1; attempt <= 5; attempt++) {
+                makeDue(eventId);
                 dispatcher.deliverNext();
-                assertState(exhausted, attempt < 4 ? "PENDING" : "FAILED", attempt);
+                assertState(eventId, "PENDING", attempt);
             }
-            dispatcher.deliverNext();
-            assertEquals(4, received.size());
 
-            UUID rejected = createEvent("0100000033");
-            status.set(401);
+            status.set(202);
+            responseBody.set(acknowledgment(UUID.randomUUID()));
+            makeDue(eventId);
             dispatcher.deliverNext();
+            assertState(eventId, "PENDING", 6);
+
+            responseBody.set("not-json");
+            makeDue(eventId);
             dispatcher.deliverNext();
-            assertState(rejected, "FAILED", 1);
-            assertEquals(5, received.size());
-            assertEquals(0, jdbc.queryForObject("""
-                    SELECT count(*) FROM outbox
-                    WHERE event_id IN (?, ?) AND (acknowledged_at IS NOT NULL OR next_attempt_at IS NOT NULL)
-                    """, Integer.class, exhausted, rejected));
+            assertState(eventId, "PENDING", 7);
+
+            status.set(200);
+            responseBody.set(acknowledgment(eventId));
+            makeDue(eventId);
+            dispatcher.deliverNext();
+            assertState(eventId, "ACKNOWLEDGED", 8);
+            assertEquals(8, received.size());
         } finally {
             server.stop(0);
         }
@@ -183,11 +196,12 @@ class WelcomeEventDispatcherTest {
     }
 
     private WelcomeEventDispatcher dispatcher(HttpServer server) {
-        return new WelcomeEventDispatcher(outbox,
+        return new WelcomeEventDispatcher(outbox, objectMapper,
                 URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/webhook"), "test-token");
     }
 
-    private static HttpServer startWebhook(AtomicInteger status, ConcurrentLinkedQueue<Request> received)
+    private static HttpServer startWebhook(AtomicInteger status, AtomicReference<String> responseBody,
+            ConcurrentLinkedQueue<Request> received)
             throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/webhook", exchange -> {
@@ -198,11 +212,22 @@ class WelcomeEventDispatcherTest {
                         exchange.getRequestHeaders().getFirst("Upgrade"),
                         exchange.getRequestHeaders().getFirst("HTTP2-Settings"),
                         new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
-                exchange.sendResponseHeaders(status.get(), -1);
+                byte[] body = responseBody.get().getBytes(StandardCharsets.UTF_8);
+                if (body.length == 0) {
+                    exchange.sendResponseHeaders(status.get(), -1);
+                } else {
+                    exchange.getResponseHeaders().set("Content-Type", "application/json");
+                    exchange.sendResponseHeaders(status.get(), body.length);
+                    exchange.getResponseBody().write(body);
+                }
             }
         });
         server.start();
         return server;
+    }
+
+    private static String acknowledgment(UUID eventId) {
+        return "{\"eventId\":\"" + eventId + "\",\"status\":\"SENT\"}";
     }
 
     private record Request(String method, String authorization, String contentType, String upgrade,
