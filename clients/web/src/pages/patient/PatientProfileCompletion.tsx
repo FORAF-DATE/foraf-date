@@ -4,6 +4,7 @@ import {
   createPatientProfile,
   getPatientProfile,
   type PatientProfile,
+  type UpdatePatientProfile,
   updatePatientProfile,
 } from '../../services/patientProfileApi'
 
@@ -12,7 +13,7 @@ const fields = [
   { name: 'identificationNumber', label: 'Cédula', required: true, requiredMessage: 'Ingresa tu cédula.', invalid: 'Ingresa una cédula ecuatoriana válida.', inputMode: 'numeric' },
   { name: 'birthDate', label: 'Fecha de nacimiento', required: true, requiredMessage: 'Ingresa tu fecha de nacimiento.', invalid: 'Ingresa una fecha válida hasta hoy en formato DD/MM/AAAA.', inputMode: 'text', placeholder: 'DD/MM/AAAA' },
   { name: 'mobileNumber', label: 'Celular / WhatsApp', required: true, requiredMessage: 'Ingresa tu número de celular.', invalid: 'Ingresa un celular ecuatoriano con formato 09XXXXXXXX o +5939XXXXXXXX.', inputMode: 'tel', placeholder: '09XXXXXXXX o +5939XXXXXXXX' },
-  { name: 'contactEmail', label: 'Correo de contacto', requiredOnCreate: true, requiredMessage: 'Ingresa tu correo de contacto.', invalid: 'Ingresa un correo de Gmail válido (@gmail.com).', inputMode: 'email', placeholder: 'ejemplo@gmail.com' },
+  { name: 'contactEmail', label: 'Correo de contacto', required: true, requiredMessage: 'Ingresa tu correo de contacto.', invalid: 'Ingresa un correo válido de Gmail, Hotmail u Outlook.', inputMode: 'email' },
   { name: 'address', label: 'Dirección domiciliaria', requiredMessage: 'Ingresa tu dirección.', invalid: 'Revisa la dirección.', inputMode: 'text' },
 ] as const
 
@@ -20,6 +21,8 @@ type Field = (typeof fields)[number]['name']
 type Draft = Record<Field, string>
 const emptyDraft: Draft = { fullName: '', identificationNumber: '', birthDate: '', mobileNumber: '', contactEmail: '', address: '' }
 const editableFields = fields.filter(({ name }) => ['mobileNumber', 'contactEmail', 'address'].includes(name))
+const emailProviders = ['gmail.com', 'hotmail.com', 'outlook.com']
+const emailSyntax = /^[a-z0-9!#$%&'*+/=?^`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 
 function toBirthDate(value: string): string {
   const parts = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value)
@@ -49,6 +52,7 @@ export default function PatientProfileCompletion({ open, onOpenChange, onSession
   const [lookupAttempt, setLookupAttempt] = useState(0)
   const [lookupError, setLookupError] = useState('')
   const [draft, setDraft] = useState(emptyDraft)
+  const [emailProvider, setEmailProvider] = useState(emailProviders[0])
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({})
   const [saveError, setSaveError] = useState('')
   const [connectionFailed, setConnectionFailed] = useState(false)
@@ -78,12 +82,16 @@ export default function PatientProfileCompletion({ open, onOpenChange, onSession
 
   useEffect(() => {
     if (!open) return
+    const email = patientProfile?.contactEmail?.trim() ?? ''
+    const domain = email.slice(email.lastIndexOf('@') + 1).toLowerCase()
+    const provider = emailProviders.includes(domain) ? domain : ''
+    setEmailProvider(provider || emailProviders[0])
     setDraft(patientProfile ? {
       fullName: patientProfile.fullName,
       identificationNumber: patientProfile.identificationNumber,
       birthDate: fromBirthDate(patientProfile.birthDate),
       mobileNumber: patientProfile.mobileNumber,
-      contactEmail: patientProfile.contactEmail ?? '',
+      contactEmail: provider ? email.slice(0, email.lastIndexOf('@')) : email,
       address: patientProfile.address ?? '',
     } : emptyDraft)
     setErrors({})
@@ -103,10 +111,15 @@ export default function PatientProfileCompletion({ open, onOpenChange, onSession
     event.preventDefault()
     if (saving) return
     const form = event.currentTarget
+    const email = draft.contactEmail.trim().toLowerCase()
+    const localEmail = email.replace(/@$/, '')
+    const contactEmail = emailProvider && localEmail && !localEmail.includes('@')
+      ? `${localEmail}@${emailProvider}`
+      : email
     const clean = {
       fullName: draft.fullName.trim(), identificationNumber: draft.identificationNumber.trim(),
       birthDate: draft.birthDate.trim(), mobileNumber: draft.mobileNumber.trim(),
-      contactEmail: draft.contactEmail.trim(), address: draft.address.trim(),
+      contactEmail, address: draft.address.trim(),
     }
     const birthDate = toBirthDate(clean.birthDate)
     const invalid: Partial<Record<Field, boolean>> = {
@@ -114,15 +127,33 @@ export default function PatientProfileCompletion({ open, onOpenChange, onSession
       identificationNumber: !/^\d{10}$/.test(clean.identificationNumber),
       birthDate: !birthDate,
       mobileNumber: !/^(?:0|[+]593)9[0-9]{8}$/.test(clean.mobileNumber),
-      contactEmail: Boolean(clean.contactEmail && !/^[^\s@]+@gmail\.com$/i.test(clean.contactEmail)),
+      contactEmail: clean.contactEmail.indexOf('@') > 64 || !emailSyntax.test(clean.contactEmail)
+        || !emailProviders.includes(clean.contactEmail.split('@')[1]),
     }
     const formFields = profile === 'present' ? editableFields : fields
+    const changes: UpdatePatientProfile = {}
+    if (patientProfile) {
+      const currentMobile = patientProfile.mobileNumber
+      if (clean.mobileNumber && clean.mobileNumber !== currentMobile
+          && clean.mobileNumber !== `+593${currentMobile.slice(1)}`) {
+        changes.mobileNumber = clean.mobileNumber
+      }
+      if (clean.contactEmail !== (patientProfile.contactEmail?.trim().toLowerCase() ?? '')) {
+        changes.contactEmail = clean.contactEmail || null
+      }
+      if (clean.address !== (patientProfile.address?.trim() ?? '')) {
+        changes.address = clean.address || null
+      }
+    }
     const nextErrors: Partial<Record<Field, string>> = {}
     for (const field of formFields) {
-      const required = 'required' in field || (profile !== 'present' && 'requiredOnCreate' in field)
+      const required = profile !== 'present' && 'required' in field
       if (required && !clean[field.name]) {
         nextErrors[field.name] = field.requiredMessage
-      } else if (invalid[field.name]) nextErrors[field.name] = field.invalid
+      } else if (clean[field.name] && invalid[field.name]
+          && (profile !== 'present' || field.name in changes)) {
+        nextErrors[field.name] = field.invalid
+      }
     }
     setErrors(nextErrors)
     setSaveError('')
@@ -132,21 +163,21 @@ export default function PatientProfileCompletion({ open, onOpenChange, onSession
       (form.elements.namedItem(firstError.name) as HTMLInputElement | null)?.focus()
       return
     }
+    if (profile === 'present' && Object.keys(changes).length === 0) {
+      onOpenChange(false)
+      return
+    }
 
     setSaving(true)
     try {
       if (profile === 'present') {
-        const updatedProfile = await updatePatientProfile({
-          mobileNumber: clean.mobileNumber,
-          contactEmail: clean.contactEmail || null,
-          address: clean.address || null,
-        })
+        const updatedProfile = await updatePatientProfile(changes)
         setPatientProfile(updatedProfile)
         setConfirmation('Tus datos se actualizaron correctamente.')
       } else {
         await createPatientProfile({
           fullName: clean.fullName, identificationNumber: clean.identificationNumber, birthDate,
-          mobileNumber: clean.mobileNumber, contactEmail: clean.contactEmail || undefined,
+          mobileNumber: clean.mobileNumber, contactEmail: clean.contactEmail,
           address: clean.address || undefined,
         })
         setPatientProfile({
@@ -154,7 +185,7 @@ export default function PatientProfileCompletion({ open, onOpenChange, onSession
           identificationNumber: clean.identificationNumber,
           birthDate,
           mobileNumber: clean.mobileNumber,
-          contactEmail: clean.contactEmail || null,
+          contactEmail: clean.contactEmail,
           address: clean.address || null,
         })
         setConfirmation('Perfil completado correctamente.')
@@ -277,21 +308,50 @@ export default function PatientProfileCompletion({ open, onOpenChange, onSession
             <form noValidate onSubmit={submit}>
               <div className="profile-field-grid">
                 {formFields.map((field) => {
-                  const required = 'required' in field || (profile !== 'present' && 'requiredOnCreate' in field)
+                  const required = profile !== 'present' && 'required' in field
                   return (
                     <div className="field" key={field.name}>
                       <label htmlFor={`profile-${field.name}`}>{field.label}{required ? ' *' : ''}</label>
+                      <div className={field.name === 'contactEmail' ? 'profile-email-input' : undefined}>
                       <input
                         id={`profile-${field.name}`} name={field.name} value={draft[field.name]} inputMode={field.inputMode}
                         required={required} readOnly={saving} aria-invalid={Boolean(errors[field.name])}
                         aria-describedby={errors[field.name] ? `profile-${field.name}-error` : undefined}
-                        placeholder={'placeholder' in field ? field.placeholder : undefined}
+                        placeholder={field.name === 'contactEmail'
+                          ? 'Ej. javier2'
+                          : 'placeholder' in field ? field.placeholder : undefined}
+                        autoCapitalize={field.name === 'contactEmail' ? 'none' : undefined}
+                        spellCheck={field.name === 'contactEmail' ? false : undefined}
+                        onBlur={field.name === 'contactEmail' ? (event) => {
+                          const email = event.target.value.trim().toLowerCase()
+                          if (!emailSyntax.test(email)) return
+                          const [local, domain] = email.split('@')
+                          if (!emailProviders.includes(domain)) return
+                          setEmailProvider(domain)
+                          setDraft((current) => ({ ...current, contactEmail: local }))
+                        } : undefined}
                         onChange={(event) => {
                           const value = event.target.value
                           setDraft((current) => ({ ...current, [field.name]: value }))
                           setErrors((current) => ({ ...current, [field.name]: undefined }))
                         }}
                       />
+                      {field.name === 'contactEmail' && (
+                        <select aria-label="Dominio del correo" value={emailProvider} disabled={saving}
+                          onChange={(event) => {
+                            const provider = event.target.value
+                            setDraft((current) => {
+                              const email = current.contactEmail.trim()
+                              return { ...current, contactEmail: email.split('@')[0] }
+                            })
+                            setEmailProvider(provider)
+                            setErrors((current) => ({ ...current, contactEmail: undefined }))
+                          }}
+                        >
+                          {emailProviders.map((domain) => <option key={domain}>{domain}</option>)}
+                        </select>
+                      )}
+                      </div>
                       {errors[field.name] && <span className="field-error" id={`profile-${field.name}-error`}>{errors[field.name]}</span>}
                     </div>
                   )

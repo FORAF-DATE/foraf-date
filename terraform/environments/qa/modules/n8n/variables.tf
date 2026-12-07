@@ -42,3 +42,11 @@ variable "gmail_app_password" {
 variable "credentials_version" {
   type = number
 }
+
+variable "welcome_email_provider" {
+  type = string
+}
+
+variable "outlook_credential_id" {
+  type = string
+}

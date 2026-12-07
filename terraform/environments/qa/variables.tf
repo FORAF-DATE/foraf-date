@@ -127,7 +127,7 @@ variable "n8n_gmail_sender_email" {
   nullable    = true
 
   validation {
-    condition     = var.n8n_enabled ? can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.n8n_gmail_sender_email)) : true
+    condition     = var.n8n_enabled && var.n8n_welcome_email_provider == "gmail" ? can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.n8n_gmail_sender_email)) : true
     error_message = "Set a valid n8n_gmail_sender_email when n8n is enabled."
   }
 }
@@ -140,8 +140,28 @@ variable "n8n_gmail_app_password" {
   sensitive   = true
 
   validation {
-    condition     = var.n8n_enabled ? can(regex("\\S", var.n8n_gmail_app_password)) : true
+    condition     = var.n8n_enabled && var.n8n_welcome_email_provider == "gmail" ? can(regex("\\S", var.n8n_gmail_app_password)) : true
     error_message = "Set n8n_gmail_app_password when n8n is enabled."
+  }
+}
+
+variable "n8n_welcome_email_provider" {
+  type    = string
+  default = "gmail"
+
+  validation {
+    condition     = contains(["gmail", "outlook"], var.n8n_welcome_email_provider)
+    error_message = "The n8n welcome email provider must be gmail or outlook."
+  }
+}
+
+variable "n8n_outlook_credential_id" {
+  type    = string
+  default = ""
+
+  validation {
+    condition     = !var.n8n_enabled || var.n8n_welcome_email_provider != "outlook" || can(regex("^[A-Za-z0-9_-]+$", var.n8n_outlook_credential_id))
+    error_message = "Set the QA n8n Outlook credential ID when Outlook is enabled."
   }
 }
 
