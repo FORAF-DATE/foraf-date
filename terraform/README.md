@@ -207,11 +207,32 @@ n8n is disabled by default. To enable it, first configure `backend_image_tags` a
 n8n_enabled            = true
 n8n_gmail_sender_email = "your-sender@gmail.com"
 n8n_gmail_app_password = "your-gmail-app-password"
+# optional sender selection (defaults to gmail)
+# n8n_welcome_email_provider = "outlook"
+# n8n_outlook_credential_id  = "<n8n-credential-id>"
 ```
 
-The plan adds a `t3.micro` EC2 instance with a public IPv4 address in a public subnet, so it can pull the n8n image and send mail through Gmail SMTP on port `465`. Its security group has **no internet-facing ingress**: TCP `5678` is accepted only from `ms-patients`, and egress is limited to HTTPS `443` and SMTP `465`. The n8n editor is not exposed publicly. Terraform uses the existing `LabInstanceProfile`, which must permit `secretsmanager:GetSecretValue` for the n8n runtime secret.
+The plan adds a `t3.micro` EC2 instance with a public IPv4 address in a public subnet, so it can pull the n8n image and reach mail providers (Gmail SMTP `465` or Microsoft Graph over HTTPS). Its security group has **no internet-facing ingress**: TCP `5678` is accepted only from `ms-patients`, and egress is limited to HTTPS `443` and SMTP `465`. The n8n editor is not exposed publicly (access it via Session Manager port forwarding when needed). Terraform uses the existing `LabInstanceProfile`, which must permit `secretsmanager:GetSecretValue` for the n8n runtime secret.
 
-The Gmail app password and a generated webhook token are written to Secrets Manager using Terraform's write-only secret-version argument; they are not stored in Terraform state. The local tfvars file still contains the Gmail app password, so protect it and retain it for future plans. Increment `n8n_credentials_version` when rotating the Gmail app password; doing so also rotates the webhook token and replaces the QA backend and n8n instances so they reload the matching values. The n8n workflow and credentials are imported again at startup, but its local execution history is lost when that instance is replaced. Leave `n8n_enabled = false` to avoid creating the n8n instance and its secret. The EC2 instance, public IPv4 address, EBS storage, Secrets Manager secret, and outbound data can incur charges. The integration is optional; when enabled in `backend.auto.tfvars`, Terraform creates these resources after you review and apply the plan.
+Terraform writes the Gmail app password (when used) and a generated webhook token to Secrets Manager using a write-only argument. Protect the local tfvars file, which contains the Gmail app password. Increment `n8n_credentials_version` when rotating Gmail/webhook credentials. This also rotates the webhook token and replaces the QA backend and n8n instances so they reload matching values.
+
+n8n stores its database and encryption key on a separate encrypted EBS volume. Use a Nitro-based EC2 instance type, such as the default `t3.micro`, so boot can identify the volume by its NVMe serial. Before the first apply against an existing QA instance, back up its n8n data directory if you need to preserve existing credentials or history. The first apply replaces the original instance and starts with a fresh volume. Later instance replacements reattach that volume. Disabling `n8n_enabled` or destroying QA deletes the volume.
+
+#### Enable a Microsoft sender in QA
+
+1. In the GitHub Actions variables for `QA`, set `N8N_ENABLED=true` and deploy with `N8N_WELCOME_EMAIL_PROVIDER=gmail`. Keep `N8N_GMAIL_SENDER_EMAIL` and `N8N_GMAIL_APP_PASSWORD` in the existing GitHub Actions secrets.
+2. Open a Session Manager port-forwarding session. The instance profile needs Systems Manager managed-instance permissions, and the operator needs permission to start the session and the Session Manager plugin installed.
+
+   ```sh
+   aws ssm start-session --region <qa-region> --target <id-from-terraform-output-n8n_instance> \
+     --document-name AWS-StartPortForwardingSession \
+     --parameters '{"portNumber":["5678"],"localPortNumber":["5679"]}'
+   ```
+
+3. Open `http://localhost:5679`. Create and connect a **Microsoft Outlook OAuth2 API** credential using a QA Microsoft app registration and its client secret. Copy the OAuth Redirect URL shown by n8n into the app registration. For this tunnel it is expected to be `http://localhost:5679/rest/oauth2-credential/callback`. Set custom scopes to `openid offline_access Mail.Send` and sign in with the sender mailbox. Store the client secret in n8n.
+4. Set the GitHub Actions variable `N8N_OUTLOOK_CREDENTIAL_ID` to the credential ID from the QA n8n editor URL. Set `N8N_WELCOME_EMAIL_PROVIDER=outlook`, run **Deploy QA** again, and confirm the workflow is active with the Outlook send node. Use the QA welcome smoke test to verify delivery. For a direct Terraform deployment, the matching tfvars keys are `n8n_outlook_credential_id` and `n8n_welcome_email_provider`.
+
+To revert the sender, set `N8N_WELCOME_EMAIL_PROVIDER=gmail` and deploy with the Gmail secrets still configured. The n8n instance, public IPv4 address, EBS storage, Secrets Manager secret and outbound data can incur charges.
 
 View the public API address and the instance IDs:
 

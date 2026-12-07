@@ -182,35 +182,53 @@ JSON `{"eventId":"<matching-id>","status":"SENT"}` after SMTP succeeds. The n8n
 workflow remembers completed event IDs and acknowledges duplicates without
 resending, covering the case where SMTP succeeded but the HTTP response was lost.
 
-#### n8n welcome workflow (Gmail SMTP)
+#### n8n welcome workflow
 
 Docker Compose starts n8n with the `patients` profile. On first start it imports
-`integrations/n8n/patient-welcome-email-workflow.json`, creates the Header Auth
-and SMTP credentials from `.env`, publishes the workflow, and then serves the UI
-on `http://localhost:5678`. Set `PATIENTS_WEBHOOK_ENABLED=true`,
-`PATIENTS_WEBHOOK_URL=http://n8n:5678/webhook/welcome`, `PATIENTS_WEBHOOK_TOKEN`,
-`GMAIL_SENDER_EMAIL`, and `GMAIL_APP_PASSWORD`. The recipient is the patient's
-`contactEmail`; the workflow does not read `$env`.
+`integrations/n8n/patient-welcome-email-workflow.json`, configures the Header Auth
+credential and the selected sender, publishes the workflow, and serves the UI on
+`http://localhost:5678`.
+
+Set `PATIENTS_WEBHOOK_ENABLED=true`,
+`PATIENTS_WEBHOOK_URL=http://n8n:5678/webhook/welcome`, and
+`PATIENTS_WEBHOOK_TOKEN`. Choose a sender with `N8N_WELCOME_EMAIL_PROVIDER`:
+
+- `gmail` (default): set `GMAIL_SENDER_EMAIL` and `GMAIL_APP_PASSWORD`. The
+  entrypoint creates the SMTP credential.
+- `outlook`: connect a **Microsoft Outlook OAuth2 API** credential in n8n
+  (scopes `openid offline_access Mail.Send`), copy its credential ID, and set
+  `N8N_OUTLOOK_CREDENTIAL_ID`. Store the OAuth client secret in n8n.
+
+The recipient is the patient's `contactEmail`; the workflow does not read `$env`.
 
 For a local JVM instead of Compose, set
 `PATIENTS_WEBHOOK_URL=http://localhost:5678/webhook/welcome`, run
-`.\scripts\start-n8n-local.ps1`, and configure the workflow and credentials manually in
-the UI: Header Auth (`Authorization: Bearer <PATIENTS_WEBHOOK_TOKEN>`) and SMTP
-(`smtp.gmail.com`, port `465`, SSL/TLS enabled, `GMAIL_SENDER_EMAIL` and
-`GMAIL_APP_PASSWORD`). In n8n 2.x activate the workflow and publish the production
-version.
+`.\scripts\start-n8n-local.ps1`, and configure the workflow/credentials manually in
+the UI. For Gmail use Header Auth (`Authorization: Bearer <PATIENTS_WEBHOOK_TOKEN>`)
+and SMTP (`smtp.gmail.com`, port `465`, SSL/TLS, `GMAIL_SENDER_EMAIL` +
+`GMAIL_APP_PASSWORD`). For Outlook create/connect a **Microsoft Outlook OAuth2 API**
+credential (scopes `openid offline_access Mail.Send`) and set
+`N8N_WELCOME_EMAIL_PROVIDER=outlook` and `N8N_OUTLOOK_CREDENTIAL_ID` before import.
+In n8n 2.x activate the workflow and publish the production version.
 
-Create a patient profile with a Gmail address and verify that the welcome email
-arrives at that address and that `public.outbox` transitions to `ACKNOWLEDGED`.
-The acknowledgment now follows a successful SMTP send, not merely webhook
+Create a patient profile with a valid contact email and verify that the welcome
+email arrives and that `public.outbox` transitions to `ACKNOWLEDGED`. The
+acknowledgment now follows a successful SMTP/Outlook send, not merely webhook
 receipt.
 
 #### QA welcome email configuration
 
-In the GitHub `QA` environment, set the `N8N_ENABLED` variable to `true` and
-provide `N8N_GMAIL_SENDER_EMAIL` and `N8N_GMAIL_APP_PASSWORD` as secrets. The QA
-deploy stores the SMTP credentials in AWS Secrets Manager and sends the welcome
-email to the patient's registered contact email.
+QA defaults to Gmail. In the GitHub `QA` environment set `N8N_ENABLED=true` and
+provide `N8N_GMAIL_SENDER_EMAIL` and `N8N_GMAIL_APP_PASSWORD` as secrets.
+
+To use a Microsoft (Outlook/Hotmail) sender, keep Gmail secrets configured as
+fallback, deploy once with `N8N_WELCOME_EMAIL_PROVIDER=gmail`, then connect a
+Microsoft Outlook OAuth2 API credential in the private n8n editor (see
+[Terraform README](terraform/README.md#enable-a-microsoft-sender-in-qa)), set
+`N8N_WELCOME_EMAIL_PROVIDER=outlook` and `N8N_OUTLOOK_CREDENTIAL_ID`, and deploy
+again. The deploy stores sender/runtime values in AWS Secrets Manager; the OAuth
+client secret stays in n8n. The welcome email is sent to the patient's
+registered `contactEmail`.
 
 ### MS-Patients k6 tests
 

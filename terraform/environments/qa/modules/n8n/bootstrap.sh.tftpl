@@ -5,6 +5,7 @@ region='${region}'
 private_ip='${private_ip}'
 runtime_secret_arn='${runtime_secret_arn}'
 credentials_version='${credentials_version}'
+data_volume_serial='${data_volume_serial}'
 state_dir='/opt/${name}/n8n'
 
 retry() {
@@ -16,23 +17,44 @@ retry() {
     return 1
 }
 
-retry dnf -y install docker jq
+retry dnf -y install docker jq e2fsprogs
 systemctl enable --now docker
+if systemctl cat amazon-ssm-agent.service >/dev/null 2>&1; then
+    systemctl enable --now amazon-ssm-agent
+fi
 retry docker pull n8nio/n8n:2.49.9
 : "$credentials_version"
 
 runtime_secret=$(retry aws secretsmanager get-secret-value --region "$region" \
     --secret-id "$runtime_secret_arn" --query SecretString --output text)
-gmail_sender_email=$(jq -er '.gmail_sender_email' <<< "$runtime_secret")
-gmail_app_password=$(jq -er '.gmail_app_password' <<< "$runtime_secret")
+gmail_sender_email=$(jq -r '.gmail_sender_email // ""' <<< "$runtime_secret")
+gmail_app_password=$(jq -r '.gmail_app_password // ""' <<< "$runtime_secret")
 webhook_token=$(jq -er '.patients_webhook_token' <<< "$runtime_secret")
 unset runtime_secret
 
 install -d -m 0750 "$state_dir/data" "$state_dir/import"
+find_data_device() {
+    lsblk -dnpo NAME,SERIAL | awk -v serial="$data_volume_serial" '
+        $2 == serial { print $1; found = 1; exit }
+        END { if (!found) exit 1 }
+    '
+}
+data_device=$(retry find_data_device)
+if [ -z "$(lsblk -dn -o FSTYPE "$data_device")" ]; then
+    mkfs.ext4 "$data_device"
+fi
+data_uuid=$(blkid -s UUID -o value "$data_device")
+if ! mountpoint -q "$state_dir/data"; then
+    grep -Fq " $state_dir/data " /etc/fstab ||
+        printf 'UUID=%s %s ext4 defaults 0 2\n' "$data_uuid" "$state_dir/data" >> /etc/fstab
+    mount "$state_dir/data"
+fi
+
 printf '%s' '${entrypoint_base64}' | base64 --decode > "$state_dir/entrypoint.sh"
 printf '%s' '${workflow_base64}' | base64 --decode > "$state_dir/import/patient-welcome-email-workflow.json"
+printf '%s' '${microsoft_ipv4_base64}' | base64 --decode > "$state_dir/import/microsoft-ipv4.cjs"
 chmod 0555 "$state_dir/entrypoint.sh"
-chmod 0444 "$state_dir/import/patient-welcome-email-workflow.json"
+chmod 0444 "$state_dir/import/patient-welcome-email-workflow.json" "$state_dir/import/microsoft-ipv4.cjs"
 chown -R 1000:1000 "$state_dir/data" "$state_dir/import"
 
 work_dir=$(mktemp -d)
@@ -43,9 +65,12 @@ N8N_HOST=$private_ip
 N8N_LISTEN_ADDRESS=0.0.0.0
 N8N_PORT=5678
 N8N_PROTOCOL=http
-N8N_EDITOR_BASE_URL=http://$private_ip:5678/
-N8N_WEBHOOK_URL=http://$private_ip:5678/
+N8N_EDITOR_BASE_URL=http://localhost:5679/
+WEBHOOK_URL=http://$private_ip:5678/
 N8N_SECURE_COOKIE=false
+NODE_OPTIONS=--require=/n8n-import/microsoft-ipv4.cjs
+N8N_WELCOME_EMAIL_PROVIDER=${welcome_email_provider}
+N8N_OUTLOOK_CREDENTIAL_ID=${outlook_credential_id}
 GENERIC_TIMEZONE=America/Guayaquil
 TZ=America/Guayaquil
 PATIENTS_WEBHOOK_TOKEN=$webhook_token
@@ -57,6 +82,7 @@ unset gmail_sender_email gmail_app_password webhook_token
 docker run --detach --restart unless-stopped --name n8n \
     --env-file "$work_dir/env" \
     --publish "$private_ip:5678:5678" \
+    --publish "127.0.0.1:5678:5678" \
     --volume "$state_dir/data:/home/node/.n8n" \
     --volume "$state_dir/import:/n8n-import:ro" \
     --volume "$state_dir/entrypoint.sh:/n8n-entrypoint.sh:ro" \
