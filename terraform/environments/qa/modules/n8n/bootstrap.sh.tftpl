@@ -17,11 +17,13 @@ retry() {
     return 1
 }
 
+if ! rpm -q amazon-ssm-agent >/dev/null; then
+    retry dnf -y install "https://s3.$region.amazonaws.com/amazon-ssm-$region/latest/linux_amd64/amazon-ssm-agent.rpm"
+fi
+systemctl enable --now amazon-ssm-agent
+
 retry dnf -y install docker jq e2fsprogs
 systemctl enable --now docker
-if systemctl cat amazon-ssm-agent.service >/dev/null 2>&1; then
-    systemctl enable --now amazon-ssm-agent
-fi
 retry docker pull n8nio/n8n:2.49.9
 : "$credentials_version"
 
