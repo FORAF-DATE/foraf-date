@@ -59,6 +59,54 @@ fs.writeFileSync("/tmp/foraf-credentials.json", JSON.stringify(credentials));
 n8n import:credentials --input=/tmp/foraf-credentials.json
 rm -f /tmp/foraf-credentials.json
 
+if [ "$N8N_WELCOME_EMAIL_PROVIDER" = "outlook" ]; then
+  outlook_import=$(mktemp /dev/shm/foraf-outlook.XXXXXX)
+  trap 'rm -f -- "$outlook_import"' EXIT
+  node -e '
+const fs = require("node:fs");
+const { DatabaseSync } = require("node:sqlite");
+const id = process.env.N8N_OUTLOOK_CREDENTIAL_ID;
+let existing;
+try {
+  const db = new DatabaseSync("/home/node/.n8n/database.sqlite", { readOnly: true });
+  existing = db.prepare("SELECT type FROM credentials_entity WHERE id = ?").get(id);
+  db.close();
+} catch (error) {
+  if (error.code !== "ENOENT") throw error;
+}
+// An existing credential may already hold a refreshed token; never overwrite it.
+if (existing?.type === "microsoftOutlookOAuth2Api") process.exit(0);
+if (existing) {
+  console.error("The configured n8n credential ID is already used by a different credential type.");
+  process.exit(1);
+}
+const bootstrapFile = "/n8n-bootstrap/outlook.json";
+if (!fs.existsSync(bootstrapFile)) {
+  if (!fs.existsSync("/n8n-bootstrap")) {
+    // Local Compose mounts no bootstrap directory; connect the credential in the editor.
+    console.error("No Outlook bootstrap is mounted; connect the credential in the n8n editor.");
+    process.exit(0);
+  }
+  console.error("The Outlook bootstrap credential is missing. Publish N8N_OUTLOOK_BOOTSTRAP_CREDENTIAL and bump N8N_CREDENTIALS_VERSION.");
+  process.exit(1);
+}
+try {
+  const credential = JSON.parse(fs.readFileSync(bootstrapFile, "utf8"));
+  if (credential.id !== id || credential.type !== "microsoftOutlookOAuth2Api" ||
+      !credential.data?.oauthTokenData?.refresh_token) throw new Error();
+  process.stdout.write(JSON.stringify([credential]));
+} catch {
+  console.error("Import a connected Outlook credential with a matching ID before using Outlook.");
+  process.exit(1);
+}
+' > "$outlook_import"
+  if [ -s "$outlook_import" ]; then
+    n8n import:credentials --input="$outlook_import"
+  fi
+  rm -f -- "$outlook_import"
+  trap - EXIT
+fi
+
 node -e '
 const fs = require("fs");
 const workflow = JSON.parse(fs.readFileSync("/n8n-import/patient-welcome-email-workflow.json", "utf8"));

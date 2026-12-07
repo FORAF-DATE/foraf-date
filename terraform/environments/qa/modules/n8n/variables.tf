@@ -50,3 +50,9 @@ variable "welcome_email_provider" {
 variable "outlook_credential_id" {
   type = string
 }
+
+variable "outlook_bootstrap_credential" {
+  type      = string
+  sensitive = true
+  ephemeral = true
+}

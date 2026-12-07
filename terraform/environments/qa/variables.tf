@@ -166,7 +166,7 @@ variable "n8n_outlook_credential_id" {
 }
 
 variable "n8n_credentials_version" {
-  description = "Version marker for writing n8n Gmail and webhook credentials to Secrets Manager."
+  description = "Version marker for writing n8n runtime credentials to Secrets Manager."
   type        = number
   default     = 3
 
@@ -174,6 +174,14 @@ variable "n8n_credentials_version" {
     condition     = var.n8n_credentials_version >= 1
     error_message = "n8n_credentials_version must be at least 1."
   }
+}
+
+variable "n8n_outlook_bootstrap_credential" {
+  description = "Optional n8n OAuth credential JSON used to seed the QA Outlook credential."
+  type        = string
+  default     = ""
+  sensitive   = true
+  ephemeral   = true
 }
 
 variable "frontend_bucket_name" {

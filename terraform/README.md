@@ -220,17 +220,20 @@ n8n stores its database and encryption key on a separate encrypted EBS volume. U
 
 #### Enable a Microsoft sender in QA
 
-1. In the GitHub Actions variables for `QA`, set `N8N_ENABLED=true` and deploy with `N8N_WELCOME_EMAIL_PROVIDER=gmail`. Keep `N8N_GMAIL_SENDER_EMAIL` and `N8N_GMAIL_APP_PASSWORD` in the existing GitHub Actions secrets.
-2. Open a Session Manager port-forwarding session. The instance profile needs Systems Manager managed-instance permissions, and the operator needs permission to start the session and the Session Manager plugin installed.
+Authorize the Microsoft credential once in the local Compose n8n editor, then seed it into QA without opening the QA editor:
 
-   ```sh
-   aws ssm start-session --region <qa-region> --target <id-from-terraform-output-n8n_instance> \
-     --document-name AWS-StartPortForwardingSession \
-     --parameters '{"portNumber":["5678"],"localPortNumber":["5679"]}'
+1. In the local Compose n8n editor, connect a **Microsoft Outlook OAuth2 API** credential (scopes `openid offline_access Mail.Send`) and note its credential ID.
+2. Publish the decrypted credential to the `QA` GitHub environment:
+
+   ```powershell
+   .\scripts\publish-qa-outlook-credential.ps1 -Repository <org>/<repo> -CredentialId <id>
    ```
 
-3. Open `http://localhost:5679`. Create and connect a **Microsoft Outlook OAuth2 API** credential using a QA Microsoft app registration and its client secret. Copy the OAuth Redirect URL shown by n8n into the app registration. For this tunnel it is expected to be `http://localhost:5679/rest/oauth2-credential/callback`. Set custom scopes to `openid offline_access Mail.Send` and sign in with the sender mailbox. Store the client secret in n8n.
-4. Set the GitHub Actions variable `N8N_OUTLOOK_CREDENTIAL_ID` to the credential ID from the QA n8n editor URL. Set `N8N_WELCOME_EMAIL_PROVIDER=outlook`, run **Deploy QA** again, and confirm the workflow is active with the Outlook send node. Use the QA welcome smoke test to verify delivery. For a direct Terraform deployment, the matching tfvars keys are `n8n_outlook_credential_id` and `n8n_welcome_email_provider`.
+   The script stores the credential as the `N8N_OUTLOOK_BOOTSTRAP_CREDENTIAL` secret and bumps `N8N_CREDENTIALS_VERSION` so Terraform writes a new runtime secret version. Use `-SkipVersionBump` to bump the version manually instead.
+3. Set the GitHub Actions variables for `QA`: `N8N_ENABLED=true`, `N8N_WELCOME_EMAIL_PROVIDER=outlook`, and `N8N_OUTLOOK_CREDENTIAL_ID=<id>`. Keep the Gmail secrets configured as a fallback.
+4. Run **Deploy QA**. The new instance imports the credential into n8n and the workflow uses the Outlook send node. Confirm the workflow is active and run the QA welcome smoke test to verify delivery.
+
+The credential is imported only when n8n does not already have it. Later deploys, instance replacements, and container restarts leave the stored credential alone, so a token that n8n refreshes is never overwritten. Increment `N8N_CREDENTIALS_VERSION` again only when publishing a new credential so the secret version is rewritten. For a direct Terraform deployment, set `n8n_outlook_bootstrap_credential` (the exported JSON), `n8n_outlook_credential_id`, `n8n_welcome_email_provider`, and a higher `n8n_credentials_version`.
 
 To revert the sender, set `N8N_WELCOME_EMAIL_PROVIDER=gmail` and deploy with the Gmail secrets still configured. The n8n instance, public IPv4 address, EBS storage, Secrets Manager secret and outbound data can incur charges.
 
