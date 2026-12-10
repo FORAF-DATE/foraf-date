@@ -25,8 +25,13 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Cache Maven settings
+        uses: actions/cache@v4
+        with:
+          path: .m2/settings.xml
+          key: maven-settings-${{ runner.os }}
       - name: Run UT tests
-        run: mvn --batch-mode '-Dtest=*UnitTest' test
+        run: mvn --batch-mode '-Dtest=*UnitTest' -s .m2/settings.xml test
       - name: Upload Maven reports
         if: always()
         uses: actions/upload-artifact@v4
