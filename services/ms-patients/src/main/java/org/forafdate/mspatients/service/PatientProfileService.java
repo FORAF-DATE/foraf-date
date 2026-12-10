@@ -12,7 +12,7 @@ import org.postgresql.util.PSQLException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.JsonNode;
 
 @Service
 public class PatientProfileService {
@@ -72,7 +72,7 @@ public class PatientProfileService {
         if (node == null || (nullable && node.isNull())) {
             return null;
         }
-        if (!node.isString()) {
+        if (!node.isTextual()) {
             throw new ProfileRequestException(HttpStatus.BAD_REQUEST, "INVALID_FIELD", field);
         }
         String value = nullable ? CreatePatientProfileRequest.stripToNull(node.asText()) : node.asText();
