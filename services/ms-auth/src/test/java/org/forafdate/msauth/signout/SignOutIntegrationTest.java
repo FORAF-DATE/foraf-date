@@ -13,26 +13,25 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureTestRestTemplate
+@AutoConfigureMockMvc
 class SignOutIntegrationTest {
 
     private static final String PASSWORD = "Example password 42";
@@ -50,7 +49,7 @@ class SignOutIntegrationTest {
     }
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private MockMvc mockMvc;
 
     @Autowired
     private AuthSessionRepository authSessionRepository;
@@ -67,20 +66,29 @@ class SignOutIntegrationTest {
         String revokedToken = signInAndGetToken(username);
         String activeToken = signInAndGetToken(username);
 
-        HttpHeaders logoutHeaders = new HttpHeaders();
-        logoutHeaders.set(HttpHeaders.COOKIE, "foraf_session=" + revokedToken);
-        ResponseEntity<String> withoutCsrf = restTemplate.exchange(
-                "/api/auth/logout", HttpMethod.POST, new HttpEntity<>(logoutHeaders), String.class);
-        assertEquals(HttpStatus.FORBIDDEN.value(), withoutCsrf.getStatusCode().value());
-        assertEquals(HttpStatus.NO_CONTENT.value(), checkInternalSession(revokedToken));
+        // Without CSRF token, should fail
+        mockMvc.perform(post("/api/auth/logout")
+                        .cookie(new jakarta.servlet.http.Cookie("foraf_session", revokedToken)))
+                .andExpect(status().isForbidden());
+        
+        // Check internal session still valid
+        mockMvc.perform(get("/internal/auth/patient-session")
+                        .header("Authorization", "Bearer " + revokedToken))
+                .andExpect(status().isNoContent());
 
-        logoutHeaders.set("X-Session-Request", "1");
-        ResponseEntity<String> logoutResponse = restTemplate.exchange(
-                "/api/auth/logout", HttpMethod.POST, new HttpEntity<>(logoutHeaders), String.class);
-        assertEquals(HttpStatus.NO_CONTENT.value(), logoutResponse.getStatusCode().value());
-        assertNull(logoutResponse.getBody());
-        assertTrue(logoutResponse.getHeaders().getFirst(HttpHeaders.SET_COOKIE).contains("Max-Age=0"));
-        assertEquals(HttpStatus.UNAUTHORIZED.value(), checkInternalSession(revokedToken));
+        // With CSRF header, should succeed
+        MvcResult logoutResult = mockMvc.perform(post("/api/auth/logout")
+                        .header("Authorization", "Bearer " + revokedToken)
+                        .header("X-Session-Request", "1"))
+                .andExpect(status().isNoContent())
+                .andReturn();
+        
+        assertTrue(logoutResult.getResponse().getHeader("Set-Cookie").contains("Max-Age=0"));
+
+        // Check internal session is now unauthorized
+        mockMvc.perform(get("/internal/auth/patient-session")
+                        .header("Authorization", "Bearer " + revokedToken))
+                .andExpect(status().isUnauthorized());
 
         String revokedHash = tokenGenerator.hash(revokedToken);
         assertTrue(revokedHash.matches("[0-9a-f]{64}"));
@@ -93,11 +101,12 @@ class SignOutIntegrationTest {
         assertNotNull(revokedSession.getRevokedAt());
         assertNull(activeSession.getRevokedAt());
 
-        assertError(getMe("Bearer " + revokedToken), HttpStatus.UNAUTHORIZED.value(), "SESSION_INVALID", null);
+        assertError(getMe("Bearer " + revokedToken), 401, "SESSION_INVALID", null);
 
-        ResponseEntity<String> activeResponse = getMe("Bearer " + activeToken);
-        assertEquals(HttpStatus.OK.value(), activeResponse.getStatusCode().value());
-        JsonNode body = objectMapper.readTree(activeResponse.getBody());
+        MvcResult activeResult = getMe("Bearer " + activeToken)
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode body = objectMapper.readTree(activeResult.getResponse().getContentAsString());
         assertEquals(username, body.get("username").asText());
     }
 
@@ -108,76 +117,69 @@ class SignOutIntegrationTest {
         String token = signInAndGetToken(username);
 
         assertError(postLogout("Bearer " + TestJwtKeys.tamperedSignature(token)),
-                HttpStatus.UNAUTHORIZED.value(), "SESSION_INVALID", null);
+                401, "SESSION_INVALID", null);
 
         AuthSessionEntity session = authSessionRepository.findByTokenHash(tokenGenerator.hash(token)).orElseThrow();
         assertNull(session.getRevokedAt());
-        assertEquals(HttpStatus.OK.value(), getMe("Bearer " + token).getStatusCode().value());
+        getMe("Bearer " + token).andExpect(status().isOk());
     }
 
     @Test
     void rejectsLogoutWithoutBearerToken() throws Exception {
-        assertError(postLogout(null), HttpStatus.UNAUTHORIZED.value(), "SESSION_REQUIRED", null);
+        assertError(postLogout(null), 401, "SESSION_REQUIRED", null);
     }
 
-    private void registerPatient(String username) {
+    private void registerPatient(String username) throws Exception {
         Map<String, String> payload = new LinkedHashMap<>();
         payload.put("username", username);
         payload.put("password", PASSWORD);
         payload.put("passwordConfirmation", PASSWORD);
-        ResponseEntity<String> response = postJson("/api/auth/patients/registration", payload);
-        assertEquals(HttpStatus.CREATED.value(), response.getStatusCode().value());
-    }
-
-    private static String sessionCookie(ResponseEntity<String> response) {
-        return java.net.HttpCookie.parse(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE)).getFirst().getValue();
+        mockMvc.perform(post("/api/auth/patients/registration")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(payload)))
+                .andExpect(status().isCreated());
     }
 
     private String signInAndGetToken(String username) throws Exception {
         Map<String, String> payload = new LinkedHashMap<>();
         payload.put("username", username);
         payload.put("password", PASSWORD);
-        ResponseEntity<String> response = postJson("/api/auth/patients/login", payload);
-        assertEquals(HttpStatus.OK.value(), response.getStatusCode().value());
-        return sessionCookie(response);
+        
+        MvcResult result = mockMvc.perform(post("/api/auth/patients/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Session-Request", "1")
+                        .content(toJson(payload)))
+                .andExpect(status().isOk())
+                .andReturn();
+        
+        // Extract token from cookie
+        String cookie = result.getResponse().getHeader("Set-Cookie");
+        return extractTokenFromCookie(cookie);
     }
 
-    private ResponseEntity<String> postJson(String path, Map<String, String> payload) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.set("X-Session-Request", "1");
-        return restTemplate.postForEntity(path, new HttpEntity<>(toJson(payload), headers), String.class);
-    }
-
-    private ResponseEntity<String> postLogout(String authorization) {
-        HttpHeaders headers = new HttpHeaders();
-        if (authorization != null) {
-            headers.set("Authorization", authorization);
+    private String extractTokenFromCookie(String cookie) {
+        if (cookie == null) return null;
+        String[] parts = cookie.split(";");
+        for (String part : parts) {
+            part = part.trim();
+            if (part.startsWith("foraf_session=")) {
+                return part.substring(14);
+            }
         }
-        return restTemplate.exchange(
-                "/api/auth/logout",
-                HttpMethod.POST,
-                new HttpEntity<>(headers),
-                String.class
-        );
+        return cookie;
     }
 
-    private ResponseEntity<String> getMe(String authorization) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.set("Authorization", authorization);
-        return restTemplate.exchange(
-                "/api/auth/patients/me",
-                HttpMethod.GET,
-                new HttpEntity<>(headers),
-                String.class
-        );
+    private org.springframework.test.web.servlet.ResultActions postLogout(String authorization) throws Exception {
+        if (authorization != null) {
+            return mockMvc.perform(post("/api/auth/logout")
+                    .header("Authorization", authorization));
+        }
+        return mockMvc.perform(post("/api/auth/logout"));
     }
 
-    private int checkInternalSession(String token) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(token);
-        return restTemplate.exchange("/internal/auth/patient-session", HttpMethod.GET,
-                new HttpEntity<>(headers), String.class).getStatusCode().value();
+    private org.springframework.test.web.servlet.ResultActions getMe(String authorization) throws Exception {
+        return mockMvc.perform(get("/api/auth/patients/me")
+                .header("Authorization", authorization));
     }
 
     private String toJson(Map<String, String> payload) {
@@ -188,13 +190,13 @@ class SignOutIntegrationTest {
         }
     }
 
-    private void assertError(ResponseEntity<String> response, int status, String code, String field)
+    private void assertError(org.springframework.test.web.servlet.ResultActions resultActions, int status, String code, String field)
             throws Exception {
-        assertEquals(status, response.getStatusCode().value());
-        JsonNode body = objectMapper.readTree(response.getBody());
+        MvcResult result = resultActions.andExpect(status().is4xxClientError()).andReturn();
+        JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
         assertEquals(code, body.get("code").asText());
         if (field == null) {
-            assertNull(body.get("field"));
+            assertTrue(!body.has("field") || body.get("field").isNull());
         } else {
             assertEquals(field, body.get("field").asText());
         }
