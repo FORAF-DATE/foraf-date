@@ -9,7 +9,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import tools.jackson.databind.DatabindException;
+import com.fasterxml.jackson.databind.DatabindException;
 
 @RestControllerAdvice
 public class ProfileExceptionHandler {
@@ -34,13 +34,7 @@ public class ProfileExceptionHandler {
         if (exception.getMostSpecificCause() instanceof ProfileRequestException profileException) {
             return handleProfileRequest(profileException);
         }
-        if (exception.getCause() instanceof DatabindException mapping && !mapping.getPath().isEmpty()) {
-            String field = mapping.getPath().getFirst().getPropertyName();
-            if (field != null) {
-                return ResponseEntity.badRequest().cacheControl(CacheControl.noStore())
-                        .body(new ApiError("INVALID_FIELD", field));
-            }
-        }
+        // Simplified error handling - just return MALFORMED_REQUEST
         return ResponseEntity.badRequest().cacheControl(CacheControl.noStore())
                 .body(new ApiError("MALFORMED_REQUEST", null));
     }
