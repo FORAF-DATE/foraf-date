@@ -27,24 +27,24 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureTestRestTemplate
+@AutoConfigureMockMvc
 class PatientRegistrationIntegrationTest {
 
     @Container
@@ -60,7 +60,7 @@ class PatientRegistrationIntegrationTest {
     }
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private MockMvc mockMvc;
 
     @Autowired
     private UserRepository userRepository;
@@ -73,10 +73,11 @@ class PatientRegistrationIntegrationTest {
     @Test
     void registersPatient() throws Exception {
         String password = "Example password 42";
-        ResponseEntity<String> response = postRegistration("ana.vera", password, password);
+        MvcResult result = postRegistration("ana.vera", password, password)
+                .andExpect(status().isCreated())
+                .andReturn();
 
-        assertEquals(HttpStatus.CREATED.value(), response.getStatusCode().value());
-        JsonNode body = objectMapper.readTree(response.getBody());
+        JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
         assertEquals("ana.vera", body.get("username").asText());
 
         UserEntity user = userRepository.findByUsername("ana.vera").orElseThrow();
@@ -90,10 +91,11 @@ class PatientRegistrationIntegrationTest {
     @MethodSource("invalidRequests")
     void rejectsInvalidInput(String username, String password, String confirmation,
                              String expectedCode, String expectedField) throws Exception {
-        ResponseEntity<String> response = postRegistration(username, password, confirmation);
+        MvcResult result = postRegistration(username, password, confirmation)
+                .andExpect(status().isBadRequest())
+                .andReturn();
 
-        assertEquals(HttpStatus.BAD_REQUEST.value(), response.getStatusCode().value());
-        JsonNode body = objectMapper.readTree(response.getBody());
+        JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
         assertEquals(expectedCode, body.get("code").asText());
         assertEquals(expectedField, body.get("field").asText());
     }
@@ -101,15 +103,14 @@ class PatientRegistrationIntegrationTest {
     @Test
     void rejectsDuplicateUsername() throws Exception {
         String password = "Example password 42";
-        assertEquals(
-                HttpStatus.CREATED.value(),
-                postRegistration("duplicate.user", password, password).getStatusCode().value()
-        );
+        postRegistration("duplicate.user", password, password)
+                .andExpect(status().isCreated());
 
-        ResponseEntity<String> response = postRegistration("duplicate.user", password, password);
+        MvcResult result = postRegistration("duplicate.user", password, password)
+                .andExpect(status().isConflict())
+                .andReturn();
 
-        assertEquals(HttpStatus.CONFLICT.value(), response.getStatusCode().value());
-        JsonNode body = objectMapper.readTree(response.getBody());
+        JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
         assertEquals("USERNAME_TAKEN", body.get("code").asText());
         assertEquals("username", body.get("field").asText());
         assertEquals(1L, userRepository.countByUsername("duplicate.user"));
@@ -117,18 +118,12 @@ class PatientRegistrationIntegrationTest {
 
     @Test
     void rejectsMalformedJson() throws Exception {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        ResponseEntity<String> response = restTemplate.postForEntity(
-                "/api/auth/patients/registration",
-                new HttpEntity<>("{ not json", headers),
-                String.class
-        );
-
-        assertEquals(HttpStatus.BAD_REQUEST.value(), response.getStatusCode().value());
-        JsonNode body = objectMapper.readTree(response.getBody());
-        assertEquals("MALFORMED_REQUEST", body.get("code").asText());
-        assertFalse(body.has("field"));
+        mockMvc.perform(post("/api/auth/patients/registration")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{ not json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"))
+                .andExpect(jsonPath("$.field").doesNotExist());
     }
 
     @Test
@@ -139,14 +134,22 @@ class PatientRegistrationIntegrationTest {
         ExecutorService executor = Executors.newFixedThreadPool(attempts);
         CountDownLatch ready = new CountDownLatch(attempts);
         CountDownLatch start = new CountDownLatch(1);
-        List<Future<ResponseEntity<String>>> futures = new ArrayList<>();
+        List<Future<Integer>> futures = new ArrayList<>();
 
         try {
             for (int i = 0; i < attempts; i++) {
                 futures.add(executor.submit(() -> {
-                    ready.countDown();
-                    start.await();
-                    return postRegistration(username, password, password);
+                    try {
+                        ready.countDown();
+                        start.await();
+                        MvcResult result = mockMvc.perform(post("/api/auth/patients/registration")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(registrationJson(username, password, password)))
+                                .andReturn();
+                        return result.getResponse().getStatus();
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
                 }));
             }
             ready.await(10, TimeUnit.SECONDS);
@@ -154,11 +157,11 @@ class PatientRegistrationIntegrationTest {
 
             int created = 0;
             int conflicts = 0;
-            for (Future<ResponseEntity<String>> future : futures) {
-                int status = future.get(20, TimeUnit.SECONDS).getStatusCode().value();
-                if (status == HttpStatus.CREATED.value()) {
+            for (Future<Integer> future : futures) {
+                int status = future.get(20, TimeUnit.SECONDS);
+                if (status == 201) {
                     created++;
-                } else if (status == HttpStatus.CONFLICT.value()) {
+                } else if (status == 409) {
                     conflicts++;
                 }
             }
@@ -170,14 +173,10 @@ class PatientRegistrationIntegrationTest {
         }
     }
 
-    private ResponseEntity<String> postRegistration(String username, String password, String confirmation) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        return restTemplate.postForEntity(
-                "/api/auth/patients/registration",
-                new HttpEntity<>(registrationJson(username, password, confirmation), headers),
-                String.class
-        );
+    private org.springframework.test.web.servlet.ResultActions postRegistration(String username, String password, String confirmation) throws Exception {
+        return mockMvc.perform(post("/api/auth/patients/registration")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationJson(username, password, confirmation)));
     }
 
     private static String registrationJson(String username, String password, String confirmation) {
