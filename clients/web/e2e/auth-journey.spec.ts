@@ -15,8 +15,8 @@ test('registro, inicio de sesión, acceso privado y cierre de sesión', async ({
   await page.getByLabel('Confirmar contraseña').fill(PASSWORD)
   await page.getByRole('button', { name: 'Crear cuenta' }).click()
 
-  await expect(page.getByText('Cuenta creada')).toBeVisible()
   await expect(page).toHaveURL(/\/iniciar-sesion$/)
+  await expect(page.getByText('Cuenta creada')).toBeVisible()
 
   await page.getByLabel('Nombre de usuario').fill(username)
   await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD)
