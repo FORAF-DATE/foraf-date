@@ -25,29 +25,28 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureTestRestTemplate
+@AutoConfigureMockMvc
 class StaffSignInIntegrationTest {
 
     private static final String PASSWORD = "Example password 42";
@@ -66,7 +65,7 @@ class StaffSignInIntegrationTest {
     }
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private MockMvc mockMvc;
 
     @Autowired
     private UserRepository userRepository;
@@ -91,12 +90,15 @@ class StaffSignInIntegrationTest {
         String username = "staff.signin." + role.name().toLowerCase();
         saveUser(username, role, name, AccountStatus.ACTIVE);
 
-        ResponseEntity<String> response = postLogin(username, PASSWORD);
+        MvcResult result = postLogin(username, PASSWORD)
+                .andExpect(status().isOk())
+                .andReturn();
 
-        assertEquals(HttpStatus.OK.value(), response.getStatusCode().value());
-        JsonNode body = objectMapper.readTree(response.getBody());
+        JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
         assertFalse(body.has("token"));
-        String token = sessionCookie(response);
+        String cookie = result.getResponse().getHeader("Set-Cookie");
+        String token = extractTokenFromCookie(cookie);
+        
         assertEquals(name, body.get("name").asText());
         assertEquals(username, body.get("username").asText());
         assertEquals(role.name(), body.get("role").asText());
@@ -128,7 +130,7 @@ class StaffSignInIntegrationTest {
         saveUser("staff.login.patient", Role.PATIENT, null, AccountStatus.ACTIVE);
         assertError(
                 postLogin("staff.login.patient", PASSWORD),
-                HttpStatus.FORBIDDEN.value(),
+                403,
                 "ACCOUNT_TYPE_FORBIDDEN",
                 null
         );
@@ -138,7 +140,7 @@ class StaffSignInIntegrationTest {
     void rejectsUnknownUsername() throws Exception {
         assertError(
                 postLogin("unknown.staff", PASSWORD),
-                HttpStatus.UNPROCESSABLE_ENTITY.value(),
+                422,
                 "INVALID_CREDENTIALS",
                 null
         );
@@ -149,7 +151,7 @@ class StaffSignInIntegrationTest {
         saveUser("wrong.password.staff", Role.RECEPTIONIST, "Lucía Torres", AccountStatus.ACTIVE);
         assertError(
                 postLogin("wrong.password.staff", "Wrong password 42"),
-                HttpStatus.UNPROCESSABLE_ENTITY.value(),
+                422,
                 "INVALID_CREDENTIALS",
                 null
         );
@@ -159,14 +161,14 @@ class StaffSignInIntegrationTest {
     @MethodSource("nonActiveAccounts")
     void rejectsInactiveAndDisabledAccounts(AccountStatus status, String code, String username) throws Exception {
         saveUser(username, Role.RECEPTIONIST, "Lucía Torres", status);
-        assertError(postLogin(username, PASSWORD), HttpStatus.FORBIDDEN.value(), code, null);
+        assertError(postLogin(username, PASSWORD), 403, code, null);
     }
 
     @Test
     void rejectsMissingUsername() throws Exception {
         assertError(
                 postLogin(null, PASSWORD),
-                HttpStatus.BAD_REQUEST.value(),
+                400,
                 "REQUIRED",
                 "username"
         );
@@ -176,7 +178,7 @@ class StaffSignInIntegrationTest {
     void rejectsMissingPassword() throws Exception {
         assertError(
                 postLogin("staff.login.missing.password", null),
-                HttpStatus.BAD_REQUEST.value(),
+                400,
                 "REQUIRED",
                 "password"
         );
@@ -184,15 +186,12 @@ class StaffSignInIntegrationTest {
 
     @Test
     void rejectsMalformedJson() throws Exception {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.set("X-Session-Request", "1");
-        ResponseEntity<String> response = restTemplate.postForEntity(
-                LOGIN_PATH,
-                new HttpEntity<>("{ not json", headers),
-                String.class
-        );
-        assertError(response, HttpStatus.BAD_REQUEST.value(), "MALFORMED_REQUEST", null);
+        mockMvc.perform(post(LOGIN_PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Session-Request", "1")
+                        .content("{ not json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
     }
 
     @Test
@@ -201,13 +200,15 @@ class StaffSignInIntegrationTest {
         saveUser(username, Role.ADMINISTRATOR, "Ana Ruiz", AccountStatus.ACTIVE);
         String token = signInAndGetToken(username);
 
-        assertEquals(HttpStatus.NO_CONTENT.value(), postLogout("Bearer " + token).getStatusCode().value());
+        postLogout("Bearer " + token)
+                .andExpect(status().isNoContent());
+
         AuthSessionEntity session = authSessionRepository.findByTokenHash(tokenGenerator.hash(token)).orElseThrow();
         assertNotNull(session.getRevokedAt());
 
         assertError(
                 postLogout("Bearer " + token),
-                HttpStatus.UNAUTHORIZED.value(),
+                401,
                 "SESSION_INVALID",
                 null
         );
@@ -224,39 +225,38 @@ class StaffSignInIntegrationTest {
         ));
     }
 
-    private static String sessionCookie(ResponseEntity<String> response) {
-        return java.net.HttpCookie.parse(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE)).getFirst().getValue();
+    private String extractTokenFromCookie(String cookie) {
+        if (cookie == null) return null;
+        String[] parts = cookie.split(";");
+        for (String part : parts) {
+            part = part.trim();
+            if (part.startsWith("foraf_session=")) {
+                return part.substring(14);
+            }
+        }
+        return cookie;
     }
 
     private String signInAndGetToken(String username) throws Exception {
-        ResponseEntity<String> response = postLogin(username, PASSWORD);
-        assertEquals(HttpStatus.OK.value(), response.getStatusCode().value());
-        return sessionCookie(response);
+        MvcResult result = postLogin(username, PASSWORD)
+                .andExpect(status().isOk())
+                .andReturn();
+        return extractTokenFromCookie(result.getResponse().getHeader("Set-Cookie"));
     }
 
-    private ResponseEntity<String> postLogin(String username, String password) {
+    private org.springframework.test.web.servlet.ResultActions postLogin(String username, String password) throws Exception {
         Map<String, String> payload = new LinkedHashMap<>();
         putIfPresent(payload, "username", username);
         putIfPresent(payload, "password", password);
-        return postJson(LOGIN_PATH, payload);
+        return mockMvc.perform(post(LOGIN_PATH)
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-Session-Request", "1")
+                .content(toJson(payload)));
     }
 
-    private ResponseEntity<String> postLogout(String authorization) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.set("Authorization", authorization);
-        return restTemplate.exchange(
-                "/api/auth/logout",
-                HttpMethod.POST,
-                new HttpEntity<>(headers),
-                String.class
-        );
-    }
-
-    private ResponseEntity<String> postJson(String path, Map<String, String> payload) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.set("X-Session-Request", "1");
-        return restTemplate.postForEntity(path, new HttpEntity<>(toJson(payload), headers), String.class);
+    private org.springframework.test.web.servlet.ResultActions postLogout(String authorization) throws Exception {
+        return mockMvc.perform(post("/api/auth/logout")
+                .header("Authorization", authorization));
     }
 
     private String toJson(Map<String, String> payload) {
@@ -273,10 +273,10 @@ class StaffSignInIntegrationTest {
         }
     }
 
-    private void assertError(ResponseEntity<String> response, int status, String code, String field)
+    private void assertError(org.springframework.test.web.servlet.ResultActions resultActions, int status, String code, String field)
             throws Exception {
-        assertEquals(status, response.getStatusCode().value());
-        JsonNode body = objectMapper.readTree(response.getBody());
+        MvcResult result = resultActions.andExpect(status().is4xxClientError()).andReturn();
+        JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
         assertEquals(code, body.get("code").asText());
         if (field == null) {
             assertFalse(body.has("field"));
