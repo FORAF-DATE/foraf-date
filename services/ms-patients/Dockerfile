@@ -16,7 +16,7 @@ RUN mkdir -p /root/.m2 && \
 COPY pom.xml ./
 COPY services/ms-patients/pom.xml services/ms-patients/pom.xml
 COPY services/ms-patients/src services/ms-patients/src
-RUN for i in 1 2 3; do mvn -B -f services/ms-patients/pom.xml -DskipTests clean package && break || if [ $i -lt 3 ]; then sleep 10; fi; done
+RUN for i in 1 2 3 4 5; do mvn -B -f services/ms-patients/pom.xml -DskipTests clean package && break || if [ $i -lt 5 ]; then sleep 30; fi; done
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
