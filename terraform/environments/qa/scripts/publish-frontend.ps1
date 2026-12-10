@@ -35,7 +35,7 @@ Build them first (from the repository root):
   npm run cap:sync
   .\gradlew.bat assembleDebug
   Pop-Location
-  npm --prefix .\clients\desktop run build:installer
+  npm run build:installer --workspace foraf-date-desktop
 "@
 }
 
