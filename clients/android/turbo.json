@@ -1,0 +1,16 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "cap:sync": {
+      "dependsOn": ["foraf-date-web#build"],
+      "env": ["CAPACITOR_SERVER_URL"],
+      "outputs": [
+        "app/src/main/assets/public/**",
+        "app/src/main/assets/capacitor.config.json",
+        "app/src/main/assets/capacitor.plugins.json",
+        "app/src/main/res/xml/config.xml"
+      ]
+    }
+  }
+}

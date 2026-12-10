@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "build:web": "npm --prefix ../web run build",
-    "cap:sync": "npm run build:web && cap sync android",
-    "cap:run": "npm run cap:sync && cap run android"
+    "cap:sync": "cap sync android",
+    "cap:run": "npm run build:web && cap sync android && cap run android",
+    "clean": "rimraf app/src/main/assets/public app/build"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",

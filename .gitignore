@@ -18,6 +18,7 @@ node_modules/
 dist/
 dist-electron/
 .vite/
+.turbo/
 coverage/
 artifacts/
 test-results/

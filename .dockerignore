@@ -12,6 +12,7 @@ out/
 **/dist/
 **/dist-electron/
 .vite/
+.turbo/
 coverage/
 test-results/
 playwright-report/

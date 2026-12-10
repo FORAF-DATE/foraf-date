@@ -220,7 +220,7 @@ resource "terraform_data" "publish" {
     }
     precondition {
       condition     = !var.upload_desktop_installer || fileexists(local.desktop_installer_path)
-      error_message = "Desktop installer is required but missing at '${local.desktop_installer_path}'. Build it first: npm --prefix .\\clients\\desktop run build:installer (set VITE_API_BASE_URL and VITE_PATIENTS_API_BASE_URL before building)."
+      error_message = "Desktop installer is required but missing at '${local.desktop_installer_path}'. Build it first: npm run build:installer --workspace foraf-date-desktop (set VITE_API_BASE_URL and VITE_PATIENTS_API_BASE_URL before building)."
     }
     precondition {
       condition     = can(regex("^(/|https?://)", var.api_base_url)) && can(regex("^(/|https?://)", var.patients_api_base_url))

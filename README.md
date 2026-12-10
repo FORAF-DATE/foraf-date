@@ -40,6 +40,7 @@ docker compose --profile patients --profile load-test run --rm ms-patients-k6
 ## Documentation
 
 - [Repository structure](#repository-structure)
+- [Monorepo build (Turborepo)](#monorepo-build-turborepo)
 - [Build client applications locally](#build-client-applications-locally)
 - [MS-Patients](#ms-patients)
 - [React Web Client](#react-web-client)
@@ -63,7 +64,8 @@ foraf-date/
 │   └── web/           # React + Vite + TypeScript PWA
 ├── integrations/n8n/  # Patient welcome-event workflow
 ├── scripts/
-│   ├── generate-jwt-keys.ps1  # Generate local RS256 keys for .env
+│   ├── mvn.cjs               # Cross-platform Maven Wrapper launcher for Turbo
+│   ├── generate-jwt-keys.ps1 # Generate local RS256 keys for .env
 │   ├── start-mobile.ps1      # Build or link an Android APK and generate its QR code
 │   └── start-n8n-local.ps1   # Run n8n locally
 ├── services/
@@ -76,29 +78,75 @@ foraf-date/
 │   ├── ms-auth/       # k6 patient/staff login scenarios
 │   └── ms-patients/   # k6 profile load and one-recipient welcome smoke
 ├── artifacts/         # Generated outputs (QR codes, load reports, backups); ignored by Git
+├── docs/
+│   └── turborepo.md   # Monorepo pipeline, cache and troubleshooting
 ├── .env               # Local configuration; ignored by Git
 ├── .env.example       # Tracked example; not loaded by the QA workflow
 ├── compose.yml
+├── package.json       # npm workspaces, root scripts and Turbo version
+├── package-lock.json  # Single lockfile for the whole monorepo
 ├── pom.xml
+├── turbo.json         # Shared task pipeline
 └── README.md
 ```
 
 Each directory under `services/` is a Maven project that can be built on its own within the checkout. See the [Terraform layout and deployment guide](terraform/README.md) for the QA architecture and communication paths.
 
-## Build client applications locally
+## Monorepo build (Turborepo)
 
-Run these commands from the repository root after changing application code. Install each app's dependencies once, or again after its lockfile changes:
+The repository is an npm workspaces monorepo orchestrated with
+[Turborepo](https://turborepo.com/). Install once from the root; do not run
+`npm install` inside `clients/*` or `services/*`.
 
 ```powershell
-npm --prefix .\clients\web ci
-npm --prefix .\clients\android ci
-npm --prefix .\clients\desktop ci
+npm ci
+
+npx turbo run build       # all clients and services
+npx turbo run test:unit   # fast unit tests (Vitest + Java *UnitTest)
+npx turbo run typecheck   # web and desktop TypeScript
+npx turbo run test        # full suite; Java integration tests need Docker
+npx turbo run clean       # remove dist/, release/, target/, ...
 ```
+
+Turbo caches each package's outputs and logs in `.turbo/cache`. Repeating a
+task without changes reports `>>> FULL TURBO`. Filter a package or its
+dependents:
+
+```powershell
+npx turbo run build --filter=foraf-date-web
+npx turbo run build --filter=@foraf-date/ms-patients...
+npx turbo run cap:sync --filter=foraf-date-android
+```
+
+### What the Turborepo migration changed
+
+| Area | Change |
+|---|---|
+| Root | Added `package.json` (workspaces `clients/*` + `services/*`, pinned `packageManager`, `allowScripts`) with the single `package-lock.json`, plus `turbo.json`. |
+| Maven bridge | Added `scripts/mvn.cjs`, which selects `mvnw` or `mvnw.cmd` per platform. Each service gained npm scripts and a `turbo.json` that treats the root `pom.xml` as an input. |
+| Clients | Added a `turbo.json` only for Android (`cap:sync`); web and desktop use the root pipeline and Turbo infers `VITE_*`. Added `test:unit` and `clean` scripts to each client. |
+| Lockfiles | Removed `clients/*/package-lock.json`; the root lockfile is now the only one. |
+| Cache hygiene | Added `.turbo/` to `.gitignore`/`.dockerignore` and declared task outputs (`dist/**`, `dist-electron/**`, `release/**`, `target/**`, Capacitor assets). |
+| Docker | `clients/web/Dockerfile` now installs from the root workspaces instead of a per-client lockfile. |
+| CI | `ci.yml` runs `npx turbo run typecheck test:unit build` with `.turbo/cache`; deploy and E2E workflows install from the root. |
+| Compatibility | Electron is pinned to an exact `35.7.5` (electron-builder cannot resolve a hoisted range) and `capacitor.settings.gradle` points to the hoisted `../../node_modules`. |
+
+Measured locally: `turbo run build` and `turbo run test:unit` reach
+`>>> FULL TURBO` on repeat, editing one Java service only invalidates that
+service, and the full CI pipeline (`typecheck test:unit build`) is
+`10 cached, 10 total`. The task table, cache inputs/outputs, CI integration and
+troubleshooting live in [docs/turborepo.md](docs/turborepo.md).
+
+## Build client applications locally
+
+Run these commands from the repository root. Dependencies are installed once
+with `npm ci` (see [Monorepo build](#monorepo-build-turborepo)); re-run it only
+when the root `package-lock.json` changes.
 
 ### Web
 
 ```powershell
-npm --prefix .\clients\web run build
+npm run build --workspace foraf-date-web
 ```
 
 The static site is generated in `clients\web\dist\`.
@@ -129,7 +177,7 @@ The debug APK is written to `clients\android\app\build\outputs\apk\debug\app-deb
 ### Windows desktop installer
 
 ```powershell
-npm --prefix .\clients\desktop run build:installer
+npm run build:installer --workspace foraf-date-desktop
 ```
 
 The x64 installer is generated in `clients\desktop\release\`. It is currently unsigned. These commands build files locally; they do not upload them or create AWS resources. 
@@ -483,9 +531,8 @@ Start the stack with the `patients` profile and the MS-Auth JWT key pair configu
 `clients/web/` is a Vite + React + TypeScript client for MS-Auth. Node 20.19+ and npm are required. The interface is in Spanish; code identifiers and API field names stay in English. Patient views live in `src/pages/patient/`, routes in `src/routes/`, services in `src/services/`, reusable UI in `src/components/`, API types in `src/types/`, styles in `src/assets/`, unit tests in `tests/` and browser tests in `e2e/`.
 
 ```bash
-cd clients/web
-npm install
-npm run dev
+npm ci
+npm run dev --workspace foraf-date-web
 ```
 
 Vite reads the repository-root `.env` through `envDir: '../..'`. Set `VITE_API_BASE_URL` in the local `.env`; set `VITE_PATIENTS_API_BASE_URL` only when the patient API is on a different origin, otherwise the client falls back to `/api/patients`. Only `VITE_`-prefixed variables are exposed to the browser, so database credentials are not sent to the client. Open `http://localhost:5173/` with MS-Auth running on port 8080. The dev server proxies `/api/patients` to the local Patients port and the remaining `/api` paths to `http://localhost:8080`; registration posts to `/api/auth/patients/registration`, sign-in to `/api/auth/patients/login`, identity to `/api/auth/patients/me` and sign-out to `/api/auth/logout`.
@@ -512,14 +559,13 @@ Sign-in errors use the MS-Auth codes: `INVALID_CREDENTIALS` → `El usuario o la
 
 `e2e/auth-journey.spec.ts` exercises registration, login, cookie attributes, session restoration after reload, authenticated access to Patients, logout, replay rejection by both services and protected navigation.
 
-With MS-Auth running on port 8080, run everything from `clients/web`:
+With MS-Auth running on port 8080, run from the repository root:
 
 ```bash
 docker compose up -d ms-auth-db ms-auth
-cd clients/web
-npm install
-npm run e2e:install
-npm run e2e
+npm ci
+npm run e2e:install --workspace foraf-date-web
+npm run e2e --workspace foraf-date-web
 ```
 
 `playwright.config.ts` starts Vite automatically unless one is already listening on `http://localhost:5173`. Set `E2E_BASE_URL` to point the suite at another running client. Each run registers a new local patient account and leaves it in the database; its session is revoked by the test. Traces and screenshots are kept on failure in `test-results/`, and the HTML report can be opened with `npx playwright show-report`.
@@ -548,8 +594,7 @@ docker compose logs web --tail 50
 Both URLs return `200`; `/bienvenida` returns the SPA shell and the browser redirects to sign-in without a session. To run the browser flow through the container instead of the Vite dev server:
 
 ```bash
-cd clients/web
-E2E_BASE_URL=http://localhost:4173 npm run e2e
+E2E_BASE_URL=http://localhost:4173 npm run e2e --workspace foraf-date-web
 ```
 
 On PowerShell use `$env:E2E_BASE_URL='http://localhost:4173'; npm run e2e`. Playwright reuses the container because `webServer.url` points at the configured base URL.
@@ -607,22 +652,16 @@ With `-ApkUrl`, no Docker, Gradle or local APK server is used. Use `-NoCompose` 
 
 ### Startup instructions
 
-1. Navigate to the desktop client directory:
+1. Install dependencies once from the repository root:
 
 ```bash
-cd clients/desktop
+npm ci
 ```
 
-2. Install dependencies:
+2. Launch the desktop application:
 
 ```bash
-npm install
-```
-
-3. Launch the desktop application:
-
-```bash
-npm start
+npm start --workspace foraf-date-desktop
 ```
 
 ### Windows installer
@@ -630,7 +669,7 @@ npm start
 On Windows, build the x64 installer (`.exe`) with:
 
 ```powershell
-npm --prefix .\clients\desktop run build:installer
+npm run build:installer --workspace foraf-date-desktop
 ```
 
 The installer is written to `clients/desktop/release/` as `FORAF-DATE-Desktop-Setup-<version>-x64.exe`. It uses NSIS and does not invoke WiX. The installer is currently unsigned, so Windows may show an unknown-publisher warning. The QA apply uploads it to the public S3 bucket; read the URL with `terraform -chdir=terraform/environments/qa output -raw frontend_desktop_download_url`. If the version changes, update the default `desktop_installer_path` in `terraform/environments/qa/main.tf`.
