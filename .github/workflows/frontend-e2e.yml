@@ -18,12 +18,14 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: clients/web/package-lock.json
-      - name: Install web and browser dependencies
+          cache-dependency-path: package-lock.json
+      - name: Pin npm version
+        run: npm install --global npm@11.19.1
+      - name: Install web dependencies
+        run: npm ci --workspace foraf-date-web
+      - name: Install Playwright browsers
         working-directory: clients/web
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium
       - name: Start isolated Auth and Patients
         shell: bash
         run: |

@@ -7,9 +7,13 @@ on:
 permissions:
   contents: read
 
+env:
+  TURBO_TELEMETRY_DISABLED: '1'
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -19,67 +23,24 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Build with Maven
-        working-directory: services/ms-auth
-        run: mvn --batch-mode --update-snapshots -DskipTests verify
-
-  patients:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v6
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
-      - name: Build MS-Patients with Maven
-        working-directory: services/ms-patients
-        run: mvn --batch-mode --update-snapshots -DskipTests verify
-
-  web:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: clients/web
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v6
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: clients/web/package-lock.json
+          cache-dependency-path: package-lock.json
+      # The repository pins the npm version that understands the root
+      # allowScripts field; use it locally and in CI alike.
+      - name: Pin npm version
+        run: npm install --global npm@11.19.1
       - name: Install dependencies
         run: npm ci
-      - name: Check types
-        run: npm run typecheck
-      - name: Run tests
-        run: npm test
-      - name: Build client
-        run: npm run build
-
-  desktop:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: clients/desktop
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v6
-      - name: Set up Node
-        uses: actions/setup-node@v4
+      - name: Restore Turborepo cache
+        uses: actions/cache@v4
         with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: clients/desktop/package-lock.json
-      - name: Install dependencies
-        run: npm ci
-      - name: Check types
-        run: npm run typecheck
-      - name: Run tests
-        run: npm test
-      - name: Build desktop client
-        run: npm run build
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-
+      - name: Typecheck, unit test, and build
+        run: npx turbo run typecheck test:unit build
