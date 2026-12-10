@@ -24,6 +24,7 @@ jobs:
         shell: bash
         run: |
           if [[ "$EVENT" == push ]]; then
+            # For push events (including merge commits), determine route from REF
             if [[ "$REF" == refs/heads/dev || "$REF" == refs/heads/QA ]]; then
               echo 'load-required=true' >> "$GITHUB_OUTPUT"
             else
@@ -31,12 +32,19 @@ jobs:
             fi
             exit 0
           fi
+          
+          # For pull_request events, handle missing BASE (e.g., from fork)
+          if [[ -z "$BASE" ]]; then
+            echo 'load-required=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          
           case "$BASE:$HEAD:$SAME_REPO" in
             dev:feature/*:true|dev:fix/*:true|dev:test/*:true)
               echo 'load-required=false' >> "$GITHUB_OUTPUT" ;;
             QA:dev:true|main:QA:true)
               echo 'load-required=true' >> "$GITHUB_OUTPUT" ;;
-            *) echo "Invalid promotion route"; exit 1 ;;
+            *) echo "Invalid promotion route: BASE=$BASE HEAD=$HEAD SAME_REPO=$SAME_REPO"; exit 1 ;;
           esac
   build:
     uses: ./.github/workflows/ci.yml
