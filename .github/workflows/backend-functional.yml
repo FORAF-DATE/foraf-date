@@ -25,15 +25,8 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Cache Maven settings
-        uses: actions/cache@v4
-        with:
-          path: .m2/settings.xml
-          key: maven-settings-${{ runner.os }}
-      - name: Copy Maven settings to service dir
-        run: cp .m2/settings.xml services/${{ matrix.service }}/.m2/settings.xml
       - name: Run FT tests
-        run: mvn --batch-mode '-Dtest=Test*,*Test,*Tests,*TestCase,!*UnitTest' -s services/${{ matrix.service }}/.m2/settings.xml test
+        run: mvn --batch-mode '-Dtest=Test*,*Test,*Tests,*TestCase,!*UnitTest' -s ../../.m2/settings.xml test
       - name: Upload Maven reports
         if: always()
         uses: actions/upload-artifact@v4
