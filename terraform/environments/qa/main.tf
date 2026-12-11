@@ -139,8 +139,6 @@ data "aws_ecr_image" "backend" {
   image_tag       = local.backend_image_tags[each.key]
 }
 
-/* Module ingress moved to ingress.tf */
-
 module "frontend" {
   source = "./modules/clients/frontend"
 
