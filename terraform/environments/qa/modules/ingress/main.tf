@@ -184,7 +184,7 @@ resource "aws_lb_target_group" "frontend" {
 }
 
 resource "aws_lb_target_group_attachment" "backend" {
-  for_each = local.services
+  for_each = length(var.instance_ids) > 0 ? local.services : toset([])
 
   target_group_arn = aws_lb_target_group.backend[each.key].arn
   target_id        = var.instance_ids[each.key]

@@ -18,8 +18,22 @@ output "backend_repository_urls" {
   value = { for service, repository in aws_ecr_repository.backend : service => repository.repository_url }
 }
 
-output "backend_instances" {
-  value = try(module.backend[0].instances, {})
+output "autoscaling_groups" {
+  value = {
+    for service, asg in module.autoscaling : service => {
+      name = asg.autoscaling_group_name
+      arn  = asg.autoscaling_group_arn
+    }
+  }
+}
+
+output "launch_templates" {
+  value = {
+    for service, asg in module.autoscaling : service => {
+      id   = asg.launch_template_id
+      name = asg.launch_template_name
+    }
+  }
 }
 
 output "n8n_instance" {
