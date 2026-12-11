@@ -42,6 +42,7 @@ clients/android/app/src/main/res/xml/config.xml
 CLAUDE.md
 docs/CONTEXT.md
 docs/MEDP_TASKS.md
+docs/SRVC_TASKS.md
 
 # Terraform
 /terraform/**/.terraform/
