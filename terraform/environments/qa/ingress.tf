@@ -7,20 +7,13 @@ module "ingress" {
   vpc_id                     = module.network.vpc_id
   private_subnet_ids         = module.network.application_subnet_ids
   backend_security_group_ids = module.network.application_security_group_ids
-  qa_microservices = {
-    for service, cfg in local.qa_microservices : service => {
-      port              = cfg.port
-      api_path_prefix   = cfg.api_path_prefix
-      api_path_segment  = cfg.api_path_segment
-      health_check_path = cfg.health_check_path
-      alb_priority      = cfg.alb_priority
-    }
-  }
+  ports                      = local.backend_ports
+  instance_profile_name      = var.backend_instance_profile_name
+  s3_prefix_list_id          = local.backend_image_tags == null ? "" : module.backend[0].s3_prefix_list_id
+  frontend_enabled           = var.frontend_upload_enabled
+  frontend_artifact_bucket   = module.frontend.artifact_bucket_name
+  frontend_artifact_prefix   = module.frontend.artifact_prefix
   instance_ids = local.backend_image_tags == null ? {} : {
     for service, instance in module.backend[0].instances : service => instance.id
   }
-
-  frontend_artifact_bucket            = module.frontend.artifact_bucket_name
-  frontend_artifact_prefix            = module.frontend.artifact_prefix
-  api_gateway_s3_integration_role_arn = local.frontend_artifact_reader_arn
 }
