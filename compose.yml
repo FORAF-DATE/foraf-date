@@ -35,6 +35,24 @@ services:
       timeout: 5s
       retries: 5
 
+  ms-medp-db:
+    image: postgres:16-alpine
+    profiles: [medp]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${MEDP_DB_NAME}
+      POSTGRES_USER: ${MEDP_DB_USER}
+      POSTGRES_PASSWORD: ${MEDP_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:${MEDP_DB_PORT}:5432"
+    volumes:
+      - ms_medp_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   n8n:
     profiles: [patients]
     image: n8nio/n8n:2.49.9
@@ -214,4 +232,5 @@ services:
 volumes:
   ms_auth_pgdata:
   ms_patients_pgdata:
+  ms_medp_pgdata:
   n8n_data:

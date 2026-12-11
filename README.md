@@ -42,6 +42,7 @@ docker compose --profile patients --profile load-test run --rm ms-patients-k6
 - [Repository structure](#repository-structure)
 - [Monorepo build (Turborepo)](#monorepo-build-turborepo)
 - [Build client applications locally](#build-client-applications-locally)
+- [MS-MedicalProfessionals](#ms-medicalprofessionals)
 - [MS-Patients](#ms-patients)
 - [React Web Client](#react-web-client)
 - [Electron Desktop Client](#electron-desktop-client)
@@ -208,6 +209,31 @@ The QA workflow stores the web build in a private S3 artifact bucket and serves 
 - The APK and desktop installer must exist before apply; the apply fails if either is missing
 - Do not enter real credentials in the QA environment
 - These are for visual QA testing only
+
+## MS-MedicalProfessionals
+
+MS-MedicalProfessionals (`services/ms-medical-professionals`, package `org.foraf.medp`) uses Java 21, Spring MVC, and PostgreSQL 16. Flyway creates `specialties`, `specialists`, `specialist_specialties`, `weekly_schedules`, and `schedule_blocks` in the `ms_medp_db` database:
+
+- `V1__init_schema.sql` defines the tables, foreign keys, unique `professional_license_number` and `auth_user_id`, and check constraints for statuses, block types, and time ordering.
+- `V2__gist_exclusion.sql` enables `btree_gist` and adds `no_overlapping_active_blocks`, which rejects overlapping `ACTIVE` blocks for the same specialist. `RELEASED` blocks may overlap.
+
+### Local startup
+
+Copy the `MEDP_*` values from `.env.example` to your local `.env`, then start the database from the repository root and run the service with the same values exported in the launch terminal.
+
+```bash
+export MEDP_DB_HOST=localhost
+export MEDP_DB_PORT=5436
+export MEDP_DB_NAME=ms_medp_db
+export MEDP_DB_USER=ms_medp_user
+export MEDP_DB_PASSWORD=ms_medp_pass
+export MEDP_PORT=8082
+docker compose --profile medp up -d --wait ms-medp-db
+cd services/ms-medical-professionals
+./mvnw spring-boot:run
+```
+
+Flyway applies the migrations on startup. Check `http://localhost:8082/actuator/health`: the `db` component must report `UP`.
 
 ## MS-Patients
 
