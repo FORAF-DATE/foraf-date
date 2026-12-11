@@ -107,6 +107,34 @@ resource "aws_vpc_security_group_egress_rule" "frontend_to_s3" {
   }
 }
 
+resource "aws_vpc_security_group_egress_rule" "frontend_to_endpoints" {
+  count = var.frontend_enabled ? 1 : 0
+
+  security_group_id            = aws_security_group.frontend[0].id
+  referenced_security_group_id = var.endpoints_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+
+  tags = {
+    Name = "${var.name}-frontend-to-endpoints"
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "endpoint_from_frontend" {
+  count = var.frontend_enabled ? 1 : 0
+
+  security_group_id            = var.endpoints_security_group_id
+  referenced_security_group_id = aws_security_group.frontend[0].id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+
+  tags = {
+    Name = "${var.name}-frontend-endpoint-ingress"
+  }
+}
+
 resource "aws_vpc_security_group_ingress_rule" "backend_from_alb" {
   for_each = local.services
 
