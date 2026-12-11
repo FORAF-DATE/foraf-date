@@ -129,11 +129,21 @@ jobs:
           set -euo pipefail
           services=$(terraform console -no-color <<< 'jsonencode(keys(local.backend_ports))' |
             jq -cer 'fromjson | select(length > 0)')
+          # The state alone cannot be trusted here: it keeps tracking repositories that
+          # were removed outside Terraform, so AWS is the source of truth.
+          reconcile=false
+          while IFS= read -r service; do
+            if ! aws ecr describe-repositories --repository-name "foraf-date-qa-$service" >/dev/null 2>&1; then
+              printf 'ECR repository foraf-date-qa-%s is missing in AWS; it will be recreated.\n' "$service"
+              reconcile=true
+            fi
+          done <<< "$(jq -er '.[]' <<< "$services")"
           repositories=$(terraform state pull | jq -cs '
             [.[] | .resources[]? |
              select(.mode == "managed" and .type == "aws_ecr_repository" and .name == "backend" and .module == null) |
              .instances[]? | .index_key] | unique')
-          if ! jq -e --argjson expected "$services" '($expected - .) == []' <<< "$repositories" >/dev/null; then
+          if [[ "$reconcile" == true ]] ||
+            ! jq -e --argjson expected "$services" '($expected - .) == []' <<< "$repositories" >/dev/null; then
             terraform apply -input=false -auto-approve -lock-timeout=5m -target=aws_ecr_repository.backend
           fi
           printf 'QA_BACKEND_SERVICES=%s\n' "$services" >> "$GITHUB_ENV"
@@ -161,6 +171,9 @@ jobs:
             if lookup=$(aws ecr describe-images --repository-name "$repository" \
               --image-ids "imageTag=$tag" 2>&1); then
               printf 'Reusing %s:%s\n' "$repository" "$tag"
+            elif [[ "$lookup" == *RepositoryNotFoundException* ]]; then
+              printf '::error::ECR repository %s does not exist in AWS even though the Terraform state tracks it. Run "cd terraform/environments/qa && terraform apply -target=aws_ecr_repository.backend" and re-run this workflow.\n' "$repository"
+              exit 1
             elif [[ "$lookup" == *ImageNotFoundException* ]]; then
               if ! bash terraform/environments/qa/scripts/images.sh "$service" "$tag"; then
                 # An overlapping publisher may have reserved this immutable tag.
