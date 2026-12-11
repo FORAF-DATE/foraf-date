@@ -77,32 +77,66 @@ module "n8n" {
   depends_on = [module.network]
 }
 
-module "backend" {
-  count  = local.backend_image_tags == null ? 0 : 1
-  source = "./modules/backend"
+module "autoscaling" {
+  source = "./modules/autoscaling"
 
-  name                          = local.name
-  aws_region                    = var.aws_region
-  instance_type                 = var.backend_instance_type
-  image_tags                    = local.backend_image_tags
-  vpc_id                        = module.network.vpc_id
-  subnet_ids                    = module.network.application_subnet_ids
-  route_table_id                = module.network.application_route_table_id
-  auth_private_ip               = cidrhost(module.network.application_subnet_cidrs[0], 10)
-  security_groups               = module.network.application_security_group_ids
-  databases                     = module.database.databases
-  ports                         = local.backend_ports
-  repositories                  = aws_ecr_repository.backend
-  auth_cors_allowed_origins     = distinct(concat(var.auth_cors_allowed_origins, [module.ingress[0].api_origin]))
-  auth_staff_seed_secret_arn    = var.auth_staff_seed_secret_arn
-  patients_cors_allowed_origins = distinct(concat(var.patients_cors_allowed_origins, [module.ingress[0].api_origin]))
-  instance_profile_name         = var.backend_instance_profile_name
-  jwt                           = var.jwt
-  webhook_enabled               = var.n8n_enabled
-  webhook_url                   = var.n8n_enabled ? module.n8n[0].webhook_url : ""
-  webhook_runtime_secret_arn    = var.n8n_enabled ? module.n8n[0].runtime_secret_arn : ""
-  webhook_secret_version        = var.n8n_enabled ? var.n8n_credentials_version : 0
-  n8n_security_group_id         = var.n8n_enabled ? module.n8n[0].security_group_id : null
+  for_each = local.backend_image_tags == null ? {} : local.backend_ports
+
+  name                   = local.name
+  aws_region             = var.aws_region
+  instance_type          = var.backend_instance_type
+  vpc_id                 = module.network.vpc_id
+  subnet_ids             = module.network.application_subnet_ids
+  security_group_id      = module.network.application_security_group_ids[each.key]
+  instance_profile_name  = var.backend_instance_profile_name
+  service_name           = each.key
+  port                   = each.value
+
+  image_repository_url = aws_ecr_repository.backend[each.key].repository_url
+  image_tag            = local.backend_image_tags[each.key]
+  image_digest         = data.aws_ecr_image.backend[each.key].image_digest
+
+  database_name            = local.databases[each.key]
+  database_host            = module.database.databases[each.key].host
+  database_port            = 5432
+  database_master_secret_arn = module.database.databases[each.key].master_secret_arn
+
+  auth_private_ip = cidrhost(module.network.application_subnet_cidrs[0], 10)
+  auth_port       = local.backend_ports["ms-auth"]
+
+  target_group_arn = module.ingress[0].target_group_arns[each.key]
+
+  jwt_private_key_secret_arn  = var.jwt != null ? var.jwt.private_key_secret_arn : ""
+  jwt_access_probe_secret_arn = var.jwt != null ? var.jwt.private_key_secret_arn : ""
+  jwt_public_key_b64          = var.jwt != null ? var.jwt.public_key_b64 : ""
+  jwt_issuer                  = var.jwt != null ? var.jwt.issuer : ""
+  jwt_audience                = var.jwt != null ? var.jwt.audience : ""
+  jwt_key_id                  = var.jwt != null ? var.jwt.key_id : ""
+
+  auth_staff_seed_secret_arn = var.auth_staff_seed_secret_arn
+
+  auth_cors_allowed_origins     = var.auth_cors_allowed_origins
+  patients_cors_allowed_origins = var.patients_cors_allowed_origins
+
+  webhook_enabled            = var.n8n_enabled && each.key == "ms-patients"
+  webhook_url                = var.n8n_enabled ? module.n8n[0].webhook_url : ""
+  webhook_runtime_secret_arn = var.n8n_enabled ? module.n8n[0].runtime_secret_arn : ""
+  webhook_secret_version     = var.n8n_enabled ? var.n8n_credentials_version : 0
+
+  min_size            = 2
+  desired_capacity   = 2
+  max_size            = 4
+  health_check_grace_period = 60
+  health_check_type   = "ELB"
+
+  depends_on = [module.database, module.network]
+}
+
+data "aws_ecr_image" "backend" {
+  for_each = local.backend_ports
+
+  repository_name = aws_ecr_repository.backend[each.key].name
+  image_tag       = local.backend_image_tags[each.key]
 }
 
 module "frontend" {

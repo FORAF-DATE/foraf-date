@@ -9,11 +9,10 @@ module "ingress" {
   backend_security_group_ids = module.network.application_security_group_ids
   ports                      = local.backend_ports
   instance_profile_name      = var.backend_instance_profile_name
-  s3_prefix_list_id          = local.backend_image_tags == null ? "" : module.backend[0].s3_prefix_list_id
+  s3_prefix_list_id          = ""  # ASG instances handle S3 access via IAM
   frontend_enabled           = var.frontend_upload_enabled
   frontend_artifact_bucket   = module.frontend.artifact_bucket_name
   frontend_artifact_prefix   = module.frontend.artifact_prefix
-  instance_ids = local.backend_image_tags == null ? {} : {
-    for service, instance in module.backend[0].instances : service => instance.id
-  }
+  instance_ids = {}  # ASG manages instances, not static attachments
+  health_check_path = "/actuator/health"
 }
