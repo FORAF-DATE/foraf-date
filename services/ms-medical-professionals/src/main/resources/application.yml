@@ -1,0 +1,83 @@
+spring:
+  application:
+    name: ms-medical-professionals
+  datasource:
+    url: jdbc:postgresql://${MEDP_DB_HOST}:${MEDP_DB_PORT}/${MEDP_DB_NAME}
+    username: ${MEDP_DB_USER}
+    password: ${MEDP_DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${MEDP_REDIS_HOST}
+      port: ${MEDP_REDIS_PORT}
+      password: ${MEDP_REDIS_PASSWORD:}
+      timeout: 2s
+  rabbitmq:
+    host: ${MEDP_RABBITMQ_HOST}
+    port: ${MEDP_RABBITMQ_PORT}
+    username: ${MEDP_RABBITMQ_USER}
+    password: ${MEDP_RABBITMQ_PASSWORD}
+    virtual-host: ${MEDP_RABBITMQ_VHOST:/}
+
+server:
+  port: ${MEDP_PORT:8082}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      show-components: always
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db,redis,rabbit
+  health:
+    db:
+      enabled: true
+
+medp:
+  jwt:
+    issuer: ${MEDP_JWT_ISSUER:ms-auth}
+    audience: ${MEDP_JWT_AUDIENCE:foraf-date}
+    public-key-b64: ${MEDP_JWT_PUBLIC_KEY_B64:}
+    cookie-name: ${MEDP_JWT_COOKIE_NAME:foraf_session}
+  messaging:
+    exchange: medp.events
+  service-catalog:
+    base-url: ${MEDP_SERVICE_CATALOG_BASE_URL}
+
+resilience4j:
+  timelimiter:
+    instances:
+      serviceCatalog:
+        timeout-duration: 2s
+        cancel-running-future: true
+  retry:
+    instances:
+      serviceCatalog:
+        max-attempts: 3
+        wait-duration: 200ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        enable-randomized-wait: true
+        randomized-wait-factor: 0.5
+  circuitbreaker:
+    instances:
+      serviceCatalog:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 1500ms
+        slow-call-rate-threshold: 80
+        wait-duration-in-open-state: 15s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
