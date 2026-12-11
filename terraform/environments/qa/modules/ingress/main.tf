@@ -39,6 +39,18 @@ resource "aws_vpc_security_group_ingress_rule" "alb_http" {
   }
 }
 
+resource "aws_vpc_security_group_ingress_rule" "alb_from_patients" {
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = var.backend_security_group_ids["ms-patients"]
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+
+  tags = {
+    Name = "${var.name}-alb-from-patients"
+  }
+}
+
 resource "aws_vpc_security_group_egress_rule" "alb_to_backend" {
   for_each = local.services
 
@@ -320,6 +332,26 @@ resource "aws_lb_listener_rule" "patients" {
 
   tags = {
     Name = "${var.name}-patients-route"
+  }
+}
+
+resource "aws_lb_listener_rule" "internal_auth" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 15
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.backend["ms-auth"].arn
+  }
+
+  condition {
+    path_pattern {
+      values = ["/internal/auth/*", "/actuator/health"]
+    }
+  }
+
+  tags = {
+    Name = "${var.name}-internal-auth-route"
   }
 }
 
