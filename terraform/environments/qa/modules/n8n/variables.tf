@@ -22,6 +22,10 @@ variable "public_subnet_id" {
   type = string
 }
 
+variable "public_subnet_availability_zone" {
+  type = string
+}
+
 variable "private_ip" {
   type = string
 }
