@@ -55,7 +55,7 @@ resource "aws_launch_template" "this" {
       port           = var.database_port
       master_secret_arn = var.database_master_secret_arn
     }
-    auth_base_url                 = var.service_name == "ms-patients" ? "http://${var.auth_private_ip}:${var.auth_port}" : ""
+    auth_base_url                 = var.service_name == "ms-patients" ? var.auth_base_url : ""
     jwt_private_key_secret_arn    = var.service_name == "ms-auth" ? var.jwt_private_key_secret_arn : ""
     jwt_access_probe_secret_arn   = var.service_name == "ms-patients" ? var.jwt_access_probe_secret_arn : ""
     jwt_public_key_b64            = var.jwt_public_key_b64

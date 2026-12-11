@@ -102,8 +102,7 @@ module "autoscaling" {
   database_port              = 5432
   database_master_secret_arn = module.database.databases[each.key].master_secret_arn
 
-  auth_private_ip = cidrhost(module.network.application_subnet_cidrs[0], 10)
-  auth_port       = local.backend_ports["ms-auth"]
+  auth_base_url = each.key == "ms-patients" ? module.ingress[0].internal_auth_base_url : ""
 
   target_group_arn = module.ingress[0].target_group_arns[each.key]
 
@@ -140,27 +139,15 @@ data "aws_ecr_image" "backend" {
   image_tag       = local.backend_image_tags[each.key]
 }
 
-resource "aws_vpc_security_group_ingress_rule" "auth_from_patients" {
-  security_group_id            = module.network.application_security_group_ids["ms-auth"]
-  referenced_security_group_id = module.network.application_security_group_ids["ms-patients"]
-  ip_protocol                  = "tcp"
-  from_port                    = local.backend_ports["ms-auth"]
-  to_port                      = local.backend_ports["ms-auth"]
-
-  tags = {
-    Name = "${local.name}-auth-from-patients"
-  }
-}
-
-resource "aws_vpc_security_group_egress_rule" "patients_to_auth" {
+resource "aws_vpc_security_group_egress_rule" "patients_to_internal_alb" {
   security_group_id            = module.network.application_security_group_ids["ms-patients"]
-  referenced_security_group_id = module.network.application_security_group_ids["ms-auth"]
+  referenced_security_group_id = module.ingress[0].alb_security_group_id
   ip_protocol                  = "tcp"
-  from_port                    = local.backend_ports["ms-auth"]
-  to_port                      = local.backend_ports["ms-auth"]
+  from_port                    = 80
+  to_port                      = 80
 
   tags = {
-    Name = "${local.name}-patients-to-auth"
+    Name = "${local.name}-patients-to-internal-alb"
   }
 }
 

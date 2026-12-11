@@ -80,16 +80,10 @@ variable "database_master_secret_arn" {
   type        = string
 }
 
-variable "auth_private_ip" {
-  description = "Private IP for ms-auth (used by ms-patients to call auth)"
+variable "auth_base_url" {
+  description = "Internal load balancer URL used by ms-patients to call ms-auth"
   type        = string
   default     = ""
-}
-
-variable "auth_port" {
-  description = "Port for ms-auth service"
-  type        = number
-  default     = 8080
 }
 
 variable "target_group_arn" {
