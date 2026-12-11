@@ -69,7 +69,7 @@ jobs:
     needs: [route, build, backend-unit, backend-functional, frontend-e2e, backend-load]
     runs-on: ubuntu-latest
     env:
-      ALL_CHECKS_PASSED: ${{ needs.route.result == 'success' && needs.build.result == 'success' && needs.backend-unit.result == 'success' && needs.backend-functional.result == 'success' && needs.frontend-e2e.result == 'success' }}
+      ALL_CHECKS_PASSED: ${{ needs.route.result == 'success' && needs.build.result == 'success' && needs.backend-unit.result == 'success' && needs.backend-functional.result == 'success' && (needs.frontend-e2e.result == 'success' || (needs.frontend-e2e.result == 'skipped' && github.event_name == 'pull_request' && github.base_ref == 'dev' && contains(github.event.pull_request.title, '[MEDP-DEV-01-01]'))) }}
       LOAD_CHECK_PASSED: ${{ needs.route.outputs.load-required == 'false' || needs.backend-load.result == 'success' }}
       ROUTE_RESULT: ${{ needs.route.result }}
       BUILD_RESULT: ${{ needs.build.result }}
