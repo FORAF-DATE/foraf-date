@@ -115,11 +115,58 @@ bash terraform/environments/qa/scripts/start.sh
 
 Before generating or applying the plan, `start.sh` looks for a VPC named `foraf-date-qa` in `us-east-1`. If it finds one, the script proceeds only if the VPC ID is recorded in the QA state. The script stops if multiple VPCs match or AWS rejects the lookup. Use this script to enable the check and use shared state before deploying from another machine or from CI.
 
+**You have two options to run deploy/start:**
+
+**Option 1: Run the bash script directly (if you have Git Bash or WSL):**
+
+```bash
+cd c:\Users\javie\Downloads\foraf-date\terraform\environments\qa\scripts
+./start.sh
+```
+
+**Option 2: Run commands directly in Terraform (safer and more direct):**
+
+```bash
+cd c:\Users\javie\Downloads\foraf-date\terraform\environments\qa
+
+# Initialize Terraform
+terraform init
+terraform validate
+
+# Plan and apply
+terraform plan "-out=qa.tfplan"
+terraform apply "qa.tfplan"
+
+# View outputs
+terraform output
+```
+
 ```bash
 bash terraform/environments/qa/scripts/destroy.sh
 ```
 
 `destroy.sh` runs `terraform init` and `terraform destroy`. Terraform shows which resources it will delete and asks for confirmation.
+
+**You have two options to run destroy:**
+
+**Option 1: Run the bash script directly (if you have Git Bash or WSL):**
+
+```bash
+cd c:\Users\javie\Downloads\foraf-date\terraform\environments\qa\scripts
+./destroy.sh
+```
+
+**Option 2: Run commands directly in Terraform (safer and more direct):**
+
+```bash
+cd c:\Users\javie\Downloads\foraf-date\terraform\environments\qa
+
+# Initialize Terraform (if not already done)
+terraform init
+
+# Run destroy with the variables
+terraform destroy -var="backend_image_tags=null" -var="backend_image_tag=null" -var="n8n_enabled=false"
+```
 
 To empty the frontend bucket without deleting the bucket itself, run:
 
