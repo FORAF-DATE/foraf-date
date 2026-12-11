@@ -1,0 +1,12 @@
+{
+  "name": "@foraf-date/ms-medical-professionals",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "node ../../scripts/mvn.cjs -B -DskipTests package",
+    "test": "node ../../scripts/mvn.cjs -B test",
+    "test:unit": "node ../../scripts/mvn.cjs -B -Dtest=*UnitTest test",
+    "verify": "node ../../scripts/mvn.cjs -B verify",
+    "clean": "node ../../scripts/mvn.cjs -B clean"
+  }
+}

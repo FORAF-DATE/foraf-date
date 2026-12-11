@@ -70,7 +70,8 @@ foraf-date/
 │   └── start-n8n-local.ps1   # Run n8n locally
 ├── services/
 │   ├── ms-auth/       # Spring Boot authentication service
-│   └── ms-patients/   # Spring Boot patient profiles service
+│   ├── ms-patients/   # Spring Boot patient profiles service
+│   └── ms-medical-professionals/  # Spring Boot medical staff and availability service (`org.foraf.medp`)
 ├── terraform/
 │   ├── environments/qa/  # QA configuration, modules, and publication scripts
 │   └── README.md         # Infrastructure and deployment guide
