@@ -117,10 +117,18 @@ resource "aws_autoscaling_group" "this" {
   }
 }
 
-# Target Tracking: CPU utilization
+# CPU scaling policies
 resource "aws_autoscaling_policy" "cpu_target_tracking" {
   name                   = "${var.name}-${var.service_name}-cpu-target"
   scaling_adjustment     = 1
+  adjustment_type        = "ChangeInCapacity"
+  cooldown               = 300
+  autoscaling_group_name = aws_autoscaling_group.this.name
+}
+
+resource "aws_autoscaling_policy" "cpu_scale_in" {
+  name                   = "${var.name}-${var.service_name}-cpu-scale-in"
+  scaling_adjustment     = -1
   adjustment_type        = "ChangeInCapacity"
   cooldown               = 300
   autoscaling_group_name = aws_autoscaling_group.this.name
@@ -157,5 +165,5 @@ resource "aws_cloudwatch_metric_alarm" "cpu_low" {
     AutoScalingGroupName = aws_autoscaling_group.this.name
   }
 
-  alarm_actions = [aws_autoscaling_policy.cpu_target_tracking.arn]
+  alarm_actions = [aws_autoscaling_policy.cpu_scale_in.arn]
 }
