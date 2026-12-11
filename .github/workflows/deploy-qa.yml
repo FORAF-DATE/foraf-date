@@ -59,8 +59,8 @@ jobs:
       TF_VAR_backend_instance_type: ${{ vars.BACKEND_INSTANCE_TYPE || 't3.micro' }}
       TF_VAR_db_instance_class: ${{ vars.DB_INSTANCE_CLASS || 'db.t3.micro' }}
       TF_VAR_frontend_bucket_name: ${{ vars.FRONTEND_BUCKET_NAME || 'foraf-date-qa' }}
-      TF_VAR_auth_cors_allowed_origins: ${{ vars.CORS_ALLOWED_ORIGINS || '["https://y8jn9h2ipa.execute-api.us-east-1.amazonaws.com"]' }}
-      TF_VAR_patients_cors_allowed_origins: ${{ vars.CORS_ALLOWED_ORIGINS || '["https://y8jn9h2ipa.execute-api.us-east-1.amazonaws.com"]' }}
+      TF_VAR_auth_cors_allowed_origins: ${{ vars.CORS_ALLOWED_ORIGINS || '[]' }}
+      TF_VAR_patients_cors_allowed_origins: ${{ vars.CORS_ALLOWED_ORIGINS || '[]' }}
       TF_VAR_frontend_native_downloads_enabled: "false"
     steps:
       - uses: actions/checkout@v4
@@ -259,6 +259,8 @@ jobs:
       - name: Deploy QA infrastructure and web
         working-directory: terraform/environments/qa
         env:
+          TF_VAR_auth_cors_allowed_origins: ${{ vars.CORS_ALLOWED_ORIGINS || '[]' }}
+          TF_VAR_patients_cors_allowed_origins: ${{ vars.CORS_ALLOWED_ORIGINS || '[]' }}
           TF_VAR_n8n_enabled: ${{ vars.N8N_ENABLED || 'false' }}
           TF_VAR_n8n_welcome_email_provider: ${{ vars.N8N_WELCOME_EMAIL_PROVIDER || 'gmail' }}
           TF_VAR_n8n_outlook_credential_id: ${{ vars.N8N_OUTLOOK_CREDENTIAL_ID }}
@@ -266,7 +268,16 @@ jobs:
           TF_VAR_n8n_credentials_version: ${{ vars.N8N_CREDENTIALS_VERSION || '3' }}
           TF_VAR_n8n_gmail_sender_email: ${{ secrets.N8N_GMAIL_SENDER_EMAIL }}
           TF_VAR_n8n_gmail_app_password: ${{ secrets.N8N_GMAIL_APP_PASSWORD }}
-        run: terraform apply -input=false -auto-approve -lock-timeout=5m
+        run: |
+          set -euo pipefail
+          cors_origins=$(jq -ce --arg origin "$(terraform output -raw api_base_url | sed -E 's#(/qa)?/?$##')" \
+            'if type == "array" then . else error("CORS_ALLOWED_ORIGINS must be a JSON array") end
+             | if all(.[]; type == "string") then . else error("CORS_ALLOWED_ORIGINS entries must be strings") end
+             | if index($origin) then . else . + [$origin] end' \
+            <<< "${TF_VAR_auth_cors_allowed_origins:-[]}")
+          export TF_VAR_auth_cors_allowed_origins="$cors_origins"
+          export TF_VAR_patients_cors_allowed_origins="$cors_origins"
+          terraform apply -input=false -auto-approve -lock-timeout=5m
 
       - name: Verify services and frontend
         id: verify
