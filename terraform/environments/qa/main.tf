@@ -127,7 +127,7 @@ module "autoscaling" {
   min_size                  = 2
   desired_capacity          = 2
   max_size                  = 4
-  health_check_grace_period = 60
+  health_check_grace_period = 300
   health_check_type         = "ELB"
 
   depends_on = [module.database, module.network]
