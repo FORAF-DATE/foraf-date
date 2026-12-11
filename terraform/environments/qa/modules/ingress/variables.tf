@@ -34,6 +34,10 @@ variable "s3_prefix_list_id" {
   type = string
 }
 
+variable "endpoints_security_group_id" {
+  type = string
+}
+
 variable "frontend_instance_type" {
   type    = string
   default = "t3.micro"

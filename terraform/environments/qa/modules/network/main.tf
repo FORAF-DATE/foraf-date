@@ -126,3 +126,83 @@ resource "aws_route_table_association" "public" {
   subnet_id      = aws_subnet.public[count.index].id
   route_table_id = aws_route_table.public.id
 }
+
+data "aws_region" "current" {}
+
+resource "aws_security_group" "endpoints" {
+  name        = "${var.name}-vpce"
+  description = "Private AWS API endpoints used by the QA services"
+  vpc_id      = aws_vpc.qa.id
+
+  tags = {
+    Name = "${var.name}-vpce-sg"
+  }
+}
+
+resource "aws_vpc_endpoint" "interface" {
+  for_each = toset(["ecr.api", "ecr.dkr", "secretsmanager"])
+
+  vpc_id              = aws_vpc.qa.id
+  service_name        = "com.amazonaws.${data.aws_region.current.region}.${each.key}"
+  vpc_endpoint_type   = "Interface"
+  subnet_ids          = aws_subnet.application[*].id
+  security_group_ids  = [aws_security_group.endpoints.id]
+  private_dns_enabled = true
+
+  tags = {
+    Name = "${var.name}-${replace(each.key, ".", "-")}-endpoint"
+  }
+}
+
+resource "aws_vpc_endpoint" "s3" {
+  vpc_id            = aws_vpc.qa.id
+  service_name      = "com.amazonaws.${data.aws_region.current.region}.s3"
+  vpc_endpoint_type = "Gateway"
+  route_table_ids   = [aws_route_table.application.id]
+
+  tags = {
+    Name = "${var.name}-s3-endpoint"
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "endpoint_from_application" {
+  for_each = aws_security_group.application
+
+  security_group_id            = aws_security_group.endpoints.id
+  referenced_security_group_id = each.value.id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+
+  tags = {
+    Name = "${var.name}-${each.key}-endpoint-ingress"
+  }
+}
+
+resource "aws_vpc_security_group_egress_rule" "application_to_endpoint" {
+  for_each = aws_security_group.application
+
+  security_group_id            = each.value.id
+  referenced_security_group_id = aws_security_group.endpoints.id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+
+  tags = {
+    Name = "${var.name}-${each.key}-endpoint-egress"
+  }
+}
+
+resource "aws_vpc_security_group_egress_rule" "application_to_s3" {
+  for_each = aws_security_group.application
+
+  security_group_id = each.value.id
+  prefix_list_id    = aws_vpc_endpoint.s3.prefix_list_id
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+
+  tags = {
+    Name = "${var.name}-${each.key}-s3-egress"
+  }
+}

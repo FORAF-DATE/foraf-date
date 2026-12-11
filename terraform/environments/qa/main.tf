@@ -82,23 +82,23 @@ module "autoscaling" {
 
   for_each = local.backend_image_tags == null ? {} : local.backend_ports
 
-  name                   = local.name
-  aws_region             = var.aws_region
-  instance_type          = var.backend_instance_type
-  vpc_id                 = module.network.vpc_id
-  subnet_ids             = module.network.application_subnet_ids
-  security_group_id      = module.network.application_security_group_ids[each.key]
-  instance_profile_name  = var.backend_instance_profile_name
-  service_name           = each.key
-  port                   = each.value
+  name                  = local.name
+  aws_region            = var.aws_region
+  instance_type         = var.backend_instance_type
+  vpc_id                = module.network.vpc_id
+  subnet_ids            = module.network.application_subnet_ids
+  security_group_id     = module.network.application_security_group_ids[each.key]
+  instance_profile_name = var.backend_instance_profile_name
+  service_name          = each.key
+  port                  = each.value
 
   image_repository_url = aws_ecr_repository.backend[each.key].repository_url
   image_tag            = local.backend_image_tags[each.key]
   image_digest         = data.aws_ecr_image.backend[each.key].image_digest
 
-  database_name            = local.databases[each.key]
-  database_host            = module.database.databases[each.key].host
-  database_port            = 5432
+  database_name              = local.databases[each.key]
+  database_host              = module.database.databases[each.key].host
+  database_port              = 5432
   database_master_secret_arn = module.database.databases[each.key].master_secret_arn
 
   auth_private_ip = cidrhost(module.network.application_subnet_cidrs[0], 10)
@@ -123,11 +123,11 @@ module "autoscaling" {
   webhook_runtime_secret_arn = var.n8n_enabled ? module.n8n[0].runtime_secret_arn : ""
   webhook_secret_version     = var.n8n_enabled ? var.n8n_credentials_version : 0
 
-  min_size            = 2
-  desired_capacity   = 2
-  max_size            = 4
+  min_size                  = 2
+  desired_capacity          = 2
+  max_size                  = 4
   health_check_grace_period = 60
-  health_check_type   = "ELB"
+  health_check_type         = "ELB"
 
   depends_on = [module.database, module.network]
 }
@@ -137,6 +137,44 @@ data "aws_ecr_image" "backend" {
 
   repository_name = aws_ecr_repository.backend[each.key].name
   image_tag       = local.backend_image_tags[each.key]
+}
+
+resource "aws_vpc_security_group_ingress_rule" "auth_from_patients" {
+  security_group_id            = module.network.application_security_group_ids["ms-auth"]
+  referenced_security_group_id = module.network.application_security_group_ids["ms-patients"]
+  ip_protocol                  = "tcp"
+  from_port                    = local.backend_ports["ms-auth"]
+  to_port                      = local.backend_ports["ms-auth"]
+
+  tags = {
+    Name = "${local.name}-auth-from-patients"
+  }
+}
+
+resource "aws_vpc_security_group_egress_rule" "patients_to_auth" {
+  security_group_id            = module.network.application_security_group_ids["ms-patients"]
+  referenced_security_group_id = module.network.application_security_group_ids["ms-auth"]
+  ip_protocol                  = "tcp"
+  from_port                    = local.backend_ports["ms-auth"]
+  to_port                      = local.backend_ports["ms-auth"]
+
+  tags = {
+    Name = "${local.name}-patients-to-auth"
+  }
+}
+
+resource "aws_vpc_security_group_egress_rule" "patients_to_n8n" {
+  count = var.n8n_enabled ? 1 : 0
+
+  security_group_id            = module.network.application_security_group_ids["ms-patients"]
+  referenced_security_group_id = module.n8n[0].security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 5678
+  to_port                      = 5678
+
+  tags = {
+    Name = "${local.name}-patients-to-n8n"
+  }
 }
 
 module "frontend" {

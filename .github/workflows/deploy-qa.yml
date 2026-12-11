@@ -148,6 +148,27 @@ jobs:
           fi
           printf 'QA_BACKEND_SERVICES=%s\n' "$services" >> "$GITHUB_ENV"
 
+      - name: Prepare QA S3 buckets
+        run: |
+          set -euo pipefail
+          # The frontend module creates these buckets through local-exec provisioners, which
+          # only run when Terraform creates or replaces them. Recreate them here so a wiped
+          # environment does not break the following apply with NoSuchBucket errors.
+          artifact_bucket="foraf-date-qa-web-artifacts-$TF_VAR_aws_account_id"
+          for bucket in "$TF_VAR_frontend_bucket_name" "$artifact_bucket"; do
+            if aws s3api head-bucket --bucket "$bucket" 2>/dev/null; then
+              printf 'S3 bucket exists: %s\n' "$bucket"
+              continue
+            fi
+            printf 'Creating S3 bucket: %s\n' "$bucket"
+            if [[ "$AWS_REGION" == "us-east-1" ]]; then
+              aws s3api create-bucket --bucket "$bucket" --region "$AWS_REGION"
+            else
+              aws s3api create-bucket --bucket "$bucket" --region "$AWS_REGION" \
+                --create-bucket-configuration LocationConstraint="$AWS_REGION"
+            fi
+          done
+
       - name: Resolve and publish backend images
         run: |
           set -euo pipefail
