@@ -21,6 +21,8 @@ The application subnets are named `foraf-date-qa-private-app-subnet-1` and `fora
 
 The regional API Gateway REST API serves HTTPS at stage `qa` and forwards the root and SPA paths through VPC Link V2 to the internal ALB. Its `/api/{proxy+}` route remains dedicated to backend APIs. The ALB listens on private HTTP port `80`, routes `/api/patients*` to `ms-patients` on `8081` and `/api/auth*` to `ms-auth` on `8080`, and sends other paths to Nginx. Nginx serves the SPA from a versioned artifact in a private S3 bucket. The web build uses `/qa/` as its base path, keeping browser pages, API requests, cookies, and the service worker on the API Gateway origin. Native clients use the HTTPS API Gateway URL and configured CORS.
 
+AWS assigns the API Gateway `execute-api` ID when the REST API is created; Terraform cannot set or reserve that ID. The hostname remains stable while the same REST API resource is retained in the remote Terraform state. A full destroy followed by a new apply creates a new API and therefore a new `execute-api` hostname. To keep a URL stable across full rebuilds, configure an API Gateway custom domain backed by an ACM certificate and DNS record. Add that after the application domain is available. Do not use a hard-coded API ID as a Terraform setting: it cannot make AWS recreate the same generated ID.
+
 ## Frontend and Downloads
 
 The frontend module (`modules/clients/frontend/`) configures:
@@ -60,6 +62,7 @@ terraform -chdir=terraform/environments/qa output -raw api_base_url
 
 **Notes:**
 - `frontend_site_url` is the HTTPS API Gateway stage URL, not an S3 website endpoint.
+- `frontend_site_url` contains an AWS-generated API ID and is not stable across a full destroy/recreate. Use an API Gateway custom domain for a stable public URL.
 - Do not upload secrets or private files to the artifact bucket.
 - CORS origins for native clients are configured in `backend.auto.tfvars`.
 

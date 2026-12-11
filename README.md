@@ -70,7 +70,8 @@ foraf-date/
 │   └── start-n8n-local.ps1   # Run n8n locally
 ├── services/
 │   ├── ms-auth/       # Spring Boot authentication service
-│   └── ms-patients/   # Spring Boot patient profiles service
+│   ├── ms-patients/   # Spring Boot patient profiles service
+│   └── ms-medical-professionals/  # Spring Boot medical staff and availability service (`org.foraf.medp`)
 ├── terraform/
 │   ├── environments/qa/  # QA configuration, modules, and publication scripts
 │   └── README.md         # Infrastructure and deployment guide
@@ -188,9 +189,9 @@ The QA workflow stores the web build in a private S3 artifact bucket and serves 
 
 ### Web Application (React PWA)
 - **URL:** Read `frontend_site_url` from Terraform output after deployment.
-- **QA Login URL:** [https://eg20ssmul5.execute-api.us-east-1.amazonaws.com/qa/iniciar-sesion](https://eg20ssmul5.execute-api.us-east-1.amazonaws.com/qa/iniciar-sesion)
 - **Status:** HTTPS web client and same-origin API through API Gateway and the private ALB. Nginx serves the SPA; S3 stores its private build artifact.
 - **Note:** The web client uses the API Gateway `/qa/` base path so browser cookies and API requests share one origin.
+- **URL stability:** The default `execute-api` hostname contains an AWS-generated API ID. It stays the same while Terraform manages the same API resource in the remote QA state, but changes if that API is destroyed and recreated. To keep a public URL across full QA rebuilds, configure an API Gateway custom domain with an ACM certificate and DNS record when the application domain is available. Do not hard-code an `execute-api` ID as a Terraform input; AWS does not allow choosing that ID.
 
 ### Android Application (Capacitor)
 - **APK Download:** [https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/android/app.apk](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/android/app.apk)

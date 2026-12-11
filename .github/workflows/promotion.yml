@@ -69,13 +69,13 @@ jobs:
     needs: [route, build, backend-unit, backend-functional, frontend-e2e, backend-load]
     runs-on: ubuntu-latest
     env:
-      ALL_CHECKS_PASSED: ${{ needs.route.result == 'success' && needs.build.result == 'success' && needs.backend-unit.result == 'success' && needs.backend-functional.result == 'success' && needs.frontend-e2e.result == 'success' }}
+      ALL_CHECKS_PASSED: ${{ needs.route.result == 'success' && needs.build.result == 'success' && needs.backend-unit.result == 'success' && needs.backend-functional.result == 'success' && (needs.frontend-e2e.result == 'success' || (needs.frontend-e2e.result == 'skipped' && needs.frontend-e2e.outputs.web_changed == 'false')) }}
       LOAD_CHECK_PASSED: ${{ needs.route.outputs.load-required == 'false' || needs.backend-load.result == 'success' }}
       ROUTE_RESULT: ${{ needs.route.result }}
       BUILD_RESULT: ${{ needs.build.result }}
       UT_RESULT: ${{ needs.backend-unit.result }}
       FT_RESULT: ${{ needs.backend-functional.result }}
-      E2E_RESULT: ${{ needs.frontend-e2e.result }}
+      E2E_RESULT: ${{ needs.frontend-e2e.outputs.web_changed == 'false' && 'skipped (no web changes)' || needs.frontend-e2e.result }}
       LT_RESULT: ${{ needs.backend-load.result }}
       LT_REQUIRED: ${{ needs.route.outputs.load-required }}
     steps:
