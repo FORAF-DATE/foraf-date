@@ -14,6 +14,9 @@ def check_session(base):
     client = build_opener(HTTPCookieProcessor(jar))
     endpoint = urlsplit(base)
     origin = f"{endpoint.scheme}://{endpoint.netloc}"
+    if endpoint.scheme not in {"http", "https"} or not endpoint.netloc:
+        raise ValueError(f"Expected an absolute HTTP(S) base URL, got {base!r}")
+    print(f"Smoke test base URL: {base}; request Origin: {origin}")
 
     def request(path, method="GET", payload=None, cookie=None):
         headers = {"Origin": origin, "X-Session-Request": "1"} if method != "GET" else {}
