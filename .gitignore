@@ -43,6 +43,7 @@ CLAUDE.md
 docs/CONTEXT.md
 docs/MEDP_TASKS.md
 docs/SRVC_TASKS.md
+docs/ms_medicalprofessionals_t.md
 
 # Terraform
 /terraform/**/.terraform/

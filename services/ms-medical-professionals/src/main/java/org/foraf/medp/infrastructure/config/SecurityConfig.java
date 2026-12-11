@@ -1,5 +1,6 @@
 package org.foraf.medp.infrastructure.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
 import java.util.Set;
@@ -27,19 +28,30 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableMethodSecurity
 public class SecurityConfig {
 
+    private static final String SPECIALISTS_PATH = "/api/v1/medical-professionals/specialists/**";
     private static final Set<String> ROLES = Set.of("ADMIN", "OPHTHALMOLOGIST", "PATIENT");
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, BearerTokenResolver bearerTokenResolver,
-                                            JwtAuthenticationConverter jwtAuthenticationConverter)
+                                            JwtAuthenticationConverter jwtAuthenticationConverter,
+                                            ObjectMapper objectMapper)
             throws Exception {
+        ProblemDetailSecurityHandler errorHandler = new ProblemDetailSecurityHandler(objectMapper);
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, SPECIALISTS_PATH)
+                                .hasAnyRole("ADMIN", "OPHTHALMOLOGIST", "PATIENT")
+                        .requestMatchers(SPECIALISTS_PATH).hasRole("ADMIN")
                         .anyRequest().authenticated())
+                .exceptionHandling(handling -> handling
+                        .authenticationEntryPoint(errorHandler)
+                        .accessDeniedHandler(errorHandler))
                 .oauth2ResourceServer(oauth2 -> oauth2
+                        .authenticationEntryPoint(errorHandler)
+                        .accessDeniedHandler(errorHandler)
                         .bearerTokenResolver(bearerTokenResolver)
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)));
         return http.build();

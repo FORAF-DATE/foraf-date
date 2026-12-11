@@ -1,0 +1,85 @@
+package org.foraf.medp.infrastructure.web;
+
+import jakarta.validation.Valid;
+import java.net.URI;
+import java.util.List;
+import java.util.UUID;
+import org.foraf.medp.application.usecase.ChangeSpecialistStatusCommand;
+import org.foraf.medp.application.usecase.ListSpecialistsQuery;
+import org.foraf.medp.application.usecase.RegisterSpecialistCommand;
+import org.foraf.medp.application.usecase.SpecialistCommandHandler;
+import org.foraf.medp.application.usecase.SpecialistQueryHandler;
+import org.foraf.medp.application.usecase.UpdateSpecialistCommand;
+import org.foraf.medp.domain.SpecialistStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Specialist directory API. Role access is enforced per URL in {@code SecurityConfig} (mutations ADMIN-only);
+ * patients only see ACTIVE specialists.
+ */
+@RestController
+@RequestMapping("/api/v1/medical-professionals/specialists")
+public class SpecialistController {
+
+    private final SpecialistCommandHandler commands;
+    private final SpecialistQueryHandler queries;
+
+    public SpecialistController(SpecialistCommandHandler commands, SpecialistQueryHandler queries) {
+        this.commands = commands;
+        this.queries = queries;
+    }
+
+    @PostMapping
+    public ResponseEntity<SpecialistResponse> create(@Valid @RequestBody CreateSpecialistRequest request) {
+        SpecialistResponse created = SpecialistResponse.from(commands.register(new RegisterSpecialistCommand(
+                request.authUserId(), request.fullName(), request.professionalLicenseNumber(),
+                request.contactEmail(), request.specialtyIds())));
+        return ResponseEntity.created(URI.create("/api/v1/medical-professionals/specialists/" + created.id()))
+                .body(created);
+    }
+
+    @PutMapping("/{specialistId}")
+    public SpecialistResponse update(@PathVariable UUID specialistId,
+                                     @Valid @RequestBody UpdateSpecialistRequest request) {
+        return SpecialistResponse.from(commands.update(new UpdateSpecialistCommand(specialistId,
+                request.fullName(), request.professionalLicenseNumber(), request.contactEmail(),
+                request.specialtyIds())));
+    }
+
+    @PatchMapping("/{specialistId}/status")
+    public SpecialistResponse changeStatus(@PathVariable UUID specialistId,
+                                           @Valid @RequestBody ChangeSpecialistStatusRequest request) {
+        return SpecialistResponse.from(commands.changeStatus(
+                new ChangeSpecialistStatusCommand(specialistId, request.status())));
+    }
+
+    @GetMapping
+    public List<SpecialistResponse> list(@RequestParam(required = false) UUID specialtyId,
+                                         @RequestParam(required = false) SpecialistStatus status,
+                                         Authentication authentication) {
+        SpecialistStatus effectiveStatus = seesInactive(authentication) ? status : SpecialistStatus.ACTIVE;
+        return queries.list(new ListSpecialistsQuery(specialtyId, effectiveStatus)).stream()
+                .map(SpecialistResponse::from).toList();
+    }
+
+    @GetMapping("/{specialistId}")
+    public SpecialistResponse get(@PathVariable UUID specialistId, Authentication authentication) {
+        return SpecialistResponse.from(queries.get(specialistId, !seesInactive(authentication)));
+    }
+
+    private static boolean seesInactive(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN")
+                        || authority.getAuthority().equals("ROLE_OPHTHALMOLOGIST"));
+    }
+}

@@ -17,8 +17,11 @@ public class SpecialistQueryHandler {
         this.specialists = specialists;
     }
 
-    public Specialist get(UUID specialistId) {
-        return specialists.findById(specialistId).orElseThrow(() -> new SpecialistNotFoundException(specialistId));
+    /** When {@code activeOnly} is set, an inactive specialist is reported as not found. */
+    public Specialist get(UUID specialistId, boolean activeOnly) {
+        return specialists.findById(specialistId)
+                .filter(specialist -> !activeOnly || specialist.isActive())
+                .orElseThrow(() -> new SpecialistNotFoundException(specialistId));
     }
 
     public List<Specialist> list(ListSpecialistsQuery query) {
