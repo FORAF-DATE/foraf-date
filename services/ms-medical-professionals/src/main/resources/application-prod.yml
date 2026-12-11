@@ -1,0 +1,16 @@
+spring:
+  data:
+    redis:
+      ssl:
+        enabled: ${MEDP_REDIS_SSL:true}
+  rabbitmq:
+    ssl:
+      enabled: ${MEDP_RABBITMQ_SSL:true}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      serviceCatalog:
+        sliding-window-size: 50
+        minimum-number-of-calls: 20
+        wait-duration-in-open-state: 30s
