@@ -220,6 +220,42 @@ jobs:
           AUTH_SEED_RECEPTIONIST_PASSWORD: ${{ secrets.AUTH_SEED_RECEPTIONIST_PASSWORD }}
         run: bash terraform/environments/qa/scripts/configure-qa-staff.sh
 
+      - name: Reconcile n8n data volume attachment
+        working-directory: terraform/environments/qa
+        run: |
+          set -euo pipefail
+          # aws_volume_attachment uses skip_destroy, so Terraform removes the attachment from
+          # state without detaching the volume. If the volume is then replaced, DeleteVolume
+          # fails with VolumeInUse. Detach an attached volume that Terraform no longer tracks
+          # so the following apply can attach it again.
+          volume_resource='module.n8n[0].aws_ebs_volume.n8n_data'
+          attachment_resource='module.n8n[0].aws_volume_attachment.n8n_data'
+          state_list=$(terraform state list)
+          if ! grep -qxF "$volume_resource" <<< "$state_list"; then
+            echo "The n8n data volume is not tracked by Terraform; nothing to reconcile."
+            exit 0
+          fi
+          volume_id=$(terraform state show -no-color "$volume_resource" |
+            sed -n 's/^[[:space:]]*id[[:space:]]*=[[:space:]]*"\(vol-[0-9a-z]*\)"[[:space:]]*$/\1/p')
+          if [[ -z "$volume_id" ]]; then
+            echo "::error::Unable to read the n8n data volume id from the Terraform state."
+            exit 1
+          fi
+          if grep -qxF "$attachment_resource" <<< "$state_list"; then
+            echo "Terraform tracks the attachment of $volume_id; nothing to reconcile."
+            exit 0
+          fi
+          attached_to=$(aws ec2 describe-volumes --volume-ids "$volume_id" \
+            --query 'Volumes[0].Attachments[0].InstanceId' --output text 2>/dev/null || true)
+          if [[ -z "$attached_to" || "$attached_to" == "None" ]]; then
+            echo "The n8n data volume $volume_id is not attached in AWS."
+            exit 0
+          fi
+          echo "Detaching n8n data volume $volume_id from untracked instance $attached_to."
+          aws ec2 detach-volume --volume-id "$volume_id" >/dev/null
+          aws ec2 wait volume-available --volume-ids "$volume_id"
+          echo "The n8n data volume $volume_id is available for the apply."
+
       - name: Deploy QA infrastructure and web
         working-directory: terraform/environments/qa
         env:

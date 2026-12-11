@@ -59,20 +59,21 @@ module "n8n" {
   count  = var.n8n_enabled ? 1 : 0
   source = "./modules/n8n"
 
-  name                          = local.name
-  aws_region                    = var.aws_region
-  instance_type                 = var.n8n_instance_type
-  instance_profile_name         = var.backend_instance_profile_name
-  vpc_id                        = module.network.vpc_id
-  public_subnet_id              = module.network.public_subnet_ids[0]
-  private_ip                    = cidrhost(module.network.public_subnet_cidrs[0], 10)
-  ms_patients_security_group_id = module.network.application_security_group_ids["ms-patients"]
-  gmail_sender_email            = var.n8n_gmail_sender_email
-  gmail_app_password            = var.n8n_gmail_app_password
-  welcome_email_provider        = var.n8n_welcome_email_provider
-  outlook_credential_id         = var.n8n_outlook_credential_id
-  outlook_bootstrap_credential  = var.n8n_outlook_bootstrap_credential
-  credentials_version           = var.n8n_credentials_version
+  name                            = local.name
+  aws_region                      = var.aws_region
+  instance_type                   = var.n8n_instance_type
+  instance_profile_name           = var.backend_instance_profile_name
+  vpc_id                          = module.network.vpc_id
+  public_subnet_id                = module.network.public_subnet_ids[0]
+  public_subnet_availability_zone = module.network.public_subnet_azs[0]
+  private_ip                      = cidrhost(module.network.public_subnet_cidrs[0], 10)
+  ms_patients_security_group_id   = module.network.application_security_group_ids["ms-patients"]
+  gmail_sender_email              = var.n8n_gmail_sender_email
+  gmail_app_password              = var.n8n_gmail_app_password
+  welcome_email_provider          = var.n8n_welcome_email_provider
+  outlook_credential_id           = var.n8n_outlook_credential_id
+  outlook_bootstrap_credential    = var.n8n_outlook_bootstrap_credential
+  credentials_version             = var.n8n_credentials_version
 
   depends_on = [module.network]
 }

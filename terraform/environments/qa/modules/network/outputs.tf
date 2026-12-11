@@ -25,6 +25,10 @@ output "public_subnet_cidrs" {
   value = aws_subnet.public[*].cidr_block
 }
 
+output "public_subnet_azs" {
+  value = aws_subnet.public[*].availability_zone
+}
+
 output "application_route_table_id" {
   value = aws_route_table.application.id
 }

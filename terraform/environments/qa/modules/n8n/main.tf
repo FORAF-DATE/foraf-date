@@ -13,12 +13,8 @@ data "aws_ami" "amazon_linux" {
   }
 }
 
-data "aws_subnet" "n8n" {
-  id = var.public_subnet_id
-}
-
 resource "aws_ebs_volume" "n8n_data" {
-  availability_zone = data.aws_subnet.n8n.availability_zone
+  availability_zone = var.public_subnet_availability_zone
   encrypted         = true
   type              = "gp3"
   size              = 8
