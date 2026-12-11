@@ -37,6 +37,12 @@ clients/android/app/src/main/res/xml/config.xml
 *.jks
 *.keystore
 
+# Local agent/tooling and planning notes (not part of the project)
+.claude/
+CLAUDE.md
+docs/CONTEXT.md
+docs/MEDP_TASKS.md
+
 # Terraform
 /terraform/**/.terraform/
 /terraform/**/*.tfstate
