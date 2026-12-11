@@ -1,0 +1,14 @@
+spring:
+  data:
+    redis:
+      ssl:
+        enabled: ${MEDP_REDIS_SSL:true}
+  rabbitmq:
+    ssl:
+      enabled: ${MEDP_RABBITMQ_SSL:true}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      serviceCatalog:
+        wait-duration-in-open-state: 20s

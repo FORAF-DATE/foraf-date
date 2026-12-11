@@ -53,6 +53,37 @@ services:
       timeout: 5s
       retries: 5
 
+  ms-medp-redis:
+    image: redis:7-alpine
+    profiles: [medp]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MEDP_REDIS_PORT}:6379"
+    volumes:
+      - ms_medp_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ms-medp-rabbitmq:
+    image: rabbitmq:3.13-alpine
+    profiles: [medp]
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${MEDP_RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${MEDP_RABBITMQ_PASSWORD}
+    ports:
+      - "127.0.0.1:${MEDP_RABBITMQ_PORT}:5672"
+    volumes:
+      - ms_medp_rabbitmqdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+
   n8n:
     profiles: [patients]
     image: n8nio/n8n:2.49.9
@@ -233,4 +264,6 @@ volumes:
   ms_auth_pgdata:
   ms_patients_pgdata:
   ms_medp_pgdata:
+  ms_medp_redisdata:
+  ms_medp_rabbitmqdata:
   n8n_data:
