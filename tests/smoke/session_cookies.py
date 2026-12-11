@@ -25,14 +25,23 @@ def check_session(base):
         message = Request(base + path, data=data, headers=headers, method=method)
         try:
             with client.open(message, timeout=20) as response:
-                return response.status, response.headers, response.read()
+                return response.status, response.headers, response.read(), response.geturl()
         except HTTPError as response:
-            return response.code, response.headers, response.read()
+            return response.code, response.headers, response.read(), response.geturl()
 
     def expect(expected, path, **options):
-        status, headers, body = request(path, **options)
+        status, headers, body, response_url = request(path, **options)
         if status != expected:
-            raise RuntimeError(f"{path}: expected HTTP {expected}, got HTTP {status}")
+            safe_headers = {
+                name: value
+                for name, value in headers.items()
+                if name.lower() not in {"set-cookie", "authorization"}
+            }
+            response_body = body.decode("utf-8", errors="replace")[:2000]
+            raise RuntimeError(
+                f"{path}: expected HTTP {expected}, got HTTP {status}; "
+                f"url={response_url}; headers={safe_headers}; body={response_body!r}"
+            )
         return headers, body
 
     credentials = {"username": f"cookie.smoke.{secrets.token_hex(5)}", "password": secrets.token_urlsafe(24)}
