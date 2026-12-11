@@ -28,7 +28,7 @@ The frontend module (`modules/clients/frontend/`) configures:
 - **Public download bucket** (`foraf-date-qa`) for the Android APK and Desktop installer only
 - **Automatic build and publishing** during `terraform apply` (when backend is deployed)
 
-The public download bucket defaults to `foraf-date-qa` (`frontend_bucket_name`). The private artifact bucket is named `foraf-date-qa-web-artifacts-<AWS_ACCOUNT_ID>`. The account SCP denies `s3:GetBucketObjectLockConfiguration`, so the module creates both buckets with the AWS CLI rather than `aws_s3_bucket`. A destroy-time provisioner empties and deletes them during `terraform destroy`. Terraform manages encryption and access policies; only `/downloads/*` is publicly readable in the download bucket. The private bucket grants the EC2 instance role access only to versioned web artifacts.
+The public download bucket defaults to `foraf-date-qa` (`frontend_bucket_name`). The private artifact bucket is named `foraf-date-qa-web-artifacts-<AWS_ACCOUNT_ID>`. The account SCP denies `s3:GetBucketObjectLockConfiguration`, so the module creates both buckets with the AWS CLI rather than `aws_s3_bucket`. A destroy-time provisioner empties and deletes them during `terraform destroy`. Terraform manages encryption and access policies; only `/downloads/*` is publicly readable in the download bucket. The private bucket grants the EC2 instance role access only to versioned web artifacts. Because those provisioners only run when Terraform creates or replaces the resource, the QA deploy workflow checks both buckets before every `terraform apply` and recreates them when the environment was cleared outside Terraform.
 
 ### Publishing during apply
 
