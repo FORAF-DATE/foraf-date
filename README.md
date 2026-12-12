@@ -797,7 +797,7 @@ Internal staff accounts authenticate against `POST /api/auth/staff/login`. The s
 
 ### Handled scenarios & error states
 
-- **Successful Sign-In**: MS-Auth returns `{ name, username, role }` and sets the session cookie. The panel calls `GET /api/auth/staff/me` to load the role and identity.
+- **Successful Sign-In**: MS-Auth returns `{ id, name, username, role }` and sets the session cookie. `id` is the account id, the same value carried as the JWT subject, which other services (for example MS-MedicalProfessionals through `authUserId`) use to link a record to the account; no credential data is returned. The panel calls `GET /api/auth/staff/me` to load the role and identity.
 - **Role Home Screen**: Displays `Sesión de personal activa.` and the staff info panel with `NOMBRE`, `USUARIO`, and `ROL · <Rol>`.
 - **Invalid Credentials (`INVALID_CREDENTIALS` 422)**: Displays `El usuario o la contraseña no son correctos.` and retains the user on the sign-in screen without establishing a session.
 - **Pending Activation (`ACCOUNT_INACTIVE` 403)**: Displays `Activa tu cuenta para continuar.`
@@ -1129,8 +1129,10 @@ curl -i -X POST http://localhost:8080/api/auth/staff/login -c foraf.cookies -H "
 `200 OK`:
 
 ```json
-{"name":"Lucía Torres","username":"lucia.torres","role":"RECEPTIONIST"}
+{"id":"7c9e6679-7425-40de-944b-e07fc1f90ae7","name":"Lucía Torres","username":"lucia.torres","role":"RECEPTIONIST"}
 ```
+
+`id` is the account id and always equals the `sub` claim of the issued JWT. `GET /api/auth/staff/me` (session cookie or `Authorization: Bearer`) returns the same body for the current staff session, `401` without one.
 
 Supported roles are `ADMINISTRATOR`, `RECEPTIONIST` and `OPHTHALMOLOGIST`. A patient account using this route receives `403 ACCOUNT_TYPE_FORBIDDEN`. Reuse `POST /api/auth/logout` with the session cookie to revoke the session.
 

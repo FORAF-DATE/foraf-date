@@ -51,6 +51,7 @@ class StaffSignInIntegrationTest {
 
     private static final String PASSWORD = "Example password 42";
     private static final String LOGIN_PATH = "/api/auth/staff/login";
+    private static final String ME_PATH = "/api/auth/staff/me";
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
@@ -102,6 +103,7 @@ class StaffSignInIntegrationTest {
         assertEquals(name, body.get("name").asText());
         assertEquals(username, body.get("username").asText());
         assertEquals(role.name(), body.get("role").asText());
+        assertFalse(body.get("id").asText().isBlank());
         assertFalse(token.isBlank());
 
         String hash = tokenGenerator.hash(token);
@@ -120,6 +122,7 @@ class StaffSignInIntegrationTest {
         assertTrue(jwt.getAudience().contains(TestJwtKeys.AUDIENCE));
         assertTrue(jwt.getExpiresAt().isAfter(OffsetDateTime.now().plusMinutes(1439).toInstant()));
         assertEquals(session.getUser().getId().toString(), jwt.getSubject());
+        assertEquals(jwt.getSubject(), body.get("id").asText());
         assertEquals(session.getId().toString(), jwt.getId());
         assertEquals(username, jwt.getClaimAsString("username"));
         assertEquals(role.name(), jwt.getClaimAsString("role"));
@@ -192,6 +195,37 @@ class StaffSignInIntegrationTest {
                         .content("{ not json"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("staffRoles")
+    void returnsTheAccountIdOfTheSignedInStaffMember(Role role, String name) throws Exception {
+        String username = "staff.me." + role.name().toLowerCase();
+        saveUser(username, role, name, AccountStatus.ACTIVE);
+        String token = signInAndGetToken(username);
+        String accountId = jwtDecoder.decode(token).getSubject();
+
+        MvcResult withCookie = mockMvc.perform(get(ME_PATH).cookie(new jakarta.servlet.http.Cookie("foraf_session", token)))
+                .andExpect(status().isOk())
+                .andReturn();
+        MvcResult withBearer = mockMvc.perform(get(ME_PATH).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        for (MvcResult result : new MvcResult[] {withCookie, withBearer}) {
+            JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
+            assertEquals(accountId, body.get("id").asText());
+            assertEquals(name, body.get("name").asText());
+            assertEquals(username, body.get("username").asText());
+            assertEquals(role.name(), body.get("role").asText());
+            assertFalse(body.has("token"));
+            assertFalse(body.has("passwordHash"));
+        }
+    }
+
+    @Test
+    void rejectsTheStaffIdentityLookupWithoutASession() throws Exception {
+        mockMvc.perform(get(ME_PATH)).andExpect(status().isUnauthorized());
     }
 
     @Test

@@ -47,6 +47,7 @@ class StaffSignInServiceUnitTest {
         var response = service.signIn(new StaffSignInRequest("staff.user", "Correct Horse 27"));
 
         assertEquals("opaque-token", response.token());
+        assertEquals(staff.getId(), response.id());
         assertEquals("Staff User", response.name());
         assertEquals("staff.user", response.username());
         assertEquals(Role.RECEPTIONIST, response.role());
