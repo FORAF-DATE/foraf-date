@@ -1,6 +1,7 @@
 package org.foraf.medp.infrastructure.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
 import java.util.Set;
@@ -44,6 +45,8 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
+                        // The re-dispatch that completes an SSE connection belongs to a request already authorized.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.GET, SPECIALISTS_PATH)
                                 .hasAnyRole("ADMIN", "OPHTHALMOLOGIST", "PATIENT")

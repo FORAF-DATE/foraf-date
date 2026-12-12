@@ -45,6 +45,9 @@ management:
 
 medp:
   clinic-zone: ${MEDP_CLINIC_ZONE:America/Guayaquil}
+  stream:
+    timeout: ${MEDP_STREAM_TIMEOUT:30m}
+    heartbeat-interval: ${MEDP_STREAM_HEARTBEAT_INTERVAL:25s}
   jwt:
     issuer: ${MEDP_JWT_ISSUER:ms-auth}
     audience: ${MEDP_JWT_AUDIENCE:foraf-date}
