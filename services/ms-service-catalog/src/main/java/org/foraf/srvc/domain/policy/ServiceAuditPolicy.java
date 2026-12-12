@@ -13,11 +13,11 @@ public final class ServiceAuditPolicy {
     }
 
     /**
-     * A price change is audited as {@code PRICE_CHANGED} and any other change to the details as
-     * {@code UPDATED}; an update that changes both produces both entries, and an identical update none.
+     * Any change to the details is audited as {@code UPDATED} and an identical update produces none. The price is
+     * not a service detail (it is one standard price for every service), so it is audited apart.
      */
     public static List<AuditAction> actionsForUpdate(OphthalmicService previous, OphthalmicService updated) {
-        List<AuditAction> actions = new ArrayList<>(2);
+        List<AuditAction> actions = new ArrayList<>(1);
         boolean otherDetailsChanged = !previous.specialtyId().equals(updated.specialtyId())
                 || !previous.compatibleSpecialtyIds().equals(updated.compatibleSpecialtyIds())
                 || !previous.code().equals(updated.code())
@@ -27,9 +27,6 @@ public final class ServiceAuditPolicy {
                 || previous.requiresPreparation() != updated.requiresPreparation();
         if (otherDetailsChanged) {
             actions.add(AuditAction.UPDATED);
-        }
-        if (previous.price().compareTo(updated.price()) != 0) {
-            actions.add(AuditAction.PRICE_CHANGED);
         }
         return actions;
     }

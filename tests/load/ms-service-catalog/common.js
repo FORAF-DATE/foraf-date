@@ -98,22 +98,21 @@ function staffLogin(username, password) {
     return token;
 }
 
-/** The body of a service create or update; the price is the only value the load run changes. */
-export function serviceBody(code, name, price) {
+/** The body of a service create or update; the duration is the only value the load run changes. */
+export function serviceBody(code, name, durationMinutes = 30) {
     return JSON.stringify({
         specialtyId: config.specialtyId,
         code,
         name,
         description: 'k6 load test service',
-        durationMinutes: 30,
-        price,
+        durationMinutes,
         requiresPreparation: false,
     });
 }
 
 /**
  * Signs in the seeded staff accounts through MS-Auth and creates one isolated service per virtual user, so that
- * a virtual user's price change only evicts the compatibility cache entries of its own service.
+ * a virtual user's service change only evicts the compatibility cache entries of its own service.
  */
 export function prepareServices(count) {
     validateConfiguration();
@@ -125,7 +124,7 @@ export function prepareServices(count) {
     for (let index = 1; index <= count; index += 1) {
         const code = `K6-${runSuffix}-${String(index).padStart(3, '0')}`;
         const name = `K6 Load Service ${runSuffix} ${index}`;
-        const response = http.post(catalogUrl('/api/v1/services'), serviceBody(code, name, 10), authorized(adminToken));
+        const response = http.post(catalogUrl('/api/v1/services'), serviceBody(code, name), authorized(adminToken));
         const created = response.status === 201 ? responseJson(response) : null;
         if (!created || !created.id) {
             throw new Error(`Service setup failed with HTTP ${response.status}`);

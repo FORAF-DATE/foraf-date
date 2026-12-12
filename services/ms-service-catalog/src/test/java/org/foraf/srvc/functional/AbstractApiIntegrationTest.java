@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import java.math.BigDecimal;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.util.Collection;
@@ -159,8 +160,7 @@ abstract class AbstractApiIntegrationTest {
         return "FT-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
     }
 
-    protected String serviceBody(UUID specialtyId, Collection<UUID> compatible, String code, String name, Object duration,
-                                 Object price) {
+    protected String serviceBody(UUID specialtyId, Collection<UUID> compatible, String code, String name, Object duration) {
         ObjectNode body = objectMapper.createObjectNode();
         if (specialtyId != null) {
             body.put("specialtyId", specialtyId.toString());
@@ -177,18 +177,22 @@ abstract class AbstractApiIntegrationTest {
         }
         body.put("description", "Functional test service");
         body.set("durationMinutes", objectMapper.valueToTree(duration));
-        body.set("price", objectMapper.valueToTree(price));
         body.put("requiresPreparation", false);
         return body.toString();
     }
 
     protected String serviceBody(UUID specialtyId, Collection<UUID> compatible) {
-        return serviceBody(specialtyId, compatible, uniqueCode(), "Service " + UUID.randomUUID(), 30, 45.5);
+        return serviceBody(specialtyId, compatible, uniqueCode(), "Service " + UUID.randomUUID(), 30);
     }
 
     /** Creates an active service through the API as an administrator and returns its JSON. */
     protected JsonNode createService(UUID specialtyId, Collection<UUID> compatible) throws Exception {
         return read(call(HttpMethod.POST, SERVICES, adminToken, serviceBody(specialtyId, compatible)));
+    }
+
+    /** The standard price every service currently shows. */
+    protected BigDecimal standardPrice() {
+        return jdbc.queryForObject("SELECT price FROM catalog_standard_price WHERE id = 1", BigDecimal.class);
     }
 
     protected void setServiceActive(String serviceId, boolean active) throws Exception {
