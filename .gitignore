@@ -1,6 +1,7 @@
 target/
 build/
-out/
+/out/
+services/*/out/
 .idea/
 *.iml
 *.ipr
