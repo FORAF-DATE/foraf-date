@@ -106,6 +106,16 @@ public class JdbcSpecialistRepository implements SpecialistRepository {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<Specialist> findByAuthUserId(UUID authUserId) {
+        List<SpecialistRow> rows = jdbc.sql(SELECT_SPECIALISTS + " WHERE s.auth_user_id = :authUserId")
+                .param("authUserId", authUserId)
+                .query(JdbcSpecialistRepository::mapRow)
+                .list();
+        return assemble(rows).stream().findFirst();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<Specialist> search(UUID specialtyId, SpecialistStatus status) {
         StringBuilder sql = new StringBuilder(SELECT_SPECIALISTS).append(" WHERE 1 = 1");
         Map<String, Object> params = new HashMap<>();
