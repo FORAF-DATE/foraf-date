@@ -55,14 +55,19 @@ By default the run ramps to 5 virtual users for 5 seconds and holds for 10 secon
 
 # MS-Service-Catalog tests
 
-How to run the test layers of `services/ms-service-catalog` locally and where they run in CI. The functional and load layers are added by `SRVC-TES-02` and `SRVC-TES-03`.
+How to run the test layers of `services/ms-service-catalog` locally and where they run in CI. The load layer is added by `SRVC-TES-03`.
 
 | Layer | Jira | Location | Local command | CI workflow |
 | --- | --- | --- | --- | --- |
 | Unit | `SRVC-TES-01` | `src/test/java/org/foraf/srvc/unit` (`*UnitTest`) | `./mvnw -Dtest='*UnitTest' test` | `Backend UT` (`backend-unit.yml`) |
+| Functional API and gRPC | `SRVC-TES-02` | `src/test/java/org/foraf/srvc/functional` (`*IntegrationTest`) | `./mvnw -Dtest='*IntegrationTest' test` | `Backend FT` (`backend-functional.yml`) |
 
-Run the Maven command from `services/ms-service-catalog`. Unit tests need no infrastructure.
+Run the Maven commands from `services/ms-service-catalog`. Unit tests need no infrastructure. Functional tests need Docker running: they start the real service against throwaway PostgreSQL, Redis, and RabbitMQ Testcontainers, a local stand-in for MS-Medical-Professionals, and the real gRPC server on a free port, and they sign their own test JWTs.
 
 ## Unit tests
 
 JUnit 5 and Mockito tests for the domain and application layers: service validation (non-negative price, positive duration, code and name limits, compatible specialty normalization), the audit and compatibility policies (every rejection reason and its evaluation order), the command and query handlers (unique code and name, active specialty checks, no-op updates, audit entries, change events, inactive service filtering), the cache-aside compatibility lists with their fallback when MS-Medical-Professionals fails, and the gRPC validation service mapping of results and failures to responses and statuses. They start no HTTP or gRPC server, Spring context, or external service.
+
+## Functional API and gRPC tests
+
+`@SpringBootTest` with MockMvc and a real gRPC client. They cover the catalog REST API (create, update, status change, public reads, inactive service visibility, duplicate code and name conflicts also under concurrent requests, validation, the audit trail), the compatibility endpoints (roles, token and correlation id relay, cache-aside with its time to live, directory failures as `503` and `403`), the Redis eviction triggered by service changes and by the `medp.specialist.*` events, the catalog events published to RabbitMQ, and `CatalogValidationService` (authentication, roles, malformed ids, every rejection reason, service data, `UNAVAILABLE` on directory failures and timeouts, and the circuit breaker).
