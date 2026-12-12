@@ -33,6 +33,20 @@ describe('Mensajes de error del catálogo (SRVC-FE-01)', () => {
       .toBe('No encontramos la información. Actualiza la lista e inténtalo de nuevo.')
   })
 
+  it('asocia un 400 de un campo del perfil a ese campo', () => {
+    expect(describeApiError(new ApiProblemError(400, 'fullName must not be blank')).field).toBe('fullName')
+    expect(describeApiError(new ApiProblemError(400, 'specialtyIds must not be empty')).field).toBe('specialtyIds')
+  })
+
+  it('distingue la licencia duplicada de un segundo perfil en un 409', () => {
+    expect(describeApiError(new ApiProblemError(409, 'Professional license number MSP-1 already belongs to another specialist'))).toEqual({
+      message: 'Ese número de licencia ya pertenece a otro especialista.',
+      field: 'professionalLicenseNumber',
+    })
+    expect(describeApiError(new ApiProblemError(409, 'A specialist is already registered for auth user 1')).message)
+      .toBe('Ya existe un perfil registrado para esta cuenta.')
+  })
+
   it('explica que el directorio de especialistas no está disponible con un 503', () => {
     expect(describeApiError(new ApiProblemError(503)).message).toContain('directorio de especialistas no está disponible')
   })

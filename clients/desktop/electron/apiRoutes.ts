@@ -1,5 +1,5 @@
 /** Microservices the renderer may reach through the main process, and the only calls it may make to each. */
-export type ApiService = 'catalog'
+export type ApiService = 'catalog' | 'medp'
 
 export type ApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH'
 
@@ -17,7 +17,7 @@ interface Rule {
   pattern: RegExp
 }
 
-/** Paths are relative to the API base of each service (`/api/v1/` for the catalog). */
+/** Paths are relative to the API base of each service (`/api/v1/` for the catalog, `/api/v1/medical-professionals/` for medp). */
 const RULES: Record<ApiService, Rule[]> = {
   catalog: [
     { method: 'GET', pattern: /^services$/ },
@@ -26,6 +26,13 @@ const RULES: Record<ApiService, Rule[]> = {
     { method: 'GET', pattern: /^specialties$/ },
     { method: 'GET', pattern: /^catalog\/price$/ },
     { method: 'PUT', pattern: /^catalog\/price$/ },
+  ],
+  medp: [
+    { method: 'GET', pattern: /^specialists$/ },
+    { method: 'GET', pattern: /^specialists\/me$/ },
+    { method: 'POST', pattern: /^specialists$/ },
+    { method: 'PUT', pattern: new RegExp(`^specialists/${UUID}$`) },
+    { method: 'PATCH', pattern: new RegExp(`^specialists/${UUID}/status$`) },
   ],
 }
 

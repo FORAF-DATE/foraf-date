@@ -780,10 +780,11 @@ The client reads environment configuration through `VITE_API_BASE_URL`.
 - By environment: set `VITE_API_BASE_URL` in root `.env` or in `clients/desktop` to point to any institutional MS-Auth deployment (e.g. `http://localhost:8080/api/auth` or `https://api.forafdate.org/api/auth`).
 - Relative paths are automatically resolved to `http://localhost:8080/api/auth` when packaged under the Electron `file://` protocol.
 - `VITE_CATALOG_API_BASE_URL` points to MS-Service-Catalog (default `http://localhost:8083/api/v1`). The build writes it to `dist/catalog-api.json`; under the Vite dev server `/api/v1/services`, `/api/v1/specialties` and `/api/v1/catalog` are proxied to port `8083`.
+- `VITE_MEDP_API_BASE_URL` points to MS-MedicalProfessionals (default `http://localhost:8082/api/v1/medical-professionals`). The build writes it to `dist/medp-api.json`; under the Vite dev server `/api/v1/medical-professionals` is proxied to port `8082`.
 
 ### Signed-in shell and API access
 
-Every signed-in page (`/panel`, `/catalogo`, `/precio`) renders inside `AppShell`: a full-width layout with a sidebar whose entries depend on the role (`src/utils/navigation.ts`), a top bar with the account and `Cerrar sesión`, and the page content. `StaffLayout` loads the session once (`GET /api/auth/staff/me`) and shares it with the pages through `useStaffSession()`; without a session it redirects to `/iniciar-sesion`.
+Every signed-in page (`/panel`, `/catalogo`, `/precio`, `/especialistas`, `/perfil`) renders inside `AppShell`: a full-width layout with a sidebar whose entries depend on the role (`src/utils/navigation.ts`), a top bar with the account and `Cerrar sesión`, and the page content. `StaffLayout` loads the session once (`GET /api/auth/staff/me`) and shares it with the pages through `useStaffSession()`; without a session it redirects to `/iniciar-sesion`.
 
 Calls to other microservices go through the Electron main process, like the staff sign-in, so the session cookie never reaches the renderer. `electron/apiRoutes.ts` lists the only calls the renderer may make (`catalog`: `GET /services`, `PATCH /services/{id}/status`, `GET /services/{id}/specialists`, `GET /specialties`, `GET`/`PUT /catalog/price`); the main process also checks the sender, requires HTTPS outside `localhost`, and times out after 15 seconds. In the browser (Vite dev server) the same client falls back to `fetch` with the cookie. `src/services/apiClient.ts` turns the `ProblemDetail` error bodies of the services into `ApiProblemError`, and `src/utils/apiErrors.ts` maps `400`, `401`, `403`, `404`, `409`, `503`, and connection failures to Spanish messages (a `401` sends the user back to sign in). To expose another microservice, add it to `ApiService`, its allow-list, and its base URL in `main.ts` and `vite.config.ts`.
 
@@ -795,6 +796,13 @@ The foundation charges one price for every service, so the screens separate who 
 - **Price (`/precio`):** `ADMINISTRATOR` and `RECEPTIONIST` read the standard price (`GET /api/v1/catalog/price`) and change it (`PUT`, from `0` to `99999999.99` with up to 2 decimals); every service shows the new value. The price is never edited per service.
 
 Every successful change replaces the row locally, so the list never shows stale data.
+
+### Specialists (`/especialistas`, `/perfil`)
+
+The two screens split by role and talk to MS-MedicalProfessionals (`medp` in `electron/apiRoutes.ts`: `GET /specialists`, `GET /specialists/me`, `POST /specialists`, `PUT /specialists/{id}`, `PATCH /specialists/{id}/status`). Other roles see `No tienes acceso a esta sección.` and the pages make no API calls.
+
+- **Directory (`/especialistas`, `ADMINISTRATOR`):** lists every profile the ophthalmologists registered (search by name or license ignoring accents, specialty and status filters) and activates or deactivates them after a confirmation. The administrator does not create or edit profiles: registering needs the ophthalmologist's account id, so each ophthalmologist fills in their own.
+- **Profile (`/perfil`, `OPHTHALMOLOGIST`):** the sidebar of an ophthalmologist only shows `Inicio` and `Perfil`. The form loads their own profile with `GET /specialists/me` (a `404` just means it was not registered yet), registers it the first time; once saved, the profile is shown read-only with an `Editar perfil` button at the right of the title (the form comes back on demand and `Cancelar` restores what was saved): full name, license number and the specialties, which come from the catalog list (`GET /specialties`); the form has no email field and an edit sends back the one already stored. The form uses two columns (data on the left, specialties on the right) and leaves room for the weekly schedule (`MEDP-FE-01-02`). A duplicate license (`409`) is shown next to its field. They never see another specialist.
 
 Run `npm run typecheck --workspace foraf-date-desktop` and `npm run test:unit --workspace foraf-date-desktop` to verify; the tests mock `fetch` and the Electron bridge, so no service has to run.
 

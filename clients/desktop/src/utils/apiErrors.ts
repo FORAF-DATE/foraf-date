@@ -1,10 +1,14 @@
 import { ApiProblemError } from '../services/apiClient'
 import { ApiConnectionError } from '../services/staffApi'
 
+export type ErrorField = 'price' | 'fullName' | 'professionalLicenseNumber' | 'specialtyIds'
+
+const ERROR_FIELDS: readonly string[] = ['price', 'fullName', 'professionalLicenseNumber', 'specialtyIds']
+
 export interface DescribedError {
   message: string
-  /** Set when the problem belongs to the price field, so it can be shown next to it. */
-  field?: 'price'
+  /** Set when the problem belongs to one form field, so it can be shown next to it. */
+  field?: ErrorField
   /** True when the session ended and the user must sign in again. */
   sessionExpired?: boolean
 }
@@ -18,8 +22,9 @@ export function describeApiError(error: unknown): DescribedError {
 
   switch (error.status) {
     case 400: {
-      const priceRejected = /^price /i.test(error.detail ?? '')
-      return { message: 'Revisa los datos e inténtalo de nuevo.', field: priceRejected ? 'price' : undefined }
+      const rejected = /^(\w+) /.exec(error.detail ?? '')?.[1]
+      const field = rejected && ERROR_FIELDS.includes(rejected) ? (rejected as ErrorField) : undefined
+      return { message: 'Revisa los datos e inténtalo de nuevo.', field }
     }
     case 401:
       return { message: 'Tu sesión terminó. Inicia sesión de nuevo.', sessionExpired: true }
@@ -27,6 +32,11 @@ export function describeApiError(error: unknown): DescribedError {
       return { message: 'No tienes permiso para realizar esta acción.' }
     case 404:
       return { message: 'No encontramos la información. Actualiza la lista e inténtalo de nuevo.' }
+    case 409:
+      if (/license number/i.test(error.detail ?? '')) {
+        return { message: 'Ese número de licencia ya pertenece a otro especialista.', field: 'professionalLicenseNumber' }
+      }
+      return { message: 'Ya existe un perfil registrado para esta cuenta.' }
     case 503:
       return { message: 'El directorio de especialistas no está disponible en este momento. Inténtalo de nuevo más tarde.' }
     default:
