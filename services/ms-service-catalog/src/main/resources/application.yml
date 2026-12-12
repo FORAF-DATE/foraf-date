@@ -9,6 +9,21 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  data:
+    redis:
+      host: ${SRVC_REDIS_HOST}
+      port: ${SRVC_REDIS_PORT}
+      password: ${SRVC_REDIS_PASSWORD:}
+      timeout: 2s
+  rabbitmq:
+    host: ${SRVC_RABBITMQ_HOST}
+    port: ${SRVC_RABBITMQ_PORT}
+    username: ${SRVC_RABBITMQ_USER}
+    password: ${SRVC_RABBITMQ_PASSWORD}
+    virtual-host: ${SRVC_RABBITMQ_VHOST:/}
+  grpc:
+    server:
+      port: ${SRVC_GRPC_PORT:9093}
 
 server:
   port: ${SRVC_PORT:8083}
@@ -26,10 +41,54 @@ management:
         enabled: true
       group:
         readiness:
-          include: readinessState,db
+          include: readinessState,db,redis,rabbit
   health:
     db:
       enabled: true
   metrics:
     tags:
       application: ${spring.application.name}
+
+logging:
+  pattern:
+    level: "%5p [%X{correlationId:-}]"
+
+srvc:
+  jwt:
+    issuer: ${SRVC_JWT_ISSUER:ms-auth}
+    audience: ${SRVC_JWT_AUDIENCE:foraf-date}
+    public-key-b64: ${SRVC_JWT_PUBLIC_KEY_B64:}
+    cookie-name: ${SRVC_JWT_COOKIE_NAME:foraf_session}
+  messaging:
+    exchange: ophthalmology.catalog.events
+  cache:
+    catalog-ttl: 15m
+    compatibility-ttl: 10m
+  medp:
+    base-url: ${SRVC_MEDP_BASE_URL:http://localhost:8082}
+
+resilience4j:
+  timelimiter:
+    instances:
+      specialistClient:
+        timeout-duration: 1500ms
+        cancel-running-future: true
+  retry:
+    instances:
+      specialistClient:
+        max-attempts: 3
+        wait-duration: 200ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        enable-randomized-wait: true
+        randomized-wait-factor: 0.5
+  circuitbreaker:
+    instances:
+      specialistClient:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 20s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true

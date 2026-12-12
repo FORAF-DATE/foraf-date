@@ -237,7 +237,7 @@ Flyway applies the migrations on startup. Check `http://localhost:8082/actuator/
 
 ## MS-Service-Catalog
 
-MS-Service-Catalog (`services/ms-service-catalog`, package `org.foraf.srvc`) will own the ophthalmic service catalog and specialty master data. It uses Java 21, Spring MVC, and the Maven Wrapper, with a hexagonal layout: `domain` stays free of framework annotations, `application` holds the command and query handlers, and `infrastructure` holds the REST, gRPC, messaging, persistence, cache, and client adapters. It uses PostgreSQL 16 (`ms_service_catalog`) with Flyway. Redis, RabbitMQ, security, and gRPC arrive in the following `SRVC-DEV-01` subtasks.
+MS-Service-Catalog (`services/ms-service-catalog`, package `org.foraf.srvc`) will own the ophthalmic service catalog and specialty master data. It uses Java 21, Spring MVC, and the Maven Wrapper, with a hexagonal layout: `domain` stays free of framework annotations, `application` holds the command and query handlers, and `infrastructure` holds the REST, gRPC, messaging, persistence, cache, and client adapters. It uses PostgreSQL 16 (`ms_service_catalog`) with Flyway, Redis, RabbitMQ (`ophthalmology.catalog.events` topic exchange), an internal gRPC server (`CatalogValidationService`), and Resilience4j (`specialistClient`: 1.5 s timeout, up to 2 retries with exponential backoff, circuit breaker at 50% failures with a 20 s open state) for calls to MS-Medical-Professionals.
 
 `V1__init_schema.sql` creates `specialties`, `ophthalmic_services`, `service_compatible_specialties`, and `service_audit_log`:
 
@@ -247,19 +247,21 @@ MS-Service-Catalog (`services/ms-service-catalog`, package `org.foraf.srvc`) wil
 - `service_audit_log` only accepts the actions `CREATED`, `UPDATED`, `ACTIVATED`, `DEACTIVATED`, and `PRICE_CHANGED`, and it keeps its history because a service with audit entries cannot be deleted.
 - There are no foreign keys or other coupling to the MS-MedicalProfessionals database.
 
-Copy the `SRVC_DB_*` values from `.env.example` to your local `.env`, then start the database and the service from the repository root with the same values exported in the launch terminal:
+Security validates MS-Auth RS256 JWTs locally from the header or the session cookie. The `ADMINISTRATOR` role is exposed as `ROLE_ADMIN`; `RECEPTIONIST` and `PATIENT` are read-only; requests without a token are `PUBLIC` and can only read `GET /api/v1/**`; any other `/api/v1/**` call needs `ADMIN`, and `/internal/v1/**` needs `INTERNAL_SERVICE` (MS-Auth does not issue that role yet). `X-Correlation-Id` is propagated to the logs and echoed in the response.
+
+Copy the `SRVC_*` values from `.env.example` to your local `.env` (set `SRVC_JWT_PUBLIC_KEY_B64` to the same value as `AUTH_JWT_PUBLIC_KEY_B64`), then start the dependencies and the service from the repository root with the same values exported in the launch terminal:
 
 ```bash
 set -a
 . ./.env
 set +a
-docker compose --profile srvc up -d --wait ms-srvc-db
+docker compose --profile srvc up -d --wait ms-srvc-db ms-srvc-redis ms-srvc-rabbitmq
 cd services/ms-service-catalog
 ./mvnw -B -DskipTests package
 java -jar target/ms-service-catalog-1.0.0-SNAPSHOT.jar
 ```
 
-Flyway applies the migration on startup. The service listens on `SRVC_PORT` (default `8083`). `http://localhost:8083/actuator/health` reports health with `liveness` and `readiness` probes, and `http://localhost:8083/actuator/prometheus` exposes the Micrometer metrics. The readiness probe includes the `db` component.
+Flyway applies the migration on startup. The service listens on `SRVC_PORT` (default `8083`). `http://localhost:8083/actuator/health` reports health with `liveness` and `readiness` probes, and `http://localhost:8083/actuator/prometheus` exposes the Micrometer metrics. The readiness probe includes the `db`, `redis`, and `rabbit` components. The gRPC server listens on `SRVC_GRPC_PORT` (default `9093`); gRPC calls need a valid MS-Auth JWT with the `INTERNAL_SERVICE` role in `authorization: Bearer` metadata (`UNAUTHENTICATED` without valid credentials, `PERMISSION_DENIED` without that role). `ValidateServiceAndSpecialist` answers `UNIMPLEMENTED` until `SRVC-DEV-03-01`.
 
 ## MS-Patients
 
