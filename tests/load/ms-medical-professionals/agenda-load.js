@@ -7,6 +7,7 @@ import {
     deactivateSpecialists,
     prepareSpecialists,
     responseJson,
+    slotsEnabled,
     specialistsUrl,
 } from './common.js';
 
@@ -18,6 +19,10 @@ const directoryFailures = new Rate('medp_directory_failures');
 const scheduleFailures = new Rate('medp_schedule_replace_failures');
 const blockCreateFailures = new Rate('medp_block_create_failures');
 const blockReleaseFailures = new Rate('medp_block_release_failures');
+const slotsColdDuration = new Trend('medp_slots_cold_duration', true);
+const slotsHotDuration = new Trend('medp_slots_hot_duration', true);
+const slotsColdFailures = new Rate('medp_slots_cold_failures');
+const slotsHotFailures = new Rate('medp_slots_hot_failures');
 
 const WEEKLY_SCHEDULE = JSON.stringify({
     schedules: [
@@ -29,6 +34,10 @@ const WEEKLY_SCHEDULE = JSON.stringify({
 
 const BLOCKS_START = Date.UTC(2035, 0, 1);
 const HOUR_MS = 3600 * 1000;
+
+// Slot queries cover the next two weeks of the clinic calendar.
+const SLOTS_FROM = new Date().toISOString().slice(0, 10);
+const SLOTS_TO = new Date(Date.now() + 13 * 24 * HOUR_MS).toISOString().slice(0, 10);
 
 export const options = {
     scenarios: {
@@ -51,8 +60,27 @@ export const options = {
         medp_schedule_replace_failures: [`rate<=${config.errorRateThreshold}`],
         medp_block_create_failures: [`rate<=${config.errorRateThreshold}`],
         medp_block_release_failures: [`rate<=${config.errorRateThreshold}`],
+        ...(slotsEnabled ? {
+            medp_slots_cold_duration: [`p(95)<${config.p95ThresholdMs}`],
+            medp_slots_hot_duration: [`p(95)<${config.p95ThresholdMs}`],
+            medp_slots_cold_failures: [`rate<=${config.errorRateThreshold}`],
+            medp_slots_hot_failures: [`rate<=${config.errorRateThreshold}`],
+        } : {}),
     },
 };
+
+/** Queries the slots of the virtual user's specialist and records the latency in the given metrics. */
+function queryAvailableSlots(data, specialist, duration, failures, name) {
+    const response = http.get(
+        specialistsUrl(`/${specialist.id}/available-slots?serviceId=${data.service.id}&from=${SLOTS_FROM}&to=${SLOTS_TO}`),
+        authorized(data.ophthalmologistToken),
+    );
+    const body = responseJson(response);
+    const ok = response.status === 200 && body && Array.isArray(body.slots);
+    duration.add(response.timings.duration);
+    failures.add(!ok);
+    check(response, { [name]: () => ok });
+}
 
 export function setup() {
     return prepareSpecialists(config.maxVus);
@@ -86,6 +114,13 @@ export default function (data) {
     scheduleDuration.add(schedule.timings.duration);
     scheduleFailures.add(!scheduleOk);
     check(schedule, { 'weekly schedule replaced': () => scheduleOk });
+
+    // The schedule replacement evicted the cached slots, so the first query is cold (it asks the catalog)
+    // and the second is served from Redis.
+    if (slotsEnabled) {
+        queryAvailableSlots(data, specialist, slotsColdDuration, slotsColdFailures, 'available slots (cold)');
+        queryAvailableSlots(data, specialist, slotsHotDuration, slotsHotFailures, 'available slots (hot)');
+    }
 
     // Block creation in a window unique to this specialist and iteration, followed by its release.
     const startAt = new Date(BLOCKS_START + __ITER * 2 * HOUR_MS).toISOString();
@@ -135,6 +170,12 @@ export function handleSummary(data) {
             blockCreateFailures: data.metrics.medp_block_create_failures.values,
             blockReleaseDuration: data.metrics.medp_block_release_duration.values,
             blockReleaseFailures: data.metrics.medp_block_release_failures.values,
+            ...(slotsEnabled ? {
+                slotsColdDuration: data.metrics.medp_slots_cold_duration.values,
+                slotsColdFailures: data.metrics.medp_slots_cold_failures.values,
+                slotsHotDuration: data.metrics.medp_slots_hot_duration.values,
+                slotsHotFailures: data.metrics.medp_slots_hot_failures.values,
+            } : {}),
         },
     };
     return {

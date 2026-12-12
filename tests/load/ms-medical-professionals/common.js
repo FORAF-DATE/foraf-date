@@ -1,5 +1,8 @@
 import http from 'k6/http';
 
+// Retina is one of the five specialties seeded by both the medp and the catalog migrations.
+const SEEDED_RETINA_SPECIALTY_ID = '3f6c2a10-7b1e-4c55-9d2a-0a1b2c3d4e02';
+
 export const config = {
     baseUrl: (__ENV.MEDP_LOAD_BASE_URL || '').replace(/\/+$/, ''),
     authBaseUrl: (__ENV.MEDP_LOAD_AUTH_BASE_URL || '').replace(/\/+$/, ''),
@@ -8,6 +11,8 @@ export const config = {
     ophthalmologistUsername: __ENV.MEDP_LOAD_OPHTHALMOLOGIST_USERNAME || '',
     ophthalmologistPassword: __ENV.MEDP_LOAD_OPHTHALMOLOGIST_PASSWORD || '',
     specialtyId: __ENV.MEDP_LOAD_SPECIALTY_ID || '',
+    catalogBaseUrl: (__ENV.MEDP_LOAD_CATALOG_BASE_URL || '').replace(/\/+$/, ''),
+    catalogSpecialtyId: __ENV.MEDP_LOAD_CATALOG_SPECIALTY_ID || SEEDED_RETINA_SPECIALTY_ID,
     runId: __ENV.MEDP_LOAD_RUN_ID || `${Date.now()}${Math.floor(Math.random() * 1000)}`,
     maxVus: positiveInteger('MEDP_LOAD_MAX_VUS', 5),
     rampDuration: __ENV.MEDP_LOAD_RAMP_DURATION || '5s',
@@ -17,6 +22,9 @@ export const config = {
 };
 
 const DIRECTORY = '/api/v1/medical-professionals/specialists';
+
+/** Slot queries are only exercised when MS-Service-Catalog is configured, because they need a catalog service. */
+export const slotsEnabled = Boolean(config.catalogBaseUrl);
 
 function positiveInteger(name, fallback) {
     const raw = __ENV[name];
@@ -117,6 +125,12 @@ export function prepareSpecialists(count) {
     const ophthalmologistToken = staffLogin(config.ophthalmologistUsername, config.ophthalmologistPassword);
     const runSuffix = config.runId.replace(/[^A-Za-z0-9]/g, '').slice(-12).toUpperCase();
 
+    // Slot queries need a catalog service that the specialists' specialties can perform.
+    const service = slotsEnabled ? createCatalogService(adminToken, runSuffix) : null;
+    const specialtyIds = slotsEnabled && config.catalogSpecialtyId !== config.specialtyId
+        ? [config.specialtyId, config.catalogSpecialtyId]
+        : [config.specialtyId];
+
     const specialists = [];
     for (let index = 1; index <= count; index += 1) {
         const response = http.post(
@@ -125,7 +139,7 @@ export function prepareSpecialists(count) {
                 authUserId: randomUuid(),
                 fullName: `K6 Load Specialist ${index}`,
                 professionalLicenseNumber: `K6-${runSuffix}-${String(index).padStart(3, '0')}`,
-                specialtyIds: [config.specialtyId],
+                specialtyIds,
             }),
             authorized(adminToken),
         );
@@ -135,11 +149,39 @@ export function prepareSpecialists(count) {
         }
         specialists.push({ id: created.id });
     }
-    return { adminToken, ophthalmologistToken, specialists, runId: config.runId };
+    return { adminToken, ophthalmologistToken, specialists, service, runId: config.runId };
 }
 
-/** Deactivates the specialists created by the run so they stay out of the patient-visible directory. */
+function createCatalogService(adminToken, runSuffix) {
+    const response = http.post(
+        `${config.catalogBaseUrl}/api/v1/services`,
+        JSON.stringify({
+            specialtyId: config.catalogSpecialtyId,
+            code: `K6-MEDP-${runSuffix}`,
+            name: `K6 Medp Load Service ${runSuffix}`,
+            description: 'k6 load test service',
+            durationMinutes: 30,
+            price: 10,
+            requiresPreparation: false,
+        }),
+        authorized(adminToken),
+    );
+    const created = response.status === 201 ? responseJson(response) : null;
+    if (!created || !created.id) {
+        throw new Error(`Catalog service setup failed with HTTP ${response.status}`);
+    }
+    return { id: created.id };
+}
+
+/** Deactivates the specialists and the catalog service created by the run so they stay out of public lists. */
 export function deactivateSpecialists(data) {
+    if (data.service) {
+        http.patch(
+            `${config.catalogBaseUrl}/api/v1/services/${data.service.id}/status`,
+            JSON.stringify({ active: false }),
+            authorized(data.adminToken),
+        );
+    }
     for (const specialist of data.specialists) {
         http.patch(
             specialistsUrl(`/${specialist.id}/status`),

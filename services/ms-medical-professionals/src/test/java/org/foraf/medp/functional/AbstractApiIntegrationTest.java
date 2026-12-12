@@ -2,8 +2,11 @@ package org.foraf.medp.functional;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import java.util.UUID;
+import org.foraf.medp.testsupport.CatalogStub;
 import org.foraf.medp.testsupport.TestJwtKeys;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Message;
@@ -29,13 +32,15 @@ import org.testcontainers.containers.RabbitMQContainer;
 
 /**
  * Starts the real service against isolated PostgreSQL, Redis, and RabbitMQ containers (shared by every functional
- * test class) and offers helpers to call the API with signed JWTs and to observe cache keys and published events.
+ * test class), a stand-in for MS-Service-Catalog, and offers helpers to call the API with signed JWTs and to observe cache keys and published events.
  */
 @SpringBootTest(properties = "server.port=0")
 @AutoConfigureMockMvc
 abstract class AbstractApiIntegrationTest {
 
     static final String SPECIALISTS = "/api/v1/medical-professionals/specialists";
+
+    static final CatalogStub CATALOG = new CatalogStub();
 
     private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
     private static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);
@@ -58,7 +63,7 @@ abstract class AbstractApiIntegrationTest {
         registry.add("spring.rabbitmq.port", RABBIT::getAmqpPort);
         registry.add("spring.rabbitmq.username", RABBIT::getAdminUsername);
         registry.add("spring.rabbitmq.password", RABBIT::getAdminPassword);
-        registry.add("medp.service-catalog.base-url", () -> "http://localhost:0");
+        registry.add("medp.service-catalog.base-url", CATALOG::baseUrl);
         TestJwtKeys.register(registry);
     }
 
@@ -80,9 +85,17 @@ abstract class AbstractApiIntegrationTest {
     private RabbitTemplate rabbitTemplate;
     @Autowired
     private TopicExchange medpEventsExchange;
+    @Autowired
+    private CircuitBreakerRegistry circuitBreakers;
 
     protected final String adminToken = TestJwtKeys.token(UUID.randomUUID(), "ADMIN");
     protected final String patientToken = TestJwtKeys.token(UUID.randomUUID(), "PATIENT");
+
+    @BeforeEach
+    void resetCatalog() {
+        CATALOG.reset();
+        circuitBreakers.circuitBreaker("serviceCatalog").reset();
+    }
 
     // --- requests
 

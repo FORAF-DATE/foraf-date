@@ -12,15 +12,15 @@ Run the Maven commands from `services/ms-medical-professionals`. Unit tests need
 
 ## Unit tests
 
-JUnit 5 and Mockito tests for the domain and application layers: specialist state rules, weekly schedule and block validation, role and ownership checks (`Caller`), and the command and query handlers. They start no HTTP server, Spring context, or external service.
+JUnit 5 and Mockito tests for the domain and application layers: specialist state rules, weekly schedule and block validation, role and ownership checks (`Caller`), the command and query handlers, and the available slots feature (`SlotCalculatorDomainService` with block subtraction, past slots and daylight-saving changes, `CatalogService` compatibility, and `AvailableSlotsQueryHandler` with its cache and failure paths). They start no HTTP server, Spring context, or external service.
 
 ## Functional API tests
 
-`@SpringBootTest` with MockMvc. They cover specialists, weekly schedules, and schedule blocks: status codes and JSON bodies (`200`, `201`, `400`, `401`, `403`, `404`, `409`), RBAC and agenda ownership, duplicate licenses, overlapping blocks (including concurrent requests), cache eviction, and the RabbitMQ events.
+`@SpringBootTest` with MockMvc. They cover specialists, weekly schedules, and schedule blocks: status codes and JSON bodies (`200`, `201`, `400`, `401`, `403`, `404`, `409`), RBAC and agenda ownership, duplicate licenses, overlapping blocks (including concurrent requests), cache eviction, and the RabbitMQ events. `AvailableSlotsApiIntegrationTest` covers `available-slots` against a local stand-in for MS-Service-Catalog (`CatalogStub`): exact slots, empty results (inactive specialist, unknown or incompatible service, past range), the `medp:slots:*` cache with its 10-minute TTL and its eviction on schedule, block, status, and specialty changes, `400`, `401`, `403`, `404`, and `503` (retried, timed out, circuit breaker, not cached), and the last known service data during a catalog outage.
 
 ## k6 load tests
 
-`agenda-load.js` ramps up virtual users that each own an isolated specialist and repeat: directory query, weekly schedule replacement, block creation, and block release. Thresholds (p95 latency and error rate) are configurable.
+`agenda-load.js` ramps up virtual users that each own an isolated specialist and repeat: directory query, weekly schedule replacement, two available slots queries (the first is cold because the schedule replacement evicted the cache and asks MS-Service-Catalog, the second is served from Redis), block creation, and block release. The slot queries run only when `MEDP_LOAD_CATALOG_BASE_URL` is set: `setup()` then creates a catalog service as the admin (specialty `MEDP_LOAD_CATALOG_SPECIALTY_ID`, default the seeded Retina) and gives the specialists that specialty too, and `teardown()` deactivates it. Thresholds (p95 latency and error rate) are configurable.
 
 Tokens are not forged: `setup()` signs in the seeded `admin.test` and `ophthalmologist.test` accounts through MS-Auth and registers one specialist per virtual user with a unique license number. `teardown()` deactivates them, and every block is released, so a run leaves nothing active.
 
@@ -29,7 +29,7 @@ A specialty must already exist, because the service has no endpoint to create th
 ### Local run
 
 1. In the repository-root `.env`, enable the MS-Auth seed (`AUTH_SEED_ENABLED=true` plus the `AUTH_SEED_*_PASSWORD` values, and the JWT keys described in the root `README.md`), then set `MEDP_LOAD_ADMIN_PASSWORD` and `MEDP_LOAD_OPHTHALMOLOGIST_PASSWORD` to the same passwords as the admin and ophthalmologist seed values.
-2. Start the services and create the specialty:
+2. Start the services and create the specialty (add `ms-service-catalog` and the `srvc` profile, and set `MEDP_LOAD_CATALOG_BASE_URL=http://ms-service-catalog:8083` in `.env`, to include the slot queries):
 
 ```powershell
 docker compose --profile patients --profile medp up --build --wait ms-auth ms-medical-professionals
@@ -48,7 +48,7 @@ By default the run ramps to 5 virtual users for 5 seconds and holds for 10 secon
 
 ### CI and QA
 
-- `Backend LT` starts MS-Auth (seeded with CI-only passwords), MS-Patients, and MS-MedicalProfessionals from the candidate images, creates the specialty, and runs the three k6 suites.
+- `Backend LT` starts MS-Auth (seeded with CI-only passwords), MS-Patients, MS-MedicalProfessionals, and MS-Service-Catalog from the candidate images, creates the specialty, and runs the k6 suites, including the slot queries.
 - `Backend LT on QA` has the `MS-MedicalProfessionals load on QA` job (also selectable with `test_mode: medp`). It uses the GitHub `QA` environment variables `MS_MEDP_BASE_URL`, `MS_AUTH_BASE_URL`, `MS_MEDP_K6_SPECIALTY_ID`, `MS_MEDP_K6_MAX_VUS`, `MS_MEDP_K6_RAMP_DURATION`, `MS_MEDP_K6_STEADY_DURATION`, `MS_MEDP_K6_P95_THRESHOLD_MS`, and `MS_MEDP_K6_ERROR_RATE_THRESHOLD`, and the secrets `MS_MEDP_K6_ADMIN_USERNAME`, `MS_MEDP_K6_ADMIN_PASSWORD`, `MS_MEDP_K6_OPHTHALMOLOGIST_USERNAME`, and `MS_MEDP_K6_OPHTHALMOLOGIST_PASSWORD`. It fails when a threshold is exceeded and uploads a report named after the candidate commit SHA.
 
 ---
