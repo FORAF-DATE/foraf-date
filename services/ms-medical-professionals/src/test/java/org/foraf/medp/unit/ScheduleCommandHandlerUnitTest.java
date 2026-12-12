@@ -19,6 +19,7 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.foraf.medp.application.port.AgendaUpdateNotifier;
 import org.foraf.medp.application.port.AvailabilityCache;
 import org.foraf.medp.application.port.AvailabilityEventPublisher;
 import org.foraf.medp.application.port.ScheduleBlockRepository;
@@ -59,6 +60,7 @@ class ScheduleCommandHandlerUnitTest {
     private ScheduleBlockRepository blocks;
     private AvailabilityCache cache;
     private AvailabilityEventPublisher events;
+    private AgendaUpdateNotifier agendaNotifier;
     private ScheduleCommandHandler handler;
 
     private UUID ownerUserId;
@@ -73,7 +75,8 @@ class ScheduleCommandHandlerUnitTest {
         blocks = mock(ScheduleBlockRepository.class);
         cache = mock(AvailabilityCache.class);
         events = mock(AvailabilityEventPublisher.class);
-        handler = new ScheduleCommandHandler(specialists, schedules, blocks, cache, events);
+        agendaNotifier = mock(AgendaUpdateNotifier.class);
+        handler = new ScheduleCommandHandler(specialists, schedules, blocks, cache, events, agendaNotifier);
         ownerUserId = UUID.randomUUID();
         specialist = TestData.specialist(ownerUserId, SpecialistStatus.INACTIVE);
         admin = new Caller(UUID.randomUUID(), CallerRole.ADMIN);
