@@ -175,7 +175,7 @@ class OphthalmicServiceUnitTest {
         Instant later = NOW.plusSeconds(60);
 
         OphthalmicService updated = inactive.withDetails(GLAUCOMA, Set.of(CORNEA), "new", "New name", null, 15,
-                new BigDecimal("9"), false, later);
+                false, later);
 
         assertEquals(inactive.id(), updated.id());
         assertFalse(updated.active());
@@ -191,7 +191,7 @@ class OphthalmicServiceUnitTest {
         OphthalmicService service = TestData.service();
 
         assertThrows(InvalidServiceException.class, () -> service.withDetails(RETINA, null, "C", "N", null, 0,
-                BigDecimal.ONE, false, NOW));
+                false, NOW));
     }
 
     @Test

@@ -302,7 +302,7 @@ class CompatibilityApiIntegrationTest extends AbstractApiIntegrationTest {
         call(HttpMethod.GET, servicesOf(specialist.id()), adminToken, null);
 
         call(HttpMethod.PUT, SERVICES + "/" + serviceId, adminToken, serviceBody(RETINA, Set.of(GLAUCOMA),
-                service.get("code").asText(), service.get("name").asText(), 30, 45.5)).andExpect(status().isOk());
+                service.get("code").asText(), service.get("name").asText(), 30)).andExpect(status().isOk());
 
         assertFalse(hasKey(serviceKey(serviceId)));
         assertFalse(hasKey(specialistKey(specialist.id())));

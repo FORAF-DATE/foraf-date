@@ -218,9 +218,13 @@ MS-MedicalProfessionals (`services/ms-medical-professionals`, package `org.foraf
 - `V2__gist_exclusion.sql` enables `btree_gist` and adds `no_overlapping_active_blocks`, which rejects overlapping `ACTIVE` blocks for the same specialist. `RELEASED` blocks may overlap.
 - `V3__seed_catalog_specialties.sql` seeds the five specialties owned by MS-Service-Catalog (General Ophthalmology, Retina, Glaucoma, Cornea and External Disease, and Pediatric Ophthalmology) with the same ids and names, so both services reference them by id. A specialist can only be registered with a seeded specialty id.
 
+Specialist profile access: `POST /api/v1/medical-professionals/specialists` and `PUT .../specialists/{specialistId}` accept `ADMIN` and `OPHTHALMOLOGIST`; `PATCH .../{specialistId}/status` stays `ADMIN`-only and `RECEPTIONIST` has no access. An ophthalmologist registers only their own profile: the owning account is the JWT subject, so `authUserId` can be omitted (or must equal their own account, otherwise `403`), and they can edit only the profile bound to that account (`403` for any other, `409` for a second profile or a license number already in use). An administrator must send `authUserId` (`400` without it) and can manage any profile.
+
 When an update changes a specialist's set of specialties, MS-MedicalProfessionals publishes `medp.specialist.specialties.changed` (specialist id, the new specialty ids, and a timestamp) on the `medp.events` exchange; updates that keep the same set publish nothing, and a broker outage is logged without failing the update. Status changes keep publishing `medp.specialist.status.changed`.
 
 `GET /api/v1/medical-professionals/specialists/availability-stream` is a Server-Sent Events stream (`text/event-stream`) that announces agenda changes so clients can refresh what they show. It accepts the same roles as the specialist reads (`ADMIN`, `OPHTHALMOLOGIST`, and `PATIENT`; `RECEPTIONIST` gets `403`, anonymous callers `401`) and an optional `specialistId` filter (a malformed value gets `400`). Each `agenda-update` event carries `type` (`SCHEDULE_REPLACED`, `BLOCK_CREATED`, or `BLOCK_RELEASED`), `specialistId`, and `occurredAt`, and never the schedule or block details: re-read them through the REST endpoints. Events are not replayed, so clients refetch after every (re)connection. Idle connections receive a `heartbeat` comment every `MEDP_STREAM_HEARTBEAT_INTERVAL` (default `25s`) and are closed after `MEDP_STREAM_TIMEOUT` (default `30m`), after which the client must reconnect. Schedule and block handlers announce each change on the `medp:agenda-updates` Redis channel, which every instance listens to, so clients receive it whichever instance handled the change; a Redis outage only loses the live notification. A browser `EventSource` cannot send headers, so it authenticates with the session cookie; other clients may send the bearer token.
+
+`GET /api/v1/medical-professionals/specialists/{specialistId}/schedules` returns the weekly schedule (`specialistId` and `schedules[]` with `id`, `dayOfWeek`, `startTime`, `endTime`; an empty list when none was defined) and `GET .../specialists/{specialistId}/blocks` returns the blocks ordered by `startAt` with `id`, `blockType`, `startAt`, `endAt`, `reason`, `status`, `createdBy`, and `releasedAt`, optionally filtered with `?status=ACTIVE|RELEASED` (any other value gets `400`). Access matches the write endpoints: `ADMIN` reads any specialist and `OPHTHALMOLOGIST` only their own (`403` otherwise), while `PATIENT` and `RECEPTIONIST` get `403`, anonymous callers `401`, and an unknown specialist `404`. Patients keep using `available-slots`.
 
 ### Local startup
 
@@ -244,17 +248,17 @@ Flyway applies the migrations on startup. Check `http://localhost:8082/actuator/
 
 MS-Service-Catalog (`services/ms-service-catalog`, package `org.foraf.srvc`) will own the ophthalmic service catalog and specialty master data. It uses Java 21, Spring MVC, and the Maven Wrapper, with a hexagonal layout: `domain` stays free of framework annotations, `application` holds the command and query handlers, and `infrastructure` holds the REST, gRPC, messaging, persistence, cache, and client adapters. It uses PostgreSQL 16 (`ms_service_catalog`) with Flyway, Redis, RabbitMQ (`ophthalmology.catalog.events` topic exchange), an internal gRPC server (`CatalogValidationService`), and Resilience4j (`specialistClient`: 1.5 s timeout, up to 2 retries with exponential backoff, circuit breaker at 50% failures with a 20 s open state) for calls to MS-Medical-Professionals.
 
-`V1__init_schema.sql` creates `specialties`, `ophthalmic_services`, `service_compatible_specialties`, and `service_audit_log`:
+`V1__init_schema.sql` creates `specialties`, `ophthalmic_services`, `service_compatible_specialties`, and `service_audit_log`, and `V3__single_standard_price.sql` adds the single standard price (see below):
 
 - `code` and `name` are unique and must be non-empty and trimmed on both `specialties` and `ophthalmic_services`.
-- `ophthalmic_services` enforces `duration_minutes > 0` and `price >= 0` with `NUMERIC(10,2)`, and references its primary specialty with `ON DELETE RESTRICT`.
+- `ophthalmic_services` enforces `duration_minutes > 0`, and references its primary specialty with `ON DELETE RESTRICT`.
 - `service_compatible_specialties` has the composite key `(service_id, specialty_id)`; its rows are removed with the service.
-- `service_audit_log` only accepts the actions `CREATED`, `UPDATED`, `ACTIVATED`, `DEACTIVATED`, and `PRICE_CHANGED`, and it keeps its history because a service with audit entries cannot be deleted.
+- `service_audit_log` only accepts the actions `CREATED`, `UPDATED`, `ACTIVATED`, `DEACTIVATED`, and `PRICE_CHANGED` (the last one only appears in rows written before `V3`), and it keeps its history because a service with audit entries cannot be deleted.
 - There are no foreign keys or other coupling to the MS-MedicalProfessionals database.
 
-`V2__seed_base_specialties.sql` seeds five specialties (`GENERAL`, `RETINA`, `GLAUCOMA`, `CORNEA`, `PEDIATRIC`) with fixed ids, so other microservices can reference them by id. The domain layer (`OphthalmicService`, `ServiceAuditPolicy`) rejects invalid data before it reaches the database: codes are stored trimmed and uppercase, prices are rounded to two decimals, and each effective create, update, and status change writes its `service_audit_log` entries (a price change is audited as `PRICE_CHANGED`) in the same transaction as the change. Repeating an unchanged update or status is a no-op and creates no audit entry.
+`V2__seed_base_specialties.sql` seeds five specialties (`GENERAL`, `RETINA`, `GLAUCOMA`, `CORNEA`, `PEDIATRIC`) with fixed ids, so other microservices can reference them by id. The domain layer (`OphthalmicService`, `ServiceAuditPolicy`) rejects invalid data before it reaches the database: codes are stored trimmed and uppercase, and each effective create, update, and status change writes its `service_audit_log` entries in the same transaction as the change. Repeating an unchanged update or status is a no-op and creates no audit entry.
 
-Security validates MS-Auth RS256 JWTs locally from the header or the session cookie. The `ADMINISTRATOR` role is exposed as `ROLE_ADMIN`; `RECEPTIONIST` and `PATIENT` are read-only; requests without a token are `PUBLIC` and can only read `GET /api/v1/**`; any other `/api/v1/**` call needs `ADMIN`, and `/internal/v1/**` needs `INTERNAL_SERVICE` (MS-Auth does not issue that role yet). `X-Correlation-Id` is propagated to the logs and echoed in the response.
+Security validates MS-Auth RS256 JWTs locally from the header or the session cookie. The `ADMINISTRATOR` role is exposed as `ROLE_ADMIN`; `RECEPTIONIST` and `PATIENT` are read-only for services (a receptionist only manages the standard price, see below); requests without a token are `PUBLIC` and can only read `GET /api/v1/**`; any other `/api/v1/**` call needs `ADMIN`, and `/internal/v1/**` needs `INTERNAL_SERVICE` (MS-Auth does not issue that role yet). `X-Correlation-Id` is propagated to the logs and echoed in the response.
 
 Copy the `SRVC_*` values from `.env.example` to your local `.env` (set `SRVC_JWT_PUBLIC_KEY_B64` to the same value as `AUTH_JWT_PUBLIC_KEY_B64`), then start the dependencies and the service from the repository root with the same values exported in the launch terminal:
 
@@ -269,6 +273,8 @@ java -jar target/ms-service-catalog-1.0.0-SNAPSHOT.jar
 ```
 
 The catalog API lives under `/api/v1`: `GET /services`, `GET /services/{id}` and `GET /specialties` are public, while `POST /services`, `PUT /services/{id}` and `PATCH /services/{id}/status` (`{"active": true|false}`) require `ADMIN`. Create and update requests may include `compatibleSpecialtyIds` to associate additional active specialties; omitting it on create means none, and omitting it on update preserves the existing set. Only `ADMIN` sees inactive services and specialties; everyone else receives `404` for an inactive service by id. Errors are RFC 7807 responses: `400` (invalid input), `401`/`403` (security), `404` (unknown service or specialty), and `409` (duplicate `code` or `name`). After a change commits, the service evicts the Redis keys `catalog:services:active:all` and `catalog:service:{id}` and publishes `catalog.service.created`, `catalog.service.updated`, or `catalog.service.status-changed` on `ophthalmology.catalog.events`; each message carries the full service state, and a Redis or RabbitMQ outage is logged without failing the request.
+
+The foundation charges one estimated price for every service, so it is not stored per service. `V3__single_standard_price.sql` creates `catalog_standard_price` (a single row, seeded with the most frequent price already in the catalog or `0.00`) and `catalog_price_history` (previous price, new price, actor, and date of every change), and drops `ophthalmic_services.price`. `GET /api/v1/catalog/price` returns `{ price, updatedBy, updatedAt }` and `PUT /api/v1/catalog/price` with `{ "price": 25.00 }` changes it (`0` to `99999999.99` with at most two decimals, `400` otherwise); both need `ADMIN` or `RECEPTIONIST` (`401` without a session, `403` for other roles) and repeating the current price is a no-op. Every service response, the `catalog.service.*` events, and the gRPC validation response keep a `price` field that always carries the current standard price; `POST /services` and `PUT /services/{id}` no longer take a price and ignore one sent in the body. A price change drops the cached services after commit.
 
 Compatibility reads need a session from an `ADMIN`, `OPHTHALMOLOGIST`, or `PATIENT` user (anonymous callers get `401`, other roles `403`): `GET /api/v1/services/{serviceId}/specialists` lists the active specialists able to perform a service (those holding its primary or any compatible specialty), and `GET /api/v1/specialists/{specialistId}/services` lists the active services a specialist can perform (an inactive specialist yields `[]`, an unknown or hidden one `404`). Service responses now include `compatibleSpecialtyIds`. Specialists are read from MS-Medical-Professionals with the caller's own token; if it cannot answer and nothing is cached, the response is `503`, and a `403` from it is returned as `403`. Results are cached in Redis (`catalog:service:{id}:specialists` and `catalog:specialist:{id}:services`) for `srvc.cache.compatibility-ttl` (10 minutes). The catalog consumes the `medp.events` exchange through the `catalog.medp-events` queue: `medp.specialist.status.changed` and `medp.specialist.specialties.changed` evict the specialist's service list and every service's specialist list, and any change to a service evicts its own entries and every specialist's service list.
 
@@ -771,6 +777,24 @@ The client reads environment configuration through `VITE_API_BASE_URL`.
 - Default: `http://localhost:8080/api/auth` (or `/api/auth` under dev server proxy).
 - By environment: set `VITE_API_BASE_URL` in root `.env` or in `clients/desktop` to point to any institutional MS-Auth deployment (e.g. `http://localhost:8080/api/auth` or `https://api.forafdate.org/api/auth`).
 - Relative paths are automatically resolved to `http://localhost:8080/api/auth` when packaged under the Electron `file://` protocol.
+- `VITE_CATALOG_API_BASE_URL` points to MS-Service-Catalog (default `http://localhost:8083/api/v1`). The build writes it to `dist/catalog-api.json`; under the Vite dev server `/api/v1/services`, `/api/v1/specialties` and `/api/v1/catalog` are proxied to port `8083`.
+
+### Signed-in shell and API access
+
+Every signed-in page (`/panel`, `/catalogo`, `/precio`) renders inside `AppShell`: a full-width layout with a sidebar whose entries depend on the role (`src/utils/navigation.ts`), a top bar with the account and `Cerrar sesión`, and the page content. `StaffLayout` loads the session once (`GET /api/auth/staff/me`) and shares it with the pages through `useStaffSession()`; without a session it redirects to `/iniciar-sesion`.
+
+Calls to other microservices go through the Electron main process, like the staff sign-in, so the session cookie never reaches the renderer. `electron/apiRoutes.ts` lists the only calls the renderer may make (`catalog`: `GET /services`, `PATCH /services/{id}/status`, `GET /services/{id}/specialists`, `GET /specialties`, `GET`/`PUT /catalog/price`); the main process also checks the sender, requires HTTPS outside `localhost`, and times out after 15 seconds. In the browser (Vite dev server) the same client falls back to `fetch` with the cookie. `src/services/apiClient.ts` turns the `ProblemDetail` error bodies of the services into `ApiProblemError`, and `src/utils/apiErrors.ts` maps `400`, `401`, `403`, `404`, `409`, `503`, and connection failures to Spanish messages (a `401` sends the user back to sign in). To expose another microservice, add it to `ApiService`, its allow-list, and its base URL in `main.ts` and `vite.config.ts`.
+
+### Catalog and standard price (`/catalogo`, `/precio`)
+
+The foundation charges one price for every service, so the screens separate who does what. Roles other than `ADMINISTRATOR` and `RECEPTIONIST` see `No tienes acceso a esta sección.` and the pages make no API calls.
+
+- **Catalog (`/catalogo`):** lists services (search by code or name ignoring accents, specialty filter, loading, empty, and error states with `Reintentar`) and shows a detail panel that can be closed. Each row and the panel offer `Imprimir`, which prints only the service detail (`@media print` hides the shell, the table, and the buttons). There is no edit or create action: services are not managed from the Desktop (the booking flow will register them). `ADMINISTRATOR` also sees inactive services with the `Estado` filter and column, activates or deactivates them after a confirmation, and sees the compatible specialists in the panel (`GET /api/v1/services/{id}/specialists`, which answers `503` when the specialist directory is down). `RECEPTIONIST` gets the same list and detail read-only: no `Activar`/`Desactivar`, no `Estado`, and no specialists panel (its role cannot call that endpoint); the API only returns active services to that role.
+- **Price (`/precio`):** `ADMINISTRATOR` and `RECEPTIONIST` read the standard price (`GET /api/v1/catalog/price`) and change it (`PUT`, from `0` to `99999999.99` with up to 2 decimals); every service shows the new value. The price is never edited per service.
+
+Every successful change replaces the row locally, so the list never shows stale data.
+
+Run `npm run typecheck --workspace foraf-date-desktop` and `npm run test:unit --workspace foraf-date-desktop` to verify; the tests mock `fetch` and the Electron bridge, so no service has to run.
 
 ### Staff authentication flow & role-based home screens
 
@@ -784,7 +808,7 @@ Internal staff accounts authenticate against `POST /api/auth/staff/login`. The s
 
 ### Handled scenarios & error states
 
-- **Successful Sign-In**: MS-Auth returns `{ name, username, role }` and sets the session cookie. The panel calls `GET /api/auth/staff/me` to load the role and identity.
+- **Successful Sign-In**: MS-Auth returns `{ id, name, username, role }` and sets the session cookie. `id` is the account id, the same value carried as the JWT subject, which other services (for example MS-MedicalProfessionals through `authUserId`) use to link a record to the account; no credential data is returned. The panel calls `GET /api/auth/staff/me` to load the role and identity.
 - **Role Home Screen**: Displays `Sesión de personal activa.` and the staff info panel with `NOMBRE`, `USUARIO`, and `ROL · <Rol>`.
 - **Invalid Credentials (`INVALID_CREDENTIALS` 422)**: Displays `El usuario o la contraseña no son correctos.` and retains the user on the sign-in screen without establishing a session.
 - **Pending Activation (`ACCOUNT_INACTIVE` 403)**: Displays `Activa tu cuenta para continuar.`
@@ -1116,8 +1140,10 @@ curl -i -X POST http://localhost:8080/api/auth/staff/login -c foraf.cookies -H "
 `200 OK`:
 
 ```json
-{"name":"Lucía Torres","username":"lucia.torres","role":"RECEPTIONIST"}
+{"id":"7c9e6679-7425-40de-944b-e07fc1f90ae7","name":"Lucía Torres","username":"lucia.torres","role":"RECEPTIONIST"}
 ```
+
+`id` is the account id and always equals the `sub` claim of the issued JWT. `GET /api/auth/staff/me` (session cookie or `Authorization: Bearer`) returns the same body for the current staff session, `401` without one.
 
 Supported roles are `ADMINISTRATOR`, `RECEPTIONIST` and `OPHTHALMOLOGIST`. A patient account using this route receives `403 ACCOUNT_TYPE_FORBIDDEN`. Reuse `POST /api/auth/logout` with the session cookie to revoke the session.
 

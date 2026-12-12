@@ -23,7 +23,11 @@ import org.foraf.medp.application.usecase.ChangeSpecialistStatusCommand;
 import org.foraf.medp.application.usecase.RegisterSpecialistCommand;
 import org.foraf.medp.application.usecase.SpecialistCommandHandler;
 import org.foraf.medp.application.usecase.UpdateSpecialistCommand;
+import org.foraf.medp.domain.Caller;
+import org.foraf.medp.domain.CallerRole;
 import org.foraf.medp.domain.DuplicateLicenseNumberException;
+import org.foraf.medp.domain.InvalidSpecialistException;
+import org.foraf.medp.domain.ProfileAccessDeniedException;
 import org.foraf.medp.domain.Specialist;
 import org.foraf.medp.domain.SpecialistAlreadyRegisteredException;
 import org.foraf.medp.domain.SpecialistNotFoundException;
@@ -43,6 +47,7 @@ class SpecialistCommandHandlerUnitTest {
     private SpecialistEventPublisher events;
     private SpecialistCommandHandler handler;
     private Specialty retina;
+    private final Caller admin = new Caller(UUID.randomUUID(), CallerRole.ADMIN);
 
     @BeforeEach
     void setUp() {
@@ -55,8 +60,13 @@ class SpecialistCommandHandlerUnitTest {
     }
 
     private RegisterSpecialistCommand registration(Set<UUID> specialtyIds) {
-        return new RegisterSpecialistCommand(UUID.randomUUID(), "Valeria Mendoza", "msp-1", "v@foraf.org",
+        return new RegisterSpecialistCommand(admin, UUID.randomUUID(), "Valeria Mendoza", "msp-1", "v@foraf.org",
                 specialtyIds);
+    }
+
+    private RegisterSpecialistCommand registrationBy(Caller caller, UUID authUserId) {
+        return new RegisterSpecialistCommand(caller, authUserId, "Valeria Mendoza", "msp-1", "v@foraf.org",
+                Set.of(retina.id()));
     }
 
     @Test
@@ -111,7 +121,7 @@ class SpecialistCommandHandlerUnitTest {
         when(specialists.findById(inactive.id())).thenReturn(Optional.of(inactive));
         when(specialties.findByIds(any())).thenReturn(List.of(retina));
 
-        Specialist updated = handler.update(new UpdateSpecialistCommand(inactive.id(), "New Name", "msp-2", null,
+        Specialist updated = handler.update(new UpdateSpecialistCommand(admin, inactive.id(), "New Name", "msp-2", null,
                 Set.of(retina.id())));
 
         assertEquals(SpecialistStatus.INACTIVE, updated.status());
@@ -123,11 +133,84 @@ class SpecialistCommandHandlerUnitTest {
     }
 
     @Test
+    void anOphthalmologistRegistersTheirOwnProfileFromTheirAccountWithoutSendingAnId() {
+        when(specialties.findByIds(any())).thenReturn(List.of(retina));
+        Caller ophthalmologist = new Caller(UUID.randomUUID(), CallerRole.OPHTHALMOLOGIST);
+
+        Specialist created = handler.register(registrationBy(ophthalmologist, null));
+
+        assertEquals(ophthalmologist.userId(), created.authUserId());
+        verify(specialists).create(created);
+    }
+
+    @Test
+    void anOphthalmologistMaySendTheirOwnAccountId() {
+        when(specialties.findByIds(any())).thenReturn(List.of(retina));
+        Caller ophthalmologist = new Caller(UUID.randomUUID(), CallerRole.OPHTHALMOLOGIST);
+
+        Specialist created = handler.register(registrationBy(ophthalmologist, ophthalmologist.userId()));
+
+        assertEquals(ophthalmologist.userId(), created.authUserId());
+    }
+
+    @Test
+    void anOphthalmologistCannotRegisterAProfileForAnotherAccount() {
+        Caller ophthalmologist = new Caller(UUID.randomUUID(), CallerRole.OPHTHALMOLOGIST);
+
+        assertThrows(ProfileAccessDeniedException.class,
+                () -> handler.register(registrationBy(ophthalmologist, UUID.randomUUID())));
+
+        verifyNoInteractions(specialists);
+    }
+
+    @Test
+    void anAdministratorMustNameTheAccountOfTheProfile() {
+        assertThrows(InvalidSpecialistException.class, () -> handler.register(registrationBy(admin, null)));
+
+        verifyNoInteractions(specialists);
+    }
+
+    @Test
+    void aPatientCannotRegisterAProfile() {
+        Caller patient = new Caller(UUID.randomUUID(), CallerRole.PATIENT);
+
+        assertThrows(ProfileAccessDeniedException.class, () -> handler.register(registrationBy(patient, null)));
+    }
+
+    @Test
+    void anOphthalmologistEditsTheirOwnProfile() {
+        UUID ownerUserId = UUID.randomUUID();
+        Specialist own = TestData.specialist(ownerUserId, SpecialistStatus.ACTIVE);
+        when(specialists.findById(own.id())).thenReturn(Optional.of(own));
+        when(specialties.findByIds(any())).thenReturn(List.of(retina));
+
+        Specialist updated = handler.update(new UpdateSpecialistCommand(
+                new Caller(ownerUserId, CallerRole.OPHTHALMOLOGIST), own.id(), "New Name", "msp-2", null,
+                Set.of(retina.id())));
+
+        assertEquals("New Name", updated.fullName());
+        verify(specialists).update(updated);
+    }
+
+    @Test
+    void anOphthalmologistCannotEditAnotherProfileAndNothingIsPersisted() {
+        Specialist someoneElse = TestData.specialist(UUID.randomUUID(), SpecialistStatus.ACTIVE);
+        when(specialists.findById(someoneElse.id())).thenReturn(Optional.of(someoneElse));
+
+        assertThrows(ProfileAccessDeniedException.class, () -> handler.update(new UpdateSpecialistCommand(
+                new Caller(UUID.randomUUID(), CallerRole.OPHTHALMOLOGIST), someoneElse.id(), "New Name", "msp-2",
+                null, Set.of(retina.id()))));
+
+        verify(specialists, never()).update(any());
+        verifyNoInteractions(events, cache);
+    }
+
+    @Test
     void failsToUpdateAMissingSpecialist() {
         UUID missing = UUID.randomUUID();
         when(specialists.findById(missing)).thenReturn(Optional.empty());
 
-        assertThrows(SpecialistNotFoundException.class, () -> handler.update(new UpdateSpecialistCommand(missing,
+        assertThrows(SpecialistNotFoundException.class, () -> handler.update(new UpdateSpecialistCommand(admin, missing,
                 "Name", "msp-2", null, Set.of(retina.id()))));
     }
 

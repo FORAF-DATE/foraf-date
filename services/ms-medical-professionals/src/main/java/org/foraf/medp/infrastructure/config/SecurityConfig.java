@@ -48,6 +48,9 @@ public class SecurityConfig {
                         // The re-dispatch that completes an SSE connection belongs to a request already authorized.
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()
+                        // The raw agenda is not for patients (they use available-slots); ownership is checked in the handler.
+                        .requestMatchers(HttpMethod.GET, SPECIALISTS_BASE + "/*/schedules", SPECIALISTS_BASE + "/*/blocks")
+                                .hasAnyRole("ADMIN", "OPHTHALMOLOGIST")
                         .requestMatchers(HttpMethod.GET, SPECIALISTS_PATH)
                                 .hasAnyRole("ADMIN", "OPHTHALMOLOGIST", "PATIENT")
                         .requestMatchers(HttpMethod.PUT, SPECIALISTS_BASE + "/*/schedules")
@@ -55,6 +58,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, SPECIALISTS_BASE + "/*/blocks")
                                 .hasAnyRole("ADMIN", "OPHTHALMOLOGIST")
                         .requestMatchers(HttpMethod.DELETE, SPECIALISTS_BASE + "/*/blocks/*")
+                                .hasAnyRole("ADMIN", "OPHTHALMOLOGIST")
+                        // Ownership of the profile is checked in the command handler.
+                        .requestMatchers(HttpMethod.POST, SPECIALISTS_BASE)
+                                .hasAnyRole("ADMIN", "OPHTHALMOLOGIST")
+                        .requestMatchers(HttpMethod.PUT, SPECIALISTS_BASE + "/*")
                                 .hasAnyRole("ADMIN", "OPHTHALMOLOGIST")
                         .requestMatchers(SPECIALISTS_PATH).hasRole("ADMIN")
                         .anyRequest().authenticated())

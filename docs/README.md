@@ -67,7 +67,7 @@ Run the Maven commands from `services/ms-service-catalog`. Unit tests need no in
 
 ## Unit tests
 
-JUnit 5 and Mockito tests for the domain and application layers: service validation (non-negative price, positive duration, code and name limits, compatible specialty normalization), the audit and compatibility policies (every rejection reason and its evaluation order), the command and query handlers (unique code and name, active specialty checks, no-op updates, audit entries, change events, inactive service filtering), the cache-aside compatibility lists with their fallback when MS-Medical-Professionals fails, and the gRPC validation service mapping of results and failures to responses and statuses. They start no HTTP or gRPC server, Spring context, or external service.
+JUnit 5 and Mockito tests for the domain and application layers: the standard price rules (range, two decimals, repeated price is a no-op), service validation (positive duration, code and name limits, compatible specialty normalization), the audit and compatibility policies (every rejection reason and its evaluation order), the command and query handlers (unique code and name, active specialty checks, no-op updates, audit entries, change events, inactive service filtering), the cache-aside compatibility lists with their fallback when MS-Medical-Professionals fails, and the gRPC validation service mapping of results and failures to responses and statuses. They start no HTTP or gRPC server, Spring context, or external service.
 
 ## Functional API and gRPC tests
 
@@ -75,7 +75,7 @@ JUnit 5 and Mockito tests for the domain and application layers: service validat
 
 ## Load tests (k6)
 
-`catalog-load.js` ramps up virtual users that each own an isolated service and repeat: anonymous catalog reads (service list, service detail, specialty list), a real price change by an administrator, and two compatibility reads (`GET /api/v1/services/{id}/specialists`) as an ophthalmologist. The price change evicts the compatibility cache of that virtual user's service, so the first read goes to MS-MedicalProfessionals (cold path) and the second is served from Redis (hot path). Cold and hot reads, catalog reads, and updates each have their own p95 latency and failure-rate thresholds, so cache effectiveness shows up as the gap between the cold and hot latencies.
+`catalog-load.js` ramps up virtual users that each own an isolated service and repeat: anonymous catalog reads (service list, service detail, specialty list), a real service change (its duration) by an administrator, and two compatibility reads (`GET /api/v1/services/{id}/specialists`) as an ophthalmologist. The service change evicts the compatibility cache of that virtual user's service, so the first read goes to MS-MedicalProfessionals (cold path) and the second is served from Redis (hot path). Cold and hot reads, catalog reads, and updates each have their own p95 latency and failure-rate thresholds, so cache effectiveness shows up as the gap between the cold and hot latencies.
 
 Tokens are not forged: `setup()` signs in the seeded `admin.test` and `ophthalmologist.test` accounts through MS-Auth and creates one service per virtual user. `teardown()` deactivates them, so a run leaves nothing active in the public catalog. The services use the seeded Retina specialty unless `SRVC_LOAD_SPECIALTY_ID` is set. The gRPC validation service is covered by the functional tests, not by k6.
 

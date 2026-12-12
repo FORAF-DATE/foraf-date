@@ -7,7 +7,8 @@ import java.util.Set;
 import java.util.UUID;
 
 public record CreateSpecialistRequest(
-        @NotNull UUID authUserId,
+        /** Required for administrators; ignored when omitted by an ophthalmologist, whose own account is used. */
+        UUID authUserId,
         @NotBlank String fullName,
         @NotBlank String professionalLicenseNumber,
         String contactEmail,

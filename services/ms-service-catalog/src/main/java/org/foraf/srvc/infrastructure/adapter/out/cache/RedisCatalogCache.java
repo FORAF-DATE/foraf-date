@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.foraf.srvc.domain.model.SpecialistSummary;
 import org.foraf.srvc.domain.port.out.CatalogCache;
 import org.foraf.srvc.domain.port.out.CompatibilityCache;
@@ -30,6 +31,7 @@ public class RedisCatalogCache implements CatalogCache, CompatibilityCache {
     static final String SERVICE_KEY = "catalog:service:%s";
     static final String SERVICE_SPECIALISTS_KEY = "catalog:service:%s:specialists";
     static final String SPECIALIST_SERVICES_KEY = "catalog:specialist:%s:services";
+    private static final String ALL_SERVICES = "catalog:service:*";
     private static final String ALL_SERVICE_SPECIALISTS = "catalog:service:*:specialists";
     private static final String ALL_SPECIALIST_SERVICES = "catalog:specialist:*:services";
 
@@ -54,6 +56,16 @@ public class RedisCatalogCache implements CatalogCache, CompatibilityCache {
             deleteMatching(ALL_SPECIALIST_SERVICES);
         } catch (DataAccessException exception) {
             log.warn("Could not evict the catalog cache for service {}", serviceId, exception);
+        }
+    }
+
+    @Override
+    public void evictPrices() {
+        try {
+            redis.delete(ACTIVE_SERVICES_KEY);
+            deleteMatching(ALL_SERVICES, key -> !key.endsWith(":specialists"));
+        } catch (DataAccessException exception) {
+            log.warn("Could not evict the cached services after a price change", exception);
         }
     }
 
@@ -107,9 +119,17 @@ public class RedisCatalogCache implements CatalogCache, CompatibilityCache {
     }
 
     private void deleteMatching(String pattern) {
+        deleteMatching(pattern, key -> true);
+    }
+
+    private void deleteMatching(String pattern, Predicate<String> filter) {
         List<String> keys = new ArrayList<>();
         try (Cursor<String> cursor = redis.scan(ScanOptions.scanOptions().match(pattern).count(200).build())) {
-            cursor.forEachRemaining(keys::add);
+            cursor.forEachRemaining(key -> {
+                if (filter.test(key)) {
+                    keys.add(key);
+                }
+            });
         }
         if (!keys.isEmpty()) {
             redis.delete(keys);

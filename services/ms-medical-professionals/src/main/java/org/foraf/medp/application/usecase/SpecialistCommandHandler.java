@@ -19,7 +19,8 @@ import org.foraf.medp.domain.SpecialtyNotFoundException;
 import org.springframework.stereotype.Service;
 
 /**
- * Command side: registers specialists, updates their profile, and changes their status. A profile update that
+ * Command side: registers specialists, updates their profile, and changes their status. Administrators manage any
+ * profile; an ophthalmologist registers and edits only their own. A profile update that
  * changes the set of specialties publishes a specialties event; other updates publish nothing.
  */
 @Service
@@ -39,7 +40,8 @@ public class SpecialistCommandHandler {
     }
 
     public Specialist register(RegisterSpecialistCommand command) {
-        Specialist specialist = Specialist.register(command.authUserId(), command.fullName(),
+        Specialist specialist = Specialist.register(command.caller().resolveProfileOwner(command.authUserId()),
+                command.fullName(),
                 command.professionalLicenseNumber(), command.contactEmail(),
                 resolveSpecialties(command.specialtyIds()), Instant.now());
         specialists.create(specialist);
@@ -48,6 +50,7 @@ public class SpecialistCommandHandler {
 
     public Specialist update(UpdateSpecialistCommand command) {
         Specialist current = find(command.specialistId());
+        command.caller().requireProfileAccess(current);
         Specialist updated = current.withProfile(command.fullName(), command.professionalLicenseNumber(),
                 command.contactEmail(), resolveSpecialties(command.specialtyIds()), Instant.now());
         specialists.update(updated);

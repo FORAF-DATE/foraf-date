@@ -31,6 +31,7 @@ public class SecurityConfig {
     private static final String API_PATH = "/api/v1/**";
     private static final String[] COMPATIBILITY_PATHS = {
             "/api/v1/services/*/specialists", "/api/v1/specialists/*/services"};
+    private static final String PRICE_PATH = "/api/v1/catalog/price";
     private static final String INTERNAL_PATH = "/internal/v1/**";
     private static final String AUTH_ADMINISTRATOR_ROLE = "ADMINISTRATOR";
     private static final Set<String> ROLES = Set.of("ADMIN", "OPHTHALMOLOGIST", "RECEPTIONIST", "PATIENT", "INTERNAL_SERVICE");
@@ -46,6 +47,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers("/error").permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health/**", "/actuator/prometheus").permitAll()
+                        .requestMatchers(PRICE_PATH).hasAnyRole("ADMIN", "RECEPTIONIST")
                         .requestMatchers(HttpMethod.GET, COMPATIBILITY_PATHS)
                         .hasAnyRole("ADMIN", "OPHTHALMOLOGIST", "PATIENT")
                         .requestMatchers(HttpMethod.GET, API_PATH).permitAll()

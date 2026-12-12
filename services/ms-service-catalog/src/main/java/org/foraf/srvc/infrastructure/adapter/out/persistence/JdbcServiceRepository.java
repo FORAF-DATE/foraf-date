@@ -20,8 +20,10 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class JdbcServiceRepository implements ServiceRepository {
 
-    private static final String COLUMNS = "id, specialty_id, code, name, description, duration_minutes, price, "
-            + "requires_preparation, active, created_by, created_at, updated_at";
+    private static final String COLUMNS = "s.id, s.specialty_id, s.code, s.name, s.description, s.duration_minutes, p.price, "
+            + "s.requires_preparation, s.active, s.created_by, s.created_at, s.updated_at";
+    /** Every service shows the single standard price, which is not stored per service. */
+    private static final String FROM = " FROM ophthalmic_services s CROSS JOIN catalog_standard_price p";
 
     private final JdbcClient jdbc;
 
@@ -34,8 +36,8 @@ public class JdbcServiceRepository implements ServiceRepository {
         try {
             jdbc.sql("""
                     INSERT INTO ophthalmic_services (id, specialty_id, code, name, description, duration_minutes,
-                        price, requires_preparation, active, created_by, created_at, updated_at)
-                    VALUES (:id, :specialtyId, :code, :name, :description, :durationMinutes, :price,
+                        requires_preparation, active, created_by, created_at, updated_at)
+                    VALUES (:id, :specialtyId, :code, :name, :description, :durationMinutes,
                         :requiresPreparation, :active, :createdBy, :createdAt, :updatedAt)
                     """)
                     .param("id", service.id())
@@ -44,7 +46,6 @@ public class JdbcServiceRepository implements ServiceRepository {
                     .param("name", service.name())
                     .param("description", service.description())
                     .param("durationMinutes", service.durationMinutes())
-                    .param("price", service.price())
                     .param("requiresPreparation", service.requiresPreparation())
                     .param("active", service.active())
                     .param("createdBy", service.createdBy())
@@ -63,7 +64,7 @@ public class JdbcServiceRepository implements ServiceRepository {
             jdbc.sql("""
                     UPDATE ophthalmic_services
                     SET specialty_id = :specialtyId, code = :code, name = :name, description = :description,
-                        duration_minutes = :durationMinutes, price = :price,
+                        duration_minutes = :durationMinutes,
                         requires_preparation = :requiresPreparation, active = :active, updated_at = :updatedAt
                     WHERE id = :id
                     """)
@@ -73,7 +74,6 @@ public class JdbcServiceRepository implements ServiceRepository {
                     .param("name", service.name())
                     .param("description", service.description())
                     .param("durationMinutes", service.durationMinutes())
-                    .param("price", service.price())
                     .param("requiresPreparation", service.requiresPreparation())
                     .param("active", service.active())
                     .param("updatedAt", timestamp(service.updatedAt()))
@@ -90,7 +90,7 @@ public class JdbcServiceRepository implements ServiceRepository {
     @Override
     public Optional<OphthalmicService> findById(UUID id) {
         Map<UUID, Set<UUID>> compatible = loadCompatible("WHERE service_id = :id", id);
-        return jdbc.sql("SELECT " + COLUMNS + " FROM ophthalmic_services WHERE id = :id")
+        return jdbc.sql("SELECT " + COLUMNS + FROM + " WHERE s.id = :id")
                 .param("id", id)
                 .query((rs, rowNum) -> map(rs, compatible))
                 .optional();
@@ -98,9 +98,9 @@ public class JdbcServiceRepository implements ServiceRepository {
 
     @Override
     public List<OphthalmicService> findAll(boolean includeInactive) {
-        String filter = includeInactive ? "" : " WHERE active";
+        String filter = includeInactive ? "" : " WHERE s.active";
         Map<UUID, Set<UUID>> compatible = loadCompatible("", null);
-        return jdbc.sql("SELECT " + COLUMNS + " FROM ophthalmic_services" + filter + " ORDER BY name")
+        return jdbc.sql("SELECT " + COLUMNS + FROM + filter + " ORDER BY s.name")
                 .query((rs, rowNum) -> map(rs, compatible))
                 .list();
     }
