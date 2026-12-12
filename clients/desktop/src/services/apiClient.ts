@@ -25,17 +25,23 @@ export class ApiProblemError extends Error {
   }
 }
 
-const configuredCatalogBaseUrl = import.meta.env.VITE_CATALOG_API_BASE_URL
+const BASE_URLS = {
+  catalog: { configured: import.meta.env.VITE_CATALOG_API_BASE_URL, local: 'http://localhost:8083/api/v1', proxied: '/api/v1' },
+  medp: {
+    configured: import.meta.env.VITE_MEDP_API_BASE_URL,
+    local: 'http://localhost:8082/api/v1/medical-professionals',
+    proxied: '/api/v1/medical-professionals',
+  },
+} as const
 
 /** Base URL used when the renderer runs without the Electron bridge (browser development). */
-export function getCatalogBaseUrl(): string {
-  if (typeof configuredCatalogBaseUrl === 'string' && configuredCatalogBaseUrl.trim().length > 0) {
-    return configuredCatalogBaseUrl.trim().replace(/\/+$/, '')
+export function getApiBaseUrl(service: ApiCall['service']): string {
+  const { configured, local, proxied } = BASE_URLS[service]
+  if (typeof configured === 'string' && configured.trim().length > 0) {
+    return configured.trim().replace(/\/+$/, '')
   }
-  if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
-    return 'http://localhost:8083/api/v1'
-  }
-  return '/api/v1'
+  if (typeof window !== 'undefined' && window.location.protocol === 'file:') return local
+  return proxied
 }
 
 async function send(call: ApiCall): Promise<Response> {
@@ -45,7 +51,7 @@ async function send(call: ApiCall): Promise<Response> {
       return new Response(result.status === 204 ? null : result.body, { status: result.status })
     }
     const hasBody = call.body !== undefined && call.method !== 'GET'
-    return await fetch(`${getCatalogBaseUrl()}/${call.path}`, {
+    return await fetch(`${getApiBaseUrl(call.service)}/${call.path}`, {
       method: call.method,
       credentials: 'include',
       headers: {

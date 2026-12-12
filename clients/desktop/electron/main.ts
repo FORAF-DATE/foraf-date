@@ -10,6 +10,12 @@ const devUrl = process.env.VITE_DEV_SERVER_URL || process.env.ELECTRON_START_URL
 const routes = { login: 'staff/login', me: 'staff/me', logout: 'logout' }
 const API_TIMEOUT_MS = 15000
 
+/** Where each microservice lives: the path under the dev server, and the file the build writes with its base URL. */
+const API_TARGETS = {
+  catalog: { devPath: '/api/v1/', configFile: 'catalog-api.json' },
+  medp: { devPath: '/api/v1/medical-professionals/', configFile: 'medp-api.json' },
+} as const
+
 export function createWindow(): BrowserWindow {
   mainWindow = new BrowserWindow({
     width: 1024,
@@ -85,9 +91,10 @@ if (process.env.NODE_ENV !== 'test') {
       if (!isTrustedSender(event) || !isAllowedApiRequest(request)) {
         throw new Error('Unsupported staff API request')
       }
+      const target = API_TARGETS[request.service]
       const base = devUrl
-        ? new URL('/api/v1/', devUrl)
-        : new URL(JSON.parse(await readFile(path.join(__dirname, '../dist/catalog-api.json'), 'utf8')).replace(/\/+$/, '') + '/')
+        ? new URL(target.devPath, devUrl)
+        : new URL(JSON.parse(await readFile(path.join(__dirname, '../dist', target.configFile), 'utf8')).replace(/\/+$/, '') + '/')
       if (base.protocol !== 'https:' && !(base.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(base.hostname))) {
         throw new Error('The staff API requires HTTPS outside local development')
       }
