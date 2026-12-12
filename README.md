@@ -235,6 +235,18 @@ cd services/ms-medical-professionals
 
 Flyway applies the migrations on startup. Check `http://localhost:8082/actuator/health`: the `db` component must report `UP`.
 
+## MS-Service-Catalog
+
+MS-Service-Catalog (`services/ms-service-catalog`, package `org.foraf.srvc`) will own the ophthalmic service catalog and specialty master data. It uses Java 21, Spring MVC, and the Maven Wrapper, with a hexagonal layout: `domain` stays free of framework annotations, `application` holds the command and query handlers, and `infrastructure` holds the REST, gRPC, messaging, persistence, cache, and client adapters. Database, Redis, RabbitMQ, security, and gRPC arrive in the following `SRVC-DEV-01` subtasks.
+
+```bash
+cd services/ms-service-catalog
+./mvnw -B -DskipTests package
+java -jar target/ms-service-catalog-1.0.0-SNAPSHOT.jar
+```
+
+The service listens on `SRVC_PORT` (default `8083`). `http://localhost:8083/actuator/health` reports health with `liveness` and `readiness` probes, and `http://localhost:8083/actuator/prometheus` exposes the Micrometer metrics.
+
 ## MS-Patients
 
 MS-Patients uses Java 21, Spring MVC, and PostgreSQL 16. Flyway creates `public.patient_profiles` and `public.outbox` in the `ms_patients` database. The account reference is a UUID matching `ms_auth.users.id` and is unique per profile. Each Ecuadorian cédula is stored as text, checked with modulo 10, unique, and immutable. The profile requires a name, birth date, normalized Ecuadorian mobile number (`+5939XXXXXXXX`), and a Gmail contact email. Address is optional.

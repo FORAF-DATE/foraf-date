@@ -27,5 +27,6 @@
         <module>services/ms-auth</module>
         <module>services/ms-patients</module>
         <module>services/ms-medical-professionals</module>
+        <module>services/ms-service-catalog</module>
     </modules>
 </project>
