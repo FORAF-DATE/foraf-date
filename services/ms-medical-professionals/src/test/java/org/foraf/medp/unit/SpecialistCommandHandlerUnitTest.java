@@ -117,7 +117,9 @@ class SpecialistCommandHandlerUnitTest {
         assertEquals(SpecialistStatus.INACTIVE, updated.status());
         assertEquals("New Name", updated.fullName());
         verify(specialists).update(updated);
-        verifyNoInteractions(cache, events);
+        verifyNoInteractions(cache);
+        verify(events).publishSpecialtiesChanged(any());
+        verify(events, never()).publishStatusChanged(any());
     }
 
     @Test

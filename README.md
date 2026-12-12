@@ -216,6 +216,9 @@ MS-MedicalProfessionals (`services/ms-medical-professionals`, package `org.foraf
 
 - `V1__init_schema.sql` defines the tables, foreign keys, unique `professional_license_number` and `auth_user_id`, and check constraints for statuses, block types, and time ordering.
 - `V2__gist_exclusion.sql` enables `btree_gist` and adds `no_overlapping_active_blocks`, which rejects overlapping `ACTIVE` blocks for the same specialist. `RELEASED` blocks may overlap.
+- `V3__seed_catalog_specialties.sql` seeds the five specialties owned by MS-Service-Catalog (General Ophthalmology, Retina, Glaucoma, Cornea and External Disease, and Pediatric Ophthalmology) with the same ids and names, so both services reference them by id. A specialist can only be registered with a seeded specialty id.
+
+When an update changes a specialist's set of specialties, MS-MedicalProfessionals publishes `medp.specialist.specialties.changed` (specialist id, the new specialty ids, and a timestamp) on the `medp.events` exchange; updates that keep the same set publish nothing, and a broker outage is logged without failing the update. Status changes keep publishing `medp.specialist.status.changed`.
 
 ### Local startup
 

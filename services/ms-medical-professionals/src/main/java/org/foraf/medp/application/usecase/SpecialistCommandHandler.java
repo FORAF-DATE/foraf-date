@@ -5,18 +5,23 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.foraf.medp.application.port.AvailabilityCache;
 import org.foraf.medp.application.port.SpecialistEventPublisher;
 import org.foraf.medp.application.port.SpecialistRepository;
 import org.foraf.medp.application.port.SpecialtyRepository;
 import org.foraf.medp.domain.Specialist;
 import org.foraf.medp.domain.SpecialistNotFoundException;
+import org.foraf.medp.domain.SpecialistSpecialtiesChangedEvent;
 import org.foraf.medp.domain.SpecialistStatusChangedEvent;
 import org.foraf.medp.domain.Specialty;
 import org.foraf.medp.domain.SpecialtyNotFoundException;
 import org.springframework.stereotype.Service;
 
-/** Command side: registers specialists, updates their profile, and changes their status. */
+/**
+ * Command side: registers specialists, updates their profile, and changes their status. A profile update that
+ * changes the set of specialties publishes a specialties event; other updates publish nothing.
+ */
 @Service
 public class SpecialistCommandHandler {
 
@@ -46,6 +51,12 @@ public class SpecialistCommandHandler {
         Specialist updated = current.withProfile(command.fullName(), command.professionalLicenseNumber(),
                 command.contactEmail(), resolveSpecialties(command.specialtyIds()), Instant.now());
         specialists.update(updated);
+        Set<UUID> previousSpecialtyIds = specialtyIds(current);
+        Set<UUID> currentSpecialtyIds = specialtyIds(updated);
+        if (!previousSpecialtyIds.equals(currentSpecialtyIds)) {
+            eventPublisher.publishSpecialtiesChanged(new SpecialistSpecialtiesChangedEvent(updated.id(),
+                    currentSpecialtyIds, updated.updatedAt()));
+        }
         return updated;
     }
 
@@ -64,6 +75,10 @@ public class SpecialistCommandHandler {
         availabilityCache.evictSpecialist(updated.id());
         eventPublisher.publishStatusChanged(new SpecialistStatusChangedEvent(updated.id(), updated.status(), now));
         return updated;
+    }
+
+    private static Set<UUID> specialtyIds(Specialist specialist) {
+        return specialist.specialties().stream().map(Specialty::id).collect(Collectors.toSet());
     }
 
     private Specialist find(UUID specialistId) {
