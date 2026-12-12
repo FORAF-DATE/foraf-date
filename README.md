@@ -247,6 +247,8 @@ MS-Service-Catalog (`services/ms-service-catalog`, package `org.foraf.srvc`) wil
 - `service_audit_log` only accepts the actions `CREATED`, `UPDATED`, `ACTIVATED`, `DEACTIVATED`, and `PRICE_CHANGED`, and it keeps its history because a service with audit entries cannot be deleted.
 - There are no foreign keys or other coupling to the MS-MedicalProfessionals database.
 
+`V2__seed_base_specialties.sql` seeds five specialties (`GENERAL`, `RETINA`, `GLAUCOMA`, `CORNEA`, `PEDIATRIC`) with fixed ids, so other microservices can reference them by id. The domain layer (`OphthalmicService`, `ServiceAuditPolicy`) rejects invalid data before it reaches the database: codes are stored trimmed and uppercase, prices are rounded to two decimals, and each effective create, update, and status change writes its `service_audit_log` entries (a price change is audited as `PRICE_CHANGED`) in the same transaction as the change. Repeating an unchanged update or status is a no-op and creates no audit entry.
+
 Security validates MS-Auth RS256 JWTs locally from the header or the session cookie. The `ADMINISTRATOR` role is exposed as `ROLE_ADMIN`; `RECEPTIONIST` and `PATIENT` are read-only; requests without a token are `PUBLIC` and can only read `GET /api/v1/**`; any other `/api/v1/**` call needs `ADMIN`, and `/internal/v1/**` needs `INTERNAL_SERVICE` (MS-Auth does not issue that role yet). `X-Correlation-Id` is propagated to the logs and echoed in the response.
 
 Copy the `SRVC_*` values from `.env.example` to your local `.env` (set `SRVC_JWT_PUBLIC_KEY_B64` to the same value as `AUTH_JWT_PUBLIC_KEY_B64`), then start the dependencies and the service from the repository root with the same values exported in the launch terminal:
