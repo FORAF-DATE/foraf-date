@@ -40,7 +40,7 @@ public class ServiceController {
     public ResponseEntity<ServiceResponse> create(@Valid @RequestBody CreateServiceRequest request,
                                                   Authentication authentication) {
         ServiceResponse created = ServiceResponse.from(commands.create(new CreateServiceCommand(
-                request.specialtyId(), request.code(), request.name(), request.description(),
+                request.specialtyId(), request.compatibleSpecialtyIds(), request.code(), request.name(), request.description(),
                 request.durationMinutes(), request.price(), Boolean.TRUE.equals(request.requiresPreparation()),
                 CallerContext.actor(authentication))));
         return ResponseEntity.created(URI.create("/api/v1/services/" + created.id())).body(created);
@@ -50,6 +50,7 @@ public class ServiceController {
     public ServiceResponse update(@PathVariable UUID serviceId, @Valid @RequestBody UpdateServiceRequest request,
                                   Authentication authentication) {
         return ServiceResponse.from(commands.update(new UpdateServiceCommand(serviceId, request.specialtyId(),
+                request.compatibleSpecialtyIds(),
                 request.code(), request.name(), request.description(), request.durationMinutes(), request.price(),
                 Boolean.TRUE.equals(request.requiresPreparation()), CallerContext.actor(authentication))));
     }

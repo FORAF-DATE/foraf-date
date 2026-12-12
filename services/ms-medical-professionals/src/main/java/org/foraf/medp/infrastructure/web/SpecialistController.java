@@ -80,6 +80,7 @@ public class SpecialistController {
     private static boolean seesInactive(Authentication authentication) {
         return authentication.getAuthorities().stream()
                 .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN")
-                        || authority.getAuthority().equals("ROLE_OPHTHALMOLOGIST"));
+                        || authority.getAuthority().equals("ROLE_OPHTHALMOLOGIST")
+                        || authority.getAuthority().equals("ROLE_INTERNAL_SERVICE"));
     }
 }

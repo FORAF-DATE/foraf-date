@@ -1,6 +1,7 @@
 package org.foraf.srvc.infrastructure.adapter.out.messaging;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 import org.foraf.srvc.domain.model.OphthalmicService;
 import org.foraf.srvc.domain.model.ServiceChangeEvent;
@@ -48,12 +49,13 @@ public class RabbitCatalogEventPublisher implements CatalogEventPublisher {
                                ServiceState service) {
     }
 
-    record ServiceState(UUID id, UUID specialtyId, String code, String name, String description,
+    record ServiceState(UUID id, UUID specialtyId, List<UUID> compatibleSpecialtyIds, String code, String name, String description,
                         int durationMinutes, BigDecimal price, boolean requiresPreparation, boolean active,
                         String updatedAt) {
 
         static ServiceState from(OphthalmicService service) {
-            return new ServiceState(service.id(), service.specialtyId(), service.code(), service.name(),
+            return new ServiceState(service.id(), service.specialtyId(),
+                    service.compatibleSpecialtyIds().stream().sorted().toList(), service.code(), service.name(),
                     service.description(), service.durationMinutes(), service.price(),
                     service.requiresPreparation(), service.active(), service.updatedAt().toString());
         }

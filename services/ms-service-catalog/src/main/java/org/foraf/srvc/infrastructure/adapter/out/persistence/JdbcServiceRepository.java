@@ -3,8 +3,12 @@ package org.foraf.srvc.infrastructure.adapter.out.persistence;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.foraf.srvc.domain.exception.DuplicateServiceException;
 import org.foraf.srvc.domain.model.OphthalmicService;
@@ -50,6 +54,7 @@ public class JdbcServiceRepository implements ServiceRepository {
         } catch (DuplicateKeyException exception) {
             throw duplicate(service, exception);
         }
+        insertCompatible(service);
     }
 
     @Override
@@ -76,21 +81,27 @@ public class JdbcServiceRepository implements ServiceRepository {
         } catch (DuplicateKeyException exception) {
             throw duplicate(service, exception);
         }
+        jdbc.sql("DELETE FROM service_compatible_specialties WHERE service_id = :serviceId")
+                .param("serviceId", service.id())
+                .update();
+        insertCompatible(service);
     }
 
     @Override
     public Optional<OphthalmicService> findById(UUID id) {
+        Map<UUID, Set<UUID>> compatible = loadCompatible("WHERE service_id = :id", id);
         return jdbc.sql("SELECT " + COLUMNS + " FROM ophthalmic_services WHERE id = :id")
                 .param("id", id)
-                .query(JdbcServiceRepository::map)
+                .query((rs, rowNum) -> map(rs, compatible))
                 .optional();
     }
 
     @Override
     public List<OphthalmicService> findAll(boolean includeInactive) {
         String filter = includeInactive ? "" : " WHERE active";
+        Map<UUID, Set<UUID>> compatible = loadCompatible("", null);
         return jdbc.sql("SELECT " + COLUMNS + " FROM ophthalmic_services" + filter + " ORDER BY name")
-                .query(JdbcServiceRepository::map)
+                .query((rs, rowNum) -> map(rs, compatible))
                 .list();
     }
 
@@ -102,6 +113,31 @@ public class JdbcServiceRepository implements ServiceRepository {
     @Override
     public boolean existsByName(String name, UUID excludedId) {
         return exists("name", name, excludedId);
+    }
+
+    private void insertCompatible(OphthalmicService service) {
+        for (UUID specialtyId : service.compatibleSpecialtyIds()) {
+            jdbc.sql("INSERT INTO service_compatible_specialties (service_id, specialty_id) VALUES (:serviceId, :specialtyId)")
+                    .param("serviceId", service.id())
+                    .param("specialtyId", specialtyId)
+                    .update();
+        }
+    }
+
+    /** Reads the compatible specialties grouped by service; {@code serviceId} is only bound when the filter uses it. */
+    private Map<UUID, Set<UUID>> loadCompatible(String where, UUID serviceId) {
+        JdbcClient.StatementSpec statement = jdbc.sql(
+                "SELECT service_id, specialty_id FROM service_compatible_specialties " + where);
+        if (serviceId != null) {
+            statement = statement.param("id", serviceId);
+        }
+        Map<UUID, Set<UUID>> result = new HashMap<>();
+        statement.query((rs, rowNum) -> {
+            result.computeIfAbsent(rs.getObject("service_id", UUID.class), key -> new HashSet<>())
+                    .add(rs.getObject("specialty_id", UUID.class));
+            return null;
+        }).list();
+        return result;
     }
 
     private boolean exists(String column, String value, UUID excludedId) {
@@ -125,10 +161,12 @@ public class JdbcServiceRepository implements ServiceRepository {
         return java.sql.Timestamp.from(instant);
     }
 
-    private static OphthalmicService map(ResultSet rs, int rowNum) throws SQLException {
+    private static OphthalmicService map(ResultSet rs, Map<UUID, Set<UUID>> compatible) throws SQLException {
+        UUID id = rs.getObject("id", UUID.class);
         return new OphthalmicService(
-                rs.getObject("id", UUID.class),
+                id,
                 rs.getObject("specialty_id", UUID.class),
+                compatible.getOrDefault(id, Set.of()),
                 rs.getString("code"),
                 rs.getString("name"),
                 rs.getString("description"),

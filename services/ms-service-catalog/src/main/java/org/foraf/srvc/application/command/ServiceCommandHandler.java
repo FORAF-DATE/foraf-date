@@ -1,6 +1,7 @@
 package org.foraf.srvc.application.command;
 
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 import org.foraf.srvc.domain.exception.DuplicateServiceException;
 import org.foraf.srvc.domain.exception.ServiceNotFoundException;
@@ -48,10 +49,11 @@ public class ServiceCommandHandler implements ServiceCommandUseCase {
     @Transactional
     public OphthalmicService create(CreateServiceCommand command) {
         Instant now = Instant.now();
-        OphthalmicService service = OphthalmicService.create(command.specialtyId(), command.code(),
-                command.name(), command.description(), command.durationMinutes(), command.price(),
+        OphthalmicService service = OphthalmicService.create(command.specialtyId(), command.compatibleSpecialtyIds(),
+                command.code(), command.name(), command.description(), command.durationMinutes(), command.price(),
                 command.requiresPreparation(), command.actor(), now);
         requireActiveSpecialty(service.specialtyId());
+        service.compatibleSpecialtyIds().forEach(this::requireActiveSpecialty);
         requireUnique(service);
         services.create(service);
         audit.record(ServiceAuditEntry.of(AuditAction.CREATED, null, service, command.actor(), now));
@@ -64,7 +66,9 @@ public class ServiceCommandHandler implements ServiceCommandUseCase {
     public OphthalmicService update(UpdateServiceCommand command) {
         Instant now = Instant.now();
         OphthalmicService current = find(command.serviceId());
-        OphthalmicService updated = current.withDetails(command.specialtyId(), command.code(), command.name(),
+        Set<UUID> compatible = command.compatibleSpecialtyIds() == null
+                ? current.compatibleSpecialtyIds() : command.compatibleSpecialtyIds();
+        OphthalmicService updated = current.withDetails(command.specialtyId(), compatible, command.code(), command.name(),
                 command.description(), command.durationMinutes(), command.price(),
                 command.requiresPreparation(), now);
         var actions = ServiceAuditPolicy.actionsForUpdate(current, updated);
@@ -74,6 +78,9 @@ public class ServiceCommandHandler implements ServiceCommandUseCase {
         if (!current.specialtyId().equals(updated.specialtyId())) {
             requireActiveSpecialty(updated.specialtyId());
         }
+        updated.compatibleSpecialtyIds().stream()
+                .filter(id -> !current.compatibleSpecialtyIds().contains(id))
+                .forEach(this::requireActiveSpecialty);
         requireUnique(updated);
         services.update(updated);
         actions.forEach(action ->

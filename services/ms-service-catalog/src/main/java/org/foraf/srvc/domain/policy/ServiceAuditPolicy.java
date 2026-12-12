@@ -19,6 +19,7 @@ public final class ServiceAuditPolicy {
     public static List<AuditAction> actionsForUpdate(OphthalmicService previous, OphthalmicService updated) {
         List<AuditAction> actions = new ArrayList<>(2);
         boolean otherDetailsChanged = !previous.specialtyId().equals(updated.specialtyId())
+                || !previous.compatibleSpecialtyIds().equals(updated.compatibleSpecialtyIds())
                 || !previous.code().equals(updated.code())
                 || !previous.name().equals(updated.name())
                 || !Objects.equals(previous.description(), updated.description())

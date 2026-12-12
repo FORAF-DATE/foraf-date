@@ -66,6 +66,8 @@ srvc:
     compatibility-ttl: 10m
   medp:
     base-url: ${SRVC_MEDP_BASE_URL:http://localhost:8082}
+    connect-timeout: 1s
+    read-timeout: 1500ms
 
 resilience4j:
   timelimiter:
@@ -79,6 +81,8 @@ resilience4j:
         max-attempts: 3
         wait-duration: 200ms
         enable-exponential-backoff: true
+        ignore-exceptions:
+          - org.foraf.srvc.domain.exception.SpecialistAccessDeniedException
         exponential-backoff-multiplier: 2
         enable-randomized-wait: true
         randomized-wait-factor: 0.5
@@ -92,3 +96,5 @@ resilience4j:
         wait-duration-in-open-state: 20s
         permitted-number-of-calls-in-half-open-state: 3
         automatic-transition-from-open-to-half-open-enabled: true
+        ignore-exceptions:
+          - org.foraf.srvc.domain.exception.SpecialistAccessDeniedException
