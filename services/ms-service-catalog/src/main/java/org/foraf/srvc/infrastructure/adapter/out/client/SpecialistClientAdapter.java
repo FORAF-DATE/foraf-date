@@ -20,6 +20,7 @@ import org.foraf.srvc.infrastructure.config.CorrelationIdFilter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -33,7 +34,8 @@ import org.springframework.web.client.RestClient;
 public class SpecialistClientAdapter implements SpecialistDirectory {
 
     static final String INSTANCE = "specialistClient";
-    private static final String SPECIALIST_PATH = "/api/v1/medical-professionals/specialists/{id}";
+    private static final String SPECIALISTS_PATH = "/api/v1/medical-professionals/specialists";
+    private static final String SPECIALIST_PATH = SPECIALISTS_PATH + "/{id}";
 
     private static final Logger log = LoggerFactory.getLogger(SpecialistClientAdapter.class);
 
@@ -54,50 +56,87 @@ public class SpecialistClientAdapter implements SpecialistDirectory {
         return CompletableFuture.supplyAsync(() -> fetch(specialistId, bearerToken, correlationId), executor);
     }
 
+    @Override
+    @Retry(name = INSTANCE, fallbackMethod = "unavailableList")
+    @CircuitBreaker(name = INSTANCE)
+    @TimeLimiter(name = INSTANCE)
+    public CompletionStage<List<SpecialistSummary>> findActiveBySpecialty(UUID specialtyId, String bearerToken) {
+        String correlationId = MDC.get(CorrelationIdFilter.MDC_KEY);
+        return CompletableFuture.supplyAsync(() -> fetchActiveBySpecialty(specialtyId, bearerToken, correlationId),
+                executor);
+    }
+
     private Optional<SpecialistSummary> fetch(UUID specialistId, String bearerToken, String correlationId) {
-        RestClient.RequestHeadersSpec<?> request = restClient.get().uri(SPECIALIST_PATH, specialistId)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearerToken);
-        if (correlationId != null) {
-            request = request.header(CorrelationIdFilter.HEADER, correlationId);
+        return request(restClient.get().uri(SPECIALIST_PATH, specialistId), bearerToken, correlationId)
+                .exchange((req, response) -> {
+                    int status = response.getStatusCode().value();
+                    if (status == 404) {
+                        return Optional.<SpecialistSummary>empty();
+                    }
+                    rejectFailure(response.getStatusCode().isError(), status);
+                    return Optional.of(response.bodyTo(MedpSpecialist.class).toSummary());
+                });
+    }
+
+    private List<SpecialistSummary> fetchActiveBySpecialty(UUID specialtyId, String bearerToken,
+                                                           String correlationId) {
+        return request(restClient.get().uri(uri -> uri.path(SPECIALISTS_PATH)
+                        .queryParam("specialtyId", specialtyId).queryParam("status", "ACTIVE").build()),
+                bearerToken, correlationId)
+                .exchange((req, response) -> {
+                    rejectFailure(response.getStatusCode().isError(), response.getStatusCode().value());
+                    List<MedpSpecialist> body = response.bodyTo(new ParameterizedTypeReference<>() { });
+                    return body == null ? List.<SpecialistSummary>of()
+                            : body.stream().map(MedpSpecialist::toSummary).filter(SpecialistSummary::active).toList();
+                });
+    }
+
+    private static RestClient.RequestHeadersSpec<?> request(RestClient.RequestHeadersSpec<?> spec,
+                                                           String bearerToken, String correlationId) {
+        RestClient.RequestHeadersSpec<?> request = spec.header(HttpHeaders.AUTHORIZATION, "Bearer " + bearerToken);
+        return correlationId == null ? request : request.header(CorrelationIdFilter.HEADER, correlationId);
+    }
+
+    private static void rejectFailure(boolean error, int status) {
+        if (status == 401 || status == 403) {
+            throw new SpecialistAccessDeniedException(status);
         }
-        return request.exchange((req, response) -> {
-            int status = response.getStatusCode().value();
-            if (status == 404) {
-                return Optional.<SpecialistSummary>empty();
-            }
-            if (status == 401 || status == 403) {
-                throw new SpecialistAccessDeniedException(status);
-            }
-            if (response.getStatusCode().isError()) {
-                throw new IllegalStateException("MS-Medical-Professionals answered with status " + status);
-            }
-            MedpSpecialist body = response.bodyTo(MedpSpecialist.class);
-            return Optional.of(body.toSummary());
-        });
+        if (error) {
+            throw new IllegalStateException("MS-Medical-Professionals answered with status " + status);
+        }
     }
 
     /** Reached once retries are exhausted, the circuit is open, or a call timed out. */
     @SuppressWarnings("unused")
     private CompletionStage<Optional<SpecialistSummary>> unavailable(UUID specialistId, String bearerToken,
                                                                      Throwable failure) {
+        return CompletableFuture.failedFuture(toDomainFailure(specialistId, failure));
+    }
+
+    @SuppressWarnings("unused")
+    private CompletionStage<List<SpecialistSummary>> unavailableList(UUID specialtyId, String bearerToken,
+                                                                     Throwable failure) {
+        return CompletableFuture.failedFuture(toDomainFailure(specialtyId, failure));
+    }
+
+    private RuntimeException toDomainFailure(UUID subjectId, Throwable failure) {
         Throwable cause = failure;
         while (cause instanceof CompletionException && cause.getCause() != null) {
             cause = cause.getCause();
         }
         if (cause instanceof SpecialistAccessDeniedException denied) {
-            return CompletableFuture.failedFuture(denied);
+            return denied;
         }
-        log.warn("MS-Medical-Professionals is unavailable for specialist {}: {}", specialistId, cause.toString());
-        return CompletableFuture.failedFuture(new SpecialistDirectoryUnavailableException(
-                "MS-Medical-Professionals is unavailable", cause));
+        log.warn("MS-Medical-Professionals is unavailable for {}: {}", subjectId, cause.toString());
+        return new SpecialistDirectoryUnavailableException("MS-Medical-Professionals is unavailable", cause);
     }
 
-    private record MedpSpecialist(UUID id, String status, List<MedpSpecialty> specialties) {
+    private record MedpSpecialist(UUID id, String fullName, String status, List<MedpSpecialty> specialties) {
 
         SpecialistSummary toSummary() {
             Set<UUID> specialtyIds = specialties == null ? Set.of()
                     : specialties.stream().map(MedpSpecialty::id).collect(Collectors.toSet());
-            return new SpecialistSummary(id, "ACTIVE".equals(status), specialtyIds);
+            return new SpecialistSummary(id, fullName, "ACTIVE".equals(status), specialtyIds);
         }
     }
 

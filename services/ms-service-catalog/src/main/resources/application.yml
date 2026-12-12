@@ -21,6 +21,9 @@ spring:
     username: ${SRVC_RABBITMQ_USER}
     password: ${SRVC_RABBITMQ_PASSWORD}
     virtual-host: ${SRVC_RABBITMQ_VHOST:/}
+    listener:
+      simple:
+        default-requeue-rejected: false
   grpc:
     server:
       port: ${SRVC_GRPC_PORT:9093}
@@ -61,6 +64,8 @@ srvc:
     cookie-name: ${SRVC_JWT_COOKIE_NAME:foraf_session}
   messaging:
     exchange: ophthalmology.catalog.events
+    medp-exchange: ${SRVC_MEDP_EXCHANGE:medp.events}
+    medp-events-queue: catalog.medp-events
   cache:
     catalog-ttl: 15m
     compatibility-ttl: 10m

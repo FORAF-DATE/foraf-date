@@ -3,6 +3,9 @@ package org.foraf.srvc.infrastructure.adapter.in.rest;
 import org.foraf.srvc.domain.exception.DuplicateServiceException;
 import org.foraf.srvc.domain.exception.InvalidServiceException;
 import org.foraf.srvc.domain.exception.ServiceNotFoundException;
+import org.foraf.srvc.domain.exception.SpecialistAccessDeniedException;
+import org.foraf.srvc.domain.exception.SpecialistDirectoryUnavailableException;
+import org.foraf.srvc.domain.exception.SpecialistNotFoundException;
 import org.foraf.srvc.domain.exception.SpecialtyNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -36,9 +39,20 @@ public class ApiExceptionHandler {
         return problem(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
-    @ExceptionHandler({ServiceNotFoundException.class, SpecialtyNotFoundException.class})
+    @ExceptionHandler({ServiceNotFoundException.class, SpecialtyNotFoundException.class,
+            SpecialistNotFoundException.class})
     ProblemDetail notFound(RuntimeException ex) {
         return problem(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
+    @ExceptionHandler(SpecialistDirectoryUnavailableException.class)
+    ProblemDetail directoryUnavailable(SpecialistDirectoryUnavailableException ex) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "The specialist directory is unavailable; try again later");
+    }
+
+    @ExceptionHandler(SpecialistAccessDeniedException.class)
+    ProblemDetail directoryDenied(SpecialistAccessDeniedException ex) {
+        return problem(HttpStatus.FORBIDDEN, "The specialist directory rejected the caller");
     }
 
     @ExceptionHandler(DuplicateServiceException.class)
