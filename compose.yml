@@ -188,6 +188,45 @@ services:
       timeout: 5s
       retries: 10
 
+  ms-medical-professionals:
+    profiles: [medp]
+    build:
+      context: .
+      dockerfile: services/ms-medical-professionals/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      ms-medp-db:
+        condition: service_healthy
+      ms-medp-redis:
+        condition: service_healthy
+      ms-medp-rabbitmq:
+        condition: service_healthy
+    environment:
+      MEDP_DB_HOST: ms-medp-db
+      MEDP_DB_PORT: "5432"
+      MEDP_DB_NAME: ${MEDP_DB_NAME}
+      MEDP_DB_USER: ${MEDP_DB_USER}
+      MEDP_DB_PASSWORD: ${MEDP_DB_PASSWORD}
+      MEDP_REDIS_HOST: ms-medp-redis
+      MEDP_REDIS_PORT: "6379"
+      MEDP_REDIS_PASSWORD: ${MEDP_REDIS_PASSWORD:-}
+      MEDP_RABBITMQ_HOST: ms-medp-rabbitmq
+      MEDP_RABBITMQ_PORT: "5672"
+      MEDP_RABBITMQ_USER: ${MEDP_RABBITMQ_USER}
+      MEDP_RABBITMQ_PASSWORD: ${MEDP_RABBITMQ_PASSWORD}
+      MEDP_PORT: "8082"
+      MEDP_JWT_ISSUER: ${AUTH_JWT_ISSUER:-ms-auth}
+      MEDP_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-foraf-date}
+      MEDP_JWT_PUBLIC_KEY_B64: ${MEDP_JWT_PUBLIC_KEY_B64:-${AUTH_JWT_PUBLIC_KEY_B64:-}}
+      MEDP_SERVICE_CATALOG_BASE_URL: ${MEDP_SERVICE_CATALOG_BASE_URL:-http://localhost:8083}
+    ports:
+      - "127.0.0.1:${MEDP_PORT:-8082}:8082"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8082/actuator/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   ms-auth-k6:
     profiles: [load-test]
     image: grafana/k6:0.54.0
@@ -238,6 +277,33 @@ services:
       PATIENTS_LOAD_ERROR_RATE_THRESHOLD: ${PATIENTS_LOAD_ERROR_RATE_THRESHOLD:-0.01}
       PATIENTS_LOAD_RUN_ID: ${PATIENTS_LOAD_RUN_ID:-}
       PATIENTS_LOAD_WEBHOOK_MODE: ${PATIENTS_LOAD_WEBHOOK_MODE:-n8n}
+      TEST_CANDIDATE_SHA: ${TEST_CANDIDATE_SHA:-local}
+    entrypoint: ["/bin/sh", "/scripts/run-k6.sh"]
+
+  ms-medp-k6:
+    profiles: [load-test]
+    image: grafana/k6:0.54.0
+    user: "0:0"
+    depends_on:
+      ms-medical-professionals:
+        condition: service_healthy
+    volumes:
+      - ./tests/load/ms-medical-professionals:/scripts:ro
+      - ./artifacts/load-tests/ms-medical-professionals:/results
+    environment:
+      MEDP_LOAD_BASE_URL: ${MEDP_LOAD_BASE_URL:-http://ms-medical-professionals:8082}
+      MEDP_LOAD_AUTH_BASE_URL: ${MEDP_LOAD_AUTH_BASE_URL:-http://ms-auth:8080}
+      MEDP_LOAD_ADMIN_USERNAME: ${MEDP_LOAD_ADMIN_USERNAME:-admin.test}
+      MEDP_LOAD_ADMIN_PASSWORD: ${MEDP_LOAD_ADMIN_PASSWORD:-}
+      MEDP_LOAD_OPHTHALMOLOGIST_USERNAME: ${MEDP_LOAD_OPHTHALMOLOGIST_USERNAME:-ophthalmologist.test}
+      MEDP_LOAD_OPHTHALMOLOGIST_PASSWORD: ${MEDP_LOAD_OPHTHALMOLOGIST_PASSWORD:-}
+      MEDP_LOAD_SPECIALTY_ID: ${MEDP_LOAD_SPECIALTY_ID:-}
+      MEDP_LOAD_MAX_VUS: ${MEDP_LOAD_MAX_VUS:-5}
+      MEDP_LOAD_RAMP_DURATION: ${MEDP_LOAD_RAMP_DURATION:-5s}
+      MEDP_LOAD_STEADY_DURATION: ${MEDP_LOAD_STEADY_DURATION:-10s}
+      MEDP_LOAD_P95_THRESHOLD_MS: ${MEDP_LOAD_P95_THRESHOLD_MS:-1000}
+      MEDP_LOAD_ERROR_RATE_THRESHOLD: ${MEDP_LOAD_ERROR_RATE_THRESHOLD:-0.01}
+      MEDP_LOAD_RUN_ID: ${MEDP_LOAD_RUN_ID:-}
       TEST_CANDIDATE_SHA: ${TEST_CANDIDATE_SHA:-local}
     entrypoint: ["/bin/sh", "/scripts/run-k6.sh"]
 

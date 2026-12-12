@@ -1,0 +1,171 @@
+package org.foraf.medp.unit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.foraf.medp.application.port.AvailabilityCache;
+import org.foraf.medp.application.port.SpecialistEventPublisher;
+import org.foraf.medp.application.port.SpecialistRepository;
+import org.foraf.medp.application.port.SpecialtyRepository;
+import org.foraf.medp.application.usecase.ChangeSpecialistStatusCommand;
+import org.foraf.medp.application.usecase.RegisterSpecialistCommand;
+import org.foraf.medp.application.usecase.SpecialistCommandHandler;
+import org.foraf.medp.application.usecase.UpdateSpecialistCommand;
+import org.foraf.medp.domain.DuplicateLicenseNumberException;
+import org.foraf.medp.domain.Specialist;
+import org.foraf.medp.domain.SpecialistAlreadyRegisteredException;
+import org.foraf.medp.domain.SpecialistNotFoundException;
+import org.foraf.medp.domain.SpecialistStatus;
+import org.foraf.medp.domain.SpecialistStatusChangedEvent;
+import org.foraf.medp.domain.Specialty;
+import org.foraf.medp.domain.SpecialtyNotFoundException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+class SpecialistCommandHandlerUnitTest {
+
+    private SpecialistRepository specialists;
+    private SpecialtyRepository specialties;
+    private AvailabilityCache cache;
+    private SpecialistEventPublisher events;
+    private SpecialistCommandHandler handler;
+    private Specialty retina;
+
+    @BeforeEach
+    void setUp() {
+        specialists = mock(SpecialistRepository.class);
+        specialties = mock(SpecialtyRepository.class);
+        cache = mock(AvailabilityCache.class);
+        events = mock(SpecialistEventPublisher.class);
+        handler = new SpecialistCommandHandler(specialists, specialties, cache, events);
+        retina = TestData.specialty();
+    }
+
+    private RegisterSpecialistCommand registration(Set<UUID> specialtyIds) {
+        return new RegisterSpecialistCommand(UUID.randomUUID(), "Valeria Mendoza", "msp-1", "v@foraf.org",
+                specialtyIds);
+    }
+
+    @Test
+    void registersAnActiveSpecialistWithItsSpecialties() {
+        when(specialties.findByIds(Set.of(retina.id()))).thenReturn(List.of(retina));
+
+        Specialist created = handler.register(registration(Set.of(retina.id())));
+
+        assertEquals(SpecialistStatus.ACTIVE, created.status());
+        assertEquals("MSP-1", created.professionalLicenseNumber());
+        verify(specialists).create(created);
+    }
+
+    @Test
+    void rejectsASpecialtyThatDoesNotExistWithoutPersisting() {
+        when(specialties.findByIds(any())).thenReturn(List.of());
+
+        assertThrows(SpecialtyNotFoundException.class, () -> handler.register(registration(Set.of(retina.id()))));
+
+        verify(specialists, never()).create(any());
+    }
+
+    @Test
+    void rejectsAnInactiveSpecialty() {
+        Specialty inactive = new Specialty(retina.id(), "Retina", false);
+        when(specialties.findByIds(any())).thenReturn(List.of(inactive));
+
+        assertThrows(SpecialtyNotFoundException.class, () -> handler.register(registration(Set.of(retina.id()))));
+    }
+
+    @Test
+    void propagatesADuplicatedLicenseNumberFromTheRepository() {
+        when(specialties.findByIds(any())).thenReturn(List.of(retina));
+        doThrow(new DuplicateLicenseNumberException("MSP-1")).when(specialists).create(any());
+
+        assertThrows(DuplicateLicenseNumberException.class,
+                () -> handler.register(registration(Set.of(retina.id()))));
+    }
+
+    @Test
+    void propagatesAnAlreadyRegisteredAuthUserFromTheRepository() {
+        when(specialties.findByIds(any())).thenReturn(List.of(retina));
+        doThrow(new SpecialistAlreadyRegisteredException(UUID.randomUUID())).when(specialists).create(any());
+
+        assertThrows(SpecialistAlreadyRegisteredException.class,
+                () -> handler.register(registration(Set.of(retina.id()))));
+    }
+
+    @Test
+    void updatesTheProfileKeepingTheCurrentStatus() {
+        Specialist inactive = TestData.specialist(UUID.randomUUID(), SpecialistStatus.INACTIVE);
+        when(specialists.findById(inactive.id())).thenReturn(Optional.of(inactive));
+        when(specialties.findByIds(any())).thenReturn(List.of(retina));
+
+        Specialist updated = handler.update(new UpdateSpecialistCommand(inactive.id(), "New Name", "msp-2", null,
+                Set.of(retina.id())));
+
+        assertEquals(SpecialistStatus.INACTIVE, updated.status());
+        assertEquals("New Name", updated.fullName());
+        verify(specialists).update(updated);
+        verifyNoInteractions(cache, events);
+    }
+
+    @Test
+    void failsToUpdateAMissingSpecialist() {
+        UUID missing = UUID.randomUUID();
+        when(specialists.findById(missing)).thenReturn(Optional.empty());
+
+        assertThrows(SpecialistNotFoundException.class, () -> handler.update(new UpdateSpecialistCommand(missing,
+                "Name", "msp-2", null, Set.of(retina.id()))));
+    }
+
+    @Test
+    void deactivatingPersistsEvictsTheCacheAndPublishesTheEvent() {
+        Specialist active = TestData.activeSpecialist();
+        when(specialists.findById(active.id())).thenReturn(Optional.of(active));
+
+        Specialist inactive = handler.changeStatus(
+                new ChangeSpecialistStatusCommand(active.id(), SpecialistStatus.INACTIVE));
+
+        assertEquals(SpecialistStatus.INACTIVE, inactive.status());
+        verify(specialists).update(inactive);
+        verify(cache).evictSpecialist(active.id());
+        ArgumentCaptor<SpecialistStatusChangedEvent> event =
+                ArgumentCaptor.forClass(SpecialistStatusChangedEvent.class);
+        verify(events).publishStatusChanged(event.capture());
+        assertEquals(active.id(), event.getValue().specialistId());
+        assertEquals(SpecialistStatus.INACTIVE, event.getValue().status());
+    }
+
+    @Test
+    void repeatingTheCurrentStatusHasNoSideEffects() {
+        Specialist active = TestData.activeSpecialist();
+        when(specialists.findById(active.id())).thenReturn(Optional.of(active));
+
+        assertSame(active, handler.changeStatus(new ChangeSpecialistStatusCommand(active.id(),
+                SpecialistStatus.ACTIVE)));
+
+        verify(specialists, never()).update(any());
+        verifyNoInteractions(cache, events);
+    }
+
+    @Test
+    void failsToChangeTheStatusOfAMissingSpecialist() {
+        UUID missing = UUID.randomUUID();
+        when(specialists.findById(missing)).thenReturn(Optional.empty());
+
+        assertThrows(SpecialistNotFoundException.class, () -> handler.changeStatus(
+                new ChangeSpecialistStatusCommand(missing, SpecialistStatus.INACTIVE)));
+        verifyNoInteractions(cache, events);
+    }
+}
