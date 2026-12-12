@@ -328,7 +328,7 @@ class SpecialistApiIntegrationTest extends AbstractApiIntegrationTest {
     // --- directory queries
 
     @Test
-    void aPatientOnlySeesActiveSpecialistsWhileStaffSeesEveryone() throws Exception {
+    void aPatientOnlySeesActiveSpecialistsWhileAnAdminSeesEveryone() throws Exception {
         UUID specialty = createSpecialty();
         JsonNode active = read(call(HttpMethod.POST, SPECIALISTS, adminToken,
                 specialistBody(UUID.randomUUID(), uniqueLicense(), specialty)).andExpect(status().isCreated()));
@@ -340,7 +340,6 @@ class SpecialistApiIntegrationTest extends AbstractApiIntegrationTest {
 
         assertEquals(2, read(call(HttpMethod.GET, SPECIALISTS + filter, adminToken, null)
                 .andExpect(status().isOk())).size());
-        assertEquals(2, read(call(HttpMethod.GET, SPECIALISTS + filter, ownerToken(UUID.randomUUID()), null)).size());
         JsonNode forPatient = read(call(HttpMethod.GET, SPECIALISTS + filter, patientToken, null));
         assertEquals(1, forPatient.size());
         assertEquals(active.get("id").asText(), forPatient.get(0).get("id").asText());
@@ -353,14 +352,52 @@ class SpecialistApiIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
-    void aPatientCannotSeeAnInactiveSpecialistByIdButStaffCan() throws Exception {
+    void anOphthalmologistCannotListTheDirectoryOrReadAnotherSpecialist() throws Exception {
+        UUID account = UUID.randomUUID();
+        JsonNode own = createSpecialist(account);
+        JsonNode other = createSpecialist(UUID.randomUUID());
+        String token = ownerToken(account);
+
+        call(HttpMethod.GET, SPECIALISTS, token, null).andExpect(status().isForbidden());
+        call(HttpMethod.GET, SPECIALISTS + "/" + other.get("id").asText(), token, null)
+                .andExpect(status().isForbidden());
+        call(HttpMethod.GET, SPECIALISTS + "/" + own.get("id").asText(), token, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.authUserId").value(account.toString()));
+    }
+
+    @Test
+    void anOphthalmologistReadsTheirOwnProfileThroughMeEvenWhenInactive() throws Exception {
+        UUID account = UUID.randomUUID();
+        JsonNode own = createSpecialist(account);
+        createSpecialist(UUID.randomUUID());
+        call(HttpMethod.PATCH, SPECIALISTS + "/" + own.get("id").asText() + "/status", adminToken,
+                "{\"status\":\"INACTIVE\"}").andExpect(status().isOk());
+
+        call(HttpMethod.GET, SPECIALISTS + "/me", ownerToken(account), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(own.get("id").asText()))
+                .andExpect(jsonPath("$.status").value("INACTIVE"))
+                .andExpect(jsonPath("$.specialties").isNotEmpty());
+    }
+
+    @Test
+    void meIsNotFoundWithoutAProfileAndForbiddenToOtherRoles() throws Exception {
+        call(HttpMethod.GET, SPECIALISTS + "/me", ownerToken(UUID.randomUUID()), null)
+                .andExpect(status().isNotFound());
+        call(HttpMethod.GET, SPECIALISTS + "/me", adminToken, null).andExpect(status().isForbidden());
+        call(HttpMethod.GET, SPECIALISTS + "/me", patientToken, null).andExpect(status().isForbidden());
+        call(HttpMethod.GET, SPECIALISTS + "/me", null, null).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void aPatientCannotSeeAnInactiveSpecialistByIdButAnAdminCan() throws Exception {
         JsonNode specialist = createSpecialist(UUID.randomUUID());
         String path = SPECIALISTS + "/" + specialist.get("id").asText();
         call(HttpMethod.PATCH, path + "/status", adminToken, "{\"status\":\"INACTIVE\"}")
                 .andExpect(status().isOk());
 
         call(HttpMethod.GET, path, patientToken, null).andExpect(status().isNotFound());
-        call(HttpMethod.GET, path, ownerToken(UUID.randomUUID()), null).andExpect(status().isOk());
         call(HttpMethod.GET, path, adminToken, null).andExpect(status().isOk());
     }
 
