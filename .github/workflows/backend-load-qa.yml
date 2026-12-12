@@ -363,8 +363,6 @@ jobs:
       SRVC_LOAD_SPECIALTY_ID: ${{ vars.MS_SRVC_K6_SPECIALTY_ID }}
       SRVC_LOAD_ADMIN_USERNAME: ${{ secrets.MS_SRVC_K6_ADMIN_USERNAME }}
       SRVC_LOAD_ADMIN_PASSWORD: ${{ secrets.MS_SRVC_K6_ADMIN_PASSWORD }}
-      SRVC_LOAD_OPHTHALMOLOGIST_USERNAME: ${{ secrets.MS_SRVC_K6_OPHTHALMOLOGIST_USERNAME }}
-      SRVC_LOAD_OPHTHALMOLOGIST_PASSWORD: ${{ secrets.MS_SRVC_K6_OPHTHALMOLOGIST_PASSWORD }}
       SRVC_LOAD_MAX_VUS: ${{ vars.MS_SRVC_K6_MAX_VUS }}
       SRVC_LOAD_RAMP_DURATION: ${{ vars.MS_SRVC_K6_RAMP_DURATION }}
       SRVC_LOAD_STEADY_DURATION: ${{ vars.MS_SRVC_K6_STEADY_DURATION }}
@@ -396,8 +394,6 @@ jobs:
           required_secrets=(
             SRVC_LOAD_ADMIN_USERNAME
             SRVC_LOAD_ADMIN_PASSWORD
-            SRVC_LOAD_OPHTHALMOLOGIST_USERNAME
-            SRVC_LOAD_OPHTHALMOLOGIST_PASSWORD
           )
           for name in "${required_secrets[@]}"; do
             if [ -z "${!name}" ]; then
@@ -420,8 +416,6 @@ jobs:
             --env SRVC_LOAD_SPECIALTY_ID \
             --env SRVC_LOAD_ADMIN_USERNAME \
             --env SRVC_LOAD_ADMIN_PASSWORD \
-            --env SRVC_LOAD_OPHTHALMOLOGIST_USERNAME \
-            --env SRVC_LOAD_OPHTHALMOLOGIST_PASSWORD \
             --env SRVC_LOAD_MAX_VUS \
             --env SRVC_LOAD_RAMP_DURATION \
             --env SRVC_LOAD_STEADY_DURATION \

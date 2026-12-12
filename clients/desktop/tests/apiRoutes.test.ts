@@ -21,6 +21,11 @@ describe('Llamadas permitidas al proceso principal (SRVC-FE-01)', () => {
     ['POST', 'specialists'],
     ['PUT', `specialists/${ID}`],
     ['PATCH', `specialists/${ID}/status`],
+    ['GET', `specialists/${ID}/schedules`],
+    ['PUT', `specialists/${ID}/schedules`],
+    ['GET', `specialists/${ID}/blocks`],
+    ['POST', `specialists/${ID}/blocks`],
+    ['DELETE', `specialists/${ID}/blocks/${ID}`],
   ])('permite %s %s de especialistas', (method, path) => {
     expect(isAllowedApiRequest({ service: 'medp', method, path })).toBe(true)
   })
@@ -31,7 +36,11 @@ describe('Llamadas permitidas al proceso principal (SRVC-FE-01)', () => {
     ['PUT', 'specialists'],
     ['POST', `specialists/${ID}`],
     ['PATCH', 'specialists/me'],
-    ['GET', `specialists/${ID}/schedules`],
+    ['POST', `specialists/${ID}/schedules`],
+    ['DELETE', `specialists/${ID}/blocks`],
+    ['PATCH', `specialists/${ID}/blocks/${ID}`],
+    ['GET', `specialists/${ID}/blocks/${ID}`],
+    ['GET', `specialists/${ID}/blocks?status=ACTIVE`],
     ['GET', 'specialists/availability-stream'],
     ['GET', 'specialists?status=ACTIVE'],
     ['GET', 'services'],

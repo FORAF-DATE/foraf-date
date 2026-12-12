@@ -1,0 +1,160 @@
+import { useEffect, useState } from 'react'
+import { useApiError } from '../../hooks/useApiError'
+import { getWeeklySchedule, replaceWeeklySchedule } from '../../services/scheduleApi'
+import type { WeeklySchedule } from '../../types/schedule'
+import {
+  DAYS,
+  DEFAULT_RANGE,
+  describeDay,
+  slotsFromWeek,
+  validateWeek,
+  weekFromSlots,
+  type DayRanges,
+} from './scheduleForm'
+
+type LoadState =
+  | { status: 'loading' }
+  | { status: 'ready'; schedule: WeeklySchedule }
+  | { status: 'error'; message: string }
+
+/** The weekly attention hours of a specialist: shown read-only, edited on demand and saved as a whole. */
+export default function WeeklyScheduleSection({ specialistId }: { specialistId: string }) {
+  const describeError = useApiError()
+  const [load, setLoad] = useState<LoadState>({ status: 'loading' })
+  const [attempt, setAttempt] = useState(0)
+  const [editing, setEditing] = useState(false)
+  const [week, setWeek] = useState<DayRanges>(() => weekFromSlots([]))
+  const [dayErrors, setDayErrors] = useState<Record<number, string>>({})
+  const [formError, setFormError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    setLoad({ status: 'loading' })
+    getWeeklySchedule(specialistId)
+      .then((schedule) => { if (active) setLoad({ status: 'ready', schedule }) })
+      .catch((error: unknown) => { if (active) setLoad({ status: 'error', message: describeError(error).message }) })
+    return () => { active = false }
+  }, [specialistId, attempt, describeError])
+
+  const saved = load.status === 'ready' ? weekFromSlots(load.schedule.schedules) : weekFromSlots([])
+
+  function startEditing() {
+    setWeek(saved)
+    setDayErrors({})
+    setFormError(null)
+    setNotice(null)
+    setEditing(true)
+  }
+
+  function updateRange(day: number, index: number, field: 'start' | 'end', value: string) {
+    setWeek((current) => ({
+      ...current,
+      [day]: current[day].map((range, position) => (position === index ? { ...range, [field]: value } : range)),
+    }))
+    setDayErrors((current) => ({ ...current, [day]: '' }))
+  }
+
+  function addRange(day: number) {
+    setWeek((current) => ({ ...current, [day]: [...current[day], { ...DEFAULT_RANGE }] }))
+  }
+
+  function removeRange(day: number, index: number) {
+    setWeek((current) => ({ ...current, [day]: current[day].filter((_, position) => position !== index) }))
+    setDayErrors((current) => ({ ...current, [day]: '' }))
+  }
+
+  async function handleSave() {
+    const invalid = validateWeek(week)
+    setFormError(null)
+    setDayErrors(invalid)
+    if (Object.keys(invalid).length > 0) return
+    setSaving(true)
+    try {
+      const schedule = await replaceWeeklySchedule(specialistId, slotsFromWeek(week))
+      setLoad({ status: 'ready', schedule })
+      setEditing(false)
+      setNotice('Horario guardado correctamente.')
+    } catch (error) {
+      setFormError(describeError(error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <section className="profile-section" aria-labelledby="schedule-title">
+      <div className="page-header">
+        <div>
+          <h2 id="schedule-title">Horario semanal</h2>
+          <p className="subtitle">Los días y las horas en los que atiendes. Puedes agregar varios tramos por día.</p>
+        </div>
+        {load.status === 'ready' && !editing && (
+          <button type="button" className="btn btn-primary" onClick={startEditing}>Editar horario</button>
+        )}
+      </div>
+
+      {load.status === 'loading' && <p role="status" className="field-hint">Cargando…</p>}
+
+      {load.status === 'error' && (
+        <div className="form-error" role="alert">
+          <div>{load.message}</div>
+          <div className="error-retry-action">
+            <button type="button" className="btn-retry-inline" onClick={() => setAttempt(attempt + 1)}>Reintentar</button>
+          </div>
+        </div>
+      )}
+
+      {load.status === 'ready' && notice && <p className="notice-success" role="status">{notice}</p>}
+
+      {load.status === 'ready' && !editing && (
+        <>
+          {load.schedule.schedules.length === 0 && <p className="field-hint">Aún no has definido tu horario.</p>}
+          <dl className="schedule-summary">
+            {DAYS.map(({ day, label }) => (
+              <div key={day}>
+                <dt>{label}</dt>
+                <dd>{describeDay(saved[day])}</dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
+
+      {load.status === 'ready' && editing && (
+        <form onSubmit={(event) => { event.preventDefault(); void handleSave() }} noValidate>
+          {formError && <p className="form-error" role="alert">{formError}</p>}
+          <div className="schedule-editor">
+            {DAYS.map(({ day, label }) => (
+              <fieldset key={day} className="schedule-day">
+                <legend>{label}</legend>
+                {week[day].length === 0 && <p className="field-hint">Sin atención</p>}
+                {week[day].map((range, index) => (
+                  <div key={index} className="schedule-range">
+                    <label className="visually-hidden" htmlFor={`start-${day}-${index}`}>{label}: hora de inicio {index + 1}</label>
+                    <input id={`start-${day}-${index}`} type="time" value={range.start}
+                      onChange={(event) => updateRange(day, index, 'start', event.target.value)} />
+                    <span aria-hidden="true">a</span>
+                    <label className="visually-hidden" htmlFor={`end-${day}-${index}`}>{label}: hora de fin {index + 1}</label>
+                    <input id={`end-${day}-${index}`} type="time" value={range.end}
+                      onChange={(event) => updateRange(day, index, 'end', event.target.value)} />
+                    <button type="button" className="btn btn-small" onClick={() => removeRange(day, index)}
+                      aria-label={`Quitar tramo ${index + 1} de ${label}`}>Quitar</button>
+                  </div>
+                ))}
+                {dayErrors[day] && <p className="field-error" role="alert">{label}: {dayErrors[day]}</p>}
+                <button type="button" className="btn btn-small" onClick={() => addRange(day)}
+                  aria-label={`Agregar tramo a ${label}`}>Agregar tramo</button>
+              </fieldset>
+            ))}
+          </div>
+          <div className="form-actions">
+            <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Guardando...' : 'Guardar horario'}</button>
+            <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => setEditing(false)}>Cancelar</button>
+          </div>
+        </form>
+      )}
+    </section>
+  )
+}

@@ -91,8 +91,8 @@ export default function (data) {
     check(update, { 'service updated': () => updateOk });
 
     // The first read after the eviction goes to MS-MedicalProfessionals (cold); the second is served from Redis (hot).
-    compatibilityRead(service, data.ophthalmologistToken, coldDuration, coldFailures, 'compatible specialists (cold)');
-    compatibilityRead(service, data.ophthalmologistToken, hotDuration, hotFailures, 'compatible specialists (hot)');
+    compatibilityRead(service, data.adminToken, coldDuration, coldFailures, 'compatible specialists (cold)');
+    compatibilityRead(service, data.adminToken, hotDuration, hotFailures, 'compatible specialists (hot)');
 
     sleep(1);
 }

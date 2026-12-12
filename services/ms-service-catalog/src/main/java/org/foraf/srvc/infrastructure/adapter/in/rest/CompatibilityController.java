@@ -11,7 +11,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Service and specialist compatibility reads. Role access is enforced per URL in {@code SecurityConfig}
- * (ADMIN, OPHTHALMOLOGIST, PATIENT); the caller's token is relayed to MS-Medical-Professionals.
+ * (ADMIN, PATIENT: an ophthalmologist only sees their own profile); the caller's token is relayed to
+ * MS-Medical-Professionals.
  */
 @RestController
 @RequestMapping("/api/v1")

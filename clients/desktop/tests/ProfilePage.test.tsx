@@ -35,6 +35,8 @@ function defaultApi(role = 'OPHTHALMOLOGIST') {
     { id: RETINA, code: 'RET', name: 'Retina', description: null, active: true },
     { id: GLAUCOMA, code: 'GLA', name: 'Glaucoma', description: null, active: true },
   ]))
+  on('GET', `/specialists/${OWN_ID}/schedules`, apiResponse(200, { specialistId: OWN_ID, schedules: [] }))
+  on('GET', `/specialists/${OWN_ID}/blocks`, apiResponse(200, []))
 }
 
 function specialistCalls(method?: string) {
@@ -88,7 +90,8 @@ describe('Perfil del oftalmólogo en Electron Desktop (MEDP-FE-01)', () => {
     expect(screen.queryByLabelText('Nombre completo')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Guardar cambios' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Editar perfil' })).toBeInTheDocument()
-    expect(specialistCalls().map((call) => call.url.split('/api/v1')[1])).toEqual(['/medical-professionals/specialists/me'])
+    expect(specialistCalls().filter((call) => call.url.endsWith('/specialists'))).toHaveLength(0)
+    expect(specialistCalls().some((call) => call.url.endsWith('/specialists/me'))).toBe(true)
   })
 
   it('registra el perfil la primera vez, cuando el servidor responde 404', async () => {
