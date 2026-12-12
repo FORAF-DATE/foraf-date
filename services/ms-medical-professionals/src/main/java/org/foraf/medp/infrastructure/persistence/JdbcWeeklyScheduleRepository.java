@@ -1,5 +1,8 @@
 package org.foraf.medp.infrastructure.persistence;
 
+import java.time.LocalTime;
+import java.util.List;
+import java.util.UUID;
 import org.foraf.medp.application.port.WeeklyScheduleRepository;
 import org.foraf.medp.domain.SpecialistNotFoundException;
 import org.foraf.medp.domain.WeeklySchedule;
@@ -16,6 +19,24 @@ public class JdbcWeeklyScheduleRepository implements WeeklyScheduleRepository {
 
     public JdbcWeeklyScheduleRepository(JdbcClient jdbc) {
         this.jdbc = jdbc;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public WeeklySchedule findBySpecialist(UUID specialistId) {
+        List<WeeklyScheduleSlot> slots = jdbc.sql("""
+                        SELECT id, specialist_id, day_of_week, start_time, end_time
+                        FROM weekly_schedules WHERE specialist_id = :id
+                        """)
+                .param("id", specialistId)
+                .query((rs, rowNum) -> new WeeklyScheduleSlot(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("specialist_id", UUID.class),
+                        rs.getInt("day_of_week"),
+                        rs.getObject("start_time", LocalTime.class),
+                        rs.getObject("end_time", LocalTime.class)))
+                .list();
+        return new WeeklySchedule(specialistId, slots);
     }
 
     @Override
