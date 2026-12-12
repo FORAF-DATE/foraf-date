@@ -91,6 +91,22 @@ public class JdbcScheduleBlockRepository implements ScheduleBlockRepository {
 
     @Override
     @Transactional(readOnly = true)
+    public List<ScheduleBlock> findBySpecialist(UUID specialistId, BlockStatus status) {
+        return jdbc.sql("""
+                        SELECT id, specialist_id, block_type, start_at, end_at, reason, status, created_by,
+                               released_at, created_at, updated_at
+                        FROM schedule_blocks
+                        WHERE specialist_id = :specialistId AND (CAST(:status AS VARCHAR) IS NULL OR status = :status)
+                        ORDER BY start_at, created_at
+                        """)
+                .param("specialistId", specialistId)
+                .param("status", status == null ? null : status.name())
+                .query(JdbcScheduleBlockRepository::mapRow)
+                .list();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<ScheduleBlock> findActiveOverlapping(UUID specialistId, Instant from, Instant to) {
         return jdbc.sql("""
                         SELECT id, specialist_id, block_type, start_at, end_at, reason, status, created_by,
