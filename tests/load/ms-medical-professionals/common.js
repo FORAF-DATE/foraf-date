@@ -1,0 +1,150 @@
+import http from 'k6/http';
+
+export const config = {
+    baseUrl: (__ENV.MEDP_LOAD_BASE_URL || '').replace(/\/+$/, ''),
+    authBaseUrl: (__ENV.MEDP_LOAD_AUTH_BASE_URL || '').replace(/\/+$/, ''),
+    adminUsername: __ENV.MEDP_LOAD_ADMIN_USERNAME || '',
+    adminPassword: __ENV.MEDP_LOAD_ADMIN_PASSWORD || '',
+    ophthalmologistUsername: __ENV.MEDP_LOAD_OPHTHALMOLOGIST_USERNAME || '',
+    ophthalmologistPassword: __ENV.MEDP_LOAD_OPHTHALMOLOGIST_PASSWORD || '',
+    specialtyId: __ENV.MEDP_LOAD_SPECIALTY_ID || '',
+    runId: __ENV.MEDP_LOAD_RUN_ID || `${Date.now()}${Math.floor(Math.random() * 1000)}`,
+    maxVus: positiveInteger('MEDP_LOAD_MAX_VUS', 5),
+    rampDuration: __ENV.MEDP_LOAD_RAMP_DURATION || '5s',
+    steadyDuration: __ENV.MEDP_LOAD_STEADY_DURATION || '10s',
+    p95ThresholdMs: positiveNumber('MEDP_LOAD_P95_THRESHOLD_MS', 1000),
+    errorRateThreshold: rateThreshold(),
+};
+
+const DIRECTORY = '/api/v1/medical-professionals/specialists';
+
+function positiveInteger(name, fallback) {
+    const raw = __ENV[name];
+    if (!raw) {
+        return fallback;
+    }
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < 1) {
+        throw new Error(`${name} must be a positive integer`);
+    }
+    return value;
+}
+
+function positiveNumber(name, fallback) {
+    const raw = __ENV[name];
+    if (!raw) {
+        return fallback;
+    }
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value <= 0) {
+        throw new Error(`${name} must be greater than zero`);
+    }
+    return value;
+}
+
+function rateThreshold() {
+    const raw = __ENV.MEDP_LOAD_ERROR_RATE_THRESHOLD;
+    const value = raw ? Number(raw) : 0.01;
+    if (!Number.isFinite(value) || value < 0 || value > 1) {
+        throw new Error('MEDP_LOAD_ERROR_RATE_THRESHOLD must be between 0 and 1');
+    }
+    return value;
+}
+
+function validateConfiguration() {
+    if (!config.baseUrl || !config.authBaseUrl) {
+        throw new Error('MEDP_LOAD_BASE_URL and MEDP_LOAD_AUTH_BASE_URL are required');
+    }
+    if (!config.adminUsername || !config.adminPassword
+        || !config.ophthalmologistUsername || !config.ophthalmologistPassword) {
+        throw new Error('MEDP_LOAD_ADMIN_* and MEDP_LOAD_OPHTHALMOLOGIST_* credentials are required');
+    }
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(config.specialtyId)) {
+        throw new Error('MEDP_LOAD_SPECIALTY_ID must be the UUID of an existing specialty');
+    }
+}
+
+export function authorized(token) {
+    return {
+        headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+        },
+        timeout: '30s',
+    };
+}
+
+export function responseJson(response) {
+    try {
+        return response.json();
+    } catch (error) {
+        return null;
+    }
+}
+
+export function specialistsUrl(suffix = '') {
+    return `${config.baseUrl}${DIRECTORY}${suffix}`;
+}
+
+function staffLogin(username, password) {
+    const login = http.post(
+        `${config.authBaseUrl}/api/auth/staff/login`,
+        JSON.stringify({ username, password }),
+        { headers: { 'Content-Type': 'application/json', 'X-Session-Request': '1' }, timeout: '30s' },
+    );
+    const token = login.status === 200 ? login.cookies.foraf_session?.[0]?.value : null;
+    if (!token) {
+        throw new Error(`Staff login for ${username} failed with HTTP ${login.status}`);
+    }
+    return token;
+}
+
+function randomUuid() {
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+        const digit = Math.floor(Math.random() * 16);
+        return (char === 'x' ? digit : (digit & 0x3) | 0x8).toString(16);
+    });
+}
+
+/**
+ * Signs in the seeded staff accounts through MS-Auth and registers one isolated specialist per virtual user.
+ * Specialists use unique license numbers derived from the run id so repeated runs never collide.
+ */
+export function prepareSpecialists(count) {
+    validateConfiguration();
+    const adminToken = staffLogin(config.adminUsername, config.adminPassword);
+    const ophthalmologistToken = staffLogin(config.ophthalmologistUsername, config.ophthalmologistPassword);
+    const runSuffix = config.runId.replace(/[^A-Za-z0-9]/g, '').slice(-12).toUpperCase();
+
+    const specialists = [];
+    for (let index = 1; index <= count; index += 1) {
+        const response = http.post(
+            specialistsUrl(),
+            JSON.stringify({
+                authUserId: randomUuid(),
+                fullName: `K6 Load Specialist ${index}`,
+                professionalLicenseNumber: `K6-${runSuffix}-${String(index).padStart(3, '0')}`,
+                specialtyIds: [config.specialtyId],
+            }),
+            authorized(adminToken),
+        );
+        const created = response.status === 201 ? responseJson(response) : null;
+        if (!created || !created.id) {
+            throw new Error(`Specialist setup failed with HTTP ${response.status}`);
+        }
+        specialists.push({ id: created.id });
+    }
+    return { adminToken, ophthalmologistToken, specialists, runId: config.runId };
+}
+
+/** Deactivates the specialists created by the run so they stay out of the patient-visible directory. */
+export function deactivateSpecialists(data) {
+    for (const specialist of data.specialists) {
+        http.patch(
+            specialistsUrl(`/${specialist.id}/status`),
+            JSON.stringify({ status: 'INACTIVE' }),
+            authorized(data.adminToken),
+        );
+    }
+}

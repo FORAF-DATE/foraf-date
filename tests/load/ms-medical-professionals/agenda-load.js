@@ -1,0 +1,144 @@
+import { check, sleep } from 'k6';
+import http from 'k6/http';
+import { Rate, Trend } from 'k6/metrics';
+import {
+    authorized,
+    config,
+    deactivateSpecialists,
+    prepareSpecialists,
+    responseJson,
+    specialistsUrl,
+} from './common.js';
+
+const directoryDuration = new Trend('medp_directory_duration', true);
+const scheduleDuration = new Trend('medp_schedule_replace_duration', true);
+const blockCreateDuration = new Trend('medp_block_create_duration', true);
+const blockReleaseDuration = new Trend('medp_block_release_duration', true);
+const directoryFailures = new Rate('medp_directory_failures');
+const scheduleFailures = new Rate('medp_schedule_replace_failures');
+const blockCreateFailures = new Rate('medp_block_create_failures');
+const blockReleaseFailures = new Rate('medp_block_release_failures');
+
+const WEEKLY_SCHEDULE = JSON.stringify({
+    schedules: [
+        { dayOfWeek: 1, startTime: '08:00', endTime: '13:00' },
+        { dayOfWeek: 1, startTime: '14:00', endTime: '17:00' },
+        { dayOfWeek: 3, startTime: '09:00', endTime: '12:00' },
+    ],
+});
+
+const BLOCKS_START = Date.UTC(2035, 0, 1);
+const HOUR_MS = 3600 * 1000;
+
+export const options = {
+    scenarios: {
+        specialist_agenda: {
+            executor: 'ramping-vus',
+            startVUs: 0,
+            stages: [
+                { duration: config.rampDuration, target: config.maxVus },
+                { duration: config.steadyDuration, target: config.maxVus },
+                { duration: '5s', target: 0 },
+            ],
+        },
+    },
+    thresholds: {
+        medp_directory_duration: [`p(95)<${config.p95ThresholdMs}`],
+        medp_schedule_replace_duration: [`p(95)<${config.p95ThresholdMs}`],
+        medp_block_create_duration: [`p(95)<${config.p95ThresholdMs}`],
+        medp_block_release_duration: [`p(95)<${config.p95ThresholdMs}`],
+        medp_directory_failures: [`rate<=${config.errorRateThreshold}`],
+        medp_schedule_replace_failures: [`rate<=${config.errorRateThreshold}`],
+        medp_block_create_failures: [`rate<=${config.errorRateThreshold}`],
+        medp_block_release_failures: [`rate<=${config.errorRateThreshold}`],
+    },
+};
+
+export function setup() {
+    return prepareSpecialists(config.maxVus);
+}
+
+export default function (data) {
+    const specialist = data.specialists[__VU - 1];
+    if (!specialist) {
+        throw new Error('No prepared specialist for this virtual user');
+    }
+
+    // Directory read as an ophthalmologist, filtered by the load specialty.
+    const list = http.get(
+        specialistsUrl(`?specialtyId=${config.specialtyId}&status=ACTIVE`),
+        authorized(data.ophthalmologistToken),
+    );
+    const listBody = responseJson(list);
+    const listOk = list.status === 200 && Array.isArray(listBody);
+    directoryDuration.add(list.timings.duration);
+    directoryFailures.add(!listOk);
+    check(list, { 'directory listed': () => listOk });
+
+    // Weekly schedule replacement.
+    const schedule = http.put(
+        specialistsUrl(`/${specialist.id}/schedules`),
+        WEEKLY_SCHEDULE,
+        authorized(data.adminToken),
+    );
+    const scheduleBody = responseJson(schedule);
+    const scheduleOk = schedule.status === 200 && scheduleBody && scheduleBody.schedules.length === 3;
+    scheduleDuration.add(schedule.timings.duration);
+    scheduleFailures.add(!scheduleOk);
+    check(schedule, { 'weekly schedule replaced': () => scheduleOk });
+
+    // Block creation in a window unique to this specialist and iteration, followed by its release.
+    const startAt = new Date(BLOCKS_START + __ITER * 2 * HOUR_MS).toISOString();
+    const endAt = new Date(BLOCKS_START + (__ITER * 2 + 1) * HOUR_MS).toISOString();
+    const created = http.post(
+        specialistsUrl(`/${specialist.id}/blocks`),
+        JSON.stringify({ startAt, endAt, blockType: 'OTHER', reason: 'k6 load test' }),
+        authorized(data.adminToken),
+    );
+    const createdBody = responseJson(created);
+    const createdOk = created.status === 201 && createdBody && createdBody.status === 'ACTIVE';
+    blockCreateDuration.add(created.timings.duration);
+    blockCreateFailures.add(!createdOk);
+    check(created, { 'block created': () => createdOk });
+
+    if (createdOk) {
+        const released = http.del(
+            specialistsUrl(`/${specialist.id}/blocks/${createdBody.id}`),
+            null,
+            authorized(data.adminToken),
+        );
+        const releasedBody = responseJson(released);
+        const releasedOk = released.status === 200 && releasedBody && releasedBody.status === 'RELEASED';
+        blockReleaseDuration.add(released.timings.duration);
+        blockReleaseFailures.add(!releasedOk);
+        check(released, { 'block released': () => releasedOk });
+    }
+
+    sleep(1);
+}
+
+export function teardown(data) {
+    deactivateSpecialists(data);
+}
+
+export function handleSummary(data) {
+    const summary = {
+        candidateSha: __ENV.TEST_CANDIDATE_SHA || 'local',
+        runId: config.runId,
+        virtualUsers: config.maxVus,
+        metrics: {
+            directoryDuration: data.metrics.medp_directory_duration.values,
+            directoryFailures: data.metrics.medp_directory_failures.values,
+            scheduleReplaceDuration: data.metrics.medp_schedule_replace_duration.values,
+            scheduleReplaceFailures: data.metrics.medp_schedule_replace_failures.values,
+            blockCreateDuration: data.metrics.medp_block_create_duration.values,
+            blockCreateFailures: data.metrics.medp_block_create_failures.values,
+            blockReleaseDuration: data.metrics.medp_block_release_duration.values,
+            blockReleaseFailures: data.metrics.medp_block_release_failures.values,
+        },
+    };
+    return {
+        '/results/summary.json': JSON.stringify(summary, null, 2),
+        stdout: `MS-MedicalProfessionals k6 load result\n${JSON.stringify(summary, null, 2)}\n`,
+    };
+}
