@@ -29,6 +29,7 @@ public record OphthalmicService(
     public static final int CODE_MAX_LENGTH = 40;
     public static final int NAME_MAX_LENGTH = 150;
     public static final int ACTOR_MAX_LENGTH = 100;
+    public static final BigDecimal PRICE_MAX = new BigDecimal("99999999.99");
 
     public OphthalmicService {
         Objects.requireNonNull(id, "id");
@@ -49,6 +50,9 @@ public record OphthalmicService(
         price = price.setScale(2, RoundingMode.HALF_UP);
         if (price.signum() < 0) {
             throw new InvalidServiceException("Price must not be negative");
+        }
+        if (price.compareTo(PRICE_MAX) > 0) {
+            throw new InvalidServiceException("Price must not exceed " + PRICE_MAX.toPlainString());
         }
         createdBy = requireText(createdBy, "Creator is required", ACTOR_MAX_LENGTH, "Creator");
     }

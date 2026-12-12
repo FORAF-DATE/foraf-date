@@ -263,6 +263,8 @@ cd services/ms-service-catalog
 java -jar target/ms-service-catalog-1.0.0-SNAPSHOT.jar
 ```
 
+The catalog API lives under `/api/v1`: `GET /services`, `GET /services/{id}` and `GET /specialties` are public, while `POST /services`, `PUT /services/{id}` and `PATCH /services/{id}/status` (`{"active": true|false}`) require `ADMIN`. Only `ADMIN` sees inactive services and specialties; everyone else receives `404` for an inactive service by id. Errors are RFC 7807 responses: `400` (invalid input), `401`/`403` (security), `404` (unknown service or specialty), and `409` (duplicate `code` or `name`). After a change commits, the service evicts the Redis keys `catalog:services:active:all` and `catalog:service:{id}` and publishes `catalog.service.created`, `catalog.service.updated`, or `catalog.service.status-changed` on `ophthalmology.catalog.events`; each message carries the full service state, and a Redis or RabbitMQ outage is logged without failing the request.
+
 Flyway applies the migration on startup. The service listens on `SRVC_PORT` (default `8083`). `http://localhost:8083/actuator/health` reports health with `liveness` and `readiness` probes, and `http://localhost:8083/actuator/prometheus` exposes the Micrometer metrics. The readiness probe includes the `db`, `redis`, and `rabbit` components. The gRPC server listens on `SRVC_GRPC_PORT` (default `9093`); gRPC calls need a valid MS-Auth JWT with the `INTERNAL_SERVICE` role in `authorization: Bearer` metadata (`UNAUTHENTICATED` without valid credentials, `PERMISSION_DENIED` without that role). `ValidateServiceAndSpecialist` answers `UNIMPLEMENTED` until `SRVC-DEV-03-01`.
 
 ## MS-Patients
