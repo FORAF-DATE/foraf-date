@@ -16,7 +16,7 @@ JUnit 5 and Mockito tests for the domain and application layers: specialist stat
 
 ## Functional API tests
 
-`@SpringBootTest` with MockMvc. They cover specialists, weekly schedules, and schedule blocks: status codes and JSON bodies (`200`, `201`, `400`, `401`, `403`, `404`, `409`), RBAC and agenda ownership, duplicate licenses, overlapping blocks (including concurrent requests), cache eviction, and the RabbitMQ events. Slot queries are added once `MEDP-DEV-04` exists.
+`@SpringBootTest` with MockMvc. They cover specialists, weekly schedules, and schedule blocks: status codes and JSON bodies (`200`, `201`, `400`, `401`, `403`, `404`, `409`), RBAC and agenda ownership, duplicate licenses, overlapping blocks (including concurrent requests), cache eviction, and the RabbitMQ events.
 
 ## k6 load tests
 

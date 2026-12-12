@@ -54,6 +54,7 @@ public class SpecialistCommandHandler {
         Set<UUID> previousSpecialtyIds = specialtyIds(current);
         Set<UUID> currentSpecialtyIds = specialtyIds(updated);
         if (!previousSpecialtyIds.equals(currentSpecialtyIds)) {
+            availabilityCache.evictSpecialist(updated.id());
             eventPublisher.publishSpecialtiesChanged(new SpecialistSpecialtiesChangedEvent(updated.id(),
                     currentSpecialtyIds, updated.updatedAt()));
         }

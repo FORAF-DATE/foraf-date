@@ -4,10 +4,12 @@ import org.foraf.medp.domain.AgendaAccessDeniedException;
 import org.foraf.medp.domain.DuplicateLicenseNumberException;
 import org.foraf.medp.domain.InvalidBlockException;
 import org.foraf.medp.domain.InvalidScheduleException;
+import org.foraf.medp.domain.InvalidSlotQueryException;
 import org.foraf.medp.domain.InvalidSpecialistException;
 import org.foraf.medp.domain.OverlappingBlockException;
 import org.foraf.medp.domain.OverlappingScheduleException;
 import org.foraf.medp.domain.ScheduleBlockNotFoundException;
+import org.foraf.medp.domain.ServiceCatalogUnavailableException;
 import org.foraf.medp.domain.SpecialistAlreadyRegisteredException;
 import org.foraf.medp.domain.SpecialistNotFoundException;
 import org.foraf.medp.domain.SpecialtyNotFoundException;
@@ -15,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -33,12 +36,14 @@ public class ApiExceptionHandler {
         return problem(HttpStatus.BAD_REQUEST, detail);
     }
 
-    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
+    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
+            MissingServletRequestParameterException.class})
     ProblemDetail unreadable(Exception ex) {
         return problem(HttpStatus.BAD_REQUEST, "Request is malformed or contains an invalid value");
     }
 
-    @ExceptionHandler({InvalidSpecialistException.class, InvalidScheduleException.class, InvalidBlockException.class})
+    @ExceptionHandler({InvalidSpecialistException.class, InvalidScheduleException.class, InvalidBlockException.class,
+            InvalidSlotQueryException.class})
     ProblemDetail invalidDomainInput(RuntimeException ex) {
         return problem(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
@@ -53,6 +58,11 @@ public class ApiExceptionHandler {
             OverlappingScheduleException.class, OverlappingBlockException.class})
     ProblemDetail conflict(RuntimeException ex) {
         return problem(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+    @ExceptionHandler(ServiceCatalogUnavailableException.class)
+    ProblemDetail catalogUnavailable(ServiceCatalogUnavailableException ex) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
     }
 
     @ExceptionHandler(AgendaAccessDeniedException.class)
