@@ -28,6 +28,7 @@ export default defineConfig(({ mode }) => {
       proxy: Object.fromEntries([
         ['/api/v1/services', 'http://localhost:8083'],
         ['/api/v1/specialties', 'http://localhost:8083'],
+        ['/api/v1/catalog', 'http://localhost:8083'],
         ['/api', 'http://localhost:8080'],
       ].map(([path, target]) => [path, {
         target,

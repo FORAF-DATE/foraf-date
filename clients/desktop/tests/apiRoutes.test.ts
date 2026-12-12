@@ -6,8 +6,8 @@ const ID = '3f6c2a10-7b1e-4c55-9d2a-0a1b2c3d4e02'
 describe('Llamadas permitidas al proceso principal (SRVC-FE-01)', () => {
   it.each([
     ['GET', 'services'],
-    ['POST', 'services'],
-    ['PUT', `services/${ID}`],
+    ['GET', 'catalog/price'],
+    ['PUT', 'catalog/price'],
     ['PATCH', `services/${ID}/status`],
     ['GET', `services/${ID}/specialists`],
     ['GET', 'specialties'],
@@ -18,9 +18,15 @@ describe('Llamadas permitidas al proceso principal (SRVC-FE-01)', () => {
   it.each([
     ['DELETE', `services/${ID}`],
     ['PUT', 'services'],
+    ['POST', 'services'],
     ['POST', `services/${ID}`],
     ['GET', `services/${ID}/status`],
     ['PATCH', `services/${ID}`],
+    ['PUT', `services/${ID}`],
+    ['POST', 'catalog/price'],
+    ['DELETE', 'catalog/price'],
+    ['GET', 'catalog/price/history'],
+    ['GET', 'catalog'],
     ['GET', 'services/no-es-un-uuid/specialists'],
     ['GET', `services/${ID}/specialists/extra`],
     ['GET', '../auth/staff/me'],

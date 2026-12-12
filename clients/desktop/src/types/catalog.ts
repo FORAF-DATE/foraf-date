@@ -14,6 +14,7 @@ export interface CatalogService {
   name: string
   description: string | null
   durationMinutes: number
+  /** The standard price of every service; it is never edited per service. */
   price: number
   requiresPreparation: boolean
   active: boolean
@@ -27,14 +28,9 @@ export interface CompatibleSpecialist {
   specialtyIds: string[]
 }
 
-/** The editable fields of a service, as sent to create or replace it. */
-export interface ServiceInput {
-  specialtyId: string
-  compatibleSpecialtyIds: string[]
-  code: string
-  name: string
-  description: string | null
-  durationMinutes: number
+/** The single price every service shows, with who changed it last and when. */
+export interface StandardPrice {
   price: number
-  requiresPreparation: boolean
+  updatedBy: string
+  updatedAt: string
 }
