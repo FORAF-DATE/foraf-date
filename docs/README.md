@@ -50,3 +50,19 @@ By default the run ramps to 5 virtual users for 5 seconds and holds for 10 secon
 
 - `Backend LT` starts MS-Auth (seeded with CI-only passwords), MS-Patients, and MS-MedicalProfessionals from the candidate images, creates the specialty, and runs the three k6 suites.
 - `Backend LT on QA` has the `MS-MedicalProfessionals load on QA` job (also selectable with `test_mode: medp`). It uses the GitHub `QA` environment variables `MS_MEDP_BASE_URL`, `MS_AUTH_BASE_URL`, `MS_MEDP_K6_SPECIALTY_ID`, `MS_MEDP_K6_MAX_VUS`, `MS_MEDP_K6_RAMP_DURATION`, `MS_MEDP_K6_STEADY_DURATION`, `MS_MEDP_K6_P95_THRESHOLD_MS`, and `MS_MEDP_K6_ERROR_RATE_THRESHOLD`, and the secrets `MS_MEDP_K6_ADMIN_USERNAME`, `MS_MEDP_K6_ADMIN_PASSWORD`, `MS_MEDP_K6_OPHTHALMOLOGIST_USERNAME`, and `MS_MEDP_K6_OPHTHALMOLOGIST_PASSWORD`. It fails when a threshold is exceeded and uploads a report named after the candidate commit SHA.
+
+---
+
+# MS-Service-Catalog tests
+
+How to run the test layers of `services/ms-service-catalog` locally and where they run in CI. The functional and load layers are added by `SRVC-TES-02` and `SRVC-TES-03`.
+
+| Layer | Jira | Location | Local command | CI workflow |
+| --- | --- | --- | --- | --- |
+| Unit | `SRVC-TES-01` | `src/test/java/org/foraf/srvc/unit` (`*UnitTest`) | `./mvnw -Dtest='*UnitTest' test` | `Backend UT` (`backend-unit.yml`) |
+
+Run the Maven command from `services/ms-service-catalog`. Unit tests need no infrastructure.
+
+## Unit tests
+
+JUnit 5 and Mockito tests for the domain and application layers: service validation (non-negative price, positive duration, code and name limits, compatible specialty normalization), the audit and compatibility policies (every rejection reason and its evaluation order), the command and query handlers (unique code and name, active specialty checks, no-op updates, audit entries, change events, inactive service filtering), the cache-aside compatibility lists with their fallback when MS-Medical-Professionals fails, and the gRPC validation service mapping of results and failures to responses and statuses. They start no HTTP or gRPC server, Spring context, or external service.
