@@ -53,6 +53,9 @@ medp:
     exchange: medp.events
   service-catalog:
     base-url: ${MEDP_SERVICE_CATALOG_BASE_URL}
+    connect-timeout: 1s
+    read-timeout: 1500ms
+    fallback-ttl: 10m
 
 resilience4j:
   timelimiter:
