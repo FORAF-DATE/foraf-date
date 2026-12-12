@@ -24,8 +24,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Specialist directory API. Role access is enforced per URL in {@code SecurityConfig} (mutations ADMIN-only);
- * patients only see ACTIVE specialists.
+ * Specialist directory API. Role access is enforced per URL in {@code SecurityConfig}: registering and editing a
+ * profile is open to ADMIN and OPHTHALMOLOGIST (an ophthalmologist only for their own profile, checked in the
+ * command handler), status changes are ADMIN-only; patients only see ACTIVE specialists.
  */
 @RestController
 @RequestMapping("/api/v1/medical-professionals/specialists")
@@ -40,9 +41,10 @@ public class SpecialistController {
     }
 
     @PostMapping
-    public ResponseEntity<SpecialistResponse> create(@Valid @RequestBody CreateSpecialistRequest request) {
+    public ResponseEntity<SpecialistResponse> create(@Valid @RequestBody CreateSpecialistRequest request,
+                                                     Authentication authentication) {
         SpecialistResponse created = SpecialistResponse.from(commands.register(new RegisterSpecialistCommand(
-                request.authUserId(), request.fullName(), request.professionalLicenseNumber(),
+                CallerResolver.from(authentication), request.authUserId(), request.fullName(), request.professionalLicenseNumber(),
                 request.contactEmail(), request.specialtyIds())));
         return ResponseEntity.created(URI.create("/api/v1/medical-professionals/specialists/" + created.id()))
                 .body(created);
@@ -50,8 +52,10 @@ public class SpecialistController {
 
     @PutMapping("/{specialistId}")
     public SpecialistResponse update(@PathVariable UUID specialistId,
-                                     @Valid @RequestBody UpdateSpecialistRequest request) {
-        return SpecialistResponse.from(commands.update(new UpdateSpecialistCommand(specialistId,
+                                     @Valid @RequestBody UpdateSpecialistRequest request,
+                                     Authentication authentication) {
+        return SpecialistResponse.from(commands.update(new UpdateSpecialistCommand(
+                CallerResolver.from(authentication), specialistId,
                 request.fullName(), request.professionalLicenseNumber(), request.contactEmail(),
                 request.specialtyIds())));
     }

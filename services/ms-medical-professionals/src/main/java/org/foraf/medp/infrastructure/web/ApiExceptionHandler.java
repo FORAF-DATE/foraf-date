@@ -1,6 +1,7 @@
 package org.foraf.medp.infrastructure.web;
 
 import org.foraf.medp.domain.AgendaAccessDeniedException;
+import org.foraf.medp.domain.ProfileAccessDeniedException;
 import org.foraf.medp.domain.DuplicateLicenseNumberException;
 import org.foraf.medp.domain.InvalidBlockException;
 import org.foraf.medp.domain.InvalidScheduleException;
@@ -65,8 +66,8 @@ public class ApiExceptionHandler {
         return problem(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
     }
 
-    @ExceptionHandler(AgendaAccessDeniedException.class)
-    ProblemDetail forbidden(AgendaAccessDeniedException ex) {
+    @ExceptionHandler({AgendaAccessDeniedException.class, ProfileAccessDeniedException.class})
+    ProblemDetail forbidden(RuntimeException ex) {
         return problem(HttpStatus.FORBIDDEN, ex.getMessage());
     }
 

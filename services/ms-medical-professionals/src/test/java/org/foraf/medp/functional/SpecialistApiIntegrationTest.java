@@ -114,13 +114,115 @@ class SpecialistApiIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
-    void onlyAdminsCanRegisterEvenWithAnInvalidBody() throws Exception {
+    void aPatientCannotRegisterEvenWithAnInvalidBody() throws Exception {
         String valid = specialistBody(UUID.randomUUID(), uniqueLicense(), createSpecialty());
-        String ophthalmologist = TestJwtKeys.token(UUID.randomUUID(), "OPHTHALMOLOGIST");
 
         call(HttpMethod.POST, SPECIALISTS, patientToken, valid).andExpect(status().isForbidden());
-        call(HttpMethod.POST, SPECIALISTS, ophthalmologist, valid).andExpect(status().isForbidden());
-        call(HttpMethod.POST, SPECIALISTS, ophthalmologist, "{}").andExpect(status().isForbidden());
+        call(HttpMethod.POST, SPECIALISTS, patientToken, "{}").andExpect(status().isForbidden());
+    }
+
+    // --- an ophthalmologist registers and edits only their own profile
+
+    private static String ownProfileBody(String license, UUID specialty) {
+        return """
+                {"fullName":"Diego Leon","professionalLicenseNumber":"%s","contactEmail":"dleon@foraf.org",
+                 "specialtyIds":["%s"]}
+                """.formatted(license, specialty);
+    }
+
+    @Test
+    void anOphthalmologistRegistersTheirOwnProfileBoundToTheirAccount() throws Exception {
+        UUID account = UUID.randomUUID();
+        String token = ownerToken(account);
+
+        JsonNode created = read(call(HttpMethod.POST, SPECIALISTS, token,
+                ownProfileBody(uniqueLicense(), createSpecialty()))
+                .andExpect(status().isCreated())
+                .andExpect(header().exists("Location")));
+
+        assertEquals(account.toString(), created.get("authUserId").asText());
+        assertEquals("ACTIVE", created.get("status").asText());
+        call(HttpMethod.GET, SPECIALISTS + "/" + created.get("id").asText(), token, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fullName").value("Diego Leon"));
+    }
+
+    @Test
+    void anOphthalmologistMaySendTheirOwnAccountIdButNotAnotherOne() throws Exception {
+        UUID account = UUID.randomUUID();
+        UUID specialty = createSpecialty();
+        String foreignLicense = uniqueLicense();
+
+        call(HttpMethod.POST, SPECIALISTS, ownerToken(UUID.randomUUID()),
+                specialistBody(UUID.randomUUID(), foreignLicense, specialty)).andExpect(status().isForbidden());
+        assertEquals(0, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM specialists WHERE professional_license_number = ?", Integer.class,
+                foreignLicense));
+
+        JsonNode created = read(call(HttpMethod.POST, SPECIALISTS, ownerToken(account),
+                specialistBody(account, uniqueLicense(), specialty)).andExpect(status().isCreated()));
+        assertEquals(account.toString(), created.get("authUserId").asText());
+    }
+
+    @Test
+    void anOphthalmologistCannotHaveASecondProfileOrAnExistingLicense() throws Exception {
+        UUID account = UUID.randomUUID();
+        UUID specialty = createSpecialty();
+        String license = uniqueLicense();
+        call(HttpMethod.POST, SPECIALISTS, ownerToken(account), ownProfileBody(license, specialty))
+                .andExpect(status().isCreated());
+
+        call(HttpMethod.POST, SPECIALISTS, ownerToken(account), ownProfileBody(uniqueLicense(), specialty))
+                .andExpect(status().isConflict());
+        call(HttpMethod.POST, SPECIALISTS, ownerToken(UUID.randomUUID()), ownProfileBody(license, specialty))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void anOphthalmologistRegistrationIsValidatedAndNeedsAnExistingSpecialty() throws Exception {
+        String token = ownerToken(UUID.randomUUID());
+
+        call(HttpMethod.POST, SPECIALISTS, token, "{}").andExpect(status().isBadRequest());
+        call(HttpMethod.POST, SPECIALISTS, token, ownProfileBody(uniqueLicense(), UUID.randomUUID()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void anAdministratorMustNameTheAccountWhenRegistering() throws Exception {
+        call(HttpMethod.POST, SPECIALISTS, adminToken, ownProfileBody(uniqueLicense(), createSpecialty()))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void anOphthalmologistEditsTheirOwnProfileButNotAnotherOne() throws Exception {
+        UUID account = UUID.randomUUID();
+        UUID specialty = createSpecialty();
+        JsonNode own = createSpecialist(account);
+        JsonNode other = createSpecialist(UUID.randomUUID());
+        String body = ownProfileBody(uniqueLicense(), specialty);
+
+        call(HttpMethod.PUT, SPECIALISTS + "/" + own.get("id").asText(), ownerToken(account), body)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fullName").value("Diego Leon"))
+                .andExpect(jsonPath("$.authUserId").value(account.toString()));
+
+        call(HttpMethod.PUT, SPECIALISTS + "/" + other.get("id").asText(), ownerToken(account), body)
+                .andExpect(status().isForbidden());
+        call(HttpMethod.GET, SPECIALISTS + "/" + other.get("id").asText(), adminToken, null)
+                .andExpect(jsonPath("$.fullName").value("Valeria Mendoza"));
+        call(HttpMethod.PUT, SPECIALISTS + "/" + UUID.randomUUID(), ownerToken(account), body)
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void anOphthalmologistCannotChangeTheStatusOfAnySpecialistNotEvenTheirOwn() throws Exception {
+        UUID account = UUID.randomUUID();
+        JsonNode own = createSpecialist(account);
+
+        call(HttpMethod.PATCH, SPECIALISTS + "/" + own.get("id").asText() + "/status", ownerToken(account),
+                "{\"status\":\"INACTIVE\"}").andExpect(status().isForbidden());
+        call(HttpMethod.GET, SPECIALISTS + "/" + own.get("id").asText(), adminToken, null)
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
     }
 
     // --- update
