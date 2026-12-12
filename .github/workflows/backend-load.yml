@@ -25,6 +25,7 @@ jobs:
       MEDP_LOAD_ADMIN_PASSWORD: ci-only-load-password
       MEDP_LOAD_OPHTHALMOLOGIST_PASSWORD: ci-only-load-password
       MEDP_LOAD_SPECIALTY_ID: 00000000-0000-4000-8000-00000000e1a1
+      MEDP_LOAD_CATALOG_BASE_URL: http://ms-service-catalog:8083
       SRVC_LOAD_ADMIN_PASSWORD: ci-only-load-password
       SRVC_LOAD_OPHTHALMOLOGIST_PASSWORD: ci-only-load-password
     steps:
