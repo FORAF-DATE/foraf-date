@@ -44,6 +44,6 @@ public class StaffSignInService {
             throw new ApiException(ErrorCode.ACCOUNT_TYPE_FORBIDDEN, null);
         }
         String token = sessionService.issue(user).token();
-        return new StaffSignInResponse(token, user.getDisplayName(), user.getUsername(), user.getRole());
+        return new StaffSignInResponse(token, user.getId(), user.getDisplayName(), user.getUsername(), user.getRole());
     }
 }
