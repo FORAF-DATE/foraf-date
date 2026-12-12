@@ -28,7 +28,8 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableMethodSecurity
 public class SecurityConfig {
 
-    private static final String SPECIALISTS_PATH = "/api/v1/medical-professionals/specialists/**";
+    private static final String SPECIALISTS_BASE = "/api/v1/medical-professionals/specialists";
+    private static final String SPECIALISTS_PATH = SPECIALISTS_BASE + "/**";
     private static final Set<String> ROLES = Set.of("ADMIN", "OPHTHALMOLOGIST", "PATIENT");
 
     @Bean
@@ -44,6 +45,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.GET, SPECIALISTS_PATH)
                                 .hasAnyRole("ADMIN", "OPHTHALMOLOGIST", "PATIENT")
+                        .requestMatchers(HttpMethod.PUT, SPECIALISTS_BASE + "/*/schedules")
+                                .hasAnyRole("ADMIN", "OPHTHALMOLOGIST")
+                        .requestMatchers(HttpMethod.POST, SPECIALISTS_BASE + "/*/blocks")
+                                .hasAnyRole("ADMIN", "OPHTHALMOLOGIST")
+                        .requestMatchers(HttpMethod.DELETE, SPECIALISTS_BASE + "/*/blocks/*")
+                                .hasAnyRole("ADMIN", "OPHTHALMOLOGIST")
                         .requestMatchers(SPECIALISTS_PATH).hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(handling -> handling

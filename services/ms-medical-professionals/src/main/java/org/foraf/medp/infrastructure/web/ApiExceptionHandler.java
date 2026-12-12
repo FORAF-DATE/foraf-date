@@ -1,7 +1,13 @@
 package org.foraf.medp.infrastructure.web;
 
+import org.foraf.medp.domain.AgendaAccessDeniedException;
 import org.foraf.medp.domain.DuplicateLicenseNumberException;
+import org.foraf.medp.domain.InvalidBlockException;
+import org.foraf.medp.domain.InvalidScheduleException;
 import org.foraf.medp.domain.InvalidSpecialistException;
+import org.foraf.medp.domain.OverlappingBlockException;
+import org.foraf.medp.domain.OverlappingScheduleException;
+import org.foraf.medp.domain.ScheduleBlockNotFoundException;
 import org.foraf.medp.domain.SpecialistAlreadyRegisteredException;
 import org.foraf.medp.domain.SpecialistNotFoundException;
 import org.foraf.medp.domain.SpecialtyNotFoundException;
@@ -32,19 +38,26 @@ public class ApiExceptionHandler {
         return problem(HttpStatus.BAD_REQUEST, "Request is malformed or contains an invalid value");
     }
 
-    @ExceptionHandler(InvalidSpecialistException.class)
-    ProblemDetail invalidSpecialist(InvalidSpecialistException ex) {
+    @ExceptionHandler({InvalidSpecialistException.class, InvalidScheduleException.class, InvalidBlockException.class})
+    ProblemDetail invalidDomainInput(RuntimeException ex) {
         return problem(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
-    @ExceptionHandler({SpecialistNotFoundException.class, SpecialtyNotFoundException.class})
+    @ExceptionHandler({SpecialistNotFoundException.class, SpecialtyNotFoundException.class,
+            ScheduleBlockNotFoundException.class})
     ProblemDetail notFound(RuntimeException ex) {
         return problem(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
-    @ExceptionHandler({DuplicateLicenseNumberException.class, SpecialistAlreadyRegisteredException.class})
+    @ExceptionHandler({DuplicateLicenseNumberException.class, SpecialistAlreadyRegisteredException.class,
+            OverlappingScheduleException.class, OverlappingBlockException.class})
     ProblemDetail conflict(RuntimeException ex) {
         return problem(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+    @ExceptionHandler(AgendaAccessDeniedException.class)
+    ProblemDetail forbidden(AgendaAccessDeniedException ex) {
+        return problem(HttpStatus.FORBIDDEN, ex.getMessage());
     }
 
     private static ProblemDetail problem(HttpStatus status, String detail) {
