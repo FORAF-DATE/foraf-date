@@ -8,6 +8,8 @@ import org.foraf.srvc.domain.exception.SpecialtyNotFoundException;
 import org.foraf.srvc.domain.model.AuditAction;
 import org.foraf.srvc.domain.model.OphthalmicService;
 import org.foraf.srvc.domain.model.ServiceAuditEntry;
+import org.foraf.srvc.domain.model.ServiceChangeEvent;
+import org.foraf.srvc.domain.model.ServiceChangeType;
 import org.foraf.srvc.domain.model.Specialty;
 import org.foraf.srvc.domain.policy.ServiceAuditPolicy;
 import org.foraf.srvc.domain.port.in.ChangeServiceStatusCommand;
@@ -17,12 +19,14 @@ import org.foraf.srvc.domain.port.in.UpdateServiceCommand;
 import org.foraf.srvc.domain.port.out.ServiceAuditRepository;
 import org.foraf.srvc.domain.port.out.ServiceRepository;
 import org.foraf.srvc.domain.port.out.SpecialtyRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Command side: creates, updates and changes the status of services. Each change and its audit entries are
  * written in one transaction, so a rejected change leaves neither the service nor the audit log altered.
+ * The change event is published in-process and handled after commit by {@link ServiceChangeDispatcher}.
  */
 @Service
 public class ServiceCommandHandler implements ServiceCommandUseCase {
@@ -30,12 +34,14 @@ public class ServiceCommandHandler implements ServiceCommandUseCase {
     private final ServiceRepository services;
     private final SpecialtyRepository specialties;
     private final ServiceAuditRepository audit;
+    private final ApplicationEventPublisher events;
 
     public ServiceCommandHandler(ServiceRepository services, SpecialtyRepository specialties,
-                                 ServiceAuditRepository audit) {
+                                 ServiceAuditRepository audit, ApplicationEventPublisher events) {
         this.services = services;
         this.specialties = specialties;
         this.audit = audit;
+        this.events = events;
     }
 
     @Override
@@ -49,6 +55,7 @@ public class ServiceCommandHandler implements ServiceCommandUseCase {
         requireUnique(service);
         services.create(service);
         audit.record(ServiceAuditEntry.of(AuditAction.CREATED, null, service, command.actor(), now));
+        events.publishEvent(ServiceChangeEvent.of(ServiceChangeType.CREATED, service, now));
         return service;
     }
 
@@ -71,6 +78,7 @@ public class ServiceCommandHandler implements ServiceCommandUseCase {
         services.update(updated);
         actions.forEach(action ->
                 audit.record(ServiceAuditEntry.of(action, current, updated, command.actor(), now)));
+        events.publishEvent(ServiceChangeEvent.of(ServiceChangeType.UPDATED, updated, now));
         return updated;
     }
 
@@ -87,6 +95,7 @@ public class ServiceCommandHandler implements ServiceCommandUseCase {
         services.update(updated);
         audit.record(ServiceAuditEntry.of(ServiceAuditPolicy.actionForStatus(command.active()), current,
                 updated, command.actor(), now));
+        events.publishEvent(ServiceChangeEvent.of(ServiceChangeType.STATUS_CHANGED, updated, now));
         return updated;
     }
 
