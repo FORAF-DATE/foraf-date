@@ -771,6 +771,19 @@ The client reads environment configuration through `VITE_API_BASE_URL`.
 - Default: `http://localhost:8080/api/auth` (or `/api/auth` under dev server proxy).
 - By environment: set `VITE_API_BASE_URL` in root `.env` or in `clients/desktop` to point to any institutional MS-Auth deployment (e.g. `http://localhost:8080/api/auth` or `https://api.forafdate.org/api/auth`).
 - Relative paths are automatically resolved to `http://localhost:8080/api/auth` when packaged under the Electron `file://` protocol.
+- `VITE_CATALOG_API_BASE_URL` points to MS-Service-Catalog (default `http://localhost:8083/api/v1`). The build writes it to `dist/catalog-api.json`; under the Vite dev server `/api/v1/services` and `/api/v1/specialties` are proxied to port `8083`.
+
+### Signed-in shell and API access
+
+Every signed-in page (`/panel`, `/catalogo`) renders inside `AppShell`: a full-width layout with a sidebar whose entries depend on the role (`src/utils/navigation.ts`), a top bar with the account and `Cerrar sesión`, and the page content. `StaffLayout` loads the session once (`GET /api/auth/staff/me`) and shares it with the pages through `useStaffSession()`; without a session it redirects to `/iniciar-sesion`.
+
+Calls to other microservices go through the Electron main process, like the staff sign-in, so the session cookie never reaches the renderer. `electron/apiRoutes.ts` lists the only calls the renderer may make (`catalog`: `GET`/`POST /services`, `PUT /services/{id}`, `PATCH /services/{id}/status`, `GET /services/{id}/specialists`, `GET /specialties`); the main process also checks the sender, requires HTTPS outside `localhost`, and times out after 15 seconds. In the browser (Vite dev server) the same client falls back to `fetch` with the cookie. `src/services/apiClient.ts` turns the `ProblemDetail` error bodies of the services into `ApiProblemError`, and `src/utils/apiErrors.ts` maps `400`, `401`, `403`, `404`, `409`, `503`, and connection failures to Spanish messages (a `401` sends the user back to sign in). To expose another microservice, add it to `ApiService`, its allow-list, and its base URL in `main.ts` and `vite.config.ts`.
+
+### Catalog administration (`/catalogo`, `ADMINISTRATOR` only)
+
+Other roles see `No tienes acceso a esta sección.` and the page makes no API calls. The page lists active and inactive services (search by code or name ignoring accents, specialty and status filters, loading, empty, and error states with `Reintentar`), creates and edits services in a dialog (code up to 40 characters, name up to 150, duration in whole minutes, price up to `99999999.99` with 2 decimals, primary and compatible specialties, preparation flag; the rules mirror MS-Service-Catalog and duplicate codes or names from a `409` are shown next to the field), activates or deactivates after a confirmation, and shows a detail panel with the compatible specialists (`GET /api/v1/services/{id}/specialists`, which answers `503` when the specialist directory is down). Every successful change replaces the row locally, so the list never shows stale data.
+
+Run `npm run typecheck --workspace foraf-date-desktop` and `npm run test:unit --workspace foraf-date-desktop` to verify; the tests mock `fetch` and the Electron bridge, so no service has to run.
 
 ### Staff authentication flow & role-based home screens
 

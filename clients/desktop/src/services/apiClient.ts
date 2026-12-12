@@ -1,0 +1,84 @@
+import type { ApiRequest } from '../../electron/apiRoutes'
+import { ApiConnectionError } from './staffApi'
+
+/** A call to a microservice; `path` is relative to the API base, for example `services/{id}/status`. */
+export type ApiCall = ApiRequest
+
+type NativeApiResponse = { status: number; body: string }
+
+declare global {
+  interface Window {
+    staffApi?: { request: (call: ApiCall) => Promise<NativeApiResponse> }
+  }
+}
+
+/** An error response of a microservice (RFC 7807 `ProblemDetail`). */
+export class ApiProblemError extends Error {
+  readonly status: number
+  readonly detail: string | undefined
+
+  constructor(status: number, detail?: string) {
+    super(detail ?? `HTTP ${status}`)
+    this.name = 'ApiProblemError'
+    this.status = status
+    this.detail = detail
+  }
+}
+
+const configuredCatalogBaseUrl = import.meta.env.VITE_CATALOG_API_BASE_URL
+
+/** Base URL used when the renderer runs without the Electron bridge (browser development). */
+export function getCatalogBaseUrl(): string {
+  if (typeof configuredCatalogBaseUrl === 'string' && configuredCatalogBaseUrl.trim().length > 0) {
+    return configuredCatalogBaseUrl.trim().replace(/\/+$/, '')
+  }
+  if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
+    return 'http://localhost:8083/api/v1'
+  }
+  return '/api/v1'
+}
+
+async function send(call: ApiCall): Promise<Response> {
+  try {
+    if (window.staffApi) {
+      const result = await window.staffApi.request(call)
+      return new Response(result.status === 204 ? null : result.body, { status: result.status })
+    }
+    const hasBody = call.body !== undefined && call.method !== 'GET'
+    return await fetch(`${getCatalogBaseUrl()}/${call.path}`, {
+      method: call.method,
+      credentials: 'include',
+      headers: {
+        Accept: 'application/json',
+        ...(call.method === 'GET' ? {} : { 'X-Session-Request': '1' }),
+        ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
+      },
+      ...(hasBody ? { body: JSON.stringify(call.body) } : {}),
+    })
+  } catch {
+    throw new ApiConnectionError()
+  }
+}
+
+async function readProblem(response: Response): Promise<ApiProblemError> {
+  try {
+    const data: unknown = await response.json()
+    if (data !== null && typeof data === 'object' && 'detail' in data && typeof data.detail === 'string') {
+      return new ApiProblemError(response.status, data.detail)
+    }
+  } catch {
+    // The body is not JSON: only the status is known.
+  }
+  return new ApiProblemError(response.status)
+}
+
+/** Calls a microservice through the signed-in staff session and returns the parsed JSON body. */
+export async function apiRequest<T>(call: ApiCall): Promise<T> {
+  const response = await send(call)
+  if (!response.ok) throw await readProblem(response)
+  try {
+    return (await response.json()) as T
+  } catch {
+    throw new ApiProblemError(response.status)
+  }
+}

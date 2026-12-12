@@ -7,20 +7,33 @@ export default defineConfig(({ mode }) => {
   const origin = configured?.startsWith('https://') || configured?.startsWith('http://')
     ? configured
     : `http://localhost:8080${configured?.startsWith('/') ? configured : '/api/auth'}`
+  const catalogConfigured = loadEnv(mode, '../..', 'VITE_').VITE_CATALOG_API_BASE_URL
+  const catalogOrigin = catalogConfigured?.startsWith('https://') || catalogConfigured?.startsWith('http://')
+    ? catalogConfigured
+    : 'http://localhost:8083/api/v1'
   return {
     plugins: [react(), {
       name: 'desktop-auth-config',
       generateBundle() {
         this.emitFile({ type: 'asset', fileName: 'auth-api.json', source: JSON.stringify(origin) })
+        this.emitFile({ type: 'asset', fileName: 'catalog-api.json', source: JSON.stringify(catalogOrigin) })
       },
     }],
     base: './',
     envDir: '../..',
     server: {
       port: 5174,
-      proxy: {
-        '/api': 'http://localhost:8080',
-      },
+      // The services only allow the origins of the Web client; the proxy drops the browser Origin so the
+      // dev server behaves like the Electron main process, which never sends one.
+      proxy: Object.fromEntries([
+        ['/api/v1/services', 'http://localhost:8083'],
+        ['/api/v1/specialties', 'http://localhost:8083'],
+        ['/api', 'http://localhost:8080'],
+      ].map(([path, target]) => [path, {
+        target,
+        configure: (proxy: { on: (event: 'proxyReq', handler: (request: { removeHeader: (name: string) => void }) => void) => void }) =>
+          proxy.on('proxyReq', (request) => request.removeHeader('origin')),
+      }])),
     },
     test: {
       environment: 'jsdom',
