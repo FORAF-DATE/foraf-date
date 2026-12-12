@@ -16,6 +16,43 @@ describe('Llamadas permitidas al proceso principal (SRVC-FE-01)', () => {
   })
 
   it.each([
+    ['GET', 'specialists'],
+    ['GET', 'specialists/me'],
+    ['POST', 'specialists'],
+    ['PUT', `specialists/${ID}`],
+    ['PATCH', `specialists/${ID}/status`],
+    ['GET', `specialists/${ID}/schedules`],
+    ['PUT', `specialists/${ID}/schedules`],
+    ['GET', `specialists/${ID}/blocks`],
+    ['POST', `specialists/${ID}/blocks`],
+    ['DELETE', `specialists/${ID}/blocks/${ID}`],
+  ])('permite %s %s de especialistas', (method, path) => {
+    expect(isAllowedApiRequest({ service: 'medp', method, path })).toBe(true)
+  })
+
+  it.each([
+    ['DELETE', `specialists/${ID}`],
+    ['GET', `specialists/${ID}`],
+    ['PUT', 'specialists'],
+    ['POST', `specialists/${ID}`],
+    ['PATCH', 'specialists/me'],
+    ['POST', `specialists/${ID}/schedules`],
+    ['DELETE', `specialists/${ID}/blocks`],
+    ['PATCH', `specialists/${ID}/blocks/${ID}`],
+    ['GET', `specialists/${ID}/blocks/${ID}`],
+    ['GET', `specialists/${ID}/blocks?status=ACTIVE`],
+    ['GET', 'specialists/availability-stream'],
+    ['GET', 'specialists?status=ACTIVE'],
+    ['GET', 'services'],
+  ])('rechaza %s %s de especialistas', (method, path) => {
+    expect(isAllowedApiRequest({ service: 'medp', method, path })).toBe(false)
+  })
+
+  it('no mezcla las rutas de un servicio con las del otro', () => {
+    expect(isAllowedApiRequest({ service: 'catalog', method: 'GET', path: 'specialists' })).toBe(false)
+  })
+
+  it.each([
     ['DELETE', `services/${ID}`],
     ['PUT', 'services'],
     ['POST', 'services'],
@@ -38,7 +75,7 @@ describe('Llamadas permitidas al proceso principal (SRVC-FE-01)', () => {
   })
 
   it('rechaza servicios desconocidos y peticiones mal formadas', () => {
-    expect(isAllowedApiRequest({ service: 'medp', method: 'GET', path: 'specialists' })).toBe(false)
+    expect(isAllowedApiRequest({ service: 'schedules', method: 'GET', path: 'specialists' })).toBe(false)
     expect(isAllowedApiRequest({ service: 'constructor', method: 'GET', path: 'services' })).toBe(false)
     expect(isAllowedApiRequest({ service: 'catalog', method: 'GET' })).toBe(false)
     expect(isAllowedApiRequest({ service: 'catalog', path: 'services' })).toBe(false)

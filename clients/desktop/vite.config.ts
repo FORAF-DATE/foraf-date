@@ -11,12 +11,17 @@ export default defineConfig(({ mode }) => {
   const catalogOrigin = catalogConfigured?.startsWith('https://') || catalogConfigured?.startsWith('http://')
     ? catalogConfigured
     : 'http://localhost:8083/api/v1'
+  const medpConfigured = loadEnv(mode, '../..', 'VITE_').VITE_MEDP_API_BASE_URL
+  const medpOrigin = medpConfigured?.startsWith('https://') || medpConfigured?.startsWith('http://')
+    ? medpConfigured
+    : 'http://localhost:8082/api/v1/medical-professionals'
   return {
     plugins: [react(), {
       name: 'desktop-auth-config',
       generateBundle() {
         this.emitFile({ type: 'asset', fileName: 'auth-api.json', source: JSON.stringify(origin) })
         this.emitFile({ type: 'asset', fileName: 'catalog-api.json', source: JSON.stringify(catalogOrigin) })
+        this.emitFile({ type: 'asset', fileName: 'medp-api.json', source: JSON.stringify(medpOrigin) })
       },
     }],
     base: './',
@@ -26,6 +31,7 @@ export default defineConfig(({ mode }) => {
       // The services only allow the origins of the Web client; the proxy drops the browser Origin so the
       // dev server behaves like the Electron main process, which never sends one.
       proxy: Object.fromEntries([
+        ['/api/v1/medical-professionals', 'http://localhost:8082'],
         ['/api/v1/services', 'http://localhost:8083'],
         ['/api/v1/specialties', 'http://localhost:8083'],
         ['/api/v1/catalog', 'http://localhost:8083'],

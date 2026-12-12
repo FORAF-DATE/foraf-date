@@ -8,8 +8,6 @@ export const config = {
     authBaseUrl: (__ENV.SRVC_LOAD_AUTH_BASE_URL || '').replace(/\/+$/, ''),
     adminUsername: __ENV.SRVC_LOAD_ADMIN_USERNAME || '',
     adminPassword: __ENV.SRVC_LOAD_ADMIN_PASSWORD || '',
-    ophthalmologistUsername: __ENV.SRVC_LOAD_OPHTHALMOLOGIST_USERNAME || '',
-    ophthalmologistPassword: __ENV.SRVC_LOAD_OPHTHALMOLOGIST_PASSWORD || '',
     specialtyId: __ENV.SRVC_LOAD_SPECIALTY_ID || SEEDED_RETINA_SPECIALTY_ID,
     runId: __ENV.SRVC_LOAD_RUN_ID || `${Date.now()}${Math.floor(Math.random() * 1000)}`,
     maxVus: positiveInteger('SRVC_LOAD_MAX_VUS', 5),
@@ -56,9 +54,8 @@ function validateConfiguration() {
     if (!config.baseUrl || !config.authBaseUrl) {
         throw new Error('SRVC_LOAD_BASE_URL and SRVC_LOAD_AUTH_BASE_URL are required');
     }
-    if (!config.adminUsername || !config.adminPassword
-        || !config.ophthalmologistUsername || !config.ophthalmologistPassword) {
-        throw new Error('SRVC_LOAD_ADMIN_* and SRVC_LOAD_OPHTHALMOLOGIST_* credentials are required');
+    if (!config.adminUsername || !config.adminPassword) {
+        throw new Error('SRVC_LOAD_ADMIN_* credentials are required');
     }
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(config.specialtyId)) {
         throw new Error('SRVC_LOAD_SPECIALTY_ID must be the UUID of an existing, active specialty');
@@ -117,7 +114,6 @@ export function serviceBody(code, name, durationMinutes = 30) {
 export function prepareServices(count) {
     validateConfiguration();
     const adminToken = staffLogin(config.adminUsername, config.adminPassword);
-    const ophthalmologistToken = staffLogin(config.ophthalmologistUsername, config.ophthalmologistPassword);
     const runSuffix = config.runId.replace(/[^A-Za-z0-9]/g, '').slice(-12).toUpperCase();
 
     const services = [];
@@ -131,7 +127,7 @@ export function prepareServices(count) {
         }
         services.push({ id: created.id, code, name });
     }
-    return { adminToken, ophthalmologistToken, services, runId: config.runId };
+    return { adminToken, services, runId: config.runId };
 }
 
 /** Deactivates the services created by the run so they stay out of the public catalog. */

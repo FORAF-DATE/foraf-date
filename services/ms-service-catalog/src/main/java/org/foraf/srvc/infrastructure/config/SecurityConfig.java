@@ -49,7 +49,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/actuator/health/**", "/actuator/prometheus").permitAll()
                         .requestMatchers(PRICE_PATH).hasAnyRole("ADMIN", "RECEPTIONIST")
                         .requestMatchers(HttpMethod.GET, COMPATIBILITY_PATHS)
-                        .hasAnyRole("ADMIN", "OPHTHALMOLOGIST", "PATIENT")
+                        .hasAnyRole("ADMIN", "PATIENT")
                         .requestMatchers(HttpMethod.GET, API_PATH).permitAll()
                         .requestMatchers(INTERNAL_PATH).hasRole("INTERNAL_SERVICE")
                         .requestMatchers(API_PATH).hasRole("ADMIN")

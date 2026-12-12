@@ -6,6 +6,7 @@ export interface NavigationItem {
 /** Roles as MS-Auth reports them for staff accounts. */
 export const ADMINISTRATOR_ROLE = 'ADMINISTRATOR'
 export const RECEPTIONIST_ROLE = 'RECEPTIONIST'
+export const OPHTHALMOLOGIST_ROLE = 'OPHTHALMOLOGIST'
 
 /** Administration manages the catalog; reception reads it and keeps the standard price. */
 export function canReadCatalog(role: string): boolean {
@@ -19,5 +20,7 @@ export function getNavigation(role: string): NavigationItem[] {
     items.push({ to: '/catalogo', label: 'Motivos de consulta' })
     items.push({ to: '/precio', label: 'Precio de la consulta' })
   }
+  if (role === ADMINISTRATOR_ROLE) items.push({ to: '/especialistas', label: 'Especialistas' })
+  if (role === OPHTHALMOLOGIST_ROLE) items.push({ to: '/perfil', label: 'Perfil' })
   return items
 }

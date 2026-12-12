@@ -31,7 +31,7 @@ export function priceFromInput(raw: string): number {
   return parsePrice(raw) ?? 0
 }
 
-function fold(text: string): string {
+export function fold(text: string): string {
   return text.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '')
 }
 

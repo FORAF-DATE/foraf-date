@@ -26,6 +26,9 @@ public interface SpecialistRepository {
 
     Optional<Specialist> findById(UUID id);
 
+    /** The profile bound to an account; an account has at most one. */
+    Optional<Specialist> findByAuthUserId(UUID authUserId);
+
     /** Lists specialists ordered by name; a {@code null} filter is not applied. */
     List<Specialist> search(UUID specialtyId, SpecialistStatus status);
 }

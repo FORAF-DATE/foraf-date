@@ -26,7 +26,8 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Specialist directory API. Role access is enforced per URL in {@code SecurityConfig}: registering and editing a
  * profile is open to ADMIN and OPHTHALMOLOGIST (an ophthalmologist only for their own profile, checked in the
- * command handler), status changes are ADMIN-only; patients only see ACTIVE specialists.
+ * command handler), status changes are ADMIN-only. Reads depend on the caller: an administrator sees everyone, a
+ * patient only ACTIVE specialists, and an ophthalmologist only their own profile (checked in the query handler).
  */
 @RestController
 @RequestMapping("/api/v1/medical-professionals/specialists")
@@ -71,19 +72,18 @@ public class SpecialistController {
     public List<SpecialistResponse> list(@RequestParam(required = false) UUID specialtyId,
                                          @RequestParam(required = false) SpecialistStatus status,
                                          Authentication authentication) {
-        SpecialistStatus effectiveStatus = seesInactive(authentication) ? status : SpecialistStatus.ACTIVE;
-        return queries.list(new ListSpecialistsQuery(specialtyId, effectiveStatus)).stream()
-                .map(SpecialistResponse::from).toList();
+        return queries.list(CallerResolver.from(authentication), new ListSpecialistsQuery(specialtyId, status))
+                .stream().map(SpecialistResponse::from).toList();
+    }
+
+    /** The profile of the signed-in ophthalmologist, so a client never has to search the directory for it. */
+    @GetMapping("/me")
+    public SpecialistResponse own(Authentication authentication) {
+        return SpecialistResponse.from(queries.own(CallerResolver.from(authentication)));
     }
 
     @GetMapping("/{specialistId}")
     public SpecialistResponse get(@PathVariable UUID specialistId, Authentication authentication) {
-        return SpecialistResponse.from(queries.get(specialistId, !seesInactive(authentication)));
-    }
-
-    private static boolean seesInactive(Authentication authentication) {
-        return authentication.getAuthorities().stream()
-                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN")
-                        || authority.getAuthority().equals("ROLE_OPHTHALMOLOGIST"));
+        return SpecialistResponse.from(queries.get(CallerResolver.from(authentication), specialistId));
     }
 }
