@@ -1,6 +1,14 @@
 spring:
   application:
     name: ms-service-catalog
+  datasource:
+    url: jdbc:postgresql://${SRVC_DB_HOST}:${SRVC_DB_PORT}/${SRVC_DB_NAME}
+    username: ${SRVC_DB_USER}
+    password: ${SRVC_DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
 
 server:
   port: ${SRVC_PORT:8083}
@@ -16,6 +24,12 @@ management:
       show-components: always
       probes:
         enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+  health:
+    db:
+      enabled: true
   metrics:
     tags:
       application: ${spring.application.name}
