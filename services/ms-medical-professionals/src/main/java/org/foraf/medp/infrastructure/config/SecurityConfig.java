@@ -22,9 +22,8 @@ import org.springframework.security.web.SecurityFilterChain;
 
 /**
  * Stateless JWT resource-server security. Roles come from the MS-Auth {@code role} claim and are exposed
- * as {@code ROLE_ADMIN}, {@code ROLE_OPHTHALMOLOGIST}, {@code ROLE_PATIENT}, and {@code ROLE_INTERNAL_SERVICE}
- * authorities. MS-Auth issues the administrator role as {@code ADMINISTRATOR}, which is exposed as
- * {@code ROLE_ADMIN}.
+ * as {@code ROLE_ADMIN}, {@code ROLE_OPHTHALMOLOGIST}, and {@code ROLE_PATIENT} authorities. MS-Auth issues the
+ * administrator role as {@code ADMINISTRATOR}, which is exposed as {@code ROLE_ADMIN}.
  */
 @Configuration
 @EnableMethodSecurity
@@ -33,7 +32,7 @@ public class SecurityConfig {
     private static final String SPECIALISTS_BASE = "/api/v1/medical-professionals/specialists";
     private static final String SPECIALISTS_PATH = SPECIALISTS_BASE + "/**";
     private static final String AUTH_ADMINISTRATOR_ROLE = "ADMINISTRATOR";
-    private static final Set<String> ROLES = Set.of("ADMIN", "OPHTHALMOLOGIST", "PATIENT", "INTERNAL_SERVICE");
+    private static final Set<String> ROLES = Set.of("ADMIN", "OPHTHALMOLOGIST", "PATIENT");
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, BearerTokenResolver bearerTokenResolver,
@@ -47,7 +46,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.GET, SPECIALISTS_PATH)
-                                .hasAnyRole("ADMIN", "OPHTHALMOLOGIST", "PATIENT", "INTERNAL_SERVICE")
+                                .hasAnyRole("ADMIN", "OPHTHALMOLOGIST", "PATIENT")
                         .requestMatchers(HttpMethod.PUT, SPECIALISTS_BASE + "/*/schedules")
                                 .hasAnyRole("ADMIN", "OPHTHALMOLOGIST")
                         .requestMatchers(HttpMethod.POST, SPECIALISTS_BASE + "/*/blocks")
