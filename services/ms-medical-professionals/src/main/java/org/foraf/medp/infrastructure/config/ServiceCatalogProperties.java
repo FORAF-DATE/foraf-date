@@ -1,8 +1,13 @@
 package org.foraf.medp.infrastructure.config;
 
+import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-/** Connection settings for MS-ServiceCatalog; its Resilience4j policies use the instance name `serviceCatalog`. */
+/**
+ * Connection settings for MS-ServiceCatalog and how long its last answer about a service is reused when it is
+ * unreachable; its Resilience4j policies use the instance name `serviceCatalog`.
+ */
 @ConfigurationProperties(prefix = "medp.service-catalog")
-public record ServiceCatalogProperties(String baseUrl) {
+public record ServiceCatalogProperties(String baseUrl, Duration connectTimeout, Duration readTimeout,
+                                       Duration fallbackTtl) {
 }
