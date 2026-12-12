@@ -47,6 +47,13 @@ describe('Mensajes de error del catálogo (SRVC-FE-01)', () => {
       .toBe('Ya existe un perfil registrado para esta cuenta.')
   })
 
+  it('explica los cruces de tramos y de bloqueos en un 409', () => {
+    expect(describeApiError(new ApiProblemError(409, 'Schedule slots overlap on day 1 around 08:00-12:00')).message)
+      .toBe('Hay tramos que se cruzan en el mismo día. Ajusta las horas e inténtalo de nuevo.')
+    expect(describeApiError(new ApiProblemError(409, 'The time range overlaps an active block of specialist x')).message)
+      .toBe('Ese rango se cruza con otro bloqueo activo.')
+  })
+
   it('explica que el directorio de especialistas no está disponible con un 503', () => {
     expect(describeApiError(new ApiProblemError(503)).message).toContain('directorio de especialistas no está disponible')
   })

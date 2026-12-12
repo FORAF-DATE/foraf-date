@@ -33,6 +33,12 @@ export function describeApiError(error: unknown): DescribedError {
     case 404:
       return { message: 'No encontramos la información. Actualiza la lista e inténtalo de nuevo.' }
     case 409:
+      if (/schedule slots overlap/i.test(error.detail ?? '')) {
+        return { message: 'Hay tramos que se cruzan en el mismo día. Ajusta las horas e inténtalo de nuevo.' }
+      }
+      if (/overlaps an active block/i.test(error.detail ?? '')) {
+        return { message: 'Ese rango se cruza con otro bloqueo activo.' }
+      }
       if (/license number/i.test(error.detail ?? '')) {
         return { message: 'Ese número de licencia ya pertenece a otro especialista.', field: 'professionalLicenseNumber' }
       }

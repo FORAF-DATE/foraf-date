@@ -92,10 +92,10 @@ export default function (data) {
         throw new Error('No prepared specialist for this virtual user');
     }
 
-    // Directory read as an ophthalmologist, filtered by the load specialty.
+    // Directory read as an administrator (an ophthalmologist only sees their own profile), filtered by specialty.
     const list = http.get(
         specialistsUrl(`?specialtyId=${config.specialtyId}&status=ACTIVE`),
-        authorized(data.ophthalmologistToken),
+        authorized(data.adminToken),
     );
     const listBody = responseJson(list);
     const listOk = list.status === 200 && Array.isArray(listBody);

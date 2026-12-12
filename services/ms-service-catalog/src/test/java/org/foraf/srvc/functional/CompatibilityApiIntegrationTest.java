@@ -42,11 +42,11 @@ class CompatibilityApiIntegrationTest extends AbstractApiIntegrationTest {
 
         call(HttpMethod.GET, specialistsOf(serviceId), null, null).andExpect(status().isUnauthorized());
         call(HttpMethod.GET, servicesOf(specialist.id()), null, null).andExpect(status().isUnauthorized());
-        for (String token : List.of(receptionistToken, internalToken)) {
+        for (String token : List.of(receptionistToken, internalToken, ophthalmologistToken)) {
             call(HttpMethod.GET, specialistsOf(serviceId), token, null).andExpect(status().isForbidden());
             call(HttpMethod.GET, servicesOf(specialist.id()), token, null).andExpect(status().isForbidden());
         }
-        for (String token : List.of(adminToken, ophthalmologistToken, patientToken)) {
+        for (String token : List.of(adminToken, patientToken)) {
             call(HttpMethod.GET, specialistsOf(serviceId), token, null).andExpect(status().isOk());
             call(HttpMethod.GET, servicesOf(specialist.id()), token, null).andExpect(status().isOk());
         }
@@ -98,7 +98,6 @@ class CompatibilityApiIntegrationTest extends AbstractApiIntegrationTest {
         setServiceActive(serviceId, false);
 
         call(HttpMethod.GET, specialistsOf(serviceId), patientToken, null).andExpect(status().isNotFound());
-        call(HttpMethod.GET, specialistsOf(serviceId), ophthalmologistToken, null).andExpect(status().isNotFound());
         assertEquals(1, read(call(HttpMethod.GET, specialistsOf(serviceId), adminToken, null)).size());
         assertFalse(hasKey(serviceKey(serviceId)));
     }

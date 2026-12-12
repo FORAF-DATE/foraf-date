@@ -8,6 +8,8 @@ import { ApiProblemError } from '../../services/apiClient'
 import type { Specialty } from '../../types/catalog'
 import type { Specialist } from '../../types/specialist'
 import { OPHTHALMOLOGIST_ROLE } from '../../utils/navigation'
+import BlocksSection from './BlocksSection'
+import WeeklyScheduleSection from './WeeklyScheduleSection'
 import {
   LICENSE_MAX_LENGTH,
   NAME_MAX_LENGTH,
@@ -238,6 +240,13 @@ function ProfileEditor() {
             )}
           </div>
         </form>
+      )}
+
+      {load.status === 'ready' && load.profile && (
+        <>
+          <WeeklyScheduleSection specialistId={load.profile.id} />
+          <BlocksSection specialistId={load.profile.id} />
+        </>
       )}
     </section>
   )
