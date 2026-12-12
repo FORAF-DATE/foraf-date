@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.foraf.medp.application.port.ScheduleBlockRepository;
@@ -86,6 +87,24 @@ public class JdbcScheduleBlockRepository implements ScheduleBlockRepository {
                 .param("id", id)
                 .query(JdbcScheduleBlockRepository::mapRow)
                 .optional();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ScheduleBlock> findActiveOverlapping(UUID specialistId, Instant from, Instant to) {
+        return jdbc.sql("""
+                        SELECT id, specialist_id, block_type, start_at, end_at, reason, status, created_by,
+                               released_at, created_at, updated_at
+                        FROM schedule_blocks
+                        WHERE specialist_id = :specialistId AND status = 'ACTIVE'
+                          AND start_at < :to AND end_at > :from
+                        ORDER BY start_at
+                        """)
+                .param("specialistId", specialistId)
+                .param("from", utc(from))
+                .param("to", utc(to))
+                .query(JdbcScheduleBlockRepository::mapRow)
+                .list();
     }
 
     private static ScheduleBlock mapRow(ResultSet rs, int rowNum) throws SQLException {

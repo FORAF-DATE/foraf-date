@@ -44,6 +44,7 @@ management:
       enabled: true
 
 medp:
+  clinic-zone: ${MEDP_CLINIC_ZONE:America/Guayaquil}
   jwt:
     issuer: ${MEDP_JWT_ISSUER:ms-auth}
     audience: ${MEDP_JWT_AUDIENCE:foraf-date}

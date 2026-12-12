@@ -1,5 +1,7 @@
 package org.foraf.medp.application.port;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.foraf.medp.domain.ScheduleBlock;
@@ -17,4 +19,7 @@ public interface ScheduleBlockRepository {
     void update(ScheduleBlock block);
 
     Optional<ScheduleBlock> findById(UUID id);
+
+    /** The specialist's {@code ACTIVE} blocks that overlap {@code [from, to)}. */
+    List<ScheduleBlock> findActiveOverlapping(UUID specialistId, Instant from, Instant to);
 }
