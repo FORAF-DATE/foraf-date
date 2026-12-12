@@ -1,5 +1,6 @@
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import CatalogPage from '../pages/catalog/CatalogPage'
+import PricePage from '../pages/catalog/PricePage'
 import StaffDashboardPage from '../pages/staff/StaffDashboardPage'
 import StaffLayout from '../pages/staff/StaffLayout'
 import StaffSignInPage from '../pages/staff/StaffSignInPage'
@@ -23,6 +24,7 @@ export function AppRoutes() {
       <Route element={<StaffLayout />}>
         <Route path="/panel" element={<StaffDashboardPage />} />
         <Route path="/catalogo" element={<CatalogPage />} />
+        <Route path="/precio" element={<PricePage />} />
       </Route>
       <Route path="*" element={<Navigate to="/iniciar-sesion" replace />} />
     </Routes>

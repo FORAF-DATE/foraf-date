@@ -12,7 +12,6 @@ const GLAUCOMA = '3f6c2a10-7b1e-4c55-9d2a-0a1b2c3d4e03'
 const CORNEA = '3f6c2a10-7b1e-4c55-9d2a-0a1b2c3d4e04'
 const OCT = 'a0000000-0000-4000-8000-000000000001'
 const FIELD = 'a0000000-0000-4000-8000-000000000002'
-const NEW_ID = 'a0000000-0000-4000-8000-000000000003'
 
 const admin = { name: 'Lucía Torres', username: 'lucia.torres', role: 'ADMINISTRATOR' }
 
@@ -94,20 +93,12 @@ function renderCatalog() {
 
 async function openCatalog() {
   renderCatalog()
-  expect(await screen.findByRole('heading', { name: 'Catálogo de servicios' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Motivos de consulta' })).toBeInTheDocument()
   await screen.findByText('Tomografía macular')
 }
 
 function rowOf(name: string) {
   return screen.getByRole('button', { name }).closest('tr') as HTMLElement
-}
-
-async function fillValidForm(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
-  await user.type(within(dialog).getByLabelText('Código'), 'ecografía-ocular')
-  await user.type(within(dialog).getByLabelText('Nombre'), 'Ecografía ocular')
-  await user.selectOptions(within(dialog).getByLabelText('Especialidad principal'), RETINA)
-  await user.type(within(dialog).getByLabelText('Duración (minutos)'), '25')
-  await user.type(within(dialog).getByLabelText('Precio (USD)'), '60,5')
 }
 
 describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () => {
@@ -123,24 +114,32 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
     vi.unstubAllGlobals()
   })
 
+  const print = vi.fn()
+  beforeEach(() => {
+    print.mockReset()
+    window.print = print
+  })
+
   describe('acceso por rol', () => {
-    it('muestra la navegación del catálogo solo al administrador', async () => {
-      defaultApi()
+    it.each(['ADMINISTRATOR', 'RECEPTIONIST'])('muestra el catálogo y el precio en la navegación del rol %s', async (role) => {
+      defaultApi(role)
       renderCatalog()
 
       const nav = await screen.findByRole('navigation', { name: 'Navegación principal' })
       expect(within(nav).getByRole('link', { name: 'Inicio' })).toBeInTheDocument()
-      expect(within(nav).getByRole('link', { name: 'Catálogo de servicios' })).toHaveAttribute('href', '/catalogo')
+      expect(within(nav).getByRole('link', { name: 'Motivos de consulta' })).toHaveAttribute('href', '/catalogo')
+      expect(within(nav).getByRole('link', { name: 'Precio de la consulta' })).toHaveAttribute('href', '/precio')
     })
 
-    it.each(['RECEPTIONIST', 'OPHTHALMOLOGIST'])('bloquea el catálogo al rol %s sin llamar a la API', async (role) => {
+    it.each(['OPHTHALMOLOGIST'])('bloquea el catálogo al rol %s sin llamar a la API', async (role) => {
       defaultApi(role)
       renderCatalog()
 
       expect(await screen.findByRole('alert')).toHaveTextContent('No tienes acceso a esta sección.')
       expect(screen.getByRole('link', { name: 'Volver al inicio' })).toHaveAttribute('href', '/panel')
       const nav = screen.getByRole('navigation', { name: 'Navegación principal' })
-      expect(within(nav).queryByRole('link', { name: 'Catálogo de servicios' })).not.toBeInTheDocument()
+      expect(within(nav).queryByRole('link', { name: 'Motivos de consulta' })).not.toBeInTheDocument()
+      expect(within(nav).queryByRole('link', { name: 'Precio de la consulta' })).not.toBeInTheDocument()
       expect(catalogCalls()).toHaveLength(0)
     })
 
@@ -188,12 +187,12 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
       on('GET', '/api/v1/services', () => new Promise<Response>((resolve) => { release = resolve }))
       renderCatalog()
 
-      expect(await screen.findByText('Cargando el catálogo…')).toBeInTheDocument()
+      expect(await screen.findByText('Cargando…')).toBeInTheDocument()
       expect(screen.queryByRole('table')).not.toBeInTheDocument()
 
       release(apiResponse(200, [service()]))
-      expect(await screen.findByRole('table', { name: 'Servicios del catálogo' })).toBeInTheDocument()
-      expect(screen.queryByText('Cargando el catálogo…')).not.toBeInTheDocument()
+      expect(await screen.findByRole('table', { name: 'Motivos de consulta' })).toBeInTheDocument()
+      expect(screen.queryByText('Cargando…')).not.toBeInTheDocument()
     })
 
     it('muestra el estado vacío cuando el catálogo no tiene servicios', async () => {
@@ -201,8 +200,8 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
       on('GET', '/api/v1/services', apiResponse(200, []))
       renderCatalog()
 
-      expect(await screen.findByText('Aún no hay servicios en el catálogo.')).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Crear el primer servicio' })).toBeInTheDocument()
+      expect(await screen.findByText('No hay información para mostrar.')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Nuevo servicio|Crear el primer servicio/ })).not.toBeInTheDocument()
     })
 
     it('filtra por texto sin distinguir acentos, por especialidad y por estado', async () => {
@@ -231,7 +230,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
       await openCatalog()
 
       await user.type(screen.getByLabelText('Buscar'), 'zzz')
-      expect(screen.getByText('Ningún servicio coincide con los filtros.')).toBeInTheDocument()
+      expect(screen.getByText('Ningún resultado coincide con los filtros.')).toBeInTheDocument()
 
       await user.click(screen.getByRole('button', { name: 'Limpiar filtros' }))
       expect(screen.getByText('Tomografía macular')).toBeInTheDocument()
@@ -276,221 +275,70 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
     })
   })
 
-  describe('crear un servicio', () => {
-    it('valida los campos antes de enviar', async () => {
+  describe('imprimir', () => {
+    it('imprime desde la fila: abre el detalle del servicio y lanza la impresión', async () => {
       defaultApi()
       const user = userEvent.setup()
       await openCatalog()
+      expect(screen.queryByRole('button', { name: /^Editar|Nuevo servicio/ })).not.toBeInTheDocument()
 
-      await user.click(screen.getByRole('button', { name: 'Nuevo servicio' }))
-      const dialog = screen.getByRole('dialog', { name: 'Nuevo servicio' })
-      await user.click(within(dialog).getByRole('button', { name: 'Guardar' }))
+      await user.click(screen.getByRole('button', { name: 'Imprimir Tomografía macular' }))
 
-      expect(within(dialog).getByText('Ingresa el código del servicio.')).toBeInTheDocument()
-      expect(within(dialog).getByText('Ingresa el nombre del servicio.')).toBeInTheDocument()
-      expect(within(dialog).getByText('Selecciona la especialidad principal.')).toBeInTheDocument()
-      expect(within(dialog).getByText('Ingresa una duración entera mayor a 0 minutos.')).toBeInTheDocument()
-      expect(within(dialog).getByText('Ingresa el precio del servicio.')).toBeInTheDocument()
-      expect(within(dialog).getByLabelText('Código')).toHaveAttribute('aria-invalid', 'true')
-      expect(catalogCalls('POST')).toHaveLength(0)
+      expect(await screen.findByRole('complementary', { name: 'Detalle de Tomografía macular' })).toBeInTheDocument()
+      await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
     })
 
-    it('crea el servicio, lo agrega a la lista y muestra su detalle', async () => {
-      defaultApi()
-      on('POST', '/api/v1/services', (init) => {
-        const sent = JSON.parse(String(init?.body))
-        return apiResponse(201, service({ ...sent, id: NEW_ID, active: true }))
-      })
-      on('GET', `/api/v1/services/${NEW_ID}/specialists`, apiResponse(200, []))
-      const user = userEvent.setup()
-      await openCatalog()
-
-      await user.click(screen.getByRole('button', { name: 'Nuevo servicio' }))
-      const dialog = screen.getByRole('dialog', { name: 'Nuevo servicio' })
-      await fillValidForm(user, dialog)
-      await user.click(within(dialog).getByLabelText('Glaucoma'))
-      await user.click(within(dialog).getByLabelText('Requiere preparación previa del paciente'))
-      await user.click(within(dialog).getByRole('button', { name: 'Guardar' }))
-
-      expect(await screen.findByText('Servicio creado.')).toBeInTheDocument()
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-      expect(catalogCalls('POST')[0].body).toEqual({
-        specialtyId: RETINA,
-        compatibleSpecialtyIds: [GLAUCOMA],
-        code: 'ECOGRAFÍA-OCULAR',
-        name: 'Ecografía ocular',
-        description: null,
-        durationMinutes: 25,
-        price: 60.5,
-        requiresPreparation: true,
-      })
-      expect(screen.getByRole('button', { name: 'Ecografía ocular' })).toBeInTheDocument()
-      expect(screen.getByRole('complementary', { name: 'Detalle de Ecografía ocular' })).toBeInTheDocument()
-    })
-
-    it('mantiene todos los servicios visibles al crear varios seguidos, sin recargar', async () => {
-      defaultApi()
-      on('GET', '/api/v1/services', apiResponse(200, []))
-      let sequence = 0
-      on('POST', '/api/v1/services', (init) => {
-        sequence += 1
-        const id = `b0000000-0000-4000-8000-00000000000${sequence}`
-        on('GET', `/api/v1/services/${id}/specialists`, apiResponse(200, []))
-        return apiResponse(201, service({ ...JSON.parse(String(init?.body)), id, active: true }))
-      })
-      const user = userEvent.setup()
-      renderCatalog()
-      await user.click(await screen.findByRole('button', { name: 'Crear el primer servicio' }))
-
-      for (const name of ['Zeta servicio', 'Alfa servicio', 'Media servicio']) {
-        if (name !== 'Zeta servicio') await user.click(screen.getByRole('button', { name: 'Nuevo servicio' }))
-        const dialog = screen.getByRole('dialog', { name: 'Nuevo servicio' })
-        await user.type(within(dialog).getByLabelText('Código'), name.slice(0, 4))
-        await user.type(within(dialog).getByLabelText('Nombre'), name)
-        await user.selectOptions(within(dialog).getByLabelText('Especialidad principal'), RETINA)
-        await user.type(within(dialog).getByLabelText('Duración (minutos)'), '25')
-        await user.type(within(dialog).getByLabelText('Precio (USD)'), '10')
-        await user.click(within(dialog).getByRole('button', { name: 'Guardar' }))
-        await screen.findByText('Servicio creado.')
-      }
-
-      const table = screen.getByRole('table', { name: 'Servicios del catálogo' })
-      expect(within(table).getAllByRole('button', { name: /^(Alfa|Media|Zeta) servicio$/ }).map((button) => button.textContent))
-        .toEqual(['Alfa servicio', 'Media servicio', 'Zeta servicio'])
-      expect(catalogCalls('GET').filter((call) => call.url.endsWith('/api/v1/services'))).toHaveLength(1)
-    })
-
-    it('ofrece solo especialidades activas y quita la principal de las compatibles', async () => {
+    it('imprime desde el detalle sin volver a abrir nada', async () => {
       defaultApi()
       const user = userEvent.setup()
       await openCatalog()
+      await user.click(screen.getByRole('button', { name: 'Tomografía macular' }))
+      const panel = await screen.findByRole('complementary', { name: 'Detalle de Tomografía macular' })
 
-      await user.click(screen.getByRole('button', { name: 'Nuevo servicio' }))
-      const dialog = screen.getByRole('dialog', { name: 'Nuevo servicio' })
-      expect(within(dialog).queryByRole('option', { name: 'Córnea' })).not.toBeInTheDocument()
+      await user.click(within(panel).getByRole('button', { name: 'Imprimir' }))
 
-      await user.selectOptions(within(dialog).getByLabelText('Especialidad principal'), GLAUCOMA)
-      await user.click(within(dialog).getByLabelText('Retina'))
-      expect(within(dialog).getByLabelText('Retina')).toBeChecked()
-
-      await user.selectOptions(within(dialog).getByLabelText('Especialidad principal'), RETINA)
-      expect(within(dialog).queryByLabelText('Retina')).not.toBeInTheDocument()
-      expect(within(dialog).getByLabelText('Glaucoma')).not.toBeChecked()
-    })
-
-    it('muestra el código duplicado junto al campo y conserva lo escrito', async () => {
-      defaultApi()
-      on('POST', '/api/v1/services', apiResponse(409, { status: 409, detail: "A service with code 'ECOGRAFÍA-OCULAR' already exists" }))
-      const user = userEvent.setup()
-      await openCatalog()
-
-      await user.click(screen.getByRole('button', { name: 'Nuevo servicio' }))
-      const dialog = screen.getByRole('dialog', { name: 'Nuevo servicio' })
-      await fillValidForm(user, dialog)
-      await user.click(within(dialog).getByRole('button', { name: 'Guardar' }))
-
-      expect(await within(dialog).findByText('Ya existe un servicio con ese código.')).toBeInTheDocument()
-      expect(within(dialog).getByLabelText('Código')).toHaveAttribute('aria-invalid', 'true')
-      expect(within(dialog).getByLabelText('Nombre')).toHaveValue('Ecografía ocular')
-      expect(within(dialog).getByRole('button', { name: 'Guardar' })).toBeEnabled()
-    })
-
-    it('muestra el nombre duplicado, el rechazo por rol y la falla de conexión como errores del formulario', async () => {
-      defaultApi()
-      const user = userEvent.setup()
-      await openCatalog()
-      await user.click(screen.getByRole('button', { name: 'Nuevo servicio' }))
-      const dialog = screen.getByRole('dialog', { name: 'Nuevo servicio' })
-      await fillValidForm(user, dialog)
-
-      on('POST', '/api/v1/services', apiResponse(409, { detail: "A service with name 'Ecografía ocular' already exists" }))
-      await user.click(within(dialog).getByRole('button', { name: 'Guardar' }))
-      expect(await within(dialog).findByText('Ya existe un servicio con ese nombre.')).toBeInTheDocument()
-
-      on('POST', '/api/v1/services', apiResponse(403, { detail: 'Forbidden' }))
-      await user.click(within(dialog).getByRole('button', { name: 'Guardar' }))
-      expect(await within(dialog).findByText('No tienes permiso para realizar esta acción.')).toBeInTheDocument()
-
-      on('POST', '/api/v1/services', () => { throw new TypeError('Failed to fetch') })
-      await user.click(within(dialog).getByRole('button', { name: 'Guardar' }))
-      expect(await within(dialog).findByText('No pudimos conectar con FORAF-DATE. Revisa tu conexión e inténtalo de nuevo.'))
-        .toBeInTheDocument()
-      expect(within(dialog).getByLabelText('Nombre')).toHaveValue('Ecografía ocular')
-    })
-
-    it('muestra el 400 del servidor y se cierra con Cancelar o Escape', async () => {
-      defaultApi()
-      const user = userEvent.setup()
-      await openCatalog()
-      await user.click(screen.getByRole('button', { name: 'Nuevo servicio' }))
-      const dialog = screen.getByRole('dialog', { name: 'Nuevo servicio' })
-      await fillValidForm(user, dialog)
-
-      on('POST', '/api/v1/services', apiResponse(400, { detail: 'Request is malformed or contains an invalid value' }))
-      await user.click(within(dialog).getByRole('button', { name: 'Guardar' }))
-      expect(await within(dialog).findByText('Revisa los datos e inténtalo de nuevo.')).toBeInTheDocument()
-
-      await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-
-      await user.click(screen.getByRole('button', { name: 'Nuevo servicio' }))
-      expect(screen.getByRole('dialog', { name: 'Nuevo servicio' })).toBeInTheDocument()
-      await user.keyboard('{Escape}')
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    })
-
-    it('vuelve al inicio de sesión si la sesión terminó al guardar', async () => {
-      defaultApi()
-      on('POST', '/api/v1/services', apiResponse(401, { detail: 'expired' }))
-      const user = userEvent.setup()
-      await openCatalog()
-      await user.click(screen.getByRole('button', { name: 'Nuevo servicio' }))
-      await fillValidForm(user, screen.getByRole('dialog', { name: 'Nuevo servicio' }))
-      await user.click(screen.getByRole('button', { name: 'Guardar' }))
-
-      expect(await screen.findByRole('heading', { name: 'Acceso del personal' })).toBeInTheDocument()
+      expect(print).toHaveBeenCalledTimes(1)
+      expect(within(panel).queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument()
     })
   })
 
-  describe('editar un servicio', () => {
-    it('rellena el formulario, reemplaza el servicio y actualiza la fila sin recargar', async () => {
-      defaultApi()
-      on('PUT', `/api/v1/services/${OCT}`, (init) => apiResponse(200, service({
-        ...JSON.parse(String(init?.body)), updatedAt: '2026-12-02T10:00:00Z',
-      })))
-      const user = userEvent.setup()
+  describe('vista de recepción (solo lectura)', () => {
+    async function openAsReceptionist() {
+      defaultApi('RECEPTIONIST')
+      on('GET', '/api/v1/services', apiResponse(200, [service()]))
       await openCatalog()
+    }
 
-      await user.click(screen.getByRole('button', { name: 'Editar Tomografía macular' }))
-      const dialog = screen.getByRole('dialog', { name: 'Editar servicio' })
-      expect(within(dialog).getByLabelText('Código')).toHaveValue('OCT-MACULA')
-      expect(within(dialog).getByLabelText('Especialidad principal')).toHaveValue(RETINA)
-      expect(within(dialog).getByLabelText('Duración (minutos)')).toHaveValue('30')
-      expect(within(dialog).getByLabelText('Precio (USD)')).toHaveValue('45.00')
-      expect(within(dialog).getByLabelText('Glaucoma')).toBeChecked()
-      expect(within(dialog).getByLabelText('Requiere preparación previa del paciente')).toBeChecked()
+    it('lista los servicios y solo ofrece imprimir, sin editar ni cambiar el estado', async () => {
+      await openAsReceptionist()
 
-      await user.clear(within(dialog).getByLabelText('Duración (minutos)'))
-      await user.type(within(dialog).getByLabelText('Duración (minutos)'), '40')
-      await user.click(within(dialog).getByLabelText('Glaucoma'))
-      await user.click(within(dialog).getByRole('button', { name: 'Guardar' }))
-
-      expect(await screen.findByText('Servicio actualizado.')).toBeInTheDocument()
-      expect(catalogCalls('PUT')[0].body).toMatchObject({ durationMinutes: 40, compatibleSpecialtyIds: [] })
-      expect(within(screen.getByRole('complementary', { name: 'Detalle de Tomografía macular' })).getByText('40 min')).toBeInTheDocument()
-      expect(screen.getByText('Servicio actualizado', { selector: '.detail-eyebrow' })).toBeInTheDocument()
+      const row = within(rowOf('Tomografía macular'))
+      expect(row.getByRole('button', { name: 'Imprimir Tomografía macular' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /^(Editar|Activar|Desactivar)/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('columnheader', { name: 'Estado' })).not.toBeInTheDocument()
+      expect(screen.getByText('Revisa los motivos de consulta que atiende la fundación.')).toBeInTheDocument()
     })
 
-    it('informa un servicio que ya no existe', async () => {
-      defaultApi()
-      on('PUT', `/api/v1/services/${OCT}`, apiResponse(404, { detail: 'Service not found' }))
+    it('oculta el filtro de estado y conserva la búsqueda y la especialidad', async () => {
+      await openAsReceptionist()
+
+      expect(screen.queryByLabelText('Estado')).not.toBeInTheDocument()
+      expect(screen.getByLabelText('Buscar')).toBeInTheDocument()
+      expect(screen.getByLabelText('Especialidad')).toBeInTheDocument()
+    })
+
+    it('muestra el detalle sin especialistas compatibles y sin llamar a ese endpoint', async () => {
       const user = userEvent.setup()
-      await openCatalog()
+      await openAsReceptionist()
 
-      await user.click(screen.getByRole('button', { name: 'Editar Tomografía macular' }))
-      await user.click(screen.getByRole('button', { name: 'Guardar' }))
+      await user.click(screen.getByRole('button', { name: 'Tomografía macular' }))
 
-      expect(await screen.findByText('No encontramos el servicio. Actualiza la lista e inténtalo de nuevo.')).toBeInTheDocument()
+      const panel = await screen.findByRole('complementary', { name: 'Detalle de Tomografía macular' })
+      expect(within(panel).getByText('Imagen de la mácula.')).toBeInTheDocument()
+      expect(within(panel).queryByText('Especialistas compatibles')).not.toBeInTheDocument()
+      expect(within(panel).queryByRole('button', { name: /^(Editar|Activar|Desactivar)$/ })).not.toBeInTheDocument()
+      expect(within(panel).getByRole('button', { name: 'Imprimir' })).toBeInTheDocument()
+      expect(catalogCalls('GET').some((call) => call.url.endsWith('/specialists'))).toBe(false)
     })
   })
 
@@ -502,11 +350,13 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
       await openCatalog()
 
       await user.click(screen.getByRole('button', { name: 'Desactivar Tomografía macular' }))
-      const dialog = screen.getByRole('dialog', { name: 'Desactivar servicio' })
-      expect(dialog).toHaveTextContent('dejará de mostrarse a los pacientes')
+      const dialog = screen.getByRole('dialog', { name: 'Confirmar desactivación' })
+      expect(dialog).toHaveTextContent('Tomografía macular: dejará de mostrarse al agendar y no se podrá reservar.')
+      expect(dialog).not.toHaveTextContent('«')
+      expect(dialog).not.toHaveTextContent('OCT-MACULA')
       await user.click(within(dialog).getByRole('button', { name: 'Desactivar' }))
 
-      expect(await screen.findByText('Servicio desactivado.')).toBeInTheDocument()
+      expect(await screen.findByText('Desactivado correctamente.')).toBeInTheDocument()
       expect(catalogCalls('PATCH')[0].body).toEqual({ active: false })
       expect(within(rowOf('Tomografía macular')).getByText('Inactivo')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Activar Tomografía macular' })).toBeInTheDocument()
@@ -519,9 +369,9 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
       await openCatalog()
 
       await user.click(screen.getByRole('button', { name: 'Activar Campo visual' }))
-      await user.click(within(screen.getByRole('dialog', { name: 'Activar servicio' })).getByRole('button', { name: 'Activar' }))
+      await user.click(within(screen.getByRole('dialog', { name: 'Confirmar activación' })).getByRole('button', { name: 'Activar' }))
 
-      expect(await screen.findByText('Servicio activado.')).toBeInTheDocument()
+      expect(await screen.findByText('Activado correctamente.')).toBeInTheDocument()
       expect(catalogCalls('PATCH')[0].body).toEqual({ active: true })
       expect(within(rowOf('Campo visual')).getByText('Activo')).toBeInTheDocument()
     })
@@ -546,7 +396,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
       await openCatalog()
 
       await user.click(screen.getByRole('button', { name: 'Desactivar Tomografía macular' }))
-      const dialog = screen.getByRole('dialog', { name: 'Desactivar servicio' })
+      const dialog = screen.getByRole('dialog', { name: 'Confirmar desactivación' })
       await user.click(within(dialog).getByRole('button', { name: 'Desactivar' }))
 
       expect(await within(dialog).findByText('No tienes permiso para realizar esta acción.')).toBeInTheDocument()
@@ -560,7 +410,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
       defaultApi()
       const user = userEvent.setup()
       await openCatalog()
-      const table = () => screen.getByRole('table', { name: 'Servicios del catálogo' })
+      const table = () => screen.getByRole('table', { name: 'Motivos de consulta' })
       expect(within(table()).getByRole('columnheader', { name: 'Duración' })).toBeInTheDocument()
 
       await user.click(screen.getByRole('button', { name: 'Tomografía macular' }))
@@ -568,7 +418,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
       expect(within(table()).queryByRole('columnheader', { name: 'Duración' })).not.toBeInTheDocument()
       expect(within(table()).queryByRole('columnheader', { name: 'Código' })).not.toBeInTheDocument()
       expect(within(rowOf('Tomografía macular')).getByText(/OCT-MACULA · Retina/)).toBeInTheDocument()
-      expect(within(panel).getByText('Servicio seleccionado')).toBeInTheDocument()
+      expect(within(panel).getByText('Motivo seleccionado')).toBeInTheDocument()
       expect(within(panel).getByText('30 min')).toBeInTheDocument()
 
       await user.click(within(panel).getByRole('button', { name: 'Cerrar detalle' }))
@@ -600,7 +450,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
 
       await user.click(screen.getByRole('button', { name: 'Campo visual' }))
 
-      expect(await screen.findByText('Ningún especialista activo puede realizar este servicio.')).toBeInTheDocument()
+      expect(await screen.findByText('No hay especialistas activos disponibles.')).toBeInTheDocument()
       expect(screen.getByText('Sin descripción.')).toBeInTheDocument()
     })
 
@@ -624,44 +474,38 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
       expect(await within(panel).findByText('Valeria Mendoza')).toBeInTheDocument()
     })
 
-    it('abre la edición y el cambio de estado desde el detalle y se cierra', async () => {
+    it('abre el cambio de estado desde el detalle y se cierra', async () => {
       defaultApi()
       const user = userEvent.setup()
       await openCatalog()
       await user.click(screen.getByRole('button', { name: 'Tomografía macular' }))
       const panel = await screen.findByRole('complementary', { name: 'Detalle de Tomografía macular' })
 
-      await user.click(within(panel).getByRole('button', { name: 'Editar' }))
-      expect(screen.getByRole('dialog', { name: 'Editar servicio' })).toBeInTheDocument()
-      await user.click(screen.getByRole('button', { name: 'Cancelar' }))
-
       await user.click(within(panel).getByRole('button', { name: 'Desactivar' }))
-      expect(screen.getByRole('dialog', { name: 'Desactivar servicio' })).toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: 'Confirmar desactivación' })).toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Cancelar' }))
 
       await user.click(within(panel).getByRole('button', { name: 'Cerrar detalle' }))
       await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Detalle de Tomografía macular' })).not.toBeInTheDocument())
     })
 
-    it('vuelve a leer los especialistas compatibles después de editar el servicio', async () => {
+    it('vuelve a leer los especialistas compatibles después de cambiar el estado del servicio', async () => {
       defaultApi()
       let reads = 0
       on('GET', `/api/v1/services/${OCT}/specialists`, () => {
         reads += 1
         return apiResponse(200, [])
       })
-      on('PUT', `/api/v1/services/${OCT}`, (init) => apiResponse(200, service({
-        ...JSON.parse(String(init?.body)), updatedAt: '2026-12-02T10:00:00Z',
-      })))
+      on('PATCH', `/api/v1/services/${OCT}/status`, apiResponse(200, service({ active: false, updatedAt: '2026-12-02T10:00:00Z' })))
       const user = userEvent.setup()
       await openCatalog()
       await user.click(screen.getByRole('button', { name: 'Tomografía macular' }))
-      await screen.findByText('Ningún especialista activo puede realizar este servicio.')
+      await screen.findByText('No hay especialistas activos disponibles.')
       expect(reads).toBe(1)
 
-      await user.click(screen.getByRole('button', { name: 'Editar Tomografía macular' }))
-      await user.click(screen.getByRole('button', { name: 'Guardar' }))
-      await screen.findByText('Servicio actualizado.')
+      await user.click(screen.getByRole('button', { name: 'Desactivar Tomografía macular' }))
+      await user.click(within(screen.getByRole('dialog', { name: 'Confirmar desactivación' })).getByRole('button', { name: 'Desactivar' }))
+      await screen.findByText('Desactivado correctamente.')
 
       await waitFor(() => expect(reads).toBe(2))
     })

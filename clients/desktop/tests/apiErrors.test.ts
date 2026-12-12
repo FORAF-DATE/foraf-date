@@ -8,10 +8,10 @@ describe('Mensajes de error del catálogo (SRVC-FE-01)', () => {
     expect(describeApiError(new ApiConnectionError())).toEqual({ message: CONNECTION_ERROR_MESSAGE })
   })
 
-  it('asocia un 400 de validación al campo indicado por el servidor', () => {
-    const described = describeApiError(new ApiProblemError(400, 'durationMinutes must not be null; name must not be blank'))
+  it('asocia un 400 de validación del precio al campo del precio', () => {
+    const described = describeApiError(new ApiProblemError(400, 'price must not be null'))
     expect(described.message).toBe('Revisa los datos e inténtalo de nuevo.')
-    expect(described.field).toBe('durationMinutes')
+    expect(described.field).toBe('price')
   })
 
   it('muestra un 400 sin campo conocido como error del formulario', () => {
@@ -30,19 +30,7 @@ describe('Mensajes de error del catálogo (SRVC-FE-01)', () => {
   it('explica el 403 y el 404', () => {
     expect(describeApiError(new ApiProblemError(403)).message).toBe('No tienes permiso para realizar esta acción.')
     expect(describeApiError(new ApiProblemError(404)).message)
-      .toBe('No encontramos el servicio. Actualiza la lista e inténtalo de nuevo.')
-  })
-
-  it('distingue el código y el nombre duplicados en un 409', () => {
-    expect(describeApiError(new ApiProblemError(409, "A service with code 'OCT' already exists"))).toEqual({
-      message: 'Ya existe un servicio con ese código.',
-      field: 'code',
-    })
-    expect(describeApiError(new ApiProblemError(409, "A service with name 'OCT' already exists"))).toEqual({
-      message: 'Ya existe un servicio con ese nombre.',
-      field: 'name',
-    })
-    expect(describeApiError(new ApiProblemError(409)).message).toBe('Ya existe un servicio con esos datos.')
+      .toBe('No encontramos la información. Actualiza la lista e inténtalo de nuevo.')
   })
 
   it('explica que el directorio de especialistas no está disponible con un 503', () => {

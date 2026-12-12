@@ -21,11 +21,11 @@ interface Rule {
 const RULES: Record<ApiService, Rule[]> = {
   catalog: [
     { method: 'GET', pattern: /^services$/ },
-    { method: 'POST', pattern: /^services$/ },
-    { method: 'PUT', pattern: new RegExp(`^services/${UUID}$`) },
     { method: 'PATCH', pattern: new RegExp(`^services/${UUID}/status$`) },
     { method: 'GET', pattern: new RegExp(`^services/${UUID}/specialists$`) },
     { method: 'GET', pattern: /^specialties$/ },
+    { method: 'GET', pattern: /^catalog\/price$/ },
+    { method: 'PUT', pattern: /^catalog\/price$/ },
   ],
 }
 

@@ -1,4 +1,4 @@
-import type { CatalogService, CompatibleSpecialist, ServiceInput, Specialty } from '../types/catalog'
+import type { CatalogService, CompatibleSpecialist, Specialty, StandardPrice } from '../types/catalog'
 import { apiRequest } from './apiClient'
 
 export function listServices(): Promise<CatalogService[]> {
@@ -7,14 +7,6 @@ export function listServices(): Promise<CatalogService[]> {
 
 export function listSpecialties(): Promise<Specialty[]> {
   return apiRequest<Specialty[]>({ service: 'catalog', method: 'GET', path: 'specialties' })
-}
-
-export function createService(input: ServiceInput): Promise<CatalogService> {
-  return apiRequest<CatalogService>({ service: 'catalog', method: 'POST', path: 'services', body: input })
-}
-
-export function updateService(id: string, input: ServiceInput): Promise<CatalogService> {
-  return apiRequest<CatalogService>({ service: 'catalog', method: 'PUT', path: `services/${id}`, body: input })
 }
 
 export function changeServiceStatus(id: string, active: boolean): Promise<CatalogService> {
@@ -32,4 +24,12 @@ export function listCompatibleSpecialists(serviceId: string): Promise<Compatible
     method: 'GET',
     path: `services/${serviceId}/specialists`,
   })
+}
+
+export function getStandardPrice(): Promise<StandardPrice> {
+  return apiRequest<StandardPrice>({ service: 'catalog', method: 'GET', path: 'catalog/price' })
+}
+
+export function changeStandardPrice(price: number): Promise<StandardPrice> {
+  return apiRequest<StandardPrice>({ service: 'catalog', method: 'PUT', path: 'catalog/price', body: { price } })
 }

@@ -5,7 +5,7 @@ import { useApiError } from '../../hooks/useApiError'
 import { useStaffSession } from '../../hooks/useStaffSession'
 import { changeServiceStatus, listServices, listSpecialties } from '../../services/catalogApi'
 import type { CatalogService, Specialty } from '../../types/catalog'
-import { ADMINISTRATOR_ROLE } from '../../utils/navigation'
+import { ADMINISTRATOR_ROLE, canReadCatalog } from '../../utils/navigation'
 import {
   emptyFilters,
   filterServices,
@@ -13,8 +13,7 @@ import {
   type ServiceFilters,
   type StatusFilter,
 } from './catalogForm'
-import ServiceDetailPanel, { type DetailOrigin } from './ServiceDetailPanel'
-import ServiceFormDialog from './ServiceFormDialog'
+import ServiceDetailPanel from './ServiceDetailPanel'
 
 type LoadState =
   | { status: 'loading' }
@@ -23,35 +22,34 @@ type LoadState =
 
 type DialogState =
   | { kind: 'none' }
-  | { kind: 'form'; service?: CatalogService }
   | { kind: 'status'; service: CatalogService }
 
-/** The catalog is a management area: it is only available to administration. */
+/** Administration manages the catalog; reception reads and prints it; any other role has no access. */
 export default function CatalogPage() {
   const session = useStaffSession()
-  if (session.role !== ADMINISTRATOR_ROLE) {
+  if (!canReadCatalog(session.role)) {
     return (
       <section className="content-card content-card-narrow">
-        <h1>Catálogo de servicios</h1>
-        <p className="form-error" role="alert">No tienes acceso a esta sección. El catálogo solo está disponible para administración.</p>
+        <h1>Motivos de consulta</h1>
+        <p className="form-error" role="alert">No tienes acceso a esta sección. Solo está disponible para administración y recepción.</p>
         <Link className="btn btn-secondary" to="/panel">Volver al inicio</Link>
       </section>
     )
   }
-  return <CatalogManager />
+  return <CatalogManager canManage={session.role === ADMINISTRATOR_ROLE} />
 }
 
-function CatalogManager() {
+function CatalogManager({ canManage }: { canManage: boolean }) {
   const describeError = useApiError()
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [filters, setFilters] = useState<ServiceFilters>(emptyFilters)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [origin, setOrigin] = useState<DetailOrigin>('selected')
   const [dialog, setDialog] = useState<DialogState>({ kind: 'none' })
   const [notice, setNotice] = useState<string | null>(null)
   const [statusBusy, setStatusBusy] = useState(false)
   const [statusError, setStatusError] = useState<string | null>(null)
+  const [printId, setPrintId] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
@@ -84,15 +82,6 @@ function CatalogManager() {
     })
   }
 
-  function handleSaved(saved: CatalogService) {
-    const created = dialog.kind === 'form' && !dialog.service
-    replaceService(saved)
-    setSelectedId(saved.id)
-    setOrigin(created ? 'created' : 'updated')
-    setDialog({ kind: 'none' })
-    setNotice(created ? 'Servicio creado.' : 'Servicio actualizado.')
-  }
-
   async function handleConfirmStatus() {
     if (dialog.kind !== 'status') return
     const target = dialog.service
@@ -101,7 +90,7 @@ function CatalogManager() {
     try {
       replaceService(await changeServiceStatus(target.id, !target.active))
       setDialog({ kind: 'none' })
-      setNotice(target.active ? 'Servicio desactivado.' : 'Servicio activado.')
+      setNotice(target.active ? 'Desactivado correctamente.' : 'Activado correctamente.')
     } catch (error) {
       setStatusError(describeError(error).message)
     } finally {
@@ -115,13 +104,19 @@ function CatalogManager() {
     setDialog({ kind: 'status', service })
   }
 
-  function openForm(service?: CatalogService) {
-    setNotice(null)
-    setDialog({ kind: 'form', service })
+  // The print layout shows only the detail panel, so the service is selected first and printed once it is on screen.
+  function requestPrint(id: string) {
+    selectService(id)
+    setPrintId(id)
   }
 
+  useEffect(() => {
+    if (printId === null || selectedId !== printId) return
+    setPrintId(null)
+    window.print()
+  }, [printId, selectedId])
+
   function selectService(id: string) {
-    setOrigin('selected')
     setSelectedId(id)
   }
 
@@ -140,17 +135,18 @@ function CatalogManager() {
       <section className="content-card catalog-main">
         <div className="page-header">
           <div>
-            <h1>Catálogo de servicios</h1>
-            <p className="subtitle">Administra los servicios oftalmológicos, sus precios y las especialidades que pueden realizarlos.</p>
+            <h1>Motivos de consulta</h1>
+            <p className="subtitle">
+              {canManage
+                ? 'Revisa los motivos de consulta, actívalos o desactívalos y consulta los especialistas que pueden atenderlos. El precio es el mismo para todos.'
+                : 'Revisa los motivos de consulta que atiende la fundación.'}
+            </p>
           </div>
-          {load.status === 'ready' && (
-            <button type="button" className="btn btn-primary" onClick={() => openForm()}>Nuevo servicio</button>
-          )}
         </div>
 
         {notice && <p className="notice-success" role="status">{notice}</p>}
 
-        {load.status === 'loading' && <p role="status" className="field-hint">Cargando el catálogo…</p>}
+        {load.status === 'loading' && <p role="status" className="field-hint">Cargando…</p>}
 
         {load.status === 'error' && (
           <div className="form-error" role="alert">
@@ -169,7 +165,7 @@ function CatalogManager() {
                 <input
                   id="filter-query"
                   type="search"
-                  placeholder="Código o nombre del servicio"
+                  placeholder="Código o nombre del motivo"
                   value={filters.query}
                   onChange={(event) => setFilters({ ...filters, query: event.target.value })}
                 />
@@ -187,6 +183,7 @@ function CatalogManager() {
                   ))}
                 </select>
               </div>
+              {canManage && (
               <div className="toolbar-field">
                 <label htmlFor="filter-status">Estado</label>
                 <select
@@ -199,16 +196,16 @@ function CatalogManager() {
                   <option value="INACTIVE">Inactivos</option>
                 </select>
               </div>
+              )}
             </div>
 
             {services.length === 0 ? (
               <div className="empty-state">
-                <p>Aún no hay servicios en el catálogo.</p>
-                <button type="button" className="btn btn-primary" onClick={() => openForm()}>Crear el primer servicio</button>
+                <p>No hay información para mostrar.</p>
               </div>
             ) : visible.length === 0 ? (
               <div className="empty-state">
-                <p>Ningún servicio coincide con los filtros.</p>
+                <p>Ningún resultado coincide con los filtros.</p>
                 {filtersActive && (
                   <button type="button" className="btn btn-secondary" onClick={() => setFilters(emptyFilters)}>Limpiar filtros</button>
                 )}
@@ -216,15 +213,15 @@ function CatalogManager() {
             ) : (
               <div className="table-wrap">
                 <table className="data-table">
-                  <caption className="visually-hidden">Servicios del catálogo</caption>
+                  <caption className="visually-hidden">Motivos de consulta</caption>
                   <thead>
                     <tr>
                       {!compact && <th scope="col">Código</th>}
-                      <th scope="col">Servicio</th>
+                      <th scope="col">Motivo de consulta</th>
                       {!compact && <th scope="col">Especialidad</th>}
                       {!compact && <th scope="col" className="num">Duración</th>}
                       <th scope="col" className="num">Precio</th>
-                      <th scope="col">Estado</th>
+                      {canManage && <th scope="col">Estado</th>}
                       <th scope="col"><span className="visually-hidden">Acciones</span></th>
                     </tr>
                   </thead>
@@ -245,18 +242,22 @@ function CatalogManager() {
                         {!compact && <td>{specialtyName(service.specialtyId)}</td>}
                         {!compact && <td className="num">{service.durationMinutes} min</td>}
                         <td className="num">{formatPrice(service.price)}</td>
-                        <td>
-                          <span className={service.active ? 'badge badge-active' : 'badge badge-inactive'}>
-                            {service.active ? 'Activo' : 'Inactivo'}
-                          </span>
-                        </td>
+                        {canManage && (
+                          <td>
+                            <span className={service.active ? 'badge badge-active' : 'badge badge-inactive'}>
+                              {service.active ? 'Activo' : 'Inactivo'}
+                            </span>
+                          </td>
+                        )}
                         <td className="row-actions">
-                          <button type="button" className="btn btn-small" onClick={() => openForm(service)}
-                            aria-label={`Editar ${service.name}`}>Editar</button>
-                          <button type="button" className="btn btn-small" onClick={() => openStatusDialog(service)}
-                            aria-label={`${service.active ? 'Desactivar' : 'Activar'} ${service.name}`}>
-                            {service.active ? 'Desactivar' : 'Activar'}
-                          </button>
+                          <button type="button" className="btn btn-small" onClick={() => requestPrint(service.id)}
+                            aria-label={`Imprimir ${service.name}`}>Imprimir</button>
+                          {canManage && (
+                            <button type="button" className="btn btn-small" onClick={() => openStatusDialog(service)}
+                              aria-label={`${service.active ? 'Desactivar' : 'Activar'} ${service.name}`}>
+                              {service.active ? 'Desactivar' : 'Activar'}
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -271,24 +272,20 @@ function CatalogManager() {
       {selected && load.status === 'ready' && (
         <ServiceDetailPanel
           service={selected}
-          origin={origin}
           specialties={specialties}
-          onEdit={() => openForm(selected)}
+          canManage={canManage}
+          onPrint={() => window.print()}
           onToggleStatus={() => openStatusDialog(selected)}
           onClose={() => setSelectedId(null)}
         />
       )}
 
-      {dialog.kind === 'form' && load.status === 'ready' && (
-        <ServiceFormDialog service={dialog.service} specialties={specialties} onSaved={handleSaved} onClose={closeDialog} />
-      )}
-
       {dialog.kind === 'status' && (
         <ConfirmDialog
-          title={dialog.service.active ? 'Desactivar servicio' : 'Activar servicio'}
+          title={dialog.service.active ? 'Confirmar desactivación' : 'Confirmar activación'}
           message={dialog.service.active
-            ? `«${dialog.service.name}» dejará de mostrarse a los pacientes y no se podrá reservar.`
-            : `«${dialog.service.name}» volverá a mostrarse a los pacientes.`}
+            ? `${dialog.service.name}: dejará de mostrarse al agendar y no se podrá reservar.`
+            : `${dialog.service.name}: volverá a mostrarse al agendar.`}
           confirmLabel={dialog.service.active ? 'Desactivar' : 'Activar'}
           busyLabel="Guardando..."
           busy={statusBusy}
