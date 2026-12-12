@@ -33,7 +33,7 @@ public record OphthalmicService(
     public static final int CODE_MAX_LENGTH = 40;
     public static final int NAME_MAX_LENGTH = 150;
     public static final int ACTOR_MAX_LENGTH = 100;
-    public static final BigDecimal PRICE_MAX = new BigDecimal("99999999.99");
+    public static final BigDecimal PRICE_MAX = StandardPrice.MAX;
 
     public OphthalmicService {
         Objects.requireNonNull(id, "id");
@@ -62,7 +62,7 @@ public record OphthalmicService(
         createdBy = requireText(createdBy, "Creator is required", ACTOR_MAX_LENGTH, "Creator");
     }
 
-    /** Creates a new service, active by default. */
+    /** Creates a new service, active by default; {@code price} is the current standard price, which is never stored per service. */
     public static OphthalmicService create(UUID specialtyId, Set<UUID> compatibleSpecialtyIds, String code,
                                            String name, String description, int durationMinutes, BigDecimal price, boolean requiresPreparation,
                                            String createdBy, Instant now) {
@@ -71,10 +71,10 @@ public record OphthalmicService(
     }
 
     public OphthalmicService withDetails(UUID newSpecialtyId, Set<UUID> newCompatibleSpecialtyIds, String newCode,
-                                         String newName, String newDescription, int newDurationMinutes, BigDecimal newPrice,
+                                         String newName, String newDescription, int newDurationMinutes,
                                          boolean newRequiresPreparation, Instant now) {
         return new OphthalmicService(id, newSpecialtyId, newCompatibleSpecialtyIds, newCode, newName,
-                newDescription, newDurationMinutes, newPrice, newRequiresPreparation, active, createdBy, createdAt, now);
+                newDescription, newDurationMinutes, price, newRequiresPreparation, active, createdBy, createdAt, now);
     }
 
     public OphthalmicService withActive(boolean newActive, Instant now) {

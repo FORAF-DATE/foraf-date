@@ -19,6 +19,7 @@ import org.foraf.srvc.domain.port.in.ServiceCommandUseCase;
 import org.foraf.srvc.domain.port.in.UpdateServiceCommand;
 import org.foraf.srvc.domain.port.out.ServiceAuditRepository;
 import org.foraf.srvc.domain.port.out.ServiceRepository;
+import org.foraf.srvc.domain.port.out.StandardPriceRepository;
 import org.foraf.srvc.domain.port.out.SpecialtyRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -35,13 +36,16 @@ public class ServiceCommandHandler implements ServiceCommandUseCase {
     private final ServiceRepository services;
     private final SpecialtyRepository specialties;
     private final ServiceAuditRepository audit;
+    private final StandardPriceRepository prices;
     private final ApplicationEventPublisher events;
 
     public ServiceCommandHandler(ServiceRepository services, SpecialtyRepository specialties,
-                                 ServiceAuditRepository audit, ApplicationEventPublisher events) {
+                                 ServiceAuditRepository audit, StandardPriceRepository prices,
+                                 ApplicationEventPublisher events) {
         this.services = services;
         this.specialties = specialties;
         this.audit = audit;
+        this.prices = prices;
         this.events = events;
     }
 
@@ -50,7 +54,7 @@ public class ServiceCommandHandler implements ServiceCommandUseCase {
     public OphthalmicService create(CreateServiceCommand command) {
         Instant now = Instant.now();
         OphthalmicService service = OphthalmicService.create(command.specialtyId(), command.compatibleSpecialtyIds(),
-                command.code(), command.name(), command.description(), command.durationMinutes(), command.price(),
+                command.code(), command.name(), command.description(), command.durationMinutes(), prices.current().amount(),
                 command.requiresPreparation(), command.actor(), now);
         requireActiveSpecialty(service.specialtyId());
         service.compatibleSpecialtyIds().forEach(this::requireActiveSpecialty);
@@ -69,8 +73,7 @@ public class ServiceCommandHandler implements ServiceCommandUseCase {
         Set<UUID> compatible = command.compatibleSpecialtyIds() == null
                 ? current.compatibleSpecialtyIds() : command.compatibleSpecialtyIds();
         OphthalmicService updated = current.withDetails(command.specialtyId(), compatible, command.code(), command.name(),
-                command.description(), command.durationMinutes(), command.price(),
-                command.requiresPreparation(), now);
+                command.description(), command.durationMinutes(), command.requiresPreparation(), now);
         var actions = ServiceAuditPolicy.actionsForUpdate(current, updated);
         if (actions.isEmpty()) {
             return current;

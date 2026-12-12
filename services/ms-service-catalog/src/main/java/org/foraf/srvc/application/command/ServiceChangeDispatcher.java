@@ -1,5 +1,6 @@
 package org.foraf.srvc.application.command;
 
+import org.foraf.srvc.domain.model.PriceChangedEvent;
 import org.foraf.srvc.domain.model.ServiceChangeEvent;
 import org.foraf.srvc.domain.port.out.CatalogCache;
 import org.foraf.srvc.domain.port.out.CatalogEventPublisher;
@@ -26,5 +27,11 @@ public class ServiceChangeDispatcher {
     public void onServiceChanged(ServiceChangeEvent event) {
         cache.evictService(event.service().id());
         eventPublisher.publish(event);
+    }
+
+    /** Every service shows the standard price, so a price change drops all cached services. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onPriceChanged(PriceChangedEvent event) {
+        cache.evictPrices();
     }
 }

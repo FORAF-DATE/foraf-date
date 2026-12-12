@@ -77,15 +77,15 @@ export default function (data) {
     publicRead(`/api/v1/services/${service.id}`, 'service retrieved', false);
     publicRead('/api/v1/specialties', 'specialties listed', true);
 
-    // A real price change: it evicts the compatibility cache entries of this virtual user's service.
-    const price = 10 + (__ITER % 2) + 1;
+    // A real change (the service is not rewritten when nothing differs): it evicts the compatibility cache entries of this virtual user's service.
+    const duration = 30 + (__ITER % 2) + 1;
     const update = http.put(
         catalogUrl(`/api/v1/services/${service.id}`),
-        serviceBody(service.code, service.name, price),
+        serviceBody(service.code, service.name, duration),
         authorized(data.adminToken),
     );
     const updateBody = responseJson(update);
-    const updateOk = update.status === 200 && updateBody && Number(updateBody.price) === price;
+    const updateOk = update.status === 200 && updateBody && Number(updateBody.durationMinutes) === duration;
     updateDuration.add(update.timings.duration);
     updateFailures.add(!updateOk);
     check(update, { 'service updated': () => updateOk });

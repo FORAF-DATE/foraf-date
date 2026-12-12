@@ -2,6 +2,7 @@ package org.foraf.srvc.unit;
 
 import static org.foraf.srvc.unit.TestData.CORNEA;
 import static org.foraf.srvc.unit.TestData.GLAUCOMA;
+import static org.foraf.srvc.unit.TestData.NOW;
 import static org.foraf.srvc.unit.TestData.RETINA;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -32,12 +33,14 @@ import org.foraf.srvc.domain.model.OphthalmicService;
 import org.foraf.srvc.domain.model.ServiceAuditEntry;
 import org.foraf.srvc.domain.model.ServiceChangeEvent;
 import org.foraf.srvc.domain.model.ServiceChangeType;
+import org.foraf.srvc.domain.model.StandardPrice;
 import org.foraf.srvc.domain.port.in.ChangeServiceStatusCommand;
 import org.foraf.srvc.domain.port.in.CreateServiceCommand;
 import org.foraf.srvc.domain.port.in.UpdateServiceCommand;
 import org.foraf.srvc.domain.port.out.ServiceAuditRepository;
 import org.foraf.srvc.domain.port.out.ServiceRepository;
 import org.foraf.srvc.domain.port.out.SpecialtyRepository;
+import org.foraf.srvc.domain.port.out.StandardPriceRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -48,6 +51,7 @@ class ServiceCommandHandlerUnitTest {
     private ServiceRepository services;
     private SpecialtyRepository specialties;
     private ServiceAuditRepository audit;
+    private StandardPriceRepository prices;
     private ApplicationEventPublisher events;
     private ServiceCommandHandler handler;
 
@@ -56,8 +60,10 @@ class ServiceCommandHandlerUnitTest {
         services = mock(ServiceRepository.class);
         specialties = mock(SpecialtyRepository.class);
         audit = mock(ServiceAuditRepository.class);
+        prices = mock(StandardPriceRepository.class);
+        when(prices.current()).thenReturn(new StandardPrice(new BigDecimal("25.00"), "system", NOW));
         events = mock(ApplicationEventPublisher.class);
-        handler = new ServiceCommandHandler(services, specialties, audit, events);
+        handler = new ServiceCommandHandler(services, specialties, audit, prices, events);
         activeSpecialties(RETINA, GLAUCOMA, CORNEA);
     }
 
@@ -67,13 +73,13 @@ class ServiceCommandHandlerUnitTest {
         }
     }
 
-    private CreateServiceCommand create(UUID specialtyId, Set<UUID> compatible, BigDecimal price, int duration) {
-        return new CreateServiceCommand(specialtyId, compatible, "oct", "OCT", "d", duration, price, true, "admin-1");
+    private CreateServiceCommand create(UUID specialtyId, Set<UUID> compatible, int duration) {
+        return new CreateServiceCommand(specialtyId, compatible, "oct", "OCT", "d", duration, true, "admin-1");
     }
 
-    private UpdateServiceCommand update(OphthalmicService current, Set<UUID> compatible, BigDecimal price) {
+    private UpdateServiceCommand update(OphthalmicService current, Set<UUID> compatible) {
         return new UpdateServiceCommand(current.id(), current.specialtyId(), compatible, current.code(), current.name(),
-                current.description(), current.durationMinutes(), price, current.requiresPreparation(), "admin-2");
+                current.description(), current.durationMinutes(), current.requiresPreparation(), "admin-2");
     }
 
     private OphthalmicService stored() {
@@ -84,7 +90,7 @@ class ServiceCommandHandlerUnitTest {
 
     @Test
     void createsAServiceAndRecordsTheAuditEntryAndTheEvent() {
-        OphthalmicService created = handler.create(create(RETINA, Set.of(GLAUCOMA, RETINA), new BigDecimal("12"), 20));
+        OphthalmicService created = handler.create(create(RETINA, Set.of(GLAUCOMA, RETINA), 20));
 
         assertEquals("OCT", created.code());
         assertEquals(Set.of(GLAUCOMA), created.compatibleSpecialtyIds());
@@ -102,8 +108,8 @@ class ServiceCommandHandlerUnitTest {
 
     @Test
     void rejectsInvalidDataBeforeTouchingAnyPort() {
-        assertThrows(InvalidServiceException.class, () -> handler.create(create(RETINA, null, new BigDecimal("-1"), 20)));
-        assertThrows(InvalidServiceException.class, () -> handler.create(create(RETINA, null, BigDecimal.ONE, 0)));
+        assertThrows(InvalidServiceException.class, () -> handler.create(create(RETINA, null, -5)));
+        assertThrows(InvalidServiceException.class, () -> handler.create(create(RETINA, null, 0)));
 
         verifyNoInteractions(services, audit, events);
     }
@@ -113,7 +119,7 @@ class ServiceCommandHandlerUnitTest {
         UUID unknown = UUID.randomUUID();
         when(specialties.findById(unknown)).thenReturn(Optional.empty());
 
-        assertThrows(SpecialtyNotFoundException.class, () -> handler.create(create(unknown, null, BigDecimal.ONE, 10)));
+        assertThrows(SpecialtyNotFoundException.class, () -> handler.create(create(unknown, null, 10)));
 
         verify(services, never()).create(any());
         verifyNoInteractions(audit, events);
@@ -124,7 +130,7 @@ class ServiceCommandHandlerUnitTest {
         UUID inactive = UUID.randomUUID();
         when(specialties.findById(inactive)).thenReturn(Optional.of(TestData.specialty(inactive, false)));
 
-        assertThrows(SpecialtyNotFoundException.class, () -> handler.create(create(inactive, null, BigDecimal.ONE, 10)));
+        assertThrows(SpecialtyNotFoundException.class, () -> handler.create(create(inactive, null, 10)));
     }
 
     @Test
@@ -135,9 +141,9 @@ class ServiceCommandHandlerUnitTest {
         when(specialties.findById(inactive)).thenReturn(Optional.of(TestData.specialty(inactive, false)));
 
         assertThrows(SpecialtyNotFoundException.class,
-                () -> handler.create(create(RETINA, Set.of(unknown), BigDecimal.ONE, 10)));
+                () -> handler.create(create(RETINA, Set.of(unknown), 10)));
         assertThrows(SpecialtyNotFoundException.class,
-                () -> handler.create(create(RETINA, Set.of(inactive), BigDecimal.ONE, 10)));
+                () -> handler.create(create(RETINA, Set.of(inactive), 10)));
 
         verify(services, never()).create(any());
     }
@@ -147,7 +153,7 @@ class ServiceCommandHandlerUnitTest {
         when(services.existsByCode(anyString(), any())).thenReturn(true);
 
         DuplicateServiceException ex = assertThrows(DuplicateServiceException.class,
-                () -> handler.create(create(RETINA, null, BigDecimal.ONE, 10)));
+                () -> handler.create(create(RETINA, null, 10)));
 
         assertTrue(ex.getMessage().contains("code"));
         verify(services, never()).create(any());
@@ -159,7 +165,7 @@ class ServiceCommandHandlerUnitTest {
         when(services.existsByName(anyString(), any())).thenReturn(true);
 
         DuplicateServiceException ex = assertThrows(DuplicateServiceException.class,
-                () -> handler.create(create(RETINA, null, BigDecimal.ONE, 10)));
+                () -> handler.create(create(RETINA, null, 10)));
 
         assertTrue(ex.getMessage().contains("name"));
         verify(services, never()).create(any());
@@ -171,7 +177,7 @@ class ServiceCommandHandlerUnitTest {
         when(services.findById(id)).thenReturn(Optional.empty());
 
         assertThrows(ServiceNotFoundException.class, () -> handler.update(
-                new UpdateServiceCommand(id, RETINA, null, "C", "N", null, 10, BigDecimal.ONE, false, "a")));
+                new UpdateServiceCommand(id, RETINA, null, "C", "N", null, 10, false, "a")));
 
         verify(services, never()).update(any());
     }
@@ -180,7 +186,7 @@ class ServiceCommandHandlerUnitTest {
     void anUpdateThatChangesNothingWritesNothing() {
         OphthalmicService current = stored();
 
-        OphthalmicService result = handler.update(update(current, current.compatibleSpecialtyIds(), current.price()));
+        OphthalmicService result = handler.update(update(current, current.compatibleSpecialtyIds()));
 
         assertSame(current, result);
         verify(services, never()).update(any());
@@ -188,34 +194,24 @@ class ServiceCommandHandlerUnitTest {
     }
 
     @Test
-    void aPriceChangeIsAuditedAndPublished() {
-        OphthalmicService current = stored();
+    void aNewServiceTakesTheStandardPrice() {
+        OphthalmicService created = handler.create(create(RETINA, null, 20));
 
-        OphthalmicService result = handler.update(update(current, null, new BigDecimal("99.90")));
-
-        assertEquals(new BigDecimal("99.90"), result.price());
-        verify(services).update(result);
-        ArgumentCaptor<ServiceAuditEntry> entry = ArgumentCaptor.forClass(ServiceAuditEntry.class);
-        verify(audit).record(entry.capture());
-        assertEquals(AuditAction.PRICE_CHANGED, entry.getValue().action());
-        assertEquals("admin-2", entry.getValue().performedBy());
-        ArgumentCaptor<ServiceChangeEvent> event = ArgumentCaptor.forClass(ServiceChangeEvent.class);
-        verify(events).publishEvent(event.capture());
-        assertEquals(ServiceChangeType.UPDATED, event.getValue().type());
+        assertEquals(new BigDecimal("25.00"), created.price());
     }
 
     @Test
-    void aPriceAndDetailsChangeWritesBothAuditEntries() {
+    void anUpdateKeepsThePriceAndIsAuditedAsUpdated() {
         OphthalmicService current = stored();
 
         handler.update(new UpdateServiceCommand(current.id(), current.specialtyId(), null, current.code(), "Renamed",
-                current.description(), current.durationMinutes(), new BigDecimal("10"), current.requiresPreparation(),
-                "admin-2"));
+                current.description(), current.durationMinutes(), current.requiresPreparation(), "admin-2"));
 
         ArgumentCaptor<ServiceAuditEntry> entries = ArgumentCaptor.forClass(ServiceAuditEntry.class);
-        verify(audit, times(2)).record(entries.capture());
-        assertEquals(List.of(AuditAction.UPDATED, AuditAction.PRICE_CHANGED),
-                entries.getAllValues().stream().map(ServiceAuditEntry::action).toList());
+        verify(audit).record(entries.capture());
+        assertEquals(AuditAction.UPDATED, entries.getValue().action());
+        assertEquals("admin-2", entries.getValue().performedBy());
+        assertEquals(current.price(), entries.getValue().newState().price());
         verify(events, times(1)).publishEvent(any(ServiceChangeEvent.class));
     }
 
@@ -223,7 +219,7 @@ class ServiceCommandHandlerUnitTest {
     void omittingTheCompatibleSetKeepsTheCurrentOne() {
         OphthalmicService current = stored();
 
-        OphthalmicService result = handler.update(update(current, null, new BigDecimal("1")));
+        OphthalmicService result = handler.update(update(current, null));
 
         assertEquals(current.compatibleSpecialtyIds(), result.compatibleSpecialtyIds());
     }
@@ -232,7 +228,7 @@ class ServiceCommandHandlerUnitTest {
     void anEmptyCompatibleSetClearsThem() {
         OphthalmicService current = stored();
 
-        OphthalmicService result = handler.update(update(current, Set.of(), current.price()));
+        OphthalmicService result = handler.update(update(current, Set.of()));
 
         assertTrue(result.compatibleSpecialtyIds().isEmpty());
         ArgumentCaptor<ServiceAuditEntry> entry = ArgumentCaptor.forClass(ServiceAuditEntry.class);
@@ -245,7 +241,7 @@ class ServiceCommandHandlerUnitTest {
         OphthalmicService current = stored();
         when(specialties.findById(GLAUCOMA)).thenReturn(Optional.of(TestData.specialty(GLAUCOMA, false)));
 
-        handler.update(update(current, Set.of(GLAUCOMA, CORNEA), current.price()));
+        handler.update(update(current, Set.of(GLAUCOMA, CORNEA)));
 
         verify(specialties).findById(CORNEA);
         verify(specialties, never()).findById(GLAUCOMA);
@@ -259,7 +255,7 @@ class ServiceCommandHandlerUnitTest {
         when(specialties.findById(inactive)).thenReturn(Optional.of(TestData.specialty(inactive, false)));
 
         assertThrows(SpecialtyNotFoundException.class,
-                () -> handler.update(update(current, Set.of(GLAUCOMA, inactive), current.price())));
+                () -> handler.update(update(current, Set.of(GLAUCOMA, inactive))));
 
         verify(services, never()).update(any());
     }
@@ -271,7 +267,7 @@ class ServiceCommandHandlerUnitTest {
         when(specialties.findById(unknown)).thenReturn(Optional.empty());
 
         assertThrows(SpecialtyNotFoundException.class, () -> handler.update(new UpdateServiceCommand(current.id(), unknown,
-                null, current.code(), current.name(), current.description(), current.durationMinutes(), current.price(),
+                null, current.code(), current.name(), current.description(), current.durationMinutes(),
                 current.requiresPreparation(), "a")));
     }
 
@@ -281,7 +277,7 @@ class ServiceCommandHandlerUnitTest {
         when(services.existsByName("Renamed", current.id())).thenReturn(true);
 
         assertThrows(DuplicateServiceException.class, () -> handler.update(new UpdateServiceCommand(current.id(),
-                current.specialtyId(), null, current.code(), "Renamed", null, 30, current.price(), true, "a")));
+                current.specialtyId(), null, current.code(), "Renamed", null, 30, true, "a")));
 
         verify(services).existsByCode(current.code(), current.id());
         verify(services, never()).update(any());

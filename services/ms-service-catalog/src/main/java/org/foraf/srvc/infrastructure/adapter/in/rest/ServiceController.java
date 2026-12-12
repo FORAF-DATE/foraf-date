@@ -41,7 +41,7 @@ public class ServiceController {
                                                   Authentication authentication) {
         ServiceResponse created = ServiceResponse.from(commands.create(new CreateServiceCommand(
                 request.specialtyId(), request.compatibleSpecialtyIds(), request.code(), request.name(), request.description(),
-                request.durationMinutes(), request.price(), Boolean.TRUE.equals(request.requiresPreparation()),
+                request.durationMinutes(), Boolean.TRUE.equals(request.requiresPreparation()),
                 CallerContext.actor(authentication))));
         return ResponseEntity.created(URI.create("/api/v1/services/" + created.id())).body(created);
     }
@@ -51,7 +51,7 @@ public class ServiceController {
                                   Authentication authentication) {
         return ServiceResponse.from(commands.update(new UpdateServiceCommand(serviceId, request.specialtyId(),
                 request.compatibleSpecialtyIds(),
-                request.code(), request.name(), request.description(), request.durationMinutes(), request.price(),
+                request.code(), request.name(), request.description(), request.durationMinutes(),
                 Boolean.TRUE.equals(request.requiresPreparation()), CallerContext.actor(authentication))));
     }
 

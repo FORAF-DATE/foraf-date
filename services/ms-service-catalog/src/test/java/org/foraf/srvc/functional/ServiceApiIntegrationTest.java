@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -28,7 +29,7 @@ class ServiceApiIntegrationTest extends AbstractApiIntegrationTest {
     @Test
     void anAdministratorCreatesAnActiveServiceAndGetsItBack() throws Exception {
         String code = uniqueCode().toLowerCase();
-        String body = serviceBody(RETINA, Set.of(GLAUCOMA, RETINA), code, "  Retina OCT " + UUID.randomUUID(), 30, 45.5);
+        String body = serviceBody(RETINA, Set.of(GLAUCOMA, RETINA), code, "  Retina OCT " + UUID.randomUUID(), 30);
 
         JsonNode created = read(call(HttpMethod.POST, SERVICES, adminToken, body).andExpect(status().isCreated())
                 .andExpect(header().exists("Location")));
@@ -37,7 +38,7 @@ class ServiceApiIntegrationTest extends AbstractApiIntegrationTest {
         assertTrue(created.get("active").asBoolean());
         assertEquals(RETINA.toString(), created.get("specialtyId").asText());
         assertEquals(List.of(GLAUCOMA.toString()), values(created.get("compatibleSpecialtyIds")));
-        assertEquals(45.5, created.get("price").asDouble());
+        assertEquals(standardPrice().doubleValue(), created.get("price").asDouble());
         call(HttpMethod.GET, SERVICES + "/" + created.get("id").asText(), null, null)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.name").value(created.get("name").asText()));
     }
@@ -46,14 +47,12 @@ class ServiceApiIntegrationTest extends AbstractApiIntegrationTest {
     void invalidDataIsRejectedWithBadRequest() throws Exception {
         String unique = "Invalid " + UUID.randomUUID();
         for (String body : List.of(
-                serviceBody(RETINA, null, uniqueCode(), unique, 30, -1),
-                serviceBody(RETINA, null, uniqueCode(), unique, 0, 10),
-                serviceBody(RETINA, null, uniqueCode(), unique, -5, 10),
-                serviceBody(RETINA, null, " ", unique, 30, 10),
-                serviceBody(RETINA, null, uniqueCode(), " ", 30, 10),
-                serviceBody(RETINA, null, "C".repeat(41), unique, 30, 10),
-                serviceBody(null, null, uniqueCode(), unique, 30, 10),
-                serviceBody(RETINA, null, uniqueCode(), unique, 30, 100000000),
+                serviceBody(RETINA, null, uniqueCode(), unique, 0),
+                serviceBody(RETINA, null, uniqueCode(), unique, -5),
+                serviceBody(RETINA, null, " ", unique, 30),
+                serviceBody(RETINA, null, uniqueCode(), " ", 30),
+                serviceBody(RETINA, null, "C".repeat(41), unique, 30),
+                serviceBody(null, null, uniqueCode(), unique, 30),
                 "{ not json")) {
             call(HttpMethod.POST, SERVICES, adminToken, body).andExpect(status().isBadRequest());
         }
@@ -61,9 +60,14 @@ class ServiceApiIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
-    void aFreeServiceIsAccepted() throws Exception {
-        call(HttpMethod.POST, SERVICES, adminToken, serviceBody(RETINA, null, uniqueCode(), "Free " + UUID.randomUUID(), 15, 0))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.price").value(0.0));
+    void aPriceSentInTheBodyIsIgnoredBecauseEveryServiceShowsTheStandardPrice() throws Exception {
+        ObjectNode body = (ObjectNode) objectMapper.readTree(
+                serviceBody(RETINA, null, uniqueCode(), "Priced " + UUID.randomUUID(), 30));
+        body.put("price", 999);
+
+        call(HttpMethod.POST, SERVICES, adminToken, body.toString())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.price").value(standardPrice().doubleValue()));
     }
 
     @Test
@@ -83,9 +87,9 @@ class ServiceApiIntegrationTest extends AbstractApiIntegrationTest {
         JsonNode existing = createService(RETINA, null);
 
         call(HttpMethod.POST, SERVICES, adminToken, serviceBody(RETINA, null, existing.get("code").asText().toLowerCase(),
-                "Other " + UUID.randomUUID(), 30, 10)).andExpect(status().isConflict());
+                "Other " + UUID.randomUUID(), 30)).andExpect(status().isConflict());
         call(HttpMethod.POST, SERVICES, adminToken, serviceBody(RETINA, null, uniqueCode(), existing.get("name").asText(),
-                30, 10)).andExpect(status().isConflict());
+                30)).andExpect(status().isConflict());
     }
 
     @Test
@@ -96,7 +100,7 @@ class ServiceApiIntegrationTest extends AbstractApiIntegrationTest {
         try {
             List<Future<Integer>> results = new ArrayList<>();
             for (int i = 0; i < requests; i++) {
-                String body = serviceBody(RETINA, null, code, "Racing " + UUID.randomUUID(), 30, 10);
+                String body = serviceBody(RETINA, null, code, "Racing " + UUID.randomUUID(), 30);
                 results.add(pool.submit(() -> statusOf(call(HttpMethod.POST, SERVICES, adminToken, body))));
             }
             int created = 0;
@@ -120,7 +124,7 @@ class ServiceApiIntegrationTest extends AbstractApiIntegrationTest {
     void mutationsRequireAnAdministrator() throws Exception {
         JsonNode service = createService(RETINA, null);
         String id = service.get("id").asText();
-        String update = serviceBody(RETINA, null, service.get("code").asText(), service.get("name").asText(), 30, 99);
+        String update = serviceBody(RETINA, null, service.get("code").asText(), service.get("name").asText(), 30);
 
         call(HttpMethod.POST, SERVICES, null, serviceBody(RETINA, null)).andExpect(status().isUnauthorized());
         call(HttpMethod.PUT, SERVICES + "/" + id, null, update).andExpect(status().isUnauthorized());
@@ -199,16 +203,16 @@ class ServiceApiIntegrationTest extends AbstractApiIntegrationTest {
         String renamed = "Renamed " + UUID.randomUUID();
 
         call(HttpMethod.PUT, SERVICES + "/" + id, adminToken,
-                serviceBody(RETINA, null, service.get("code").asText(), renamed, 45, 60))
+                serviceBody(RETINA, null, service.get("code").asText(), renamed, 45))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.name").value(renamed))
-                .andExpect(jsonPath("$.durationMinutes").value(45)).andExpect(jsonPath("$.price").value(60.0))
+                .andExpect(jsonPath("$.durationMinutes").value(45)).andExpect(jsonPath("$.price").value(standardPrice().doubleValue()))
                 .andExpect(jsonPath("$.compatibleSpecialtyIds[0]").value(GLAUCOMA.toString()));
         call(HttpMethod.PUT, SERVICES + "/" + id, adminToken,
-                serviceBody(RETINA, Set.of(CORNEA), service.get("code").asText(), renamed, 45, 60))
+                serviceBody(RETINA, Set.of(CORNEA), service.get("code").asText(), renamed, 45))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.compatibleSpecialtyIds[0]").value(CORNEA.toString()))
                 .andExpect(jsonPath("$.compatibleSpecialtyIds.length()").value(1));
         call(HttpMethod.PUT, SERVICES + "/" + id, adminToken,
-                serviceBody(RETINA, Set.of(), service.get("code").asText(), renamed, 45, 60))
+                serviceBody(RETINA, Set.of(), service.get("code").asText(), renamed, 45))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.compatibleSpecialtyIds.length()").value(0));
     }
 
@@ -219,7 +223,7 @@ class ServiceApiIntegrationTest extends AbstractApiIntegrationTest {
         JsonNode service = read(call(HttpMethod.GET, SERVICES + "/" + id, null, null));
 
         JsonNode again = read(call(HttpMethod.PUT, SERVICES + "/" + id, adminToken,
-                serviceBody(RETINA, Set.of(GLAUCOMA), service.get("code").asText(), service.get("name").asText(), 30, 45.5))
+                serviceBody(RETINA, Set.of(GLAUCOMA), service.get("code").asText(), service.get("name").asText(), 30))
                 .andExpect(status().isOk()));
 
         assertEquals(service.get("updatedAt").asText(), again.get("updatedAt").asText());
@@ -237,11 +241,11 @@ class ServiceApiIntegrationTest extends AbstractApiIntegrationTest {
         call(HttpMethod.PUT, SERVICES + "/" + UUID.randomUUID(), adminToken, serviceBody(RETINA, null))
                 .andExpect(status().isNotFound());
         call(HttpMethod.PUT, SERVICES + "/" + id, adminToken, serviceBody(RETINA, null, first.get("code").asText(),
-                second.get("name").asText(), 30, 10)).andExpect(status().isConflict());
+                second.get("name").asText(), 30)).andExpect(status().isConflict());
         call(HttpMethod.PUT, SERVICES + "/" + id, adminToken, serviceBody(RETINA, null, second.get("code").asText(),
-                second.get("name").asText(), 0, 10)).andExpect(status().isBadRequest());
+                second.get("name").asText(), 0)).andExpect(status().isBadRequest());
         call(HttpMethod.PUT, SERVICES + "/" + id, adminToken, serviceBody(UUID.randomUUID(), null, second.get("code").asText(),
-                second.get("name").asText(), 30, 10)).andExpect(status().isNotFound());
+                second.get("name").asText(), 30)).andExpect(status().isNotFound());
     }
 
     @Test
@@ -268,18 +272,18 @@ class ServiceApiIntegrationTest extends AbstractApiIntegrationTest {
         String code = service.get("code").asText();
         String name = service.get("name").asText();
 
-        call(HttpMethod.PUT, SERVICES + "/" + id, adminToken, serviceBody(RETINA, null, code, name, 30, 70));
-        call(HttpMethod.PUT, SERVICES + "/" + id, adminToken, serviceBody(RETINA, null, code, name, 30, 70));
-        call(HttpMethod.PUT, SERVICES + "/" + id, adminToken, serviceBody(RETINA, null, code, name, 50, 70));
+        call(HttpMethod.PUT, SERVICES + "/" + id, adminToken, serviceBody(RETINA, null, code, name, 30));
+        call(HttpMethod.PUT, SERVICES + "/" + id, adminToken, serviceBody(RETINA, null, code, name, 50));
+        call(HttpMethod.PUT, SERVICES + "/" + id, adminToken, serviceBody(RETINA, null, code, name, 50));
         setServiceActive(id, false);
         setServiceActive(id, false);
         setServiceActive(id, true);
 
         List<String> actions = jdbc.queryForList(
                 "SELECT action FROM service_audit_log WHERE service_id = ?::uuid ORDER BY occurred_at, action", String.class, id);
-        assertEquals(List.of("ACTIVATED", "CREATED", "DEACTIVATED", "PRICE_CHANGED", "UPDATED"),
+        assertEquals(List.of("ACTIVATED", "CREATED", "DEACTIVATED", "UPDATED"),
                 actions.stream().sorted().toList());
-        assertEquals(5, actions.size());
+        assertEquals(4, actions.size());
         assertNotNull(jdbc.queryForObject("SELECT performed_by FROM service_audit_log WHERE service_id = ?::uuid LIMIT 1",
                 String.class, id));
     }
@@ -297,7 +301,7 @@ class ServiceApiIntegrationTest extends AbstractApiIntegrationTest {
         redis.opsForValue().set("catalog:unrelated", "keep");
 
         call(HttpMethod.PUT, SERVICES + "/" + id, adminToken,
-                serviceBody(RETINA, null, service.get("code").asText(), "Evicting " + UUID.randomUUID(), 30, 10))
+                serviceBody(RETINA, null, service.get("code").asText(), "Evicting " + UUID.randomUUID(), 30))
                 .andExpect(status().isOk());
 
         assertFalse(hasKey("catalog:services:active:all"));
@@ -314,7 +318,7 @@ class ServiceApiIntegrationTest extends AbstractApiIntegrationTest {
         redis.opsForValue().set("catalog:services:active:all", "[]");
 
         call(HttpMethod.POST, SERVICES, adminToken, serviceBody(RETINA, null, existing.get("code").asText(),
-                "Another " + UUID.randomUUID(), 30, 10)).andExpect(status().isConflict());
+                "Another " + UUID.randomUUID(), 30)).andExpect(status().isConflict());
 
         assertTrue(hasKey("catalog:services:active:all"));
         assertNull(nextEvent(700));
@@ -334,10 +338,11 @@ class ServiceApiIntegrationTest extends AbstractApiIntegrationTest {
         assertNotNull(created.body().get("occurredAt"));
 
         call(HttpMethod.PUT, SERVICES + "/" + id, adminToken, serviceBody(RETINA, Set.of(GLAUCOMA),
-                service.get("code").asText(), service.get("name").asText(), 30, 99)).andExpect(status().isOk());
+                service.get("code").asText(), service.get("name").asText(), 45)).andExpect(status().isOk());
         Event updated = nextEvent(5000);
         assertEquals("catalog.service.updated", updated.routingKey());
-        assertEquals(99.0, updated.body().get("service").get("price").asDouble());
+        assertEquals(45, updated.body().get("service").get("durationMinutes").asInt());
+        assertEquals(standardPrice().doubleValue(), updated.body().get("service").get("price").asDouble());
 
         setServiceActive(id, false);
         Event statusChanged = nextEvent(5000);

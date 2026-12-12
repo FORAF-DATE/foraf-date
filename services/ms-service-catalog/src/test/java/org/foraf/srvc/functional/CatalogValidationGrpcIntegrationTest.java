@@ -111,7 +111,7 @@ class CatalogValidationGrpcIntegrationTest extends AbstractApiIntegrationTest {
             assertTrue(response.getValid());
             assertEquals(RejectionReason.REJECTION_REASON_UNSPECIFIED, response.getRejectionReason());
             assertEquals(30, response.getDurationMinutes());
-            assertEquals("45.50", response.getPrice());
+            assertEquals(standardPrice().toPlainString(), response.getPrice());
             assertEquals(service.get("name").asText(), response.getServiceName());
         }
     }

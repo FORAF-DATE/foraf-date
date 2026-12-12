@@ -1,6 +1,5 @@
 package org.foraf.srvc.domain.port.in;
 
-import java.math.BigDecimal;
 import java.util.Set;
 import java.util.UUID;
 
@@ -12,7 +11,6 @@ public record CreateServiceCommand(
         String name,
         String description,
         int durationMinutes,
-        BigDecimal price,
         boolean requiresPreparation,
         String actor) {
 }

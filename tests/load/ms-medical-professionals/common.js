@@ -161,7 +161,6 @@ function createCatalogService(adminToken, runSuffix) {
             name: `K6 Medp Load Service ${runSuffix}`,
             description: 'k6 load test service',
             durationMinutes: 30,
-            price: 10,
             requiresPreparation: false,
         }),
         authorized(adminToken),
