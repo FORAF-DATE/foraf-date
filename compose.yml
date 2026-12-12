@@ -53,6 +53,24 @@ services:
       timeout: 5s
       retries: 5
 
+  ms-srvc-db:
+    image: postgres:16-alpine
+    profiles: [srvc]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${SRVC_DB_NAME}
+      POSTGRES_USER: ${SRVC_DB_USER}
+      POSTGRES_PASSWORD: ${SRVC_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:${SRVC_DB_PORT}:5432"
+    volumes:
+      - ms_srvc_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   ms-medp-redis:
     image: redis:7-alpine
     profiles: [medp]
@@ -332,4 +350,5 @@ volumes:
   ms_medp_pgdata:
   ms_medp_redisdata:
   ms_medp_rabbitmqdata:
+  ms_srvc_pgdata:
   n8n_data:

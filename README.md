@@ -237,15 +237,29 @@ Flyway applies the migrations on startup. Check `http://localhost:8082/actuator/
 
 ## MS-Service-Catalog
 
-MS-Service-Catalog (`services/ms-service-catalog`, package `org.foraf.srvc`) will own the ophthalmic service catalog and specialty master data. It uses Java 21, Spring MVC, and the Maven Wrapper, with a hexagonal layout: `domain` stays free of framework annotations, `application` holds the command and query handlers, and `infrastructure` holds the REST, gRPC, messaging, persistence, cache, and client adapters. Database, Redis, RabbitMQ, security, and gRPC arrive in the following `SRVC-DEV-01` subtasks.
+MS-Service-Catalog (`services/ms-service-catalog`, package `org.foraf.srvc`) will own the ophthalmic service catalog and specialty master data. It uses Java 21, Spring MVC, and the Maven Wrapper, with a hexagonal layout: `domain` stays free of framework annotations, `application` holds the command and query handlers, and `infrastructure` holds the REST, gRPC, messaging, persistence, cache, and client adapters. It uses PostgreSQL 16 (`ms_service_catalog`) with Flyway. Redis, RabbitMQ, security, and gRPC arrive in the following `SRVC-DEV-01` subtasks.
+
+`V1__init_schema.sql` creates `specialties`, `ophthalmic_services`, `service_compatible_specialties`, and `service_audit_log`:
+
+- `code` and `name` are unique and must be non-empty and trimmed on both `specialties` and `ophthalmic_services`.
+- `ophthalmic_services` enforces `duration_minutes > 0` and `price >= 0` with `NUMERIC(10,2)`, and references its primary specialty with `ON DELETE RESTRICT`.
+- `service_compatible_specialties` has the composite key `(service_id, specialty_id)`; its rows are removed with the service.
+- `service_audit_log` only accepts the actions `CREATED`, `UPDATED`, `ACTIVATED`, `DEACTIVATED`, and `PRICE_CHANGED`, and it keeps its history because a service with audit entries cannot be deleted.
+- There are no foreign keys or other coupling to the MS-MedicalProfessionals database.
+
+Copy the `SRVC_DB_*` values from `.env.example` to your local `.env`, then start the database and the service from the repository root with the same values exported in the launch terminal:
 
 ```bash
+set -a
+. ./.env
+set +a
+docker compose --profile srvc up -d --wait ms-srvc-db
 cd services/ms-service-catalog
 ./mvnw -B -DskipTests package
 java -jar target/ms-service-catalog-1.0.0-SNAPSHOT.jar
 ```
 
-The service listens on `SRVC_PORT` (default `8083`). `http://localhost:8083/actuator/health` reports health with `liveness` and `readiness` probes, and `http://localhost:8083/actuator/prometheus` exposes the Micrometer metrics.
+Flyway applies the migration on startup. The service listens on `SRVC_PORT` (default `8083`). `http://localhost:8083/actuator/health` reports health with `liveness` and `readiness` probes, and `http://localhost:8083/actuator/prometheus` exposes the Micrometer metrics. The readiness probe includes the `db` component.
 
 ## MS-Patients
 
