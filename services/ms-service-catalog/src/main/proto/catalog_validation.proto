@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package ophthalmology.catalog.v1;
+
+option java_multiple_files = true;
+option java_package = "org.foraf.srvc.infrastructure.adapter.in.grpc.proto";
+
+service CatalogValidationService {
+  rpc ValidateServiceAndSpecialist (ValidationRequest) returns (ValidationResponse);
+}
+
+message ValidationRequest {
+  string service_id = 1;
+  string specialist_id = 2;
+}
+
+message ValidationResponse {
+  bool valid = 1;
+  string rejection_reason = 2;
+  int32 duration_minutes = 3;
+  double price = 4;
+  string service_name = 5;
+}

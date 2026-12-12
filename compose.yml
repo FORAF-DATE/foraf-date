@@ -71,6 +71,37 @@ services:
       timeout: 5s
       retries: 5
 
+  ms-srvc-redis:
+    image: redis:7-alpine
+    profiles: [srvc]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${SRVC_REDIS_PORT}:6379"
+    volumes:
+      - ms_srvc_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ms-srvc-rabbitmq:
+    image: rabbitmq:3.13-alpine
+    profiles: [srvc]
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${SRVC_RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${SRVC_RABBITMQ_PASSWORD}
+    ports:
+      - "127.0.0.1:${SRVC_RABBITMQ_PORT}:5672"
+    volumes:
+      - ms_srvc_rabbitmqdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+
   ms-medp-redis:
     image: redis:7-alpine
     profiles: [medp]
@@ -351,4 +382,6 @@ volumes:
   ms_medp_redisdata:
   ms_medp_rabbitmqdata:
   ms_srvc_pgdata:
+  ms_srvc_redisdata:
+  ms_srvc_rabbitmqdata:
   n8n_data:
