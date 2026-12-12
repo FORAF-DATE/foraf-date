@@ -350,4 +350,84 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
                 .andExpect(status().isNotFound());
         call(HttpMethod.DELETE, blocksPath + "/not-a-uuid", adminToken, null).andExpect(status().isBadRequest());
     }
+
+    // --- reading the agenda
+
+    @Test
+    void readingTheAgendaRequiresAuthenticationAndAnAllowedRole() throws Exception {
+        String receptionist = TestJwtKeys.token(UUID.randomUUID(), "RECEPTIONIST");
+        for (String path : new String[] {schedulesPath, blocksPath}) {
+            call(HttpMethod.GET, path, null, null).andExpect(status().isUnauthorized());
+            call(HttpMethod.GET, path, patientToken, null).andExpect(status().isForbidden());
+            call(HttpMethod.GET, path, receptionist, null).andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
+    void anotherOphthalmologistCannotReadTheAgenda() throws Exception {
+        String stranger = TestJwtKeys.token(UUID.randomUUID(), "OPHTHALMOLOGIST");
+
+        call(HttpMethod.GET, schedulesPath, stranger, null).andExpect(status().isForbidden());
+        call(HttpMethod.GET, blocksPath, stranger, null).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void readingAnUnknownSpecialistIsNotFound() throws Exception {
+        String missing = SPECIALISTS + "/" + UUID.randomUUID();
+
+        call(HttpMethod.GET, missing + "/schedules", adminToken, null).andExpect(status().isNotFound());
+        call(HttpMethod.GET, missing + "/blocks", adminToken, null).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aSpecialistWithoutAgendaReturnsEmptyLists() throws Exception {
+        call(HttpMethod.GET, schedulesPath, ownerToken, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.specialistId").value(specialistId))
+                .andExpect(jsonPath("$.schedules.length()").value(0));
+        call(HttpMethod.GET, blocksPath, adminToken, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void theOwnerAndAnAdminReadTheStoredWeeklySchedule() throws Exception {
+        call(HttpMethod.PUT, schedulesPath, ownerToken, MONDAY_SCHEDULE).andExpect(status().isOk());
+
+        for (String token : new String[] {ownerToken, adminToken}) {
+            call(HttpMethod.GET, schedulesPath, token, null)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.specialistId").value(specialistId))
+                    .andExpect(jsonPath("$.schedules.length()").value(2))
+                    .andExpect(jsonPath("$.schedules[0].dayOfWeek").value(1))
+                    .andExpect(jsonPath("$.schedules[0].startTime").value("08:00:00"))
+                    .andExpect(jsonPath("$.schedules[1].startTime").value("14:00:00"));
+        }
+    }
+
+    @Test
+    void blocksAreListedByStartDateAndFilteredByStatus() throws Exception {
+        JsonNode later = createBlock(ownerToken, "2026-12-17T09:00:00Z", "2026-12-17T10:00:00Z");
+        JsonNode earlier = createBlock(ownerToken, "2026-12-15T09:00:00Z", "2026-12-15T10:00:00Z");
+        call(HttpMethod.DELETE, blocksPath + "/" + later.get("id").asText(), ownerToken, null)
+                .andExpect(status().isOk());
+
+        call(HttpMethod.GET, blocksPath, ownerToken, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").value(earlier.get("id").asText()))
+                .andExpect(jsonPath("$[0].status").value("ACTIVE"))
+                .andExpect(jsonPath("$[1].id").value(later.get("id").asText()))
+                .andExpect(jsonPath("$[1].status").value("RELEASED"))
+                .andExpect(jsonPath("$[1].releasedAt").isNotEmpty());
+        call(HttpMethod.GET, blocksPath + "?status=ACTIVE", adminToken, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(earlier.get("id").asText()));
+        call(HttpMethod.GET, blocksPath + "?status=RELEASED", adminToken, null)
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(later.get("id").asText()));
+        call(HttpMethod.GET, blocksPath + "?status=UNKNOWN", adminToken, null)
+                .andExpect(status().isBadRequest());
+    }
 }

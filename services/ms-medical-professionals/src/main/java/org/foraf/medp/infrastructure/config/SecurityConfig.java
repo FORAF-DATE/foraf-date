@@ -48,6 +48,9 @@ public class SecurityConfig {
                         // The re-dispatch that completes an SSE connection belongs to a request already authorized.
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()
+                        // The raw agenda is not for patients (they use available-slots); ownership is checked in the handler.
+                        .requestMatchers(HttpMethod.GET, SPECIALISTS_BASE + "/*/schedules", SPECIALISTS_BASE + "/*/blocks")
+                                .hasAnyRole("ADMIN", "OPHTHALMOLOGIST")
                         .requestMatchers(HttpMethod.GET, SPECIALISTS_PATH)
                                 .hasAnyRole("ADMIN", "OPHTHALMOLOGIST", "PATIENT")
                         .requestMatchers(HttpMethod.PUT, SPECIALISTS_BASE + "/*/schedules")
