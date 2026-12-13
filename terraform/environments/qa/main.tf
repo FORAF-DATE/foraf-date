@@ -17,9 +17,6 @@ locals {
     ms-service-catalog       = 8083
   }
 
-  # Services that run a single self-healing instance; the others keep two and scale up to four.
-  single_instance_services = toset(["ms-medical-professionals", "ms-service-catalog"])
-
   # Services that use the shared Redis node and RabbitMQ broker.
   messaging_services = toset(["ms-medical-professionals", "ms-service-catalog"])
 
@@ -182,9 +179,10 @@ module "autoscaling" {
   webhook_runtime_secret_arn = var.n8n_enabled ? module.n8n[0].runtime_secret_arn : ""
   webhook_secret_version     = var.n8n_enabled ? var.n8n_credentials_version : 0
 
-  min_size                  = contains(local.single_instance_services, each.key) ? 1 : 2
-  desired_capacity          = contains(local.single_instance_services, each.key) ? 1 : 2
-  max_size                  = contains(local.single_instance_services, each.key) ? 1 : 4
+  # One self-healing instance per service keeps QA within the lab instance limit.
+  min_size                  = 1
+  desired_capacity          = 1
+  max_size                  = 1
   health_check_grace_period = 300
   health_check_type         = "ELB"
 
