@@ -10,6 +10,7 @@ export const config = {
     adminUsername: __ENV.SRVC_LOAD_ADMIN_USERNAME || '',
     adminPassword: __ENV.SRVC_LOAD_ADMIN_PASSWORD || '',
     specialtyId: __ENV.SRVC_LOAD_SPECIALTY_ID || SEEDED_RETINA_SPECIALTY_ID,
+    grpcAddress: __ENV.SRVC_LOAD_GRPC_ADDRESS || 'ms-service-catalog:9093',
     runId: __ENV.SRVC_LOAD_RUN_ID || `${Date.now()}${Math.floor(Math.random() * 1000)}`,
     maxVus: positiveInteger('SRVC_LOAD_MAX_VUS', 5),
     rampDuration: __ENV.SRVC_LOAD_RAMP_DURATION || '5s',

@@ -42,7 +42,9 @@ jobs:
           "${compose[@]}" run --rm --no-deps ms-auth-k6 || failed=1
           "${compose[@]}" run --rm --no-deps ms-patients-k6 || failed=1
           "${compose[@]}" run --rm --no-deps ms-medp-k6 || failed=1
+          "${compose[@]}" run --rm --no-deps --entrypoint k6 ms-medp-k6 run /scripts/medp-stream-load.js || failed=1
           "${compose[@]}" run --rm --no-deps ms-srvc-k6 || failed=1
+          "${compose[@]}" run --rm --no-deps --entrypoint k6 ms-srvc-k6 run /scripts/srvc-grpc-load.js || failed=1
           exit "$failed"
       - name: Show service logs on failure
         if: failure()
