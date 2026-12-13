@@ -9,9 +9,10 @@ The QA environment is defined in `environments/qa/`. It creates:
 | Component | Description |
 |-----------|-------------|
 | **VPC** | Single VPC in `us-east-1` with public and private subnets |
-| **RDS** | Two PostgreSQL 16.16 instances for `ms_auth` and `ms_patients` |
-| **ECR** | Two Docker registries for backend service images |
-| **EC2** | Private backend instances and a Nginx frontend instance (when published) |
+| **RDS** | Three PostgreSQL 16.16 instances for `ms_auth`, `ms_patients` and `ms_medp` |
+| **ECR** | Docker registries for the three backend service images and the RabbitMQ image |
+| **EC2** | Auto Scaling backend instances, a RabbitMQ instance and a Nginx frontend instance (when published) |
+| **ElastiCache** | One Redis 7 node shared by the services that need it |
 | **ALB** | Internal Application Load Balancer with API routing and a frontend default target |
 | **API Gateway** | HTTPS REST API with VPC Link V2 for the frontend and APIs |
 | **WAF** | Web Application Firewall |
@@ -19,9 +20,22 @@ The QA environment is defined in `environments/qa/`. It creates:
 
 The application subnets are named `foraf-date-qa-private-app-subnet-1` and `foraf-date-qa-private-app-subnet-2`. Their route table has no internet route. RDS manages the master passwords in AWS Secrets Manager.
 
-The regional API Gateway REST API serves HTTPS at stage `qa` and forwards the root and SPA paths through VPC Link V2 to the internal ALB. Its `/api/{proxy+}` route remains dedicated to backend APIs. The ALB listens on private HTTP port `80`, routes `/api/patients*` to `ms-patients` on `8081` and `/api/auth*` to `ms-auth` on `8080`, and sends other paths to Nginx. Nginx serves the SPA from a versioned artifact in a private S3 bucket. The web build uses `/qa/` as its base path, keeping browser pages, API requests, cookies, and the service worker on the API Gateway origin. Native clients use the HTTPS API Gateway URL and configured CORS.
+The regional API Gateway REST API serves HTTPS at stage `qa` and forwards the root and SPA paths through VPC Link V2 to the internal ALB. Its `/api/{proxy+}` route remains dedicated to backend APIs. The ALB listens on private HTTP port `80`, routes `/api/patients*` to `ms-patients` on `8081`, `/api/auth*` to `ms-auth` on `8080` and `/api/v1/medical-professionals/*` to `ms-medical-professionals` on `8082`, and sends other paths to Nginx. Nginx serves the SPA from a versioned artifact in a private S3 bucket. The web build uses `/qa/` as its base path, keeping browser pages, API requests, cookies, and the service worker on the API Gateway origin. Native clients use the HTTPS API Gateway URL and configured CORS.
 
 AWS assigns the API Gateway `execute-api` ID when the REST API is created; Terraform cannot set or reserve that ID. The hostname remains stable while the same REST API resource is retained in the remote Terraform state. A full destroy followed by a new apply creates a new API and therefore a new `execute-api` hostname. To keep a URL stable across full rebuilds, configure an API Gateway custom domain backed by an ACM certificate and DNS record. Add that after the application domain is available. Do not use a hard-coded API ID as a Terraform setting: it cannot make AWS recreate the same generated ID.
+
+## MS-MedicalProfessionals and shared messaging
+
+`ms-medical-professionals` has its own ECR repository, RDS instance, target group (`foraf-date-qa-ms-medp-tg`, shortened because of the 32-character limit) and listener rule, like the other services. Its Auto Scaling group keeps exactly one `t3.micro`: a failed instance is replaced, but the service is down until the new one is healthy. `ms-auth` and `ms-patients` keep two to four instances.
+
+`modules/shared` creates what MS-Service-Catalog will reuse:
+
+- **Redis:** one `cache.t3.micro` ElastiCache node, reachable only from the services listed in `local.messaging_services`.
+- **RabbitMQ:** one `t3.micro` with a fixed private IP (Amazon MQ is not available in the lab). Its password is generated into the `foraf-date-qa/rabbitmq` secret. The private instances have no internet access, so `scripts/publish-rabbitmq.sh` copies the image to ECR. Messages still queued are lost if the instance is replaced.
+
+The `/api/v1/medical-professionals/{proxy+}` API Gateway route streams responses (`response_transfer_mode = "STREAM"`) so the live availability stream is not buffered.
+
+With these resources QA runs eight EC2 instances: auth 2, patients 2, medical professionals 1, RabbitMQ 1, web 1 and n8n 1. Check the lab limit before adding more; auth and patients can scale above this under load.
 
 ## Frontend and Downloads
 
@@ -236,9 +250,11 @@ Apply the first plan so the ECR repositories exist. With Docker running, build a
 ```bash
 bash terraform/environments/qa/scripts/images.sh ms-auth qa-v1 --write-tfvars
 bash terraform/environments/qa/scripts/images.sh ms-patients qa-v2 --write-tfvars
+bash terraform/environments/qa/scripts/images.sh ms-medical-professionals qa-v1 --write-tfvars
+bash terraform/environments/qa/scripts/publish-rabbitmq.sh 3.13-alpine
 ```
 
-Each tag is required and must be new for every build because the repositories use immutable tags. `--write-tfvars` updates only that service's entry in the `backend_image_tags` block in `terraform/environments/qa/backend.auto.tfvars`, preserving the other service tags, CORS, n8n, and other settings; after both entries exist, this enables the EC2 instances and the ALB. Without it, the image is pushed but the backend and ingress modules stay disabled. Adding a new microservice also requires its port in `local.backend_ports`, its security-group/route entries in the network module, and an ALB listener/path rule in the ingress module; `images.sh` discovers the Dockerfile by service name, but Terraform still needs those mappings.
+Each tag is required and must be new for every build because the repositories use immutable tags. `--write-tfvars` updates only that service's entry in the `backend_image_tags` block in `terraform/environments/qa/backend.auto.tfvars`, preserving the other service tags, CORS, n8n, and other settings; after all entries exist, this enables the EC2 instances and the ALB. Without it, the image is pushed but the backend and ingress modules stay disabled. Adding a new microservice also requires its port in `local.backend_ports`, its security-group/route entries in the network module, and an ALB listener/path rule in the ingress module; `images.sh` discovers the Dockerfile by service name, but Terraform still needs those mappings.
 
 Review and apply the backend plan:
 

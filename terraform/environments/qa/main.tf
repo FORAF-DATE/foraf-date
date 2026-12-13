@@ -4,12 +4,24 @@ locals {
   databases = {
     ms-auth     = "ms_auth"
     ms-patients = "ms_patients"
+
+    ms-medical-professionals = "ms_medp"
   }
 
   backend_ports = {
     ms-auth     = 8080
     ms-patients = 8081
+
+    ms-medical-professionals = 8082
   }
+
+  # Services that run a single self-healing instance; the others keep two and scale up to four.
+  single_instance_services = toset(["ms-medical-professionals"])
+
+  # Services that use the shared Redis node and RabbitMQ broker.
+  messaging_services = toset(["ms-medical-professionals"])
+
+  rabbitmq_image_tag = "3.13-alpine"
 
   backend_image_tags = var.backend_image_tags != null ? var.backend_image_tags : (
     var.backend_image_tag == null ? null : {
@@ -27,7 +39,7 @@ module "network" {
 
   name                 = local.name
   vpc_cidr             = "10.42.0.0/16"
-  application_services = toset(keys(local.databases))
+  application_services = toset(concat(keys(local.databases), ["rabbitmq"]))
 }
 
 module "database" {
@@ -53,6 +65,44 @@ resource "aws_ecr_repository" "backend" {
   tags = {
     Name = "${local.name}-${each.key}-ecr"
   }
+}
+
+resource "aws_ecr_repository" "rabbitmq" {
+  name                 = "${local.name}-rabbitmq"
+  image_tag_mutability = "IMMUTABLE"
+  force_delete         = true
+
+  tags = {
+    Name = "${local.name}-rabbitmq-ecr"
+  }
+}
+
+data "aws_ecr_image" "rabbitmq" {
+  count = local.backend_image_tags == null ? 0 : 1
+
+  repository_name = aws_ecr_repository.rabbitmq.name
+  image_tag       = local.rabbitmq_image_tag
+}
+
+module "shared" {
+  count  = local.backend_image_tags == null ? 0 : 1
+  source = "./modules/shared"
+
+  name       = local.name
+  aws_region = var.aws_region
+  vpc_id     = module.network.vpc_id
+  subnet_ids = module.network.application_subnet_ids
+
+  client_security_group_ids = {
+    for service in local.messaging_services : service => module.network.application_security_group_ids[service]
+  }
+
+  rabbitmq_security_group_id = module.network.application_security_group_ids["rabbitmq"]
+  rabbitmq_private_ip        = cidrhost(module.network.application_subnet_cidrs[0], 10)
+  rabbitmq_image             = "${aws_ecr_repository.rabbitmq.repository_url}@${data.aws_ecr_image.rabbitmq[0].image_digest}"
+  instance_profile_name      = var.backend_instance_profile_name
+
+  depends_on = [module.network]
 }
 
 module "n8n" {
@@ -104,6 +154,13 @@ module "autoscaling" {
 
   auth_base_url = each.key == "ms-patients" ? module.ingress[0].internal_auth_base_url : ""
 
+  redis_host          = contains(local.messaging_services, each.key) ? module.shared[0].redis_host : ""
+  redis_port          = contains(local.messaging_services, each.key) ? module.shared[0].redis_port : 0
+  rabbitmq_host       = contains(local.messaging_services, each.key) ? module.shared[0].rabbitmq_host : ""
+  rabbitmq_secret_arn = contains(local.messaging_services, each.key) ? module.shared[0].rabbitmq_secret_arn : ""
+  # MS-Service-Catalog is reached through the internal load balancer.
+  service_catalog_base_url = each.key == "ms-medical-professionals" ? module.ingress[0].internal_auth_base_url : ""
+
   target_group_arn = module.ingress[0].target_group_arns[each.key]
 
   jwt_private_key_secret_arn  = var.jwt != null ? var.jwt.private_key_secret_arn : ""
@@ -123,13 +180,13 @@ module "autoscaling" {
   webhook_runtime_secret_arn = var.n8n_enabled ? module.n8n[0].runtime_secret_arn : ""
   webhook_secret_version     = var.n8n_enabled ? var.n8n_credentials_version : 0
 
-  min_size                  = 2
-  desired_capacity          = 2
-  max_size                  = 4
+  min_size                  = contains(local.single_instance_services, each.key) ? 1 : 2
+  desired_capacity          = contains(local.single_instance_services, each.key) ? 1 : 2
+  max_size                  = contains(local.single_instance_services, each.key) ? 1 : 4
   health_check_grace_period = 300
   health_check_type         = "ELB"
 
-  depends_on = [module.database, module.network]
+  depends_on = [module.database, module.network, module.shared]
 }
 
 data "aws_ecr_image" "backend" {
@@ -148,6 +205,18 @@ resource "aws_vpc_security_group_egress_rule" "patients_to_internal_alb" {
 
   tags = {
     Name = "${local.name}-patients-to-internal-alb"
+  }
+}
+
+resource "aws_vpc_security_group_egress_rule" "medical_professionals_to_internal_alb" {
+  security_group_id            = module.network.application_security_group_ids["ms-medical-professionals"]
+  referenced_security_group_id = module.ingress[0].alb_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+
+  tags = {
+    Name = "${local.name}-medp-to-internal-alb"
   }
 }
 
