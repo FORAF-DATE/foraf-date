@@ -255,14 +255,6 @@ resource "aws_lb_target_group" "frontend" {
   }
 }
 
-resource "aws_lb_target_group_attachment" "backend" {
-  for_each = length(var.instance_ids) > 0 ? local.services : toset([])
-
-  target_group_arn = aws_lb_target_group.backend[each.key].arn
-  target_id        = var.instance_ids[each.key]
-  port             = var.ports[each.key]
-}
-
 resource "aws_instance" "frontend" {
   count = var.frontend_enabled ? 1 : 0
 
@@ -378,7 +370,7 @@ resource "aws_lb_listener_rule" "internal_auth" {
 
   condition {
     path_pattern {
-      values = ["/internal/auth/*", "/actuator/health"]
+      values = ["/actuator/health"]
     }
   }
 

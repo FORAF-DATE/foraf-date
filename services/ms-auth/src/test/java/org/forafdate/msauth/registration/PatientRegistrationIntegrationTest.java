@@ -6,7 +6,6 @@ import org.forafdate.msauth.model.UserEntity;
 import org.forafdate.msauth.repository.UserRepository;
 import org.forafdate.msauth.testsupport.TestJwtKeys;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 

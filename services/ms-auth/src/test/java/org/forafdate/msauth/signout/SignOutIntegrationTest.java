@@ -71,10 +71,8 @@ class SignOutIntegrationTest {
                         .cookie(new jakarta.servlet.http.Cookie("foraf_session", revokedToken)))
                 .andExpect(status().isForbidden());
         
-        // Check internal session still valid
-        mockMvc.perform(get("/internal/auth/patient-session")
-                        .header("Authorization", "Bearer " + revokedToken))
-                .andExpect(status().isNoContent());
+        // The session is still valid
+        getMe("Bearer " + revokedToken).andExpect(status().isOk());
 
         // With CSRF header, should succeed
         MvcResult logoutResult = mockMvc.perform(post("/api/auth/logout")
@@ -84,11 +82,6 @@ class SignOutIntegrationTest {
                 .andReturn();
         
         assertTrue(logoutResult.getResponse().getHeader("Set-Cookie").contains("Max-Age=0"));
-
-        // Check internal session is now unauthorized
-        mockMvc.perform(get("/internal/auth/patient-session")
-                        .header("Authorization", "Bearer " + revokedToken))
-                .andExpect(status().isUnauthorized());
 
         String revokedHash = tokenGenerator.hash(revokedToken);
         assertTrue(revokedHash.matches("[0-9a-f]{64}"));

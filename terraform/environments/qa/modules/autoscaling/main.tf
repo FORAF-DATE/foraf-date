@@ -13,6 +13,13 @@ data "aws_ami" "amazon_linux" {
   }
 }
 
+# Version identifiers only: the secret values are never read into the Terraform state.
+data "aws_secretsmanager_secret_versions" "current" {
+  for_each = var.secret_ids
+
+  secret_id = each.value
+}
+
 # Launch Template for the microservice
 resource "aws_launch_template" "this" {
   name          = "${var.name}-${var.service_name}-lt"
@@ -44,15 +51,19 @@ resource "aws_launch_template" "this" {
   }
 
   user_data = base64encode(templatefile("${path.module}/bootstrap.sh.tftpl", {
-    region                        = var.aws_region
-    service                       = var.service_name
-    image                         = "${var.image_repository_url}@${var.image_digest}"
-    registry                      = split("/", var.image_repository_url)[0]
-    port                          = var.port
-    database                      = {
-      name           = var.database_name
-      host           = var.database_host
-      port           = var.database_port
+    region = var.aws_region
+    # A rotated secret changes this text, so the instance that reads it is replaced.
+    secret_versions = join(",", [for name, secret in data.aws_secretsmanager_secret_versions.current :
+      "${name}=${one([for item in secret.versions : item.version_id if contains(item.version_stages, "AWSCURRENT")])}"
+    ])
+    service  = var.service_name
+    image    = "${var.image_repository_url}@${var.image_digest}"
+    registry = split("/", var.image_repository_url)[0]
+    port     = var.port
+    database = {
+      name              = var.database_name
+      host              = var.database_host
+      port              = var.database_port
       master_secret_arn = var.database_master_secret_arn
     }
     auth_base_url                 = var.service_name == "ms-patients" ? var.auth_base_url : ""
@@ -90,12 +101,12 @@ resource "aws_launch_template" "this" {
 
 # Auto Scaling Group
 resource "aws_autoscaling_group" "this" {
-  name                = "${var.name}-${var.service_name}-asg"
-  vpc_zone_identifier = var.subnet_ids
-  desired_capacity    = var.desired_capacity
-  min_size            = var.min_size
-  max_size            = var.max_size
-  health_check_type   = var.health_check_type
+  name                      = "${var.name}-${var.service_name}-asg"
+  vpc_zone_identifier       = var.subnet_ids
+  desired_capacity          = var.desired_capacity
+  min_size                  = var.min_size
+  max_size                  = var.max_size
+  health_check_type         = var.health_check_type
   health_check_grace_period = var.health_check_grace_period
 
   target_group_arns = [var.target_group_arn]
@@ -105,15 +116,8 @@ resource "aws_autoscaling_group" "this" {
     version = aws_launch_template.this.latest_version
   }
 
-  instance_refresh {
-    strategy = "Rolling"
-    triggers = ["launch_template"]
-
-    preferences {
-      min_healthy_percentage = 50
-      instance_warmup        = 120
-    }
-  }
+  # No instance_refresh: the lab role may not start one. scripts/replace-outdated-instances.sh
+  # replaces the instances that still run an older launch template after each apply.
 
   tag {
     key                 = "Name"

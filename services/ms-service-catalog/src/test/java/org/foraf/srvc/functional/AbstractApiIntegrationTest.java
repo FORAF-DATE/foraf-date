@@ -23,7 +23,6 @@ import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.redis.core.RedisCallback;
@@ -110,8 +109,6 @@ abstract class AbstractApiIntegrationTest {
     private TopicExchange catalogEventsExchange;
     @Autowired
     private CircuitBreakerRegistry circuitBreakers;
-    @Value("${srvc.messaging.exchange}")
-    private String catalogExchangeName;
 
     protected final String adminToken = TestJwtKeys.token("ADMINISTRATOR");
     protected final String receptionistToken = TestJwtKeys.token("RECEPTIONIST");

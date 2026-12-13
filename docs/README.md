@@ -1,3 +1,10 @@
+# Test guide
+
+- [MS-MedicalProfessionals tests](#ms-medicalprofessionals-tests)
+- [MS-Service-Catalog tests](#ms-service-catalog-tests)
+- [Desktop E2E](#desktop-e2e)
+- [MS-Auth and MS-Patients tests](#ms-auth-and-ms-patients-tests)
+
 # MS-MedicalProfessionals tests
 
 How to run the three test layers of `services/ms-medical-professionals` locally and where they run in CI.
@@ -22,7 +29,9 @@ JUnit 5 and Mockito tests for the domain and application layers: specialist stat
 
 `agenda-load.js` ramps up virtual users that each own an isolated specialist and repeat: directory query, weekly schedule replacement, two available slots queries (the first is cold because the schedule replacement evicted the cache and asks MS-Service-Catalog, the second is served from Redis), block creation, and block release. The slot queries run only when `MEDP_LOAD_CATALOG_BASE_URL` is set: `setup()` then creates a catalog service as the admin (specialty `MEDP_LOAD_CATALOG_SPECIALTY_ID`, default the seeded Retina) and gives the specialists that specialty too, and `teardown()` deactivates it. Thresholds (p95 latency and error rate) are configurable.
 
-Tokens are not forged: `setup()` signs in the seeded `admin.test` and `ophthalmologist.test` accounts through MS-Auth and registers one specialist per virtual user with a unique license number, plus the ophthalmologist's own profile if it does not exist yet. The measured traffic includes the specialist detail and the own profile. `medp-stream-load.js` keeps many live agenda streams open while one user changes a schedule, and fails if a stream does not open or misses the updates; it needs the service started with `tests/load/compose.ci.yml`, which closes streams after 3 seconds. `teardown()` deactivates them, and every block is released, so a run leaves nothing active.
+Tokens are not forged: `setup()` signs in the seeded `admin.test` and `ophthalmologist.test` accounts through MS-Auth and registers one specialist per virtual user with a unique license number, plus the ophthalmologist's own profile if it does not exist yet. The measured traffic includes the specialist detail and the own profile. `teardown()` deactivates them, and every block is released, so a run leaves nothing active.
+
+`medp-stream-load.js` keeps many live agenda streams open while one user changes a schedule, and fails if a stream does not open or misses the updates; it needs the service started with `tests/load/compose.ci.yml`, which closes streams after 3 seconds.
 
 A specialty must already exist, because the service has no endpoint to create them. Pass its id as `MEDP_LOAD_SPECIALTY_ID`.
 
@@ -80,7 +89,7 @@ Tokens are not forged: `setup()` signs in the seeded `admin.test` account throug
 
 ### Local run
 
-1. In the repository-root `.env`, enable the MS-Auth seed (`AUTH_SEED_ENABLED=true` plus the `AUTH_SEED_*_PASSWORD` values, and the JWT keys described in the root `README.md`), then set `SRVC_LOAD_ADMIN_PASSWORD` and `SRVC_LOAD_OPHTHALMOLOGIST_PASSWORD` to the same passwords as the admin and ophthalmologist seed values.
+1. In the repository-root `.env`, enable the MS-Auth seed (`AUTH_SEED_ENABLED=true` plus the `AUTH_SEED_*_PASSWORD` values, and the JWT keys described in the root `README.md`), then set `SRVC_LOAD_ADMIN_PASSWORD` to the same password as the admin seed value.
 2. Start the services (MS-MedicalProfessionals is needed for the cold compatibility reads) and run k6. The `patients` profile is only there because Compose validates every `load-test` service; MS-Patients is not started:
 
 ```powershell
@@ -106,3 +115,13 @@ The tests create a consultation reason, change the price (restored at the end) a
 npm run build --workspace foraf-date-desktop
 npm run e2e --workspace foraf-date-desktop
 ```
+
+## MS-Auth and MS-Patients tests
+
+| Layer | MS-Auth | MS-Patients | CI workflow |
+| --- | --- | --- | --- |
+| Unit (`*UnitTest`) | `./mvnw -Dtest='*UnitTest' test` | `./mvnw -Dtest='*UnitTest' test` | `Backend UT` |
+| Integration (Testcontainers, needs Docker) | `./mvnw verify` | `./mvnw verify` | `Backend FT` |
+| Load (k6) | `tests/load/ms-auth` | `tests/load/ms-patients` | `Backend LT` |
+
+Run the Maven commands from the folder of each service. The load test variables are described in the root [`README.md`](../README.md).

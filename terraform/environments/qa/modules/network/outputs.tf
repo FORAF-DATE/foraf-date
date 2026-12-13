@@ -29,10 +29,6 @@ output "public_subnet_azs" {
   value = aws_subnet.public[*].availability_zone
 }
 
-output "application_route_table_id" {
-  value = aws_route_table.application.id
-}
-
 output "application_security_group_ids" {
   value = {
     for service, group in aws_security_group.application : service => group.id
