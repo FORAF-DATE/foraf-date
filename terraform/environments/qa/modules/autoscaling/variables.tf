@@ -86,6 +86,36 @@ variable "auth_base_url" {
   default     = ""
 }
 
+variable "redis_host" {
+  description = "Shared Redis address; empty for services that do not use it"
+  type        = string
+  default     = ""
+}
+
+variable "redis_port" {
+  description = "Shared Redis port"
+  type        = number
+  default     = 0
+}
+
+variable "rabbitmq_host" {
+  description = "Shared RabbitMQ address; empty for services that do not use it"
+  type        = string
+  default     = ""
+}
+
+variable "rabbitmq_secret_arn" {
+  description = "Secrets Manager ARN of the RabbitMQ credentials"
+  type        = string
+  default     = ""
+}
+
+variable "service_catalog_base_url" {
+  description = "Base URL of MS-Service-Catalog, used by MS-MedicalProfessionals"
+  type        = string
+  default     = ""
+}
+
 variable "target_group_arn" {
   description = "Target Group ARN to attach ASG instances"
   type        = string

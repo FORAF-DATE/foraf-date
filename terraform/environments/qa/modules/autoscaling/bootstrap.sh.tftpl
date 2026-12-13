@@ -57,8 +57,34 @@ if ! derived_public_key=$(printf '%s' "$jwt_private_key" | base64 --decode | ope
 fi
 %{ endif }
 
+%{ if service == "ms-medical-professionals" ~}
+rabbitmq_secret=$(retry read_secret '${rabbitmq_secret_arn}')
+rabbitmq_user=$(jq -er '.username' <<< "$rabbitmq_secret")
+rabbitmq_password=$(jq -er '.password' <<< "$rabbitmq_secret")
+
+%{ endif ~}
 umask 077
 {
+%{ if service == "ms-medical-professionals" ~}
+    printf 'MEDP_DB_HOST=%s\n' '${database.host}'
+    printf 'MEDP_DB_PORT=%s\n' '${database.port}'
+    printf 'MEDP_DB_NAME=%s\n' '${database.name}'
+    printf 'MEDP_DB_USER=%s\n' "$database_user"
+    printf 'MEDP_DB_PASSWORD=%s\n' "$database_password"
+    printf 'SPRING_DATASOURCE_URL=jdbc:postgresql://%s:%s/%s?sslmode=require\n' \
+        '${database.host}' '${database.port}' '${database.name}'
+    printf 'MEDP_REDIS_HOST=%s\n' '${redis_host}'
+    printf 'MEDP_REDIS_PORT=%s\n' '${redis_port}'
+    printf 'MEDP_RABBITMQ_HOST=%s\n' '${rabbitmq_host}'
+    printf '%s\n' 'MEDP_RABBITMQ_PORT=5672'
+    printf 'MEDP_RABBITMQ_USER=%s\n' "$rabbitmq_user"
+    printf 'MEDP_RABBITMQ_PASSWORD=%s\n' "$rabbitmq_password"
+    printf 'MEDP_JWT_PUBLIC_KEY_B64=%s\n' "$jwt_public_key"
+    printf 'MEDP_JWT_ISSUER=%s\n' '${jwt_issuer}'
+    printf 'MEDP_JWT_AUDIENCE=%s\n' '${jwt_audience}'
+    printf 'MEDP_SERVICE_CATALOG_BASE_URL=%s\n' '${service_catalog_base_url}'
+    printf '%s\n' 'JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=50'
+%{ else ~}
     printf 'SPRING_DATASOURCE_URL=jdbc:postgresql://%s:%s/%s?sslmode=require\n' \
         '${database.host}' '${database.port}' '${database.name}'
     printf 'SPRING_DATASOURCE_USERNAME=%s\n' "$database_user"
@@ -76,6 +102,7 @@ umask 077
     printf 'PATIENTS_JWT_AUDIENCE=%s\n' '${jwt_audience}'
     printf 'PATIENTS_JWT_KEY_ID=%s\n' '${jwt_key_id}'
 %{ endif }
+%{ endif ~}
 
     if [[ "$service" == 'ms-auth' && -n "$cors_allowed_origins" ]]; then
         printf 'AUTH_CORS_ALLOWED_ORIGINS=%s\n' "$cors_allowed_origins"
@@ -113,6 +140,9 @@ umask 077
 } > "$work_dir/env"
 
 docker run --detach --restart unless-stopped --name "$service" \
+%{ if service == "ms-medical-professionals" ~}
+    --memory 768m \
+%{ endif ~}
     --env-file "$work_dir/env" --publish "$port:$port" "$image"
 
 if retry curl --fail --silent --output /dev/null "http://127.0.0.1:$port/actuator/health"; then

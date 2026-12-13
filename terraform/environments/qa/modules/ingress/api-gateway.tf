@@ -129,6 +129,57 @@ resource "aws_api_gateway_integration" "proxy" {
   ]
 }
 
+# MedicalProfessionals keeps a server-sent events stream open, so its own proxy streams responses
+# instead of buffering them; the other services stay on the shared /api proxy.
+resource "aws_api_gateway_resource" "v1" {
+  rest_api_id = aws_api_gateway_rest_api.qa.id
+  parent_id   = aws_api_gateway_resource.api.id
+  path_part   = "v1"
+}
+
+resource "aws_api_gateway_resource" "medical_professionals" {
+  rest_api_id = aws_api_gateway_rest_api.qa.id
+  parent_id   = aws_api_gateway_resource.v1.id
+  path_part   = "medical-professionals"
+}
+
+resource "aws_api_gateway_resource" "medical_professionals_proxy" {
+  rest_api_id = aws_api_gateway_rest_api.qa.id
+  parent_id   = aws_api_gateway_resource.medical_professionals.id
+  path_part   = "{proxy+}"
+}
+
+resource "aws_api_gateway_method" "medical_professionals_proxy" {
+  rest_api_id   = aws_api_gateway_rest_api.qa.id
+  resource_id   = aws_api_gateway_resource.medical_professionals_proxy.id
+  http_method   = "ANY"
+  authorization = "NONE"
+
+  request_parameters = {
+    "method.request.path.proxy" = true
+  }
+}
+
+resource "aws_api_gateway_integration" "medical_professionals_proxy" {
+  rest_api_id             = aws_api_gateway_rest_api.qa.id
+  resource_id             = aws_api_gateway_resource.medical_professionals_proxy.id
+  http_method             = aws_api_gateway_method.medical_professionals_proxy.http_method
+  integration_http_method = "ANY"
+  type                    = "HTTP_PROXY"
+  connection_type         = "VPC_LINK"
+  connection_id           = aws_apigatewayv2_vpc_link.qa.id
+  integration_target      = aws_lb.alb.arn
+  uri                     = "http://${aws_lb.alb.dns_name}/api/v1/medical-professionals/{proxy}"
+  response_transfer_mode  = "STREAM"
+  timeout_milliseconds    = 900000
+
+  request_parameters = {
+    "integration.request.path.proxy" = "method.request.path.proxy"
+  }
+
+  depends_on = [aws_lb_listener_rule.medical_professionals]
+}
+
 resource "aws_api_gateway_deployment" "qa" {
   rest_api_id = aws_api_gateway_rest_api.qa.id
 
@@ -142,6 +193,9 @@ resource "aws_api_gateway_deployment" "qa" {
       aws_api_gateway_resource.proxy.path,
       aws_api_gateway_method.proxy.authorization,
       aws_api_gateway_integration.proxy,
+      aws_api_gateway_resource.medical_professionals_proxy.path,
+      aws_api_gateway_method.medical_professionals_proxy,
+      aws_api_gateway_integration.medical_professionals_proxy,
     ]))
   }
 

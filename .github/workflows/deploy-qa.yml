@@ -148,13 +148,18 @@ jobs:
               reconcile=true
             fi
           done <<< "$(jq -er '.[]' <<< "$services")"
+          if ! aws ecr describe-repositories --repository-name foraf-date-qa-rabbitmq >/dev/null 2>&1; then
+            echo "ECR repository foraf-date-qa-rabbitmq is missing in AWS; it will be created."
+            reconcile=true
+          fi
           repositories=$(terraform state pull | jq -cs '
             [.[] | .resources[]? |
              select(.mode == "managed" and .type == "aws_ecr_repository" and .name == "backend" and .module == null) |
              .instances[]? | .index_key] | unique')
           if [[ "$reconcile" == true ]] ||
             ! jq -e --argjson expected "$services" '($expected - .) == []' <<< "$repositories" >/dev/null; then
-            terraform apply -input=false -auto-approve -lock-timeout=5m -target=aws_ecr_repository.backend
+            terraform apply -input=false -auto-approve -lock-timeout=5m \
+              -target=aws_ecr_repository.backend -target=aws_ecr_repository.rabbitmq
           fi
           printf 'QA_BACKEND_SERVICES=%s\n' "$services" >> "$GITHUB_ENV"
 
@@ -218,6 +223,8 @@ jobs:
             image_tags=$(jq -c --arg service "$service" --arg tag "$tag" \
               '.[$service] = $tag' <<< "$image_tags")
           done <<< "$(jq -er '.[]' <<< "$QA_BACKEND_SERVICES")"
+          rabbitmq_tag=$(terraform -chdir=terraform/environments/qa console -no-color <<< 'local.rabbitmq_image_tag' | jq -er .)
+          bash terraform/environments/qa/scripts/publish-rabbitmq.sh "$rabbitmq_tag"
           printf 'TF_VAR_backend_image_tags=%s\n' "$image_tags" >> "$GITHUB_ENV"
 
       - name: Install web dependencies
@@ -346,7 +353,7 @@ jobs:
           for asset in manifest.webmanifest sw.js; do
             curl --fail --silent --show-error --location --proto-redir '=https' --retry 5 "${site%/}/$asset" -o /dev/null
           done
-          for path in /api/auth/patients/me /api/patients/me; do
+          for path in /api/auth/patients/me /api/patients/me /api/v1/medical-professionals/specialists; do
             status=$(curl --silent --show-error --retry 5 --output /dev/null --write-out '%{http_code}' "$api_base_url$path")
             if [[ "$status" != 401 ]]; then
               printf '::error::Expected HTTP 401 from API Gateway for %s, got %s\n' "$path" "$status"
@@ -412,6 +419,7 @@ jobs:
     timeout-minutes: 30
     env:
       VITE_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/auth
+      VITE_MEDP_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/v1/medical-professionals
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - uses: actions/checkout@v4
