@@ -13,6 +13,11 @@ services:
     environment:
       PATIENTS_LOAD_WEBHOOK_MODE: test-sink
 
+  # The live stream load test needs streams that close quickly (see ms-medical-professionals/medp-stream-load.js).
+  ms-medical-professionals:
+    environment:
+      MEDP_STREAM_TIMEOUT: 3s
+
   webhook-sink:
     build:
       context: ./tests/load/ms-patients/webhook-sink
