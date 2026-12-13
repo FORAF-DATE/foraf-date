@@ -177,6 +177,16 @@ test('an ophthalmologist keeps their profile, weekly schedule and blocks, and se
   await expect(inactive).toHaveCount(0)
 })
 
+test('an open price screen follows a change made on another computer', async () => {
+  await signIn(receptionist())
+  await section('Precio de la consulta').click()
+  await expect(page.getByTestId('current-price')).toBeVisible()
+
+  await api(`${CATALOG_URL}/catalog/price`, 'PUT', { price: 41.25 })
+
+  await expect(page.getByTestId('current-price')).toContainText(/41[.,]25/)
+})
+
 test('the administrator deactivates and activates a specialist', async () => {
   const own = (await (await api(`${MEDP_URL}/specialists/me`, 'GET', undefined,
     await cookieOf(ophthalmologist()))).json()) as { fullName: string }

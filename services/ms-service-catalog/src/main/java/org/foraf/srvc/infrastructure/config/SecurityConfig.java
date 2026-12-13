@@ -2,6 +2,7 @@ package org.foraf.srvc.infrastructure.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
+import jakarta.servlet.DispatcherType;
 import java.util.List;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
@@ -32,6 +33,7 @@ public class SecurityConfig {
     private static final String[] COMPATIBILITY_PATHS = {
             "/api/v1/services/*/specialists", "/api/v1/specialists/*/services"};
     private static final String PRICE_PATH = "/api/v1/catalog/price";
+    private static final String PRICE_STREAM_PATH = "/api/v1/catalog/price/stream";
     private static final String INTERNAL_PATH = "/internal/v1/**";
     private static final String AUTH_ADMINISTRATOR_ROLE = "ADMINISTRATOR";
     private static final Set<String> ROLES = Set.of("ADMIN", "OPHTHALMOLOGIST", "RECEPTIONIST", "PATIENT", "INTERNAL_SERVICE");
@@ -45,9 +47,11 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
+                        // The re-dispatch that completes an SSE connection belongs to a request already authorized.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health/**", "/actuator/prometheus").permitAll()
-                        .requestMatchers(PRICE_PATH).hasAnyRole("ADMIN", "RECEPTIONIST")
+                        .requestMatchers(PRICE_PATH, PRICE_STREAM_PATH).hasAnyRole("ADMIN", "RECEPTIONIST")
                         .requestMatchers(HttpMethod.GET, COMPATIBILITY_PATHS)
                         .hasAnyRole("ADMIN", "PATIENT")
                         .requestMatchers(HttpMethod.GET, API_PATH).permitAll()

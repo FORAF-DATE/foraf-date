@@ -57,6 +57,9 @@ logging:
     level: "%5p [%X{correlationId:-}]"
 
 srvc:
+  stream:
+    timeout: ${SRVC_STREAM_TIMEOUT:30m}
+    heartbeat-interval: ${SRVC_STREAM_HEARTBEAT_INTERVAL:25s}
   jwt:
     issuer: ${SRVC_JWT_ISSUER:ms-auth}
     audience: ${SRVC_JWT_AUDIENCE:foraf-date}
