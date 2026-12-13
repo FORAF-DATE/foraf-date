@@ -18,6 +18,11 @@ output "launch_template_name" {
   value       = aws_launch_template.this.name
 }
 
+output "launch_template_latest_version" {
+  description = "Launch Template version that the instances must run"
+  value       = aws_launch_template.this.latest_version
+}
+
 output "cpu_alarm_arn" {
   description = "ARN of the CPU scaling policy"
   value       = aws_autoscaling_policy.cpu_target_tracking.arn

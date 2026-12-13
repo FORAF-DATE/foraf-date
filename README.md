@@ -6,7 +6,8 @@ Monorepo for the FORAF Foundation's ophthalmology appointment platform. It conta
 
 ```powershell
 # 1. Clone and configure
-git clone <repo-url>
+git clone https://github.com/FORAF-DATE/foraf-date.git
+Set-Location foraf-date
 Copy-Item .env.example .env
 .\scripts\generate-jwt-keys.ps1 -UpdateEnv
 
@@ -25,8 +26,9 @@ Use the repository-root `.env` for local configuration and set up the [JWT signi
 # Start MS-Auth, PostgreSQL, and the web client
 docker compose up --build -d --wait
 
-# Optionally start MS-Patients and its dependencies
+# Optionally start MS-Patients, MS-MedicalProfessionals or MS-Service-Catalog
 docker compose --profile patients up --build -d --wait
+docker compose --profile medp --profile srvc up --build -d --wait
 
 # Run the optional MS-Auth k6 login test (configure AUTH_LOAD_* in .env)
 docker compose --profile load-test run --rm ms-auth-k6
@@ -43,22 +45,28 @@ docker compose --profile patients --profile load-test run --rm ms-patients-k6
 - [Monorepo build (Turborepo)](#monorepo-build-turborepo)
 - [Build client applications locally](#build-client-applications-locally)
 - [MS-MedicalProfessionals](#ms-medicalprofessionals)
+- [MS-Service-Catalog](#ms-service-catalog)
 - [MS-Patients](#ms-patients)
 - [React Web Client](#react-web-client)
 - [Electron Desktop Client](#electron-desktop-client)
 - [Root Maven build](#root-pomxml)
 - [MS-Auth and load testing](#ms-auth-docker-compose-postgresql-flyway-and-health-check)
+- [Test guide](docs/README.md)
+- [Terraform and QA deployment](terraform/README.md)
 
 ## Repository structure
 
 ```text
 foraf-date/
 ├── .github/workflows/
-│   ├── ci.yml
-│   ├── deploy-qa.yml
-│   ├── promotion.yml
-│   ├── ms-auth-load-test.yml
-│   └── ms-patients-load-test.yml
+│   ├── promotion.yml            # CI entry point for dev, QA and main
+│   ├── ci.yml                   # Build, typecheck and unit tests
+│   ├── backend-unit.yml
+│   ├── backend-functional.yml
+│   ├── backend-load.yml         # k6 suites
+│   ├── frontend-e2e.yml
+│   ├── desktop-e2e.yml
+│   └── deploy-qa.yml
 ├── clients/
 │   ├── android/       # Capacitor Android wrapper
 │   ├── desktop/       # Electron + Vite + React staff portal
@@ -68,19 +76,22 @@ foraf-date/
 │   ├── mvn.cjs               # Cross-platform Maven Wrapper launcher for Turbo
 │   ├── generate-jwt-keys.ps1 # Generate local RS256 keys for .env
 │   ├── start-mobile.ps1      # Build or link an Android APK and generate its QR code
-│   └── start-n8n-local.ps1   # Run n8n locally
+│   ├── start-n8n-local.ps1   # Run n8n locally
+│   └── publish-qa-outlook-credential.ps1 # Send the Outlook credential to the QA environment
 ├── services/
-│   ├── ms-auth/       # Spring Boot authentication service
-│   ├── ms-patients/   # Spring Boot patient profiles service
-│   └── ms-medical-professionals/  # Spring Boot medical staff and availability service (`org.foraf.medp`)
+│   ├── ms-auth/                  # Authentication and sessions
+│   ├── ms-patients/              # Patient profiles
+│   ├── ms-medical-professionals/ # Medical staff and availability
+│   └── ms-service-catalog/       # Ophthalmic services and standard price
 ├── terraform/
 │   ├── environments/qa/  # QA configuration, modules, and publication scripts
 │   └── README.md         # Infrastructure and deployment guide
-├── tests/load/
-│   ├── ms-auth/       # k6 patient/staff login scenarios
-│   └── ms-patients/   # k6 profile load and one-recipient welcome smoke
+├── tests/
+│   ├── load/          # One k6 folder per service
+│   └── smoke/         # Session cookie check run after a QA deployment
 ├── artifacts/         # Generated outputs (QR codes, load reports, backups); ignored by Git
 ├── docs/
+│   ├── README.md      # Test guide
 │   └── turborepo.md   # Monorepo pipeline, cache and troubleshooting
 ├── .env               # Local configuration; ignored by Git
 ├── .env.example       # Tracked example; not loaded by the QA workflow
@@ -248,7 +259,7 @@ Flyway applies the migrations on startup. Check `http://localhost:8082/actuator/
 
 ## MS-Service-Catalog
 
-MS-Service-Catalog (`services/ms-service-catalog`, package `org.foraf.srvc`) will own the ophthalmic service catalog and specialty master data. It uses Java 21, Spring MVC, and the Maven Wrapper, with a hexagonal layout: `domain` stays free of framework annotations, `application` holds the command and query handlers, and `infrastructure` holds the REST, gRPC, messaging, persistence, cache, and client adapters. It uses PostgreSQL 16 (`ms_service_catalog`) with Flyway, Redis, RabbitMQ (`ophthalmology.catalog.events` topic exchange), an internal gRPC server (`CatalogValidationService`), and Resilience4j (`specialistClient`: 1.5 s timeout, up to 2 retries with exponential backoff, circuit breaker at 50% failures with a 20 s open state) for calls to MS-Medical-Professionals.
+MS-Service-Catalog (`services/ms-service-catalog`, package `org.foraf.srvc`) owns the ophthalmic service catalog and specialty master data. It uses Java 21, Spring MVC, and the Maven Wrapper, with a hexagonal layout: `domain` stays free of framework annotations, `application` holds the command and query handlers, and `infrastructure` holds the REST, gRPC, messaging, persistence, cache, and client adapters. It uses PostgreSQL 16 (`ms_service_catalog`) with Flyway, Redis, RabbitMQ (`ophthalmology.catalog.events` topic exchange), an internal gRPC server (`CatalogValidationService`), and Resilience4j (`specialistClient`: 1.5 s timeout, up to 2 retries with exponential backoff, circuit breaker at 50% failures with a 20 s open state) for calls to MS-Medical-Professionals.
 
 `V1__init_schema.sql` creates `specialties`, `ophthalmic_services`, `service_compatible_specialties`, and `service_audit_log`, and `V3__single_standard_price.sql` adds the single standard price (see below):
 
@@ -395,7 +406,7 @@ is only the k6 address base; n8n still sends to each profile's `contactEmail`.
 Load mode uses the configured webhook URL, so it does not send those messages
 when that URL is a no-email sink. The local stack must also have
 the MS-Auth JWT key pair and `PATIENTS_WEBHOOK_TOKEN` configured as described
-under [Local startup](#local-startup).
+under [Run MS-Patients locally](#run-ms-patients-locally).
 
 Compose defaults are `PATIENTS_LOAD_USERNAME_PREFIX=patload`,
 `PATIENTS_LOAD_MAX_VUS=5`, `PATIENTS_LOAD_RAMP_DURATION=5s`,
@@ -439,7 +450,7 @@ queued event, while inbox delivery must be confirmed manually. No `.env` mode
 change is needed. The load run leaves one account/profile per VU and the smoke
 leaves one more account/profile; neither test deletes its data.
 
-### Local startup
+### Run MS-Patients locally
 
 #### Docker Compose
 
@@ -450,7 +461,7 @@ docker compose --profile patients up --build -d --wait
 docker compose ps
 ```
 
-This starts MS-Auth, both PostgreSQL instances, n8n, and the web container. MS-Patients connects to `ms-patients-db:5432` and `n8n:5678` on the Compose network and validates JWTs locally with the public key, without calling MS-Auth per request. Access the Patients API on `http://localhost:8081` and the n8n UI on `http://localhost:5678` by default. The published ports can be changed with `PATIENTS_PORT` and `N8N_PORT`.
+This starts MS-Auth, both PostgreSQL instances, n8n, and the web container. MS-Patients connects to `ms-patients-db:5432` and `n8n:5678` on the Compose network. It validates each JWT with the public key and then confirms with MS-Auth that the session is still active. Access the Patients API on `http://localhost:8081` and the n8n UI on `http://localhost:5678` by default. The published ports can be changed with `PATIENTS_PORT` and `N8N_PORT`.
 
 The Web container forwards `/api/patients` and its subpaths to MS-Patients on port `8081` inside Compose. Vite forwards the same paths to the local `PATIENTS_PORT`. Both serve the API on the frontend's origin, including the Web app loaded by the Android APK.
 
@@ -468,7 +479,7 @@ Install Java 21 and start Docker with Compose for PostgreSQL. Before starting th
 | `PATIENTS_PORT` | `8081` |
 | `PATIENTS_JWT_PUBLIC_KEY_B64` | The same base64-encoded public key as `AUTH_JWT_PUBLIC_KEY_B64` |
 
-MS-Patients validates tokens locally and never receives the private key. When running outside Compose, set `PATIENTS_JWT_PUBLIC_KEY_B64` to the value of `AUTH_JWT_PUBLIC_KEY_B64`. The issuer, audience, and key id default to `ms-auth`, `foraf-date`, and `primary`, matching MS-Auth; override them only if you changed the MS-Auth values.
+MS-Patients verifies token signatures with the public key, never receives the private key, and asks MS-Auth at `PATIENTS_AUTH_BASE_URL` (default `http://localhost:8080`) whether the session is still active. When running outside Compose, set `PATIENTS_JWT_PUBLIC_KEY_B64` to the value of `AUTH_JWT_PUBLIC_KEY_B64`. The issuer, audience, and key id default to `ms-auth`, `foraf-date`, and `primary`, matching MS-Auth; override them only if you changed the MS-Auth values.
 
 In Bash, run these commands from the repository root with your local values.
 
@@ -504,7 +515,7 @@ java -jar target/ms-patients-1.0.0-SNAPSHOT.jar
 
 ### Health checks
 
-On the first startup with an empty database, Flyway applies migrations `V1` and `V2`. In a second terminal, run `curl -i http://localhost:8081/actuator/health` (use `curl.exe` in Windows PowerShell). Expect HTTP `200` with both `status` and `components.db.status` set to `UP`.
+On the first startup with an empty database, Flyway applies migrations `V1` to `V5`. In a second terminal, run `curl -i http://localhost:8081/actuator/health` (use `curl.exe` in Windows PowerShell). Expect HTTP `200` with both `status` and `components.db.status` set to `UP`.
 
 | Endpoint | Checks |
 |---|---|
@@ -516,7 +527,7 @@ If PostgreSQL becomes unavailable after startup, overall health and readiness re
 
 ### Patient session validation
 
-Call `GET http://localhost:8081/api/patients/me` with the session cookie. MS-Patients validates the RS256 signature and JWT claims, then checks the active session with MS-Auth over the private API. The response includes `mobileNumber` in local format (`09XXXXXXXX`).
+Call `GET http://localhost:8081/api/patients/me` with the session cookie. MS-Patients validates the RS256 signature and JWT claims, then checks the active session with MS-Auth through `GET /api/auth/patients/me`. The response includes `mobileNumber` in local format (`09XXXXXXXX`).
 
 | Response | Meaning |
 |---|---|
@@ -553,7 +564,7 @@ A Gmail contact email is required when the profile is created; address is option
 | `409 PROFILE_EXISTS` | The account already has a profile |
 | `409 ID_ALREADY_USED` | A profile already uses the cédula |
 
-The profile and its pending welcome event are written atomically. The event contains the name and Gmail contact email. A dispatcher will deliver it to n8n after commit. The profile keeps its mobile number for application purposes, but it is not used in the welcome-email event.
+The profile and its pending welcome event are written atomically. The event contains the name and Gmail contact email. A dispatcher delivers it to n8n after commit. The profile keeps its mobile number for application purposes, but it is not used in the welcome-email event.
 
 ### Edit the current patient profile
 
@@ -593,7 +604,7 @@ Start the stack with the `patients` profile and the MS-Auth JWT key pair configu
 
 ## React Web Client
 
-`clients/web/` is a Vite + React + TypeScript client for MS-Auth. Node 20.19+ and npm are required. The interface is in Spanish; code identifiers and API field names stay in English. Patient views live in `src/pages/patient/`, routes in `src/routes/`, services in `src/services/`, reusable UI in `src/components/`, API types in `src/types/`, styles in `src/assets/`, unit tests in `tests/` and browser tests in `e2e/`.
+`clients/web/` is a Vite + React + TypeScript patient client for MS-Auth and MS-Patients. Node 20.19+ and npm are required. The interface is in Spanish; code identifiers and API field names stay in English. Patient views live in `src/pages/patient/`, routes in `src/routes/`, services in `src/services/`, reusable UI in `src/components/`, API types in `src/types/`, styles in `src/assets/`, unit tests in `tests/` and browser tests in `e2e/`.
 
 ```bash
 npm ci
@@ -604,7 +615,7 @@ Vite reads the repository-root `.env` through `envDir: '../..'`. Set `VITE_API_B
 
 The registration form validates the same rules as MS-Auth, shows field and form errors in Spanish, keeps the username after a connection failure so the request can be retried, and redirects to `/iniciar-sesion` with a temporary `Cuenta creada` notice after success.
 
-`react-router-dom` redirects `/` to `/iniciar-sesion`, exposes `/registro` for registration, and protects `/bienvenida`.
+`react-router-dom` redirects `/` to `/bienvenida`, which goes to `/iniciar-sesion` when there is no active session; `/registro` is the registration page and unknown paths lead to `/iniciar-sesion`.
 
 The server sets the session cookie and returns the username. The private view calls `GET /api/auth/patients/me` with credentials to restore the identity. Missing, invalid and expired sessions return to sign-in. Logout revokes the session and clears the cookie. If the server cannot be reached, the UI allows retrying logout.
 
@@ -615,7 +626,7 @@ Sign-in errors use the MS-Auth codes: `INVALID_CREDENTIALS` → `El usuario o la
 | `npm run dev` | Start the Vite dev server on port 5173 |
 | `npm run build` | Type-check and produce `dist/` |
 | `npm run preview` | Serve the production build |
-| `npm test` | Run Vitest and Testing Library tests (34 tests) |
+| `npm test` | Run Vitest and Testing Library tests |
 | `npm run typecheck` | Run TypeScript without emitting files |
 | `npm run e2e` | Run the Playwright browser flow |
 | `npm run e2e:install` | Install Chromium for Playwright |
@@ -624,10 +635,10 @@ Sign-in errors use the MS-Auth codes: `INVALID_CREDENTIALS` → `El usuario o la
 
 `e2e/auth-journey.spec.ts` exercises registration, login, cookie attributes, session restoration after reload, authenticated access to Patients, logout, replay rejection by both services and protected navigation. `e2e/patient-profile.spec.ts` covers completing the patient profile, editing the contact data and rejecting a cédula that another patient already registered.
 
-With MS-Auth running on port 8080, run from the repository root:
+With MS-Auth on port 8080 and MS-Patients on port 8081, run from the repository root:
 
 ```bash
-docker compose up -d ms-auth-db ms-auth
+docker compose --profile patients up -d --wait ms-auth ms-patients
 npm ci
 npm run e2e:install --workspace foraf-date-web
 npm run e2e --workspace foraf-date-web
@@ -664,7 +675,7 @@ E2E_BASE_URL=http://localhost:4173 npm run e2e --workspace foraf-date-web
 
 On PowerShell use `$env:E2E_BASE_URL='http://localhost:4173'; npm run e2e`. Playwright reuses the container because `webServer.url` points at the configured base URL.
 
-All SPA routes (`/`, `/iniciar-sesion`, `/registro`, `/bienvenida` and unknown paths) return `200` with the same `index.html`; redirects are applied client-side and Chromium reports no console errors. The current run passes 34 web unit tests, 24 desktop unit tests and the full Playwright journey.
+All SPA routes (`/`, `/iniciar-sesion`, `/registro`, `/bienvenida` and unknown paths) return `200` with the same `index.html`; redirects are applied client-side and Chromium reports no console errors.
 
 ### Mobile clients
 
@@ -672,7 +683,7 @@ The React client is also installable as a PWA: `clients/web/public/manifest.webm
 
 Use the same origin for the PWA and both API paths. In QA, open `frontend_site_url` from Terraform. It provides HTTPS and supports the service worker. Use the API Gateway URL for native packages.
 
-The Capacitor app in `clients/android/` bundles the Web/PWA assets. The Android emulator defaults to Auth at `http://10.0.2.2:8080` and Patients at `http://10.0.2.2:8081`. For a physical device, configure both API URLs with a reachable common host. The QA APK uses the HTTPS API Gateway URL for both services. Capacitor HTTP uses the Android cookie store.
+The Capacitor app in `clients/android/` bundles the Web/PWA assets. With bundled assets, the Android emulator defaults to Auth at `http://10.0.2.2:8080` and Patients at `http://10.0.2.2:8081`. When the app loads the web from a server (`CAPACITOR_SERVER_URL`, as on a physical device), it sends the API requests to that same server. The QA APK uses the HTTPS API Gateway URL for both services. Capacitor HTTP uses the Android cookie store.
 
 Run these from `clients/android`:
 
@@ -752,13 +763,13 @@ For live development with hot-module replacement (HMR), start the Vite dev serve
 
 ```bash
 # Terminal 1: Start renderer dev server
-npm run dev
+npm run dev --workspace foraf-date-desktop
 
 # Terminal 2: Launch Electron pointing to dev server
-VITE_DEV_SERVER_URL=http://localhost:5174 npm run electron:start
+VITE_DEV_SERVER_URL=http://localhost:5174 npm run electron:start --workspace foraf-date-desktop
 ```
 
-In PowerShell, set `$env:VITE_DEV_SERVER_URL = 'http://localhost:5174'` before running `npm run electron:start`.
+In PowerShell, set `$env:VITE_DEV_SERVER_URL = 'http://localhost:5174'` before running `npm run electron:start --workspace foraf-date-desktop`.
 
 ### Environment configuration
 
@@ -844,12 +855,12 @@ Staff accounts have no personal name: the Desktop identifies the signed-in user 
 | `npm run electron:start` | Launch Electron runtime |
 | `npm run build` | Build production renderer bundle (`dist/`) and Electron main process (`dist-electron/`) |
 | `npm run build:installer` | Build the Windows x64 NSIS installer in `release/` |
-| `npm test` | Run Vitest and Testing Library test suite (24 tests) |
+| `npm test` | Run Vitest and Testing Library test suite |
 | `npm run typecheck` | Run TypeScript type checks across renderer and Electron process |
 
 ## Root pom.xml
 
-The root `pom.xml` is the aggregator POM for the microservices monorepo. It uses `<packaging>pom</packaging>` with coordinates `org.forafdate:foraf-date-parent:1.0.0-SNAPSHOT`, inherits Spring Boot `4.1.1`, and sets Java 21 for every module.
+The root `pom.xml` is the aggregator POM for the microservices monorepo. It uses `<packaging>pom</packaging>` with coordinates `org.forafdate:foraf-date-parent:1.0.0-SNAPSHOT`, inherits Spring Boot `3.5.16`, and sets Java 21 for every module.
 
 Each microservice has its own Maven Wrapper. For `ms-auth`:
 
@@ -860,7 +871,7 @@ cd services/ms-auth
 
 On Windows use `mvnw.cmd compile`. The root `pom.xml` remains the monorepo aggregator for builds with Maven installed.
 
-A `<module>` entry is added for the remaining services only when each one has its own `pom.xml`.
+Its modules are `ms-auth`, `ms-patients`, `ms-medical-professionals` and `ms-service-catalog`.
 
 ## MS-Auth: Docker Compose, PostgreSQL, Flyway, and Health Check
 
@@ -944,8 +955,8 @@ Commit only the empty key placeholders in `.env.example`. Compose shares the iss
 
 ### Flyway Verification
 
-- With an empty database, Flyway applies `V1__init_auth_schema.sql` and registers the migration in `flyway_schema_history`.
-- When restarting the service with the same Docker volume, Flyway detects the applied migration and startup continues normally.
+- With an empty database, Flyway applies `V1__init_auth_schema.sql` and `V2__drop_staff_display_name.sql` and registers them in `flyway_schema_history`.
+- When restarting the service with the same Docker volume, Flyway detects the applied migrations and startup continues normally.
 - The configuration uses `spring.jpa.hibernate.ddl-auto=validate`; Hibernate does not create or modify the schema.
 
 ### Database access
@@ -1041,7 +1052,7 @@ docker compose logs ms-auth
 curl -i http://localhost:8080/actuator/health
 ```
 
-After Flyway applies `V1__init_auth_schema.sql`, health returns `200 OK` with `"status":"UP"`. Then exercise the patient API with a unique username:
+After Flyway applies the migrations, health returns `200 OK` with `"status":"UP"`. Then exercise the patient API with a unique username:
 
 ```bash
 curl -i -X POST http://localhost:8080/api/auth/patients/registration \
@@ -1219,7 +1230,7 @@ curl -i -X POST http://localhost:8080/api/auth/logout -c foraf.cookies \
   -b foraf.cookies -H "X-Session-Request: 1"
 ```
 
-`204 No Content` with no response body. Logout sets `auth_sessions.revoked_at` for that session, and other valid sessions for the same user keep access. MS-Auth returns `401 SESSION_INVALID` when the revoked JWT is reused. MS-Patients validates locally and continues to accept that JWT until `exp`.
+`204 No Content` with no response body. Logout sets `auth_sessions.revoked_at` for that session, and other valid sessions for the same user keep access. MS-Auth returns `401 SESSION_INVALID` when the revoked JWT is reused. MS-Patients checks the session with MS-Auth, so it rejects that JWT too.
 
 | Status | code | field |
 |---|---|---|
@@ -1249,17 +1260,15 @@ To include staff login, prepare the local seeded staff account and set `AUTH_LOA
 ### Session cookies in local and QA
 
 - **Local:** copy `.env.example` to `.env`. Keep `AUTH_COOKIE_SECURE=false` for HTTP development and use the same host name for both APIs. Compose sets `PATIENTS_AUTH_BASE_URL=http://ms-auth:8080`. When running the JVMs directly, the default is `http://localhost:8080`.
-- **QA deployment:** Auth uses `Secure` cookies. The web uses the API Gateway stage origin for both API paths. Android and Electron use the HTTPS gateway URL and their native cookie stores. Keep any credentialed browser CORS origins explicit. Auth's `/internal/auth/patient-session` endpoint is reached by Patients over the private network, outside the public API routes.
+- **QA deployment:** Auth uses `Secure` cookies. The web uses the API Gateway stage origin for both API paths. Android and Electron use the HTTPS gateway URL and their native cookie stores. Keep any credentialed browser CORS origins explicit. Patients confirms each session through `GET /api/auth/patients/me` over the private network (`PATIENTS_AUTH_BASE_URL`).
 - **Contract:** login returns identity data and sets a host-only `HttpOnly` cookie. The cookie path is `/` so it also works when the QA gateway adds its stage prefix. `SameSite=Lax` is the default. Cookie-based writes and login require `X-Session-Request: 1`. The clients restore identity from `/me`; JavaScript storage holds no JWT.
 - **Checks:** the promotion runs UT, FT, E2E and k6. After deployment, CI runs `tests/smoke/session_cookies.py` against the HTTPS site, verifying access to both APIs, cookie clearing and HTTP 401 on replay. To reproduce over a running local Vite proxy, run `python tests/smoke/session_cookies.py http://localhost:5173`. Validate login, reopen and logout in the packaged APK and Electron against QA.
 - **Load tests:** k6 reads the login cookie and sends that cookie for each synthetic patient. The isolated load environment still uses the no-email sink.
 
 
-### Communication and Proposed Initial Schema
+### Communication and data model
 
-MS-Auth exposes registration, sign-in and sign-out. It issues RS256 JWTs in HttpOnly cookies and persists their hashes, expiration and revocation timestamps. MS-Patients validates JWTs locally and checks the active session in MS-Auth on each protected request.
-
-The V1 schema is a proposed implementation based on `FORAF-DATE_MS-Auth_Modelo_de_Datos.md`, pending formal validation in AUTH-DOC-01:
+MS-Auth exposes registration, sign-in and sign-out. It issues RS256 JWTs in HttpOnly cookies and persists their hashes, expiration and revocation timestamps. MS-Patients verifies the JWT signature and checks the active session in MS-Auth on each protected request.
 
 | Table | Purpose | Key fields |
 |---|---|---|

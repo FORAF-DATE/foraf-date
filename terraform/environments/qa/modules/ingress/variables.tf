@@ -18,10 +18,6 @@ variable "ports" {
   type = map(number)
 }
 
-variable "instance_ids" {
-  type = map(string)
-}
-
 variable "aws_region" {
   type = string
 }

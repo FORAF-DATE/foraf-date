@@ -14,6 +14,5 @@ module "ingress" {
   frontend_enabled            = var.frontend_upload_enabled
   frontend_artifact_bucket    = module.frontend.artifact_bucket_name
   frontend_artifact_prefix    = module.frontend.artifact_prefix
-  instance_ids                = {} # ASG manages instances, not static attachments
   health_check_path           = "/actuator/health"
 }

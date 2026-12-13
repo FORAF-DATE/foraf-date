@@ -135,7 +135,6 @@ module "autoscaling" {
   name                  = local.name
   aws_region            = var.aws_region
   instance_type         = var.backend_instance_type
-  vpc_id                = module.network.vpc_id
   subnet_ids            = module.network.application_subnet_ids
   security_group_id     = module.network.application_security_group_ids[each.key]
   instance_profile_name = var.backend_instance_profile_name
@@ -143,7 +142,6 @@ module "autoscaling" {
   port                  = each.value
 
   image_repository_url = aws_ecr_repository.backend[each.key].repository_url
-  image_tag            = local.backend_image_tags[each.key]
   image_digest         = data.aws_ecr_image.backend[each.key].image_digest
 
   database_name              = local.databases[each.key]
@@ -179,6 +177,14 @@ module "autoscaling" {
   webhook_runtime_secret_arn = var.n8n_enabled ? module.n8n[0].runtime_secret_arn : ""
   webhook_secret_version     = var.n8n_enabled ? var.n8n_credentials_version : 0
 
+  secret_ids = merge(
+    { database = module.database.databases[each.key].master_secret_arn },
+    contains(local.messaging_services, each.key) ? { rabbitmq = module.shared[0].rabbitmq_secret_arn } : {},
+    each.key == "ms-auth" && var.jwt != null ? { jwt = var.jwt.private_key_secret_arn } : {},
+    each.key == "ms-auth" && var.auth_staff_seed_secret_arn != "" ? { staff_seed = var.auth_staff_seed_secret_arn } : {},
+    each.key == "ms-patients" && var.n8n_enabled ? { webhook = module.n8n[0].runtime_secret_arn } : {},
+  )
+
   # One self-healing instance per service keeps QA within the lab instance limit.
   min_size                  = 1
   desired_capacity          = 1
@@ -187,6 +193,21 @@ module "autoscaling" {
   health_check_type         = "ELB"
 
   depends_on = [module.database, module.network, module.shared]
+}
+
+# Runs only when a launch template version changes, and replaces only the instances left on an older one.
+resource "terraform_data" "replace_outdated_instances" {
+  count = length(module.autoscaling) > 0 ? 1 : 0
+
+  triggers_replace = { for service, group in module.autoscaling : service => group.launch_template_latest_version }
+
+  provisioner "local-exec" {
+    interpreter = ["bash"]
+    command     = "${path.module}/scripts/replace-outdated-instances.sh"
+    environment = {
+      AWS_REGION = var.aws_region
+    }
+  }
 }
 
 data "aws_ecr_image" "backend" {

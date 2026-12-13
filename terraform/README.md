@@ -11,7 +11,7 @@ The QA environment is defined in `environments/qa/`. It creates:
 | **VPC** | Single VPC in `us-east-1` with public and private subnets |
 | **RDS** | Four PostgreSQL 16.16 instances for `ms_auth`, `ms_patients`, `ms_medp` and `ms_srvc` |
 | **ECR** | Docker registries for the four backend service images and the RabbitMQ image |
-| **EC2** | Auto Scaling backend instances, a RabbitMQ instance and a Nginx frontend instance (when published) |
+| **EC2** | One Auto Scaling group per backend service, plus RabbitMQ, n8n (optional) and Nginx (when published) instances |
 | **ElastiCache** | One Redis 7 node shared by the services that need it |
 | **ALB** | Internal Application Load Balancer with API routing and a frontend default target |
 | **API Gateway** | HTTPS REST API with VPC Link V2 for the frontend and APIs |
@@ -113,20 +113,27 @@ terraform/
     └── qa/
         ├── *.tf                  # main.tf connects modules; provider, variables, outputs, and migrations
         ├── modules/
-        │   ├── backend/
+        │   ├── autoscaling/     # One Auto Scaling group per backend service
+        │   ├── clients/
+        │   │   ├── downloads/   # Terraform root for the CI-published APK and installer
+        │   │   └── frontend/    # Private frontend artifact and public downloads
         │   ├── database/
-        │   ├── ingress/
-        │   ├── network/
+        │   ├── ingress/         # ALB, API Gateway, WAF and the Nginx instance
         │   ├── n8n/
-        │   └── clients/
-        │   ├── frontend/    # Private frontend artifact and public downloads
-        │       └── downloads/   # Terraform root for the CI-published APK and installer
+        │   ├── network/
+        │   └── shared/          # Redis and RabbitMQ
         └── scripts/              # Local deployment, publishing, and teardown commands
 ```
 
 The QA infrastructure and the download publisher keep their existing S3 state keys, `foraf-date/qa/terraform.tfstate` and `foraf-date/qa/downloads.tfstate`. Terraform runs the downloads configuration directly from `environments/qa/modules/clients/downloads/`. The directory move preserves the Terraform module names and resource addresses.
 
 Each Terraform-managed resource that supports tags has a descriptive `Name` starting with `foraf-date-qa`. The subnets are named `foraf-date-qa-private-db-subnet-1` and `foraf-date-qa-private-db-subnet-2`. The route table, RDS subnet group, and security groups have names that describe their roles. Subnet-to-route-table associations are identified by the IDs of the resources they connect.
+
+## Instance replacement
+
+An apply replaces a backend instance only when its launch template version changes: a new image, different configuration, or a new version of a secret the service reads at startup (database, RabbitMQ, JWT key, staff seed or webhook). Terraform compares secret version identifiers only and never reads the values. A secret rotated outside Terraform, such as the RDS password, is picked up by the next apply.
+
+The lab role may not call `autoscaling:StartInstanceRefresh`, so the Auto Scaling groups have no `instance_refresh` block. Instead, `terraform_data.replace_outdated_instances` runs `scripts/replace-outdated-instances.sh` when a launch template version changes. It terminates only the instances left on an older version and waits until their replacements are healthy; each replaced service is unavailable meanwhile. The apply needs `bash` and the AWS CLI. If the script fails, the next apply runs it again.
 
 ## Run the scripts
 
@@ -140,31 +147,18 @@ bash terraform/environments/qa/scripts/start.sh
 
 Before generating or applying the plan, `start.sh` looks for a VPC named `foraf-date-qa` in `us-east-1`. If it finds one, the script proceeds only if the VPC ID is recorded in the QA state. The script stops if multiple VPCs match or AWS rejects the lookup. Use this script to enable the check and use shared state before deploying from another machine or from CI.
 
-**You have two options to run deploy/start:**
-
-**Option 1: Run the bash script directly (if you have Git Bash or WSL):**
+To run the same steps without the script:
 
 ```bash
-cd c:\Users\javie\Downloads\foraf-date\terraform\environments\qa\scripts
-./start.sh
-```
-
-**Option 2: Run commands directly in Terraform (safer and more direct):**
-
-```bash
-cd c:\Users\javie\Downloads\foraf-date\terraform\environments\qa
-
-# Initialize Terraform
+cd terraform/environments/qa
 terraform init
 terraform validate
-
-# Plan and apply
 terraform plan "-out=qa.tfplan"
 terraform apply "qa.tfplan"
-
-# View outputs
 terraform output
 ```
+
+To delete the environment:
 
 ```bash
 bash terraform/environments/qa/scripts/destroy.sh
@@ -172,24 +166,11 @@ bash terraform/environments/qa/scripts/destroy.sh
 
 `destroy.sh` runs `terraform init` and `terraform destroy`. Terraform shows which resources it will delete and asks for confirmation.
 
-**You have two options to run destroy:**
-
-**Option 1: Run the bash script directly (if you have Git Bash or WSL):**
+To run the same steps without the script:
 
 ```bash
-cd c:\Users\javie\Downloads\foraf-date\terraform\environments\qa\scripts
-./destroy.sh
-```
-
-**Option 2: Run commands directly in Terraform (safer and more direct):**
-
-```bash
-cd c:\Users\javie\Downloads\foraf-date\terraform\environments\qa
-
-# Initialize Terraform (if not already done)
+cd terraform/environments/qa
 terraform init
-
-# Run destroy with the variables
 terraform destroy -var="backend_image_tags=null" -var="backend_image_tag=null" -var="n8n_enabled=false"
 ```
 
@@ -239,7 +220,7 @@ If the query returns no options, verify a compatible class and pass `"-var=db_in
 terraform plan "-out=qa.tfplan"
 ```
 
-With empty state and backend compute disabled, the first plan should add the VPC, four subnets, two ECR repositories, two RDS instances with `publicly_accessible = false`, and the frontend artifact and download buckets. The web artifact bucket is private; no S3 website endpoint is created. `start.sh` ignores configured image tags during this bootstrap; a manual plan with `backend.auto.tfvars` must override `backend_image_tags`, `backend_image_tag`, and `n8n_enabled`. If QA already contains the original VPC and RDS resources in Terraform state, verify that the plan adds the missing resources without replacing the existing ones. If the plan matches, apply the saved plan.
+With empty state and backend compute disabled, the first plan should add the VPC, six subnets, five ECR repositories, four RDS instances with `publicly_accessible = false`, and the frontend artifact and download buckets. The web artifact bucket is private; no S3 website endpoint is created. `start.sh` ignores configured image tags during this bootstrap; a manual plan with `backend.auto.tfvars` must override `backend_image_tags`, `backend_image_tag`, and `n8n_enabled`. If QA already contains the original VPC and RDS resources in Terraform state, verify that the plan adds the missing resources without replacing the existing ones. If the plan matches, apply the saved plan.
 
 ```powershell
 terraform apply "qa.tfplan"
@@ -272,7 +253,7 @@ terraform -chdir=terraform/environments/qa plan -out=backend.tfplan
 terraform -chdir=terraform/environments/qa apply backend.tfplan
 ```
 
-The plan should add one EC2 instance per service in the existing private application subnets, the private VPC endpoints, the shared secret, the public subnets, the internet gateway, the internal ALB with two target groups, WAF, and the API Gateway REST API with VPC Link V2. Instances use the existing `LabInstanceProfile`; Terraform does not create IAM roles. If the Learner Lab identity cannot create the internet gateway, load balancer, or WAF, Terraform stops; there is no partial fallback.
+The plan should add one Auto Scaling group of one instance per service in the existing private application subnets, the private VPC endpoints, Redis, RabbitMQ, the internal ALB with one target group per service, WAF, and the API Gateway REST API with VPC Link V2. Instances use the existing `LabInstanceProfile`; Terraform does not create IAM roles. If the Learner Lab identity cannot create the internet gateway, load balancer, or WAF, Terraform stops; there is no partial fallback.
 
 ### Optional n8n welcome-email integration
 
@@ -312,17 +293,16 @@ The credential is imported only when n8n does not already have it. Later deploys
 
 To revert the sender, set `N8N_WELCOME_EMAIL_PROVIDER=gmail` and deploy with the Gmail secrets still configured. The n8n instance, public IPv4 address, EBS storage, Secrets Manager secret and outbound data can incur charges.
 
-View the public API address and the instance IDs:
+View the public API address and the target groups:
 
 ```bash
 terraform -chdir=terraform/environments/qa output api_base_url
-terraform -chdir=terraform/environments/qa output backend_instances
+terraform -chdir=terraform/environments/qa output -json backend_target_groups
 ```
 
-Wait for both target groups to report healthy, replacing each ARN from the output:
+Wait for every target group to report healthy, replacing each ARN from the output:
 
 ```bash
-terraform -chdir=terraform/environments/qa output -json backend_target_groups
 aws elbv2 describe-target-health --region us-east-1 --target-group-arn TARGET_GROUP_ARN \
     --query "TargetHealthDescriptions[].TargetHealth.State" --output text
 ```
@@ -340,11 +320,12 @@ To update one service, build and push just its image with a new tag:
 bash terraform/environments/qa/scripts/images.sh ms-auth qa-v3 --write-tfvars
 ```
 
-The script changes only `ms-auth` in `backend.auto.tfvars` and keeps `ms-patients` at its current tag. Each service can use a different tag. Generate a new plan and review any proposed replacements. Existing instances keep their AMI during routine deployments, so a new Amazon Linux release does not trigger an unrelated replacement. Keep both keys in the map. The previous `backend_image_tag` setting still works as a shared default when `backend_image_tags` is absent.
+The script changes only `ms-auth` in `backend.auto.tfvars` and keeps the other services at their current tags. Each service can use a different tag. Generate a new plan and review any proposed replacements. Existing instances keep their AMI during routine deployments, so a new Amazon Linux release does not trigger an unrelated replacement. Keep every service key in the map. The previous `backend_image_tag` setting still works as a shared default when `backend_image_tags` is absent.
 
-Use the ID of each instance in the following command. Cloud-init reports when the local Spring health endpoint responds. Check again after startup if it is still running.
+List the instances of the Auto Scaling groups and use each ID in the second command. Cloud-init reports when the local Spring health endpoint responds. Check again after startup if it is still running.
 
 ```powershell
+aws autoscaling describe-auto-scaling-instances --region us-east-1 --query "AutoScalingInstances[].[AutoScalingGroupName,InstanceId]" --output table
 aws ec2 get-console-output --region us-east-1 --instance-id INSTANCE_ID --latest --query Output --output text
 ```
 
@@ -360,7 +341,7 @@ For Terraform runs outside GitHub Actions, supply the same values to the `jwt` i
 
 Creating the pair needs Secrets Manager `DescribeSecret`, `CreateSecret`, `PutResourcePolicy`, and `PutSecretValue`, and Parameter Store `GetParameter` and `PutParameter`. If initialization stopped after storing the private key, recovery may also need `GetSecretValue` before the final policy is applied. Initialization blocks EC2 access before uploading the private key. Terraform replaces that initial policy before starting the instances and also needs `GetResourcePolicy`. The shared instance role needs `GetSecretValue`, and the final resource policy denies reads unless the EC2 credentials were delivered to the configured Auth private IP in the QA VPC. MS-Auth reads the secret at startup and checks that it matches the configured public key. MS-Patients receives the public key and validates JWTs locally. Its Auth URL remains in the bootstrap health check. Terraform retains the legacy shared secret during the migration so it remains available if the deployment is rolled back.
 
-Review the Terraform plan before approving the first QA deployment. The bootstrap change replaces the backend instances. Once deployed, confirm that MS-Auth can start and an attempt from MS-Patients to retrieve the signing secret returns `AccessDenied`, without outputting the secret value. Verify patient and staff sign-in, both patient `/me` endpoints with a patient who has a profile, and the staff role restrictions. After logout, Auth should return `401` for the revoked JWT, while Patients continues to accept it until `exp`. Both should reject expired and invalid JWTs.
+Review the Terraform plan before approving the first QA deployment. The bootstrap change replaces the backend instances. Once deployed, confirm that MS-Auth can start and an attempt from MS-Patients to retrieve the signing secret returns `AccessDenied`, without outputting the secret value. Verify patient and staff sign-in, both patient `/me` endpoints with a patient who has a profile, and the staff role restrictions. After logout, Auth and Patients should return `401` for the revoked JWT. Both should reject expired and invalid JWTs.
 
 ### Optional QA staff accounts
 
@@ -381,20 +362,26 @@ Set the following in the Git-ignored `terraform/environments/qa/staff-seed.auto.
 auth_staff_seed_secret_arn = "<full secret ARN>"
 ```
 
-For a fresh QA deployment, set the ARN before the backend apply with `bash terraform/environments/qa/scripts/start.sh`, after publishing both backend images. At startup, `ms-auth` reads the secret and creates or updates the accounts in RDS.
+For a fresh QA deployment, set the ARN before the backend apply with `bash terraform/environments/qa/scripts/start.sh`, after publishing the backend images. At startup, `ms-auth` reads the secret and creates or updates the accounts in RDS.
 
-For an existing QA deployment, changing the ARN replaces the `ms-auth` instance and its ALB target attachment. Desktop and mobile sign-in are temporarily unavailable during the replacement. To limit the operation to staff provisioning, generate a targeted plan from the repository root in Windows PowerShell:
+For an existing QA deployment, changing the ARN updates the `ms-auth` launch template, and the replacement script then replaces its instance. Desktop and mobile sign-in are temporarily unavailable during the replacement. To limit the operation to staff provisioning, generate a targeted plan from the repository root in Windows PowerShell:
 
 ```powershell
 $env:AWS_PROFILE = 'default'
 terraform -chdir=terraform/environments/qa validate
-terraform -chdir=terraform/environments/qa plan '-target=module.ingress[0].aws_lb_target_group_attachment.backend[\"ms-auth\"]' '-out=qa-staff-seed.tfplan'
+terraform -chdir=terraform/environments/qa plan '-target=module.autoscaling[\"ms-auth\"]' '-out=qa-staff-seed.tfplan'
 ```
 
-Review the saved plan. In an otherwise unchanged QA deployment, it should replace only the auth instance and its target attachment. Once the replacement and login interruption are approved, apply the reviewed plan:
+Review the saved plan. In an otherwise unchanged QA deployment, it should change only the auth launch template and Auto Scaling group. Once the replacement and login interruption are approved, apply the reviewed plan:
 
 ```powershell
 terraform -chdir=terraform/environments/qa apply qa-staff-seed.tfplan
+```
+
+A targeted apply does not include the automatic replacement step, so replace the outdated instance from Git Bash:
+
+```bash
+bash terraform/environments/qa/scripts/replace-outdated-instances.sh
 ```
 
 Wait for the `ms-auth` ALB target to report `healthy`. Test `POST /api/auth/staff/login` with each username and its password from Secrets Manager. Expect HTTP `200` and the matching role. To check CORS for the packaged Electron client, send `Origin: null` and confirm that the response includes `Access-Control-Allow-Origin: null`. Use QA-only credentials over the QA HTTPS endpoint and omit passwords and tokens from test output. An installer that already points to this QA API Gateway URL can use the new accounts immediately.
@@ -415,7 +402,7 @@ Review the resources in state and the destruction plan. If the plan matches the 
 
 QA sets `skip_final_snapshot = true` and `delete_automated_backups = true`, so destroying RDS does not create final snapshots or retain automated backups, and the next create-and-destroy cycle cannot fail with `DBSnapshotAlreadyExists`. Set `-var="skip_final_snapshot=false"` only if you intentionally need final snapshots; in that case delete them before repeating the cycle.
 
-Destroy also deletes the two QA ECR repositories and their images, and the frontend module empties and deletes the `foraf-date-qa` bucket with its SPA and downloads. After the state is empty, keep `backend.auto.tfvars` for CORS/n8n settings: `start.sh` bootstraps without backend images, then run `images.sh <service> <tag> --write-tfvars` for each service and `start.sh` again. The file is already ignored by Git.
+Destroy also deletes the QA ECR repositories and their images, and the frontend module empties and deletes the `foraf-date-qa` bucket with its SPA and downloads. After the state is empty, keep `backend.auto.tfvars` for CORS/n8n settings: `start.sh` bootstraps without backend images, then run `images.sh <service> <tag> --write-tfvars` for each service and `start.sh` again. The file is already ignored by Git.
 
 ## Local state and GitHub Actions
 
@@ -425,7 +412,7 @@ Before deploying from GitHub Actions, configure a shared remote backend with loc
 
 ### Promotion workflow and branch names
 
-`.github/workflows/promotion.yml` validates the promotion route on pull requests and runs the demo suites on pushes to `QA` and `main`. Branch names are case-sensitive, so use `QA` (uppercase), not `qa`. Allowed pull-request routes are `feature/*`, `fix/*`, or `test/*` into `dev`, `dev` into `QA`, and `QA` into `main`. Keep generated files under `artifacts/`; the root `.gitignore` excludes that directory and it should never be committed.
+`.github/workflows/promotion.yml` validates the promotion route on pull requests and runs the test suites on pushes to `QA` and `main`. Branch names are case-sensitive, so use `QA` (uppercase), not `qa`. Allowed pull-request routes are `feature/*`, `fix/*`, or `test/*` into `dev`, `dev` into `QA`, and `QA` into `main`. Keep generated files under `artifacts/`; the root `.gitignore` excludes that directory and it should never be committed.
 
 ### Deploy QA from GitHub Actions
 

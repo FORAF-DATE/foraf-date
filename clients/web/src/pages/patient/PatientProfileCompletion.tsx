@@ -40,6 +40,12 @@ function fromBirthDate(value: string): string {
   return parts ? `${parts[3]}/${parts[2]}/${parts[1]}` : ''
 }
 
+// Keeps only the digits and writes the slashes: 12081996 becomes 12/08/1996.
+function maskBirthDate(value: string): string {
+  const digits = value.replace(/\D/g, '').slice(0, 8)
+  return [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)].filter(Boolean).join('/')
+}
+
 interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -312,7 +318,8 @@ export default function PatientProfileCompletion({ open, onOpenChange, onSession
                   return (
                     <div className="field" key={field.name}>
                       <label htmlFor={`profile-${field.name}`}>{field.label}{required ? ' *' : ''}</label>
-                      <div className={field.name === 'contactEmail' ? 'profile-email-input' : undefined}>
+                      <div className={field.name === 'contactEmail' ? 'profile-email-input'
+                        : field.name === 'birthDate' ? 'profile-date-input' : undefined}>
                       <input
                         id={`profile-${field.name}`} name={field.name} value={draft[field.name]} inputMode={field.inputMode}
                         required={required} readOnly={saving} aria-invalid={Boolean(errors[field.name])}
@@ -331,11 +338,27 @@ export default function PatientProfileCompletion({ open, onOpenChange, onSession
                           setDraft((current) => ({ ...current, contactEmail: local }))
                         } : undefined}
                         onChange={(event) => {
-                          const value = event.target.value
+                          const value = field.name === 'birthDate' ? maskBirthDate(event.target.value) : event.target.value
                           setDraft((current) => ({ ...current, [field.name]: value }))
                           setErrors((current) => ({ ...current, [field.name]: undefined }))
                         }}
                       />
+                      {field.name === 'birthDate' && (
+                        <span className="profile-date-picker">
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
+                          </svg>
+                          <input type="date" aria-label="Abrir calendario" disabled={saving}
+                            value={toBirthDate(draft.birthDate)} max={new Date().toLocaleDateString('en-CA')}
+                            onClick={(event) => event.currentTarget.showPicker?.()}
+                            onChange={(event) => {
+                              const birthDate = fromBirthDate(event.target.value)
+                              setDraft((current) => ({ ...current, birthDate }))
+                              setErrors((current) => ({ ...current, birthDate: undefined }))
+                            }}
+                          />
+                        </span>
+                      )}
                       {field.name === 'contactEmail' && (
                         <select aria-label="Dominio del correo" value={emailProvider} disabled={saving}
                           onChange={(event) => {
