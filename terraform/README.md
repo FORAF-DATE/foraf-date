@@ -26,7 +26,7 @@ AWS assigns the API Gateway `execute-api` ID when the REST API is created; Terra
 
 ## MedicalProfessionals, ServiceCatalog and shared messaging
 
-`ms-medical-professionals` has its own ECR repository, RDS instance, target group (`foraf-date-qa-ms-medp-tg`, shortened because of the 32-character limit) and listener rule, like the other services. Its Auto Scaling group keeps exactly one `t3.micro`: a failed instance is replaced, but the service is down until the new one is healthy. `ms-auth` and `ms-patients` keep two to four instances.
+`ms-medical-professionals` has its own ECR repository, RDS instance, target group (`foraf-date-qa-ms-medp-tg`, shortened because of the 32-character limit) and listener rule, like the other services. Every backend Auto Scaling group, including `ms-auth` and `ms-patients`, keeps exactly one `t3.micro`: a failed instance is replaced, but the service is down until the new one is healthy, and so it is during a deployment that replaces the instance.
 
 `ms-service-catalog` is set up the same way (`foraf-date-qa-ms-srvc-tg`, one instance, its own RDS). The two services call each other through the internal ALB; the catalog gRPC port and `/actuator/prometheus` are not routed. QA starts without consultation reasons and with the standard price at 0.00. After the first deployment, load the eleven initial reasons once (it asks for the QA administrator password, and skips the ones that already exist):
 
@@ -41,7 +41,7 @@ python terraform/environments/qa/scripts/load_consultation_reasons.py "$(terrafo
 
 The `/api/v1/medical-professionals/{proxy+}` API Gateway route streams responses (`response_transfer_mode = "STREAM"`) so the live availability stream is not buffered.
 
-With these resources QA runs nine EC2 instances: auth 2, patients 2, medical professionals 1, service catalog 1, RabbitMQ 1, web 1 and n8n 1. Check the lab limit before adding more; auth and patients can scale above this under load.
+With these resources QA runs seven EC2 instances: auth, patients, medical professionals, service catalog, RabbitMQ, web and n8n, one each.
 
 ## Frontend and Downloads
 
