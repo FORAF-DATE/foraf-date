@@ -37,9 +37,9 @@ class StaffSignInServiceUnitTest {
     }
 
     @Test
-    void signsInActiveStaffAndReturnsTheirRoleAndDisplayName() {
+    void signsInActiveStaffAndReturnsTheirRole() {
         UserEntity staff = new UserEntity(UUID.randomUUID(), "staff.user", "stored-hash",
-                "Staff User", Role.RECEPTIONIST, AccountStatus.ACTIVE);
+                Role.RECEPTIONIST, AccountStatus.ACTIVE);
         when(userRepository.findByUsername("staff.user")).thenReturn(Optional.of(staff));
         when(passwordEncoder.matches("Correct Horse 27", "stored-hash")).thenReturn(true);
         when(sessionService.issue(staff)).thenReturn(new SessionService.IssuedSession("opaque-token", null));
@@ -48,7 +48,6 @@ class StaffSignInServiceUnitTest {
 
         assertEquals("opaque-token", response.token());
         assertEquals(staff.getId(), response.id());
-        assertEquals("Staff User", response.name());
         assertEquals("staff.user", response.username());
         assertEquals(Role.RECEPTIONIST, response.role());
         verify(sessionService).issue(staff);
@@ -100,6 +99,6 @@ class StaffSignInServiceUnitTest {
 
     private static UserEntity user(Role role, AccountStatus status) {
         return new UserEntity(UUID.randomUUID(), "staff.user", "stored-hash",
-                "Staff User", role, status);
+                role, status);
     }
 }

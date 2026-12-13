@@ -9,9 +9,19 @@ on:
         required: false
       AWS_SESSION_TOKEN:
         required: false
+      AUTH_SEED_ADMIN_USERNAME:
+        required: false
       AUTH_SEED_ADMIN_PASSWORD:
         required: false
+      AUTH_SEED_OPHTHALMOLOGIST_USERNAME:
+        required: false
       AUTH_SEED_OPHTHALMOLOGIST_PASSWORD:
+        required: false
+      AUTH_SEED_OPHTHALMOLOGIST_2_USERNAME:
+        required: false
+      AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD:
+        required: false
+      AUTH_SEED_RECEPTIONIST_USERNAME:
         required: false
       AUTH_SEED_RECEPTIONIST_PASSWORD:
         required: false
@@ -215,8 +225,13 @@ jobs:
 
       - name: Configure QA staff accounts
         env:
+          AUTH_SEED_ADMIN_USERNAME: ${{ secrets.AUTH_SEED_ADMIN_USERNAME }}
           AUTH_SEED_ADMIN_PASSWORD: ${{ secrets.AUTH_SEED_ADMIN_PASSWORD }}
+          AUTH_SEED_OPHTHALMOLOGIST_USERNAME: ${{ secrets.AUTH_SEED_OPHTHALMOLOGIST_USERNAME }}
           AUTH_SEED_OPHTHALMOLOGIST_PASSWORD: ${{ secrets.AUTH_SEED_OPHTHALMOLOGIST_PASSWORD }}
+          AUTH_SEED_OPHTHALMOLOGIST_2_USERNAME: ${{ secrets.AUTH_SEED_OPHTHALMOLOGIST_2_USERNAME }}
+          AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD: ${{ secrets.AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD }}
+          AUTH_SEED_RECEPTIONIST_USERNAME: ${{ secrets.AUTH_SEED_RECEPTIONIST_USERNAME }}
           AUTH_SEED_RECEPTIONIST_PASSWORD: ${{ secrets.AUTH_SEED_RECEPTIONIST_PASSWORD }}
         run: bash terraform/environments/qa/scripts/configure-qa-staff.sh
 

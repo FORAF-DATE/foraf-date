@@ -45,8 +45,6 @@ describe('Vistas basadas en rol y cambio de cuenta en Electron (AUTH-DOC-03)', (
 
   it('muestra la pantalla Recepción para el rol RECEPTIONIST', async () => {
     fetchMock.mockResolvedValueOnce(apiResponse(200, {
-
-      name: 'Elena Ruiz',
       username: 'elena.ruiz',
       role: 'RECEPTIONIST',
     }))
@@ -54,15 +52,13 @@ describe('Vistas basadas en rol y cambio de cuenta en Electron (AUTH-DOC-03)', (
 
     expect(await screen.findByRole('heading', { name: 'Recepción' })).toBeInTheDocument()
     expect(screen.getByText('Sesión de personal activa.')).toBeInTheDocument()
-    expect(screen.getByTestId('staff-name')).toHaveTextContent('Elena Ruiz')
-    expect(screen.getByTestId('staff-username')).toHaveTextContent('elena.ruiz')
     expect(screen.getByTestId('staff-role')).toHaveTextContent('ROL · Recepcionista')
+    expect(screen.queryByText('Elena Ruiz')).not.toBeInTheDocument()
+    expect(screen.queryByText('elena.ruiz')).not.toBeInTheDocument()
   })
 
   it('muestra la pantalla Administración para el rol ADMINISTRATOR', async () => {
     fetchMock.mockResolvedValueOnce(apiResponse(200, {
-
-      name: 'Lucía Torres',
       username: 'lucia.torres',
       role: 'ADMINISTRATOR',
     }))
@@ -70,15 +66,11 @@ describe('Vistas basadas en rol y cambio de cuenta en Electron (AUTH-DOC-03)', (
 
     expect(await screen.findByRole('heading', { name: 'Administración' })).toBeInTheDocument()
     expect(screen.getByText('Sesión de personal activa.')).toBeInTheDocument()
-    expect(screen.getByTestId('staff-name')).toHaveTextContent('Lucía Torres')
-    expect(screen.getByTestId('staff-username')).toHaveTextContent('lucia.torres')
     expect(screen.getByTestId('staff-role')).toHaveTextContent('ROL · Administrador')
   })
 
   it('muestra la pantalla Especialista para el rol OPHTHALMOLOGIST', async () => {
     fetchMock.mockResolvedValueOnce(apiResponse(200, {
-
-      name: 'Diego León',
       username: 'diego.leon',
       role: 'OPHTHALMOLOGIST',
     }))
@@ -86,15 +78,11 @@ describe('Vistas basadas en rol y cambio de cuenta en Electron (AUTH-DOC-03)', (
 
     expect(await screen.findByRole('heading', { name: 'Especialista' })).toBeInTheDocument()
     expect(screen.getByText('Sesión de personal activa.')).toBeInTheDocument()
-    expect(screen.getByTestId('staff-name')).toHaveTextContent('Diego León')
-    expect(screen.getByTestId('staff-username')).toHaveTextContent('diego.leon')
     expect(screen.getByTestId('staff-role')).toHaveTextContent('ROL · Oftalmólogo')
   })
 
   it('cierra sesión con POST /api/auth/logout, limpia la sesión y vuelve a login', async () => {
     fetchMock.mockResolvedValueOnce(apiResponse(200, {
-
-      name: 'Lucía Torres',
       username: 'lucia.torres',
       role: 'ADMINISTRATOR',
     }))
@@ -121,8 +109,6 @@ describe('Vistas basadas en rol y cambio de cuenta en Electron (AUTH-DOC-03)', (
 
   it('conserva la sesión si el servidor rechaza el logout', async () => {
     fetchMock.mockResolvedValueOnce(apiResponse(200, {
-
-      name: 'Diego León',
       username: 'diego.leon',
       role: 'OPHTHALMOLOGIST',
     }))
@@ -142,17 +128,14 @@ describe('Vistas basadas en rol y cambio de cuenta en Electron (AUTH-DOC-03)', (
   it('permite alternar cuentas de personal en estación compartida', async () => {
     const user = userEvent.setup()
 
-    // 1. Primer funcionario: Recepción (Elena Ruiz)
+    // 1. Primer funcionario: Recepción (Recepción)
     fetchMock.mockResolvedValueOnce(apiResponse(200, {
-
-      name: 'Elena Ruiz',
       username: 'elena.ruiz',
       role: 'RECEPTIONIST',
     }))
     renderApp('/panel')
 
     expect(await screen.findByRole('heading', { name: 'Recepción' })).toBeInTheDocument()
-    expect(screen.getByTestId('staff-name')).toHaveTextContent('Elena Ruiz')
     expect(screen.getByTestId('staff-role')).toHaveTextContent('ROL · Recepcionista')
 
     // 2. Cierra sesión
@@ -163,11 +146,9 @@ describe('Vistas basadas en rol y cambio de cuenta en Electron (AUTH-DOC-03)', (
     expect(await screen.findByRole('heading', { name: 'Acceso del personal' })).toBeInTheDocument()
     expect(sessionStorage.getItem('foraf-date.staff.session')).toBeNull()
 
-    // 4. Segundo funcionario inicia sesión: Especialista (Diego León)
+    // 4. Segundo funcionario inicia sesión: Especialista (Especialista)
     fetchMock.mockResolvedValue(
       apiResponse(200, {
-
-        name: 'Diego León',
         username: 'diego.leon',
         role: 'OPHTHALMOLOGIST',
       }),
@@ -179,8 +160,6 @@ describe('Vistas basadas en rol y cambio de cuenta en Electron (AUTH-DOC-03)', (
 
     // 5. Verifica que ahora ve los datos del segundo funcionario (Especialista)
     expect(await screen.findByRole('heading', { name: 'Especialista' })).toBeInTheDocument()
-    expect(screen.getByTestId('staff-name')).toHaveTextContent('Diego León')
-    expect(screen.getByTestId('staff-username')).toHaveTextContent('diego.leon')
     expect(screen.getByTestId('staff-role')).toHaveTextContent('ROL · Oftalmólogo')
   })
 })

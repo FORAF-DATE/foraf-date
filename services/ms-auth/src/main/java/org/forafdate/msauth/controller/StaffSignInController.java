@@ -45,7 +45,7 @@ public class StaffSignInController {
         StaffSignInResponse result = staffSignInService.signIn(request);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .header(HttpHeaders.SET_COOKIE, cookie.issue(result.token()).toString())
-                .body(new StaffIdentity(result.id(), result.name(), result.username(), result.role()));
+                .body(new StaffIdentity(result.id(), result.username(), result.role()));
     }
 
     @GetMapping("/me")
@@ -57,10 +57,10 @@ public class StaffSignInController {
             throw new ApiException(ErrorCode.SESSION_INVALID, null);
         }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(new StaffIdentity(user.getId(), user.getDisplayName(), user.getUsername(), user.getRole()));
+                .body(new StaffIdentity(user.getId(), user.getUsername(), user.getRole()));
     }
 
     /** The identity of a signed-in staff member; {@code id} is the account id carried as the JWT subject. */
-    public record StaffIdentity(UUID id, String name, String username, Role role) {
+    public record StaffIdentity(UUID id, String username, Role role) {
     }
 }

@@ -25,9 +25,6 @@ public class UserEntity {
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 
-    @Column(name = "display_name")
-    private String displayName;
-
     @Enumerated(EnumType.STRING)
     @Column(name = "role", nullable = false, length = 30)
     private Role role;
@@ -43,15 +40,9 @@ public class UserEntity {
     }
 
     public UserEntity(UUID id, String username, String passwordHash, Role role, AccountStatus status) {
-        this(id, username, passwordHash, null, role, status);
-    }
-
-    public UserEntity(UUID id, String username, String passwordHash, String displayName,
-                      Role role, AccountStatus status) {
         this.id = id;
         this.username = username;
         this.passwordHash = passwordHash;
-        this.displayName = displayName;
         this.role = role;
         this.status = status;
     }
@@ -66,10 +57,6 @@ public class UserEntity {
 
     public String getPasswordHash() {
         return passwordHash;
-    }
-
-    public String getDisplayName() {
-        return displayName;
     }
 
     public Role getRole() {
