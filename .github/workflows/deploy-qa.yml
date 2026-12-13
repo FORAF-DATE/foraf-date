@@ -353,13 +353,15 @@ jobs:
           for asset in manifest.webmanifest sw.js; do
             curl --fail --silent --show-error --location --proto-redir '=https' --retry 5 "${site%/}/$asset" -o /dev/null
           done
-          for path in /api/auth/patients/me /api/patients/me /api/v1/medical-professionals/specialists; do
+          for path in /api/auth/patients/me /api/patients/me /api/v1/medical-professionals/specialists /api/v1/catalog/price; do
             status=$(curl --silent --show-error --retry 5 --output /dev/null --write-out '%{http_code}' "$api_base_url$path")
             if [[ "$status" != 401 ]]; then
               printf '::error::Expected HTTP 401 from API Gateway for %s, got %s\n' "$path" "$status"
               exit 1
             fi
           done
+          # Reading the catalog is public, so a 200 proves the route reaches MS-Service-Catalog.
+          curl --fail --silent --show-error --retry 5 --output /dev/null "$api_base_url/api/v1/specialties"
           python3 ../../../tests/smoke/session_cookies.py "$site"
           printf 'QA website: %s\nQA API: %s\n' "$site" "$api_base_url" >> "$GITHUB_STEP_SUMMARY"
           {
@@ -420,6 +422,7 @@ jobs:
     env:
       VITE_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/auth
       VITE_MEDP_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/v1/medical-professionals
+      VITE_CATALOG_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/v1
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - uses: actions/checkout@v4

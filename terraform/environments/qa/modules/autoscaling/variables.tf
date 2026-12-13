@@ -110,8 +110,8 @@ variable "rabbitmq_secret_arn" {
   default     = ""
 }
 
-variable "service_catalog_base_url" {
-  description = "Base URL of MS-Service-Catalog, used by MS-MedicalProfessionals"
+variable "internal_base_url" {
+  description = "Internal load balancer URL that MedicalProfessionals and ServiceCatalog use to call each other"
   type        = string
   default     = ""
 }

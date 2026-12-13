@@ -6,6 +6,7 @@ locals {
     ms-patients = "ms_patients"
 
     ms-medical-professionals = "ms_medp"
+    ms-service-catalog       = "ms_srvc"
   }
 
   backend_ports = {
@@ -13,13 +14,14 @@ locals {
     ms-patients = 8081
 
     ms-medical-professionals = 8082
+    ms-service-catalog       = 8083
   }
 
   # Services that run a single self-healing instance; the others keep two and scale up to four.
-  single_instance_services = toset(["ms-medical-professionals"])
+  single_instance_services = toset(["ms-medical-professionals", "ms-service-catalog"])
 
   # Services that use the shared Redis node and RabbitMQ broker.
-  messaging_services = toset(["ms-medical-professionals"])
+  messaging_services = toset(["ms-medical-professionals", "ms-service-catalog"])
 
   rabbitmq_image_tag = "3.13-alpine"
 
@@ -158,8 +160,8 @@ module "autoscaling" {
   redis_port          = contains(local.messaging_services, each.key) ? module.shared[0].redis_port : 0
   rabbitmq_host       = contains(local.messaging_services, each.key) ? module.shared[0].rabbitmq_host : ""
   rabbitmq_secret_arn = contains(local.messaging_services, each.key) ? module.shared[0].rabbitmq_secret_arn : ""
-  # MS-Service-Catalog is reached through the internal load balancer.
-  service_catalog_base_url = each.key == "ms-medical-professionals" ? module.ingress[0].internal_auth_base_url : ""
+  # MedicalProfessionals and ServiceCatalog call each other through the internal load balancer.
+  internal_base_url = contains(local.messaging_services, each.key) ? module.ingress[0].internal_auth_base_url : ""
 
   target_group_arn = module.ingress[0].target_group_arns[each.key]
 
@@ -217,6 +219,18 @@ resource "aws_vpc_security_group_egress_rule" "medical_professionals_to_internal
 
   tags = {
     Name = "${local.name}-medp-to-internal-alb"
+  }
+}
+
+resource "aws_vpc_security_group_egress_rule" "service_catalog_to_internal_alb" {
+  security_group_id            = module.network.application_security_group_ids["ms-service-catalog"]
+  referenced_security_group_id = module.ingress[0].alb_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+
+  tags = {
+    Name = "${local.name}-srvc-to-internal-alb"
   }
 }
 
