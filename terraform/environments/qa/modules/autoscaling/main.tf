@@ -73,7 +73,7 @@ resource "aws_launch_template" "this" {
     redis_port                    = var.redis_port
     rabbitmq_host                 = var.rabbitmq_host
     rabbitmq_secret_arn           = var.rabbitmq_secret_arn
-    service_catalog_base_url      = var.service_catalog_base_url
+    internal_base_url             = var.internal_base_url
   }))
 
   tag_specifications {
