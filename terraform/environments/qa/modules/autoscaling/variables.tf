@@ -14,11 +14,6 @@ variable "instance_type" {
   default     = "t3.micro"
 }
 
-variable "vpc_id" {
-  description = "VPC ID for security groups"
-  type        = string
-}
-
 variable "subnet_ids" {
   description = "Private subnet IDs for ASG placement"
   type        = list(string)
@@ -49,11 +44,6 @@ variable "image_repository_url" {
   type        = string
 }
 
-variable "image_tag" {
-  description = "Docker image tag"
-  type        = string
-}
-
 variable "image_digest" {
   description = "Docker image digest"
   type        = string
@@ -73,6 +63,12 @@ variable "database_port" {
   description = "Database port"
   type        = number
   default     = 5432
+}
+
+variable "secret_ids" {
+  description = "Secrets this service reads at startup, by a fixed name; a new version replaces its instance"
+  type        = map(string)
+  default     = {}
 }
 
 variable "database_master_secret_arn" {
