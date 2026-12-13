@@ -6,6 +6,7 @@ const SEEDED_RETINA_SPECIALTY_ID = '3f6c2a10-7b1e-4c55-9d2a-0a1b2c3d4e02';
 export const config = {
     baseUrl: (__ENV.SRVC_LOAD_BASE_URL || '').replace(/\/+$/, ''),
     authBaseUrl: (__ENV.SRVC_LOAD_AUTH_BASE_URL || '').replace(/\/+$/, ''),
+    medpBaseUrl: (__ENV.SRVC_LOAD_MEDP_BASE_URL || '').replace(/\/+$/, ''),
     adminUsername: __ENV.SRVC_LOAD_ADMIN_USERNAME || '',
     adminPassword: __ENV.SRVC_LOAD_ADMIN_PASSWORD || '',
     specialtyId: __ENV.SRVC_LOAD_SPECIALTY_ID || SEEDED_RETINA_SPECIALTY_ID,
@@ -51,8 +52,8 @@ function rateThreshold() {
 }
 
 function validateConfiguration() {
-    if (!config.baseUrl || !config.authBaseUrl) {
-        throw new Error('SRVC_LOAD_BASE_URL and SRVC_LOAD_AUTH_BASE_URL are required');
+    if (!config.baseUrl || !config.authBaseUrl || !config.medpBaseUrl) {
+        throw new Error('SRVC_LOAD_BASE_URL, SRVC_LOAD_AUTH_BASE_URL and SRVC_LOAD_MEDP_BASE_URL are required');
     }
     if (!config.adminUsername || !config.adminPassword) {
         throw new Error('SRVC_LOAD_ADMIN_* credentials are required');
@@ -127,10 +128,35 @@ export function prepareServices(count) {
         }
         services.push({ id: created.id, code, name });
     }
-    return { adminToken, services, runId: config.runId };
+    return { adminToken, services, specialistId: createSpecialist(adminToken, runSuffix), runId: config.runId };
 }
 
-/** Deactivates the services created by the run so they stay out of the public catalog. */
+function specialistsUrl(suffix = '') {
+    return `${config.medpBaseUrl}/api/v1/medical-professionals/specialists${suffix}`;
+}
+
+/** Registers a specialist in MS-MedicalProfessionals, so the catalog has one whose services it can list. */
+function createSpecialist(adminToken, runSuffix) {
+    const authUserId = 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'
+        .replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
+    const response = http.post(
+        specialistsUrl(),
+        JSON.stringify({
+            authUserId,
+            fullName: 'K6 Catalog Specialist',
+            professionalLicenseNumber: `K6-SRVC-${runSuffix}`,
+            specialtyIds: [config.specialtyId],
+        }),
+        authorized(adminToken),
+    );
+    const created = response.status === 201 ? responseJson(response) : null;
+    if (!created || !created.id) {
+        throw new Error(`Specialist setup failed with HTTP ${response.status}`);
+    }
+    return created.id;
+}
+
+/** Deactivates what the run created so it stays out of the public catalog and directory. */
 export function deactivateServices(data) {
     for (const service of data.services) {
         http.patch(
@@ -139,4 +165,9 @@ export function deactivateServices(data) {
             authorized(data.adminToken),
         );
     }
+    http.patch(
+        specialistsUrl(`/${data.specialistId}/status`),
+        JSON.stringify({ status: 'INACTIVE' }),
+        authorized(data.adminToken),
+    );
 }

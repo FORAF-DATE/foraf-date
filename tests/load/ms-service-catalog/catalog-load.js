@@ -12,6 +12,10 @@ import {
 } from './common.js';
 
 const readDuration = new Trend('srvc_catalog_read_duration', true);
+const priceDuration = new Trend('srvc_price_read_duration', true);
+const priceFailures = new Rate('srvc_price_read_failures');
+const specialistServicesDuration = new Trend('srvc_specialist_services_duration', true);
+const specialistServicesFailures = new Rate('srvc_specialist_services_failures');
 const updateDuration = new Trend('srvc_service_update_duration', true);
 const coldDuration = new Trend('srvc_compatibility_cold_duration', true);
 const hotDuration = new Trend('srvc_compatibility_hot_duration', true);
@@ -34,6 +38,10 @@ export const options = {
     },
     thresholds: {
         srvc_catalog_read_duration: [`p(95)<${config.p95ThresholdMs}`],
+        srvc_price_read_duration: [`p(95)<${config.p95ThresholdMs}`],
+        srvc_price_read_failures: [`rate<=${config.errorRateThreshold}`],
+        srvc_specialist_services_duration: [`p(95)<${config.p95ThresholdMs}`],
+        srvc_specialist_services_failures: [`rate<=${config.errorRateThreshold}`],
         srvc_service_update_duration: [`p(95)<${config.p95ThresholdMs}`],
         srvc_compatibility_cold_duration: [`p(95)<${config.p95ThresholdMs}`],
         srvc_compatibility_hot_duration: [`p(95)<${config.p95ThresholdMs}`],
@@ -77,6 +85,22 @@ export default function (data) {
     publicRead(`/api/v1/services/${service.id}`, 'service retrieved', false);
     publicRead('/api/v1/specialties', 'specialties listed', true);
 
+    // The standard consultation price, as reception reads it.
+    const price = http.get(catalogUrl('/api/v1/catalog/price'), authorized(data.adminToken));
+    const priceOk = price.status === 200 && responseJson(price) !== null;
+    priceDuration.add(price.timings.duration);
+    priceFailures.add(!priceOk);
+    check(price, { 'price retrieved': () => priceOk });
+
+    const offered = http.get(
+        catalogUrl(`/api/v1/specialists/${data.specialistId}/services`),
+        authorized(data.adminToken),
+    );
+    const offeredOk = offered.status === 200 && Array.isArray(responseJson(offered));
+    specialistServicesDuration.add(offered.timings.duration);
+    specialistServicesFailures.add(!offeredOk);
+    check(offered, { 'services of the specialist listed': () => offeredOk });
+
     // A real change (the service is not rewritten when nothing differs): it evicts the compatibility cache entries of this virtual user's service.
     const duration = 30 + (__ITER % 2) + 1;
     const update = http.put(
@@ -109,6 +133,10 @@ export function handleSummary(data) {
         metrics: {
             catalogReadDuration: data.metrics.srvc_catalog_read_duration.values,
             catalogReadFailures: data.metrics.srvc_catalog_read_failures.values,
+            priceReadDuration: data.metrics.srvc_price_read_duration.values,
+            priceReadFailures: data.metrics.srvc_price_read_failures.values,
+            specialistServicesDuration: data.metrics.srvc_specialist_services_duration.values,
+            specialistServicesFailures: data.metrics.srvc_specialist_services_failures.values,
             serviceUpdateDuration: data.metrics.srvc_service_update_duration.values,
             serviceUpdateFailures: data.metrics.srvc_service_update_failures.values,
             compatibilityColdDuration: data.metrics.srvc_compatibility_cold_duration.values,

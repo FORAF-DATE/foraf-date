@@ -1231,7 +1231,7 @@ curl -i -X POST http://localhost:8080/api/auth/logout -c foraf.cookies \
 
 ### MS-Auth login load test (k6)
 
-k6 runs in the optional Docker Compose `load-test` profile and exercises the patient login endpoint. The script prepares a fixed pool of patient accounts through registration before the measured load; later runs reuse those accounts. Registration and setup logins are not part of the login latency or error-rate thresholds. This profile does not start n8n or send email.
+k6 runs in the optional Docker Compose `load-test` profile and exercises the patient login, followed by the session check (`/api/auth/patients/me`) and the sign-out. The script prepares a fixed pool of patient accounts through registration before the measured load; later runs reuse those accounts. Registration and setup logins are not part of the login latency or error-rate thresholds. This profile does not start n8n or send email.
 
 Set `AUTH_LOAD_PATIENT_PASSWORD` in the repository-root `.env` to a password of at least 15 characters, then run a short local test:
 
