@@ -341,11 +341,14 @@ Review the Terraform plan before approving the first QA deployment. The bootstra
 
 Desktop sign-in uses staff accounts in QA RDS. The seed settings in the root `.env` apply to local development. To enable the QA seed, create the `foraf-date-qa/staff-seed` secret in AWS Secrets Manager in `us-east-1`. Use a JSON object with a different QA-only password for each key.
 
-| Username | Role | Secret key |
-| --- | --- | --- |
-| `admin.test` | `ADMINISTRATOR` | `AUTH_SEED_ADMIN_PASSWORD` |
-| `receptionist.test` | `RECEPTIONIST` | `AUTH_SEED_RECEPTIONIST_PASSWORD` |
-| `ophthalmologist.test` | `OPHTHALMOLOGIST` | `AUTH_SEED_OPHTHALMOLOGIST_PASSWORD` |
+| Role | Secret keys |
+| --- | --- |
+| `ADMINISTRATOR` | `AUTH_SEED_ADMIN_USERNAME`, `AUTH_SEED_ADMIN_PASSWORD` |
+| `RECEPTIONIST` | `AUTH_SEED_RECEPTIONIST_USERNAME`, `AUTH_SEED_RECEPTIONIST_PASSWORD` |
+| `OPHTHALMOLOGIST` | `AUTH_SEED_OPHTHALMOLOGIST_USERNAME`, `AUTH_SEED_OPHTHALMOLOGIST_PASSWORD` |
+| `OPHTHALMOLOGIST` | `AUTH_SEED_OPHTHALMOLOGIST_2_USERNAME`, `AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD` |
+
+All eight keys are required. The deploy workflow builds this secret from the `QA` environment secrets of the same names.
 
 Set the following in the Git-ignored `terraform/environments/qa/staff-seed.auto.tfvars` file. The existing `LabInstanceProfile` must allow `secretsmanager:GetSecretValue` on the secret.
 

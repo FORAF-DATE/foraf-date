@@ -324,7 +324,6 @@ class PatientSignInIntegrationTest {
                 UUID.randomUUID(),
                 username,
                 passwordEncoder.encode(PASSWORD),
-                role == Role.PATIENT ? null : "Staff Member",
                 role,
                 status
         ));

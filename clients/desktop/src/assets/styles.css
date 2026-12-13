@@ -280,32 +280,6 @@ button[type='submit']:disabled {
   border-radius: 12px;
 }
 
-.meta-group + .meta-group {
-  margin-top: 18px;
-}
-
-.meta-label {
-  margin-bottom: 6px;
-  color: #007c82;
-  font-size: 0.75rem;
-  font-weight: 800;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.meta-value-name {
-  color: #132b3f;
-  font-size: 1.5rem;
-  font-weight: 800;
-  line-height: 1.2;
-}
-
-.meta-value-username {
-  color: #132b3f;
-  font-size: 1.05rem;
-  margin-bottom: 6px;
-}
-
 .meta-value-role {
   color: #007c82;
   font-size: 0.95rem;
@@ -442,12 +416,6 @@ button[type='submit']:disabled {
   flex-direction: column;
   align-items: flex-end;
   line-height: 1.25;
-}
-
-.shell-account-name {
-  color: #132b3f;
-  font-size: 0.95rem;
-  font-weight: 700;
 }
 
 .shell-account-role {

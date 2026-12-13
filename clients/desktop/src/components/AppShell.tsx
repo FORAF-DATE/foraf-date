@@ -41,7 +41,6 @@ export default function AppShell({ session }: AppShellProps) {
       <div className="shell-main">
         <header className="shell-topbar">
           <div className="shell-account">
-            <span className="shell-account-name">{session.name}</span>
             <span className="shell-account-role">{roleDisplay}</span>
           </div>
           <SignOutButton

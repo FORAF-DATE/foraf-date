@@ -30,7 +30,7 @@ const OWN = {
 }
 
 function defaultApi(role = 'OPHTHALMOLOGIST') {
-  on('GET', '/staff/me', apiResponse(200, { name: 'Mateo Silva', username: 'ophthalmologist.test', role }))
+  on('GET', '/staff/me', apiResponse(200, { username: 'ophthalmologist.test', role }))
   on('GET', '/api/v1/specialties', apiResponse(200, [
     { id: RETINA, code: 'RET', name: 'Retina', description: null, active: true },
     { id: GLAUCOMA, code: 'GLA', name: 'Glaucoma', description: null, active: true },

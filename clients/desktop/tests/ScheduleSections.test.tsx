@@ -49,7 +49,7 @@ const SLOTS = [
 ]
 
 function defaultApi(slots = SLOTS, blocks = BLOCKS) {
-  on('GET', '/staff/me', apiResponse(200, { name: 'Mateo Silva', username: 'ophthalmologist.test', role: 'OPHTHALMOLOGIST' }))
+  on('GET', '/staff/me', apiResponse(200, { username: 'ophthalmologist.test', role: 'OPHTHALMOLOGIST' }))
   on('GET', '/api/v1/specialties', apiResponse(200, [{ id: RETINA, code: 'RET', name: 'Retina', description: null, active: true }]))
   on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(200, OWN))
   on('GET', `/specialists/${OWN_ID}/schedules`, apiResponse(200, { specialistId: OWN_ID, schedules: slots }))

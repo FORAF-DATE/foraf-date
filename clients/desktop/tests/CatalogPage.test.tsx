@@ -13,7 +13,7 @@ const CORNEA = '3f6c2a10-7b1e-4c55-9d2a-0a1b2c3d4e04'
 const OCT = 'a0000000-0000-4000-8000-000000000001'
 const FIELD = 'a0000000-0000-4000-8000-000000000002'
 
-const admin = { name: 'Lucía Torres', username: 'lucia.torres', role: 'ADMINISTRATOR' }
+const admin = { username: 'lucia.torres', role: 'ADMINISTRATOR' }
 
 const specialties = [
   { id: RETINA, code: 'RETINA', name: 'Retina', description: null, active: true },
@@ -155,7 +155,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
       defaultApi()
       await openCatalog()
 
-      expect(screen.getByText('Lucía Torres')).toBeInTheDocument()
+      expect(screen.getByText('Administrador')).toBeInTheDocument()
       expect(screen.getByText('Administrador')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument()
       expect(document.querySelector('.shell')).not.toBeNull()

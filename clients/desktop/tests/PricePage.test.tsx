@@ -7,7 +7,7 @@ import { AppRoutes } from '../src/routes/AppRoutes'
 
 const fetchMock = vi.fn()
 
-const staff = { name: 'Rosa Vélez', username: 'rosa.velez' }
+const staff = { username: 'rosa.velez' }
 
 function apiResponse(status: number, body: unknown): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as Response

@@ -6,7 +6,6 @@ export interface StaffSignInRequest {
 }
 
 export interface StaffSignInResponse {
-  name: string
   username: string
   role: string
 }

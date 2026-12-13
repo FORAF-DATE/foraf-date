@@ -50,24 +50,29 @@ class StaffAccountSeederIntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     @Test
-    void createsOneActiveAccountPerStaffRole() {
-        seeder.seed(credentials("Admin password 42", "Reception password 42", "Ophthalmologist password 42"));
+    void createsTheFourActiveStaffAccounts() {
+        seeder.seed(credentials("Admin password 42", "Reception password 42",
+                "Ophthalmologist password 42", "Second ophthalmologist password 42"));
 
-        assertAccount("admin.test", "Ana Ruiz", Role.ADMINISTRATOR, "Admin password 42");
-        assertAccount("receptionist.test", "Lucía Torres", Role.RECEPTIONIST, "Reception password 42");
-        assertAccount("ophthalmologist.test", "Mateo Silva", Role.OPHTHALMOLOGIST, "Ophthalmologist password 42");
+        assertAccount("admin.test", Role.ADMINISTRATOR, "Admin password 42");
+        assertAccount("receptionist.test", Role.RECEPTIONIST, "Reception password 42");
+        assertAccount("ophthalmologist.test", Role.OPHTHALMOLOGIST, "Ophthalmologist password 42");
+        assertAccount("ophthalmologist2.test", Role.OPHTHALMOLOGIST, "Second ophthalmologist password 42");
     }
 
     @Test
     void rerunKeepsSingleAccountPerUsernameAndRotatesPassword() {
-        seeder.seed(credentials("Old admin password 42", "Old reception password 42", "Old ophthalmologist password 42"));
+        seeder.seed(credentials("Old admin password 42", "Old reception password 42",
+                "Old ophthalmologist password 42", "Old second password 42"));
         UUID adminId = userRepository.findByUsername("admin.test").orElseThrow().getId();
 
-        seeder.seed(credentials("New admin password 42", "New reception password 42", "New ophthalmologist password 42"));
+        seeder.seed(credentials("New admin password 42", "New reception password 42",
+                "New ophthalmologist password 42", "New second password 42"));
 
         assertEquals(1, userRepository.countByUsername("admin.test"));
         assertEquals(1, userRepository.countByUsername("receptionist.test"));
         assertEquals(1, userRepository.countByUsername("ophthalmologist.test"));
+        assertEquals(1, userRepository.countByUsername("ophthalmologist2.test"));
         assertEquals(adminId, userRepository.findByUsername("admin.test").orElseThrow().getId());
 
         UserEntity admin = userRepository.findByUsername("admin.test").orElseThrow();
@@ -76,21 +81,35 @@ class StaffAccountSeederIntegrationTest {
     }
 
     @Test
+    void configuredUsernamesTakeOverTheDefaultAccounts() {
+        seeder.seed(credentials("Admin password 42", "Reception password 42",
+                "Ophthalmologist password 42", "Second ophthalmologist password 42"));
+        UUID adminId = userRepository.findByUsername("admin.test").orElseThrow().getId();
+
+        seeder.seed(new StaffAccountSeeder.Credentials(
+                account("admin.qa", "Admin password 42"),
+                account("reception.qa", "Reception password 42"),
+                account("ophthalmologist1.qa", "Ophthalmologist password 42"),
+                account("ophthalmologist2.qa", "Second ophthalmologist password 42")
+        ));
+
+        assertEquals(4, userRepository.count());
+        assertEquals(adminId, userRepository.findByUsername("admin.qa").orElseThrow().getId());
+        assertEquals(0, userRepository.countByUsername("admin.test"));
+    }
+
+    @Test
     void rejectsBlankPasswordBeforeSavingAccounts() {
-        StaffAccountSeeder.Credentials credentials = new StaffAccountSeeder.Credentials(
-                " ",
-                "Reception password 42",
-                "Ophthalmologist password 42"
-        );
+        StaffAccountSeeder.Credentials credentials = credentials(" ", "Reception password 42",
+                "Ophthalmologist password 42", "Second ophthalmologist password 42");
 
         assertThrows(IllegalStateException.class, () -> seeder.seed(credentials));
         assertEquals(0, userRepository.count());
     }
 
-    private void assertAccount(String username, String displayName, Role role, String password) {
+    private void assertAccount(String username, Role role, String password) {
         assertEquals(1, userRepository.countByUsername(username));
         UserEntity user = userRepository.findByUsername(username).orElseThrow();
-        assertEquals(displayName, user.getDisplayName());
         assertEquals(role, user.getRole());
         assertEquals(AccountStatus.ACTIVE, user.getStatus());
         assertNotEquals(password, user.getPasswordHash());
@@ -98,7 +117,16 @@ class StaffAccountSeederIntegrationTest {
         assertTrue(passwordEncoder.matches(password, user.getPasswordHash()));
     }
 
-    private StaffAccountSeeder.Credentials credentials(String admin, String receptionist, String ophthalmologist) {
-        return new StaffAccountSeeder.Credentials(admin, receptionist, ophthalmologist);
+    private StaffAccountSeeder.Credentials credentials(String admin, String receptionist, String ophthalmologist,
+                                                       String secondOphthalmologist) {
+        return new StaffAccountSeeder.Credentials(
+                account("admin.test", admin),
+                account("receptionist.test", receptionist),
+                account("ophthalmologist.test", ophthalmologist),
+                account("ophthalmologist2.test", secondOphthalmologist));
+    }
+
+    private StaffAccountSeeder.Account account(String username, String password) {
+        return new StaffAccountSeeder.Account(username, password);
     }
 }

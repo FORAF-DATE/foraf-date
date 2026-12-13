@@ -37,7 +37,7 @@ const SPECIALISTS = [
 ]
 
 function defaultApi(role = 'ADMINISTRATOR') {
-  on('GET', '/staff/me', apiResponse(200, { name: 'Ana Ruiz', username: 'ana', role }))
+  on('GET', '/staff/me', apiResponse(200, { username: 'ana', role }))
   on('GET', '/api/v1/medical-professionals/specialists', apiResponse(200, SPECIALISTS))
   on('GET', '/api/v1/specialties', apiResponse(200, [
     { id: RETINA, code: 'RET', name: 'Retina', description: null, active: true },

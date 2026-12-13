@@ -87,9 +87,9 @@ class StaffSignInIntegrationTest {
 
     @ParameterizedTest
     @MethodSource("staffRoles")
-    void signsInStaffRoleAndPersistsHashedSession(Role role, String name) throws Exception {
+    void signsInStaffRoleAndPersistsHashedSession(Role role) throws Exception {
         String username = "staff.signin." + role.name().toLowerCase();
-        saveUser(username, role, name, AccountStatus.ACTIVE);
+        saveUser(username, role, AccountStatus.ACTIVE);
 
         MvcResult result = postLogin(username, PASSWORD)
                 .andExpect(status().isOk())
@@ -100,7 +100,7 @@ class StaffSignInIntegrationTest {
         String cookie = result.getResponse().getHeader("Set-Cookie");
         String token = extractTokenFromCookie(cookie);
         
-        assertEquals(name, body.get("name").asText());
+        assertFalse(body.has("name"));
         assertEquals(username, body.get("username").asText());
         assertEquals(role.name(), body.get("role").asText());
         assertFalse(body.get("id").asText().isBlank());
@@ -130,7 +130,7 @@ class StaffSignInIntegrationTest {
 
     @Test
     void rejectsPatientAccountOnStaffLogin() throws Exception {
-        saveUser("staff.login.patient", Role.PATIENT, null, AccountStatus.ACTIVE);
+        saveUser("staff.login.patient", Role.PATIENT, AccountStatus.ACTIVE);
         assertError(
                 postLogin("staff.login.patient", PASSWORD),
                 403,
@@ -151,7 +151,7 @@ class StaffSignInIntegrationTest {
 
     @Test
     void rejectsWrongPassword() throws Exception {
-        saveUser("wrong.password.staff", Role.RECEPTIONIST, "Lucía Torres", AccountStatus.ACTIVE);
+        saveUser("wrong.password.staff", Role.RECEPTIONIST, AccountStatus.ACTIVE);
         assertError(
                 postLogin("wrong.password.staff", "Wrong password 42"),
                 422,
@@ -163,7 +163,7 @@ class StaffSignInIntegrationTest {
     @ParameterizedTest
     @MethodSource("nonActiveAccounts")
     void rejectsInactiveAndDisabledAccounts(AccountStatus status, String code, String username) throws Exception {
-        saveUser(username, Role.RECEPTIONIST, "Lucía Torres", status);
+        saveUser(username, Role.RECEPTIONIST, status);
         assertError(postLogin(username, PASSWORD), 403, code, null);
     }
 
@@ -199,9 +199,9 @@ class StaffSignInIntegrationTest {
 
     @ParameterizedTest
     @MethodSource("staffRoles")
-    void returnsTheAccountIdOfTheSignedInStaffMember(Role role, String name) throws Exception {
+    void returnsTheAccountIdOfTheSignedInStaffMember(Role role) throws Exception {
         String username = "staff.me." + role.name().toLowerCase();
-        saveUser(username, role, name, AccountStatus.ACTIVE);
+        saveUser(username, role, AccountStatus.ACTIVE);
         String token = signInAndGetToken(username);
         String accountId = jwtDecoder.decode(token).getSubject();
 
@@ -215,7 +215,7 @@ class StaffSignInIntegrationTest {
         for (MvcResult result : new MvcResult[] {withCookie, withBearer}) {
             JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
             assertEquals(accountId, body.get("id").asText());
-            assertEquals(name, body.get("name").asText());
+            assertFalse(body.has("name"));
             assertEquals(username, body.get("username").asText());
             assertEquals(role.name(), body.get("role").asText());
             assertFalse(body.has("token"));
@@ -231,7 +231,7 @@ class StaffSignInIntegrationTest {
     @Test
     void revokedStaffTokenLosesAccessToProtectedRoute() throws Exception {
         String username = "staff.logout";
-        saveUser(username, Role.ADMINISTRATOR, "Ana Ruiz", AccountStatus.ACTIVE);
+        saveUser(username, Role.ADMINISTRATOR, AccountStatus.ACTIVE);
         String token = signInAndGetToken(username);
 
         postLogout("Bearer " + token)
@@ -248,12 +248,11 @@ class StaffSignInIntegrationTest {
         );
     }
 
-    private void saveUser(String username, Role role, String name, AccountStatus status) {
+    private void saveUser(String username, Role role, AccountStatus status) {
         userRepository.saveAndFlush(new UserEntity(
                 UUID.randomUUID(),
                 username,
                 passwordEncoder.encode(PASSWORD),
-                name,
                 role,
                 status
         ));
@@ -321,9 +320,9 @@ class StaffSignInIntegrationTest {
 
     private static Stream<Arguments> staffRoles() {
         return Stream.of(
-                Arguments.of(Role.ADMINISTRATOR, "Ana Ruiz"),
-                Arguments.of(Role.RECEPTIONIST, "Lucía Torres"),
-                Arguments.of(Role.OPHTHALMOLOGIST, "Mateo Silva")
+                Arguments.of(Role.ADMINISTRATOR),
+                Arguments.of(Role.RECEPTIONIST),
+                Arguments.of(Role.OPHTHALMOLOGIST)
         );
     }
 

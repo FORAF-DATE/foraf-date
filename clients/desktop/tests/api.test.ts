@@ -42,8 +42,6 @@ describe('API y Manejo de Sesión de Personal', () => {
     it('retorna los datos del funcionario en status 200', async () => {
       fetchMock.mockResolvedValueOnce(
         apiResponse(200, {
-
-          name: 'Ana Ruiz',
           username: 'admin.test',
           role: 'ADMINISTRATOR',
         }),
@@ -55,8 +53,6 @@ describe('API y Manejo de Sesión de Personal', () => {
       })
 
       expect(result).toEqual({
-
-        name: 'Ana Ruiz',
         username: 'admin.test',
         role: 'ADMINISTRATOR',
       })
@@ -106,7 +102,7 @@ describe('API y Manejo de Sesión de Personal', () => {
   })
 
   it('recupera la identidad con el transporte de Electron', async () => {
-    const identity = { name: 'Mateo Silva', username: 'ophthalmologist.test', role: 'OPHTHALMOLOGIST' }
+    const identity = { username: 'ophthalmologist.test', role: 'OPHTHALMOLOGIST' }
     const request = vi.fn().mockResolvedValue({ status: 200, body: JSON.stringify(identity) })
     vi.stubGlobal('staffSession', { request })
     await expect(getCurrentStaff()).resolves.toEqual(identity)

@@ -86,10 +86,9 @@ async function readIdentity(response: Response): Promise<StaffSignInResponse> {
   if (!response.ok) throw await parseErrorResponse(response)
   const data: unknown = await response.json()
   if (data !== null && typeof data === 'object'
-    && 'name' in data && typeof data.name === 'string'
     && 'username' in data && typeof data.username === 'string'
     && 'role' in data && typeof data.role === 'string') {
-    return { name: data.name, username: data.username, role: data.role }
+    return { username: data.username, role: data.role }
   }
   throw new ApiRequestError('MALFORMED_REQUEST')
 }
