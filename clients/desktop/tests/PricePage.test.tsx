@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -126,6 +126,27 @@ describe('Precio único de los servicios en Electron Desktop (SRVC-FE-01)', () =
     expect(await screen.findByText('No tienes permiso para realizar esta acción.')).toBeInTheDocument()
     expect(screen.getByLabelText('Nuevo precio (USD)')).toHaveValue('40')
     expect(screen.getByTestId('current-price')).toHaveTextContent(/25[.,]00/)
+  })
+
+  it('muestra el precio y la fecha cambiados en otro equipo sin borrar lo que se escribe', async () => {
+    let notify: (message: { type: 'update' }) => void = () => {}
+    const open = vi.fn((_target: string | null, listener: typeof notify) => { notify = listener; return () => {} })
+    window.staffStream = { open }
+    defaultApi('RECEPTIONIST')
+    const user = userEvent.setup()
+    await openPrice()
+    await screen.findByTestId('current-price')
+    const firstUpdate = screen.getByText(/Última actualización/).textContent
+    await user.type(screen.getByLabelText('Nuevo precio (USD)'), '40')
+
+    on('GET', '/api/v1/catalog/price', apiResponse(200, { price: 32, updatedBy: 'admin', updatedAt: '2026-12-13T15:00:00Z' }))
+    act(() => notify({ type: 'update' }))
+
+    await waitFor(() => expect(screen.getByTestId('current-price')).toHaveTextContent(/32[.,]00/))
+    expect(open).toHaveBeenCalledWith('price', expect.any(Function))
+    expect(screen.getByText(/Última actualización/).textContent).not.toBe(firstUpdate)
+    expect(screen.getByLabelText('Nuevo precio (USD)')).toHaveValue('40')
+    delete window.staffStream
   })
 
   it('reintenta tras un fallo de conexión al cargar', async () => {

@@ -1,10 +1,12 @@
-/** What the renderer learns about an agenda stream: it opened, the agenda changed, or it ended (with the HTTP status if refused). */
+/** What the renderer learns about a live stream: it opened, its data changed, or it ended (with the HTTP status if refused). */
 export type AgendaStreamMessage = { type: 'open' } | { type: 'update' } | { type: 'closed'; status?: number }
 
 /** The server sends a heartbeat every 25 s, so a longer silence means the connection is dead. */
 export const IDLE_TIMEOUT_MS = 60000
 
-const EVENT_LINE = /^event: ?agenda-update$/m
+const EVENT_LINE = /^event: ?(agenda|price)-update$/m
+/** The stream of the standard price (MS-Service-Catalog); any other target is an agenda of MS-MedicalProfessionals. */
+export const PRICE_STREAM = 'price'
 const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
 
 export function isSpecialistId(value: unknown): value is string {
