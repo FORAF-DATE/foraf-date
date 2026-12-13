@@ -3,6 +3,7 @@ import * as path from 'path'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { isAllowedApiRequest } from './apiRoutes'
+import { isSpecialistId, readAgendaStream, type AgendaStreamMessage } from './agendaStream'
 
 let mainWindow: BrowserWindow | null = null
 const rendererFile = path.join(__dirname, '../dist/index.html')
@@ -45,11 +46,58 @@ export function createWindow(): BrowserWindow {
     mainWindow.loadFile(rendererFile)
   }
 
+  // A reload drops the renderer's listeners, so its streams would stay open for nobody.
+  mainWindow.webContents.on('did-navigate', closeAgendaStreams)
+
   mainWindow.on('closed', () => {
+    closeAgendaStreams()
     mainWindow = null
   })
 
   return mainWindow
+}
+
+/** Base URL of a microservice: the dev server proxy, or the address written by the build. */
+async function apiBase(service: keyof typeof API_TARGETS): Promise<URL> {
+  const target = API_TARGETS[service]
+  const base = devUrl
+    ? new URL(target.devPath, devUrl)
+    : new URL(JSON.parse(await readFile(path.join(__dirname, '../dist', target.configFile), 'utf8')).replace(/\/+$/, '') + '/')
+  if (base.protocol !== 'https:' && !(base.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(base.hostname))) {
+    throw new Error('The staff API requires HTTPS outside local development')
+  }
+  return base
+}
+
+/** Open agenda streams by the id the renderer gave them. */
+const agendaStreams = new Map<string, AbortController>()
+
+function closeAgendaStreams() {
+  agendaStreams.forEach((controller) => controller.abort())
+  agendaStreams.clear()
+}
+
+/** `specialistId` null follows the changes of every specialist. */
+async function openAgendaStream(sender: Electron.WebContents, streamId: string, specialistId: string | null) {
+  const controller = new AbortController()
+  agendaStreams.set(streamId, controller)
+  const send = (message: AgendaStreamMessage) => {
+    // A stream the renderer closed stays silent.
+    if (agendaStreams.get(streamId) === controller && !sender.isDestroyed()) sender.send('staff-stream', streamId, message)
+  }
+  try {
+    const url = new URL('specialists/availability-stream', await apiBase('medp'))
+    if (specialistId !== null) url.searchParams.set('specialistId', specialistId)
+    const response = await sender.session.fetch(url.toString(), {
+      credentials: 'include',
+      redirect: 'error',
+      signal: controller.signal,
+      headers: { Accept: 'text/event-stream' },
+    })
+    await readAgendaStream(response, send, () => controller.abort())
+  } catch {
+    send({ type: 'closed' })
+  }
 }
 
 /** Only the app's own main frame, loaded from the renderer bundle or dev server, may use the session. */
@@ -91,13 +139,7 @@ if (process.env.NODE_ENV !== 'test') {
       if (!isTrustedSender(event) || !isAllowedApiRequest(request)) {
         throw new Error('Unsupported staff API request')
       }
-      const target = API_TARGETS[request.service]
-      const base = devUrl
-        ? new URL(target.devPath, devUrl)
-        : new URL(JSON.parse(await readFile(path.join(__dirname, '../dist', target.configFile), 'utf8')).replace(/\/+$/, '') + '/')
-      if (base.protocol !== 'https:' && !(base.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(base.hostname))) {
-        throw new Error('The staff API requires HTTPS outside local development')
-      }
+      const base = await apiBase(request.service)
       const hasBody = request.body !== undefined && request.method !== 'GET'
       const response = await event.sender.session.fetch(new URL(request.path, base).toString(), {
         method: request.method,
@@ -112,6 +154,17 @@ if (process.env.NODE_ENV !== 'test') {
         ...(hasBody ? { body: JSON.stringify(request.body) } : {}),
       })
       return { status: response.status, body: await response.text() }
+    })
+    ipcMain.handle('staff-stream-open', (event, streamId: unknown, specialistId: unknown) => {
+      if (!isTrustedSender(event) || typeof streamId !== 'string' || (specialistId !== null && !isSpecialistId(specialistId))) {
+        throw new Error('Unsupported staff stream request')
+      }
+      void openAgendaStream(event.sender, streamId, specialistId)
+    })
+    ipcMain.handle('staff-stream-close', (event, streamId: unknown) => {
+      if (!isTrustedSender(event) || typeof streamId !== 'string') return
+      agendaStreams.get(streamId)?.abort()
+      agendaStreams.delete(streamId)
     })
     createWindow()
 

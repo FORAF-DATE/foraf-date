@@ -17,6 +17,9 @@ import java.util.Set;
 import java.util.UUID;
 import org.foraf.medp.application.port.AvailabilityCache;
 import org.foraf.medp.application.port.SpecialistEventPublisher;
+import org.foraf.medp.application.port.AgendaUpdateNotifier;
+import org.foraf.medp.domain.AgendaUpdate;
+import org.foraf.medp.domain.AgendaUpdateType;
 import org.foraf.medp.application.port.SpecialistRepository;
 import org.foraf.medp.application.port.SpecialtyRepository;
 import org.foraf.medp.application.usecase.ChangeSpecialistStatusCommand;
@@ -45,6 +48,7 @@ class SpecialistCommandHandlerUnitTest {
     private SpecialtyRepository specialties;
     private AvailabilityCache cache;
     private SpecialistEventPublisher events;
+    private AgendaUpdateNotifier notifier;
     private SpecialistCommandHandler handler;
     private Specialty retina;
     private final Caller admin = new Caller(UUID.randomUUID(), CallerRole.ADMIN);
@@ -55,8 +59,21 @@ class SpecialistCommandHandlerUnitTest {
         specialties = mock(SpecialtyRepository.class);
         cache = mock(AvailabilityCache.class);
         events = mock(SpecialistEventPublisher.class);
-        handler = new SpecialistCommandHandler(specialists, specialties, cache, events);
+        notifier = mock(AgendaUpdateNotifier.class);
+        handler = new SpecialistCommandHandler(specialists, specialties, cache, events, notifier);
         retina = TestData.specialty();
+    }
+
+    @Test
+    void announcesARegistrationToTheClientsShowingSpecialists() {
+        when(specialties.findByIds(Set.of(retina.id()))).thenReturn(List.of(retina));
+
+        Specialist specialist = handler.register(registration(Set.of(retina.id())));
+
+        ArgumentCaptor<AgendaUpdate> update = ArgumentCaptor.forClass(AgendaUpdate.class);
+        verify(notifier).notifyUpdate(update.capture());
+        assertEquals(AgendaUpdateType.SPECIALIST_REGISTERED, update.getValue().type());
+        assertEquals(specialist.id(), update.getValue().specialistId());
     }
 
     private RegisterSpecialistCommand registration(Set<UUID> specialtyIds) {

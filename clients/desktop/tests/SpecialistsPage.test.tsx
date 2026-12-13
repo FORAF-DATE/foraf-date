@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -168,6 +168,26 @@ describe('Directorio de especialistas en Electron Desktop (MEDP-FE-01)', () => {
     expect(await within(screen.getByRole('dialog')).findByRole('alert'))
       .toHaveTextContent('No encontramos la información. Actualiza la lista e inténtalo de nuevo.')
     expect(screen.getByRole('button', { name: 'Desactivar Valeria Mendoza' })).toBeInTheDocument()
+  })
+
+  it('actualiza la lista en vivo sin perder la búsqueda', async () => {
+    let notify: (message: { type: 'update' }) => void = () => {}
+    const open = vi.fn((_id: string | null, listener: typeof notify) => { notify = listener; return () => {} })
+    window.staffStream = { open }
+    defaultApi()
+    await openDirectory()
+    await userEvent.type(await screen.findByLabelText('Buscar'), 'Lucía')
+    on('GET', '/api/v1/medical-professionals/specialists', apiResponse(200, [
+      ...SPECIALISTS,
+      specialist('b0000000-0000-4000-8000-000000000003', 'Lucía Paredes', 'MSP-OFT-0777', 'ACTIVE', RETINA, 'Retina'),
+    ]))
+
+    act(() => notify({ type: 'update' }))
+
+    expect(await screen.findByText('Lucía Paredes')).toBeInTheDocument()
+    expect(screen.getByLabelText('Buscar')).toHaveValue('Lucía')
+    expect(open).toHaveBeenCalledWith(null, expect.any(Function))
+    delete window.staffStream
   })
 
   it('muestra el error de carga y permite reintentar', async () => {

@@ -24,7 +24,7 @@ type LoadState =
 type StatusFilter = 'ACTIVE' | 'RELEASED' | 'ALL'
 
 /** Temporary blocks of the agenda (surgery, absence, training…): created in a dialog and released after a confirmation. */
-export default function BlocksSection({ specialistId }: { specialistId: string }) {
+export default function BlocksSection({ specialistId, version }: { specialistId: string; version: number }) {
   const describeError = useApiError()
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -41,6 +41,16 @@ export default function BlocksSection({ specialistId }: { specialistId: string }
       .catch((error: unknown) => { if (active) setLoad({ status: 'error', message: describeError(error).message }) })
     return () => { active = false }
   }, [specialistId, attempt, describeError])
+
+  // A new `version` means the agenda changed: reload without hiding what is on screen.
+  useEffect(() => {
+    if (version === 0) return
+    let active = true
+    listBlocks(specialistId)
+      .then((blocks) => { if (active) setLoad({ status: 'ready', blocks }) })
+      .catch((error: unknown) => { if (active) describeError(error) })
+    return () => { active = false }
+  }, [specialistId, version, describeError])
 
   const blocks = load.status === 'ready' ? load.blocks : []
   const visible = useMemo(
