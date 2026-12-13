@@ -212,9 +212,11 @@ resource "aws_lb_target_group" "backend" {
   vpc_id               = var.vpc_id
   deregistration_delay = 30
 
+  # MedicalProfessionals and ServiceCatalog report shared Redis and RabbitMQ in their health;
+  # liveness keeps an outage there from replacing their instances over and over.
   health_check {
     enabled             = true
-    path                = var.health_check_path
+    path                = contains(["ms-medical-professionals", "ms-service-catalog"], each.key) ? "/actuator/health/liveness" : var.health_check_path
     protocol            = "HTTP"
     matcher             = "200"
     interval            = 30
