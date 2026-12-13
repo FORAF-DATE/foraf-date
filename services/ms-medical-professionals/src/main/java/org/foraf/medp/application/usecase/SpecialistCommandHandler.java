@@ -1,5 +1,8 @@
 package org.foraf.medp.application.usecase;
 
+import org.foraf.medp.application.port.AgendaUpdateNotifier;
+import org.foraf.medp.domain.AgendaUpdate;
+import org.foraf.medp.domain.AgendaUpdateType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -21,7 +24,8 @@ import org.springframework.stereotype.Service;
 /**
  * Command side: registers specialists, updates their profile, and changes their status. Administrators manage any
  * profile; an ophthalmologist registers and edits only their own. A profile update that
- * changes the set of specialties publishes a specialties event; other updates publish nothing.
+ * changes the set of specialties publishes a specialties event to other services. Every registration, update and
+ * status change is also announced to the clients that are showing specialists.
  */
 @Service
 public class SpecialistCommandHandler {
@@ -31,12 +35,16 @@ public class SpecialistCommandHandler {
     private final AvailabilityCache availabilityCache;
     private final SpecialistEventPublisher eventPublisher;
 
+    private final AgendaUpdateNotifier agendaNotifier;
+
     public SpecialistCommandHandler(SpecialistRepository specialists, SpecialtyRepository specialties,
-                                    AvailabilityCache availabilityCache, SpecialistEventPublisher eventPublisher) {
+                                    AvailabilityCache availabilityCache, SpecialistEventPublisher eventPublisher,
+                                    AgendaUpdateNotifier agendaNotifier) {
         this.specialists = specialists;
         this.specialties = specialties;
         this.availabilityCache = availabilityCache;
         this.eventPublisher = eventPublisher;
+        this.agendaNotifier = agendaNotifier;
     }
 
     public Specialist register(RegisterSpecialistCommand command) {
@@ -45,6 +53,7 @@ public class SpecialistCommandHandler {
                 command.professionalLicenseNumber(), command.contactEmail(),
                 resolveSpecialties(command.specialtyIds()), Instant.now());
         specialists.create(specialist);
+        notifyClients(AgendaUpdateType.SPECIALIST_REGISTERED, specialist.id());
         return specialist;
     }
 
@@ -61,6 +70,7 @@ public class SpecialistCommandHandler {
             eventPublisher.publishSpecialtiesChanged(new SpecialistSpecialtiesChangedEvent(updated.id(),
                     currentSpecialtyIds, updated.updatedAt()));
         }
+        notifyClients(AgendaUpdateType.SPECIALIST_UPDATED, updated.id());
         return updated;
     }
 
@@ -78,7 +88,12 @@ public class SpecialistCommandHandler {
         specialists.update(updated);
         availabilityCache.evictSpecialist(updated.id());
         eventPublisher.publishStatusChanged(new SpecialistStatusChangedEvent(updated.id(), updated.status(), now));
+        notifyClients(AgendaUpdateType.SPECIALIST_STATUS_CHANGED, updated.id());
         return updated;
+    }
+
+    private void notifyClients(AgendaUpdateType type, UUID specialistId) {
+        agendaNotifier.notifyUpdate(new AgendaUpdate(type, specialistId, Instant.now()));
     }
 
     private static Set<UUID> specialtyIds(Specialist specialist) {

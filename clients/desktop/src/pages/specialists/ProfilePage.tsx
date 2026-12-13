@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { useAgendaVersion } from '../../hooks/useAgendaVersion'
 import { useApiError } from '../../hooks/useApiError'
 import { useStaffSession } from '../../hooks/useStaffSession'
 import { listSpecialties } from '../../services/catalogApi'
@@ -52,6 +53,7 @@ function ProfileEditor() {
   const [saving, setSaving] = useState(false)
   // A saved profile is shown read-only; the form comes back only when the user asks to edit it.
   const [editing, setEditing] = useState(false)
+  const agendaVersion = useAgendaVersion(load.status === 'ready' ? load.profile?.id : undefined)
 
   useEffect(() => {
     let active = true
@@ -71,6 +73,18 @@ function ProfileEditor() {
       .catch((error: unknown) => { if (active) setLoad({ status: 'error', message: describeError(error).message }) })
     return () => { active = false }
   }, [attempt, describeError])
+
+  // The profile may change elsewhere (an administrator activates or deactivates it). What is being typed is kept.
+  useEffect(() => {
+    if (agendaVersion === 0) return
+    let active = true
+    getOwnSpecialist()
+      .then((profile) => {
+        if (active) setLoad((current) => (current.status === 'ready' ? { ...current, profile } : current))
+      })
+      .catch((error: unknown) => { if (active) describeError(error) })
+    return () => { active = false }
+  }, [agendaVersion, describeError])
 
   function change(update: Partial<SpecialistFormValues>) {
     setValues((current) => ({ ...current, ...update }))
@@ -244,8 +258,8 @@ function ProfileEditor() {
 
       {load.status === 'ready' && load.profile && (
         <>
-          <WeeklyScheduleSection specialistId={load.profile.id} />
-          <BlocksSection specialistId={load.profile.id} />
+          <WeeklyScheduleSection specialistId={load.profile.id} version={agendaVersion} />
+          <BlocksSection specialistId={load.profile.id} version={agendaVersion} />
         </>
       )}
     </section>

@@ -1,0 +1,58 @@
+import type { AgendaStreamMessage } from '../../electron/agendaStream'
+
+declare global {
+  interface Window {
+    staffStream?: { open: (specialistId: string | null, listener: (message: AgendaStreamMessage) => void) => () => void }
+  }
+}
+
+const RETRY_MIN_MS = 1000
+const RETRY_MAX_MS = 30000
+
+/**
+ * Follows the changes of one specialist (or of all of them when the id is `null`) and calls `onChange` whenever the
+ * data may have changed, reconnecting with a growing delay. Returns the function that closes the stream. Only the desktop app (Electron bridge) has live updates.
+ */
+export function followAgenda(specialistId: string | null, onChange: () => void): () => void {
+  const bridge = window.staffStream
+  if (!bridge) return () => {}
+  let close = () => {}
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let delay = RETRY_MIN_MS
+  let reconnecting = false
+  let stopped = false
+
+  function connect() {
+    close = bridge!.open(specialistId, (message) => {
+      if (stopped) return
+      if (message.type === 'update') {
+        onChange()
+        return
+      }
+      if (message.type === 'open') {
+        delay = RETRY_MIN_MS
+        // Changes made while disconnected were not announced.
+        if (reconnecting) onChange()
+        reconnecting = false
+        return
+      }
+      close()
+      // Refused: the session ended or access was removed. Reloading reports it; retrying would not help.
+      if (message.status === 401 || message.status === 403) {
+        stopped = true
+        onChange()
+        return
+      }
+      reconnecting = true
+      retry = setTimeout(connect, delay)
+      delay = Math.min(delay * 2, RETRY_MAX_MS)
+    })
+  }
+
+  connect()
+  return () => {
+    stopped = true
+    clearTimeout(retry)
+    close()
+  }
+}

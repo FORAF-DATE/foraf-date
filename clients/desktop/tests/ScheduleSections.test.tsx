@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -86,6 +86,58 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  describe('actualización en vivo', () => {
+    let notify: (message: { type: 'update' }) => void
+    const close = vi.fn()
+
+    beforeEach(() => {
+      close.mockReset()
+      window.staffStream = { open: (_id, listener) => { notify = listener; return close } }
+    })
+
+    afterEach(() => {
+      delete window.staffStream
+    })
+
+    it('recarga horario y bloqueos cuando cambian en otro equipo', async () => {
+      defaultApi([], [])
+      await openProfile()
+      await screen.findByText('Aún no has definido tu horario.')
+      defaultApi()
+
+      act(() => notify({ type: 'update' }))
+
+      expect(await screen.findByText('08:00 – 12:00, 14:00 – 18:00')).toBeInTheDocument()
+      expect(await screen.findByText('Cirugía de catarata')).toBeInTheDocument()
+    })
+
+    it('muestra y quita el aviso de perfil desactivado cuando el administrador cambia el estado', async () => {
+      defaultApi()
+      await openProfile()
+      expect(screen.queryByText(/Tu perfil está inactivo/)).not.toBeInTheDocument()
+
+      on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(200, { ...OWN, status: 'INACTIVE' }))
+      act(() => notify({ type: 'update' }))
+      expect(await screen.findByText(/Tu perfil está inactivo/)).toBeInTheDocument()
+
+      on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(200, OWN))
+      act(() => notify({ type: 'update' }))
+      await waitFor(() => expect(screen.queryByText(/Tu perfil está inactivo/)).not.toBeInTheDocument())
+    })
+
+    it('no pisa lo que se está editando y avisa del cambio', async () => {
+      defaultApi()
+      await openProfile()
+      await userEvent.click(await screen.findByRole('button', { name: 'Editar horario' }))
+      defaultApi([])
+
+      act(() => notify({ type: 'update' }))
+
+      expect(await screen.findByText(/El horario cambió en otro equipo/)).toBeInTheDocument()
+      expect(screen.getByLabelText('Lunes: hora de inicio 1')).toHaveValue('08:00')
+    })
   })
 
   describe('horario semanal', () => {
