@@ -414,9 +414,12 @@ services:
     volumes:
       - ./tests/load/ms-service-catalog:/scripts:ro
       - ./artifacts/load-tests/ms-service-catalog:/results
+      - ./services/ms-service-catalog/src/main/proto:/protos:ro
     environment:
       SRVC_LOAD_BASE_URL: ${SRVC_LOAD_BASE_URL:-http://ms-service-catalog:8083}
       SRVC_LOAD_AUTH_BASE_URL: ${SRVC_LOAD_AUTH_BASE_URL:-http://ms-auth:8080}
+      SRVC_LOAD_MEDP_BASE_URL: ${SRVC_LOAD_MEDP_BASE_URL:-http://ms-medical-professionals:8082}
+      SRVC_LOAD_GRPC_ADDRESS: ${SRVC_LOAD_GRPC_ADDRESS:-ms-service-catalog:9093}
       SRVC_LOAD_ADMIN_USERNAME: ${SRVC_LOAD_ADMIN_USERNAME:-admin.test}
       SRVC_LOAD_ADMIN_PASSWORD: ${SRVC_LOAD_ADMIN_PASSWORD:-}
       SRVC_LOAD_SPECIALTY_ID: ${SRVC_LOAD_SPECIALTY_ID:-}

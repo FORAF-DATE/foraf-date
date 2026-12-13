@@ -16,7 +16,11 @@ RUN mkdir -p /root/.m2 && \
 COPY pom.xml ./
 COPY services/ms-patients/pom.xml services/ms-patients/pom.xml
 COPY services/ms-patients/src services/ms-patients/src
-RUN mvn -B -f services/ms-patients/pom.xml -Dmaven.test.skip=true clean package
+# Maven Central fails now and then; -U retries artifacts that could not be downloaded.
+RUN for attempt in 1 2 3; do \
+        mvn -B -U -f services/ms-patients/pom.xml -Dmaven.test.skip=true clean package && exit 0; \
+        echo "Maven build failed (attempt $attempt)"; sleep 20; \
+    done; exit 1
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app

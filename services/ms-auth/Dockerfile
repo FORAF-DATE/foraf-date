@@ -16,7 +16,11 @@ RUN mkdir -p /root/.m2 && \
 COPY pom.xml ./
 COPY services/ms-auth/pom.xml services/ms-auth/pom.xml
 COPY services/ms-auth/src services/ms-auth/src
-RUN mvn -B -f services/ms-auth/pom.xml -Dmaven.test.skip=true clean package
+# Maven Central fails now and then; -U retries artifacts that could not be downloaded.
+RUN for attempt in 1 2 3; do \
+        mvn -B -U -f services/ms-auth/pom.xml -Dmaven.test.skip=true clean package && exit 0; \
+        echo "Maven build failed (attempt $attempt)"; sleep 20; \
+    done; exit 1
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app

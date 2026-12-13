@@ -1,3 +1,4 @@
+import encoding from 'k6/encoding';
 import http from 'k6/http';
 
 // Retina is one of the five specialties seeded by both the medp and the catalog migrations.
@@ -149,7 +150,30 @@ export function prepareSpecialists(count) {
         }
         specialists.push({ id: created.id });
     }
+    ensureOwnProfile(ophthalmologistToken, specialtyIds, runSuffix);
     return { adminToken, ophthalmologistToken, specialists, service, runId: config.runId };
+}
+
+/** The seeded ophthalmologist needs a profile of their own to read it back during the run. */
+function ensureOwnProfile(token, specialtyIds, runSuffix) {
+    const existing = http.get(specialistsUrl('/me'), authorized(token));
+    if (existing.status === 200) {
+        return;
+    }
+    const authUserId = JSON.parse(encoding.b64decode(token.split('.')[1], 'rawurl', 's')).sub;
+    const response = http.post(
+        specialistsUrl(),
+        JSON.stringify({
+            authUserId,
+            fullName: 'K6 Load Ophthalmologist',
+            professionalLicenseNumber: `K6-${runSuffix}-OWN`,
+            specialtyIds,
+        }),
+        authorized(token),
+    );
+    if (response.status !== 201) {
+        throw new Error(`Own profile setup failed with HTTP ${response.status} (GET answered ${existing.status})`);
+    }
 }
 
 function createCatalogService(adminToken, runSuffix) {

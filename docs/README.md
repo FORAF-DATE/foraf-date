@@ -6,7 +6,7 @@ How to run the three test layers of `services/ms-medical-professionals` locally 
 | --- | --- | --- | --- | --- |
 | Unit | `MEDP-TES-01` | `src/test/java/org/foraf/medp/unit` (`*UnitTest`) | `./mvnw -Dtest='*UnitTest' test` | `Backend UT` (`backend-unit.yml`) |
 | Functional API | `MEDP-TES-02` | `src/test/java/org/foraf/medp/functional` (`*IntegrationTest`) | `./mvnw -Dtest='*IntegrationTest' test` | `Backend FT` (`backend-functional.yml`) |
-| Load (k6) | `MEDP-TES-03` | `tests/load/ms-medical-professionals` | `docker compose ... run --rm ms-medp-k6` (see below) | `Backend LT` (`backend-load.yml`) and `Backend LT on QA` (`backend-load-qa.yml`) |
+| Load (k6) | `MEDP-TES-03` | `tests/load/ms-medical-professionals` | `docker compose ... run --rm ms-medp-k6` (see below) | `Backend LT` (`backend-load.yml`) |
 
 Run the Maven commands from `services/ms-medical-professionals`. Unit tests need no infrastructure. Functional tests need Docker running: they start the real service against throwaway PostgreSQL, Redis, and RabbitMQ Testcontainers and sign their own test JWTs.
 
@@ -22,7 +22,7 @@ JUnit 5 and Mockito tests for the domain and application layers: specialist stat
 
 `agenda-load.js` ramps up virtual users that each own an isolated specialist and repeat: directory query, weekly schedule replacement, two available slots queries (the first is cold because the schedule replacement evicted the cache and asks MS-Service-Catalog, the second is served from Redis), block creation, and block release. The slot queries run only when `MEDP_LOAD_CATALOG_BASE_URL` is set: `setup()` then creates a catalog service as the admin (specialty `MEDP_LOAD_CATALOG_SPECIALTY_ID`, default the seeded Retina) and gives the specialists that specialty too, and `teardown()` deactivates it. Thresholds (p95 latency and error rate) are configurable.
 
-Tokens are not forged: `setup()` signs in the seeded `admin.test` and `ophthalmologist.test` accounts through MS-Auth and registers one specialist per virtual user with a unique license number. `teardown()` deactivates them, and every block is released, so a run leaves nothing active.
+Tokens are not forged: `setup()` signs in the seeded `admin.test` and `ophthalmologist.test` accounts through MS-Auth and registers one specialist per virtual user with a unique license number, plus the ophthalmologist's own profile if it does not exist yet. The measured traffic includes the specialist detail and the own profile. `medp-stream-load.js` keeps many live agenda streams open while one user changes a schedule, and fails if a stream does not open or misses the updates; it needs the service started with `tests/load/compose.ci.yml`, which closes streams after 3 seconds. `teardown()` deactivates them, and every block is released, so a run leaves nothing active.
 
 A specialty must already exist, because the service has no endpoint to create them. Pass its id as `MEDP_LOAD_SPECIALTY_ID`.
 
@@ -49,7 +49,6 @@ By default the run ramps to 5 virtual users for 5 seconds and holds for 10 secon
 ### CI and QA
 
 - `Backend LT` starts MS-Auth (seeded with CI-only passwords), MS-Patients, MS-MedicalProfessionals, and MS-Service-Catalog from the candidate images, creates the specialty, and runs the k6 suites, including the slot queries.
-- `Backend LT on QA` has the `MS-MedicalProfessionals load on QA` job (also selectable with `test_mode: medp`). It uses the GitHub `QA` environment variables `MS_MEDP_BASE_URL`, `MS_AUTH_BASE_URL`, `MS_MEDP_K6_SPECIALTY_ID`, `MS_MEDP_K6_MAX_VUS`, `MS_MEDP_K6_RAMP_DURATION`, `MS_MEDP_K6_STEADY_DURATION`, `MS_MEDP_K6_P95_THRESHOLD_MS`, and `MS_MEDP_K6_ERROR_RATE_THRESHOLD`, and the secrets `MS_MEDP_K6_ADMIN_USERNAME`, `MS_MEDP_K6_ADMIN_PASSWORD`, `MS_MEDP_K6_OPHTHALMOLOGIST_USERNAME`, and `MS_MEDP_K6_OPHTHALMOLOGIST_PASSWORD`. It fails when a threshold is exceeded and uploads a report named after the candidate commit SHA.
 
 ---
 
@@ -61,7 +60,7 @@ How to run the test layers of `services/ms-service-catalog` locally and where th
 | --- | --- | --- | --- | --- |
 | Unit | `SRVC-TES-01` | `src/test/java/org/foraf/srvc/unit` (`*UnitTest`) | `./mvnw -Dtest='*UnitTest' test` | `Backend UT` (`backend-unit.yml`) |
 | Functional API and gRPC | `SRVC-TES-02` | `src/test/java/org/foraf/srvc/functional` (`*IntegrationTest`) | `./mvnw -Dtest='*IntegrationTest' test` | `Backend FT` (`backend-functional.yml`) |
-| Load (k6) | `SRVC-TES-03` | `tests/load/ms-service-catalog` | `docker compose ... run --rm ms-srvc-k6` (see below) | `Backend LT` (`backend-load.yml`) and `Backend LT on QA` (`backend-load-qa.yml`) |
+| Load (k6) | `SRVC-TES-03` | `tests/load/ms-service-catalog` | `docker compose ... run --rm ms-srvc-k6` (see below) | `Backend LT` (`backend-load.yml`) |
 
 Run the Maven commands from `services/ms-service-catalog`. Unit tests need no infrastructure. Functional tests need Docker running: they start the real service against throwaway PostgreSQL, Redis, and RabbitMQ Testcontainers, a local stand-in for MS-Medical-Professionals, and the real gRPC server on a free port, and they sign their own test JWTs.
 
@@ -75,9 +74,9 @@ JUnit 5 and Mockito tests for the domain and application layers: the standard pr
 
 ## Load tests (k6)
 
-`catalog-load.js` ramps up virtual users that each own an isolated service and repeat: anonymous catalog reads (service list, service detail, specialty list), a real service change (its duration) by an administrator, and two compatibility reads (`GET /api/v1/services/{id}/specialists`) as an administrator. The service change evicts the compatibility cache of that virtual user's service, so the first read goes to MS-MedicalProfessionals (cold path) and the second is served from Redis (hot path). Cold and hot reads, catalog reads, and updates each have their own p95 latency and failure-rate thresholds, so cache effectiveness shows up as the gap between the cold and hot latencies.
+`catalog-load.js` ramps up virtual users that each own an isolated service and repeat: anonymous catalog reads (service list, service detail, specialty list), a real service change (its duration) by an administrator, and two compatibility reads (`GET /api/v1/services/{id}/specialists`) as an administrator, plus the standard price and the services of one specialist (registered in MS-MedicalProfessionals during `setup()`, through `SRVC_LOAD_MEDP_BASE_URL`). `srvc-grpc-load.js` loads the gRPC validation other microservices call (`SRVC_LOAD_GRPC_ADDRESS`). The service change evicts the compatibility cache of that virtual user's service, so the first read goes to MS-MedicalProfessionals (cold path) and the second is served from Redis (hot path). Cold and hot reads, catalog reads, and updates each have their own p95 latency and failure-rate thresholds, so cache effectiveness shows up as the gap between the cold and hot latencies.
 
-Tokens are not forged: `setup()` signs in the seeded `admin.test` account through MS-Auth and creates one service per virtual user. `teardown()` deactivates them, so a run leaves nothing active in the public catalog. The services use the seeded Retina specialty unless `SRVC_LOAD_SPECIALTY_ID` is set. The gRPC validation service is covered by the functional tests, not by k6.
+Tokens are not forged: `setup()` signs in the seeded `admin.test` account through MS-Auth and creates one service per virtual user. `teardown()` deactivates them, so a run leaves nothing active in the public catalog. The services use the seeded Retina specialty unless `SRVC_LOAD_SPECIALTY_ID` is set.
 
 ### Local run
 
@@ -96,4 +95,14 @@ By default the run ramps to 5 virtual users for 5 seconds and holds for 10 secon
 ### CI and QA
 
 - `Backend LT` also starts MS-MedicalProfessionals and MS-Service-Catalog from the candidate images and runs `ms-srvc-k6` after the other suites.
-- `Backend LT on QA` has the `MS-Service-Catalog load on QA` job (also selectable with `test_mode: srvc`). It uses the GitHub `QA` environment variables `MS_SRVC_BASE_URL`, `MS_AUTH_BASE_URL`, `MS_SRVC_K6_SPECIALTY_ID` (optional), `MS_SRVC_K6_MAX_VUS`, `MS_SRVC_K6_RAMP_DURATION`, `MS_SRVC_K6_STEADY_DURATION`, `MS_SRVC_K6_P95_THRESHOLD_MS`, and `MS_SRVC_K6_ERROR_RATE_THRESHOLD`, and the secrets `MS_SRVC_K6_ADMIN_USERNAME` and `MS_SRVC_K6_ADMIN_PASSWORD`. The job is skipped while `MS_SRVC_BASE_URL` is not defined, which is the case until `SRVC-INFRA-01` and `SRVC-INFRA-02` deploy the service to QA. Once it runs, it fails when a threshold is exceeded and uploads a report named after the candidate commit SHA.
+
+## Desktop E2E
+
+`clients/desktop/e2e` drives the built Electron app with Playwright against MS-Auth, MS-MedicalProfessionals and MS-ServiceCatalog: catalog activation, standard price and specialist activation as administrator; profile, weekly schedule, blocks and live updates as ophthalmologist; the reception views; and what each role cannot reach. `Desktop E2E` (`desktop-e2e.yml`) runs it in the promotion workflow when the Desktop or one of those services changes.
+
+The tests create a consultation reason, change the price (restored at the end) and write the ophthalmologist's profile, schedule and blocks, so run them against disposable data. With the three services running and their seed passwords in the environment:
+
+```bash
+npm run build --workspace foraf-date-desktop
+npm run e2e --workspace foraf-date-desktop
+```

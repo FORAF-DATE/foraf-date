@@ -439,19 +439,6 @@ queued event, while inbox delivery must be confirmed manually. No `.env` mode
 change is needed. The load run leaves one account/profile per VU and the smoke
 leaves one more account/profile; neither test deletes its data.
 
-The `MS-Patients load test` workflow runs load mode after a successful QA
-deployment or can be started manually from the `QA` branch. For load mode, set
-the QA variable `MS_PATIENTS_WEBHOOK_MODE=test-sink` only after the deployed
-Patients service is configured to call a no-email sink. The manual
-`welcome-smoke` mode requires `MS_PATIENTS_WEBHOOK_MODE=n8n` and sends one email
-to the configured test inbox. Configure QA variables `MS_PATIENTS_BASE_URL`,
-`MS_AUTH_BASE_URL`, `MS_PATIENTS_LOAD_USERNAME_PREFIX`,
-`MS_PATIENTS_LOAD_MAX_VUS`, `MS_PATIENTS_LOAD_RAMP_DURATION`,
-`MS_PATIENTS_LOAD_STEADY_DURATION`, `MS_PATIENTS_LOAD_P95_THRESHOLD_MS`, and
-`MS_PATIENTS_LOAD_ERROR_RATE_THRESHOLD`; add
-`MS_PATIENTS_LOAD_AUTH_PASSWORD` and `MS_PATIENTS_LOAD_GMAIL_BASE` as secrets.
-The workflow does not read `.env`.
-
 ### Local startup
 
 #### Docker Compose
@@ -635,7 +622,7 @@ Sign-in errors use the MS-Auth codes: `INVALID_CREDENTIALS` → `El usuario o la
 
 ### Browser E2E flow (Playwright)
 
-`e2e/auth-journey.spec.ts` exercises registration, login, cookie attributes, session restoration after reload, authenticated access to Patients, logout, replay rejection by both services and protected navigation.
+`e2e/auth-journey.spec.ts` exercises registration, login, cookie attributes, session restoration after reload, authenticated access to Patients, logout, replay rejection by both services and protected navigation. `e2e/patient-profile.spec.ts` covers completing the patient profile, editing the contact data and rejecting a cédula that another patient already registered.
 
 With MS-Auth running on port 8080, run from the repository root:
 
@@ -1244,7 +1231,7 @@ curl -i -X POST http://localhost:8080/api/auth/logout -c foraf.cookies \
 
 ### MS-Auth login load test (k6)
 
-k6 runs in the optional Docker Compose `load-test` profile and exercises the patient login endpoint. The script prepares a fixed pool of patient accounts through registration before the measured load; later runs reuse those accounts. Registration and setup logins are not part of the login latency or error-rate thresholds. This profile does not start n8n or send email.
+k6 runs in the optional Docker Compose `load-test` profile and exercises the patient login, followed by the session check (`/api/auth/patients/me`) and the sign-out. The script prepares a fixed pool of patient accounts through registration before the measured load; later runs reuse those accounts. Registration and setup logins are not part of the login latency or error-rate thresholds. This profile does not start n8n or send email.
 
 Set `AUTH_LOAD_PATIENT_PASSWORD` in the repository-root `.env` to a password of at least 15 characters, then run a short local test:
 
@@ -1256,9 +1243,7 @@ By default, the local run ramps to 5 virtual users per enabled login endpoint, h
 
 To include staff login, prepare the local seeded staff account and set `AUTH_LOAD_INCLUDE_STAFF_LOGIN=true`, `AUTH_LOAD_STAFF_USERNAME`, and `AUTH_LOAD_STAFF_PASSWORD` in `.env`. Staff accounts are not created by the public patient registration endpoint. Local k6 settings are read from `.env`; do not pass them as command-line options.
 
-`AUTH_LOAD_P95_THRESHOLD_MS` and `AUTH_LOAD_ERROR_RATE_THRESHOLD` configure the load-test gates; the sample defaults (1000 ms p95 and 1% failures) are starting values, not a capacity guarantee. Set thresholds and the full QA load (`MS_AUTH_K6_MAX_VUS`, ramp/steady durations) to the agreed QA service objective before using the result as a promotion gate.
-
-The `MS-Auth load test` GitHub Actions workflow runs after a successful GitHub deployment status to the `QA` environment, or manually from the `QA` branch. Set these GitHub `QA` environment variables: `MS_AUTH_BASE_URL` (service root URL, without `/api/auth`), `MS_AUTH_K6_PATIENT_USERNAME_PREFIX`, `MS_AUTH_K6_PATIENT_ACCOUNT_COUNT`, `MS_AUTH_K6_INCLUDE_STAFF_LOGIN` (`true` or `false`), `MS_AUTH_K6_MAX_VUS`, `MS_AUTH_K6_RAMP_DURATION`, `MS_AUTH_K6_STEADY_DURATION`, `MS_AUTH_K6_P95_THRESHOLD_MS`, and `MS_AUTH_K6_ERROR_RATE_THRESHOLD`. Add `MS_AUTH_K6_PATIENT_PASSWORD` as a secret; when staff login is enabled, also add `MS_AUTH_K6_STAFF_USERNAME` and `MS_AUTH_K6_STAFF_PASSWORD` as secrets. The workflow does not read `.env` and has no hardcoded load settings: it requires the QA variables and secrets, passes them to k6, and uploads a report linked to the candidate commit SHA. Until the QA deployment process publishes a GitHub deployment status, start the workflow manually after deployment.
+`AUTH_LOAD_P95_THRESHOLD_MS` and `AUTH_LOAD_ERROR_RATE_THRESHOLD` configure the load-test gates; the sample defaults (1000 ms p95 and 1% failures) are starting values, not a capacity guarantee. Set thresholds to the agreed service objective before relying on the result as a promotion gate.
 
 
 ### Session cookies in local and QA
