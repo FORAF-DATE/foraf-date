@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ConfirmDialog from '../../components/ConfirmDialog'
+import { useAgendaVersion } from '../../hooks/useAgendaVersion'
 import { useApiError } from '../../hooks/useApiError'
 import { useStaffSession } from '../../hooks/useStaffSession'
 import { listSpecialties } from '../../services/catalogApi'
@@ -44,6 +45,7 @@ function SpecialistDirectory() {
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [dialogError, setDialogError] = useState<string | null>(null)
+  const version = useAgendaVersion(null)
 
   useEffect(() => {
     let active = true
@@ -53,6 +55,16 @@ function SpecialistDirectory() {
       .catch((error: unknown) => { if (active) setLoad({ status: 'error', message: describeError(error).message }) })
     return () => { active = false }
   }, [attempt, describeError])
+
+  // A new `version` means a specialist changed somewhere: reload without hiding the list or touching the filters.
+  useEffect(() => {
+    if (version === 0) return
+    let active = true
+    Promise.all([listSpecialists(), listSpecialties()])
+      .then(([specialists, specialties]) => { if (active) setLoad({ status: 'ready', specialists, specialties }) })
+      .catch((error: unknown) => { if (active) describeError(error) })
+    return () => { active = false }
+  }, [version, describeError])
 
   const specialists = load.status === 'ready' ? load.specialists : []
   const specialties = load.status === 'ready' ? load.specialties : []

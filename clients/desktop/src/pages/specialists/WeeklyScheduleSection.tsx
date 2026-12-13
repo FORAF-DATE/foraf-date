@@ -17,8 +17,15 @@ type LoadState =
   | { status: 'ready'; schedule: WeeklySchedule }
   | { status: 'error'; message: string }
 
-/** The weekly attention hours of a specialist: shown read-only, edited on demand and saved as a whole. */
-export default function WeeklyScheduleSection({ specialistId }: { specialistId: string }) {
+function sameHours(a: WeeklySchedule, b: WeeklySchedule): boolean {
+  return JSON.stringify(weekFromSlots(a.schedules)) === JSON.stringify(weekFromSlots(b.schedules))
+}
+
+/**
+ * The weekly attention hours of a specialist: shown read-only, edited on demand and saved as a whole. A new `version`
+ * reloads them without touching what is being edited.
+ */
+export default function WeeklyScheduleSection({ specialistId, version }: { specialistId: string; version: number }) {
   const describeError = useApiError()
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -28,6 +35,7 @@ export default function WeeklyScheduleSection({ specialistId }: { specialistId: 
   const [formError, setFormError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [changedElsewhere, setChangedElsewhere] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -38,6 +46,22 @@ export default function WeeklyScheduleSection({ specialistId }: { specialistId: 
     return () => { active = false }
   }, [specialistId, attempt, describeError])
 
+  useEffect(() => {
+    if (version === 0) return
+    let active = true
+    getWeeklySchedule(specialistId)
+      .then((schedule) => {
+        if (!active) return
+        setLoad((current) => {
+          if (current.status === 'ready' && !sameHours(current.schedule, schedule)) setChangedElsewhere(true)
+          return { status: 'ready', schedule }
+        })
+      })
+      // The data on screen stays; an ended session still sends the user to sign in.
+      .catch((error: unknown) => { if (active) describeError(error) })
+    return () => { active = false }
+  }, [specialistId, version, describeError])
+
   const saved = load.status === 'ready' ? weekFromSlots(load.schedule.schedules) : weekFromSlots([])
 
   function startEditing() {
@@ -45,6 +69,7 @@ export default function WeeklyScheduleSection({ specialistId }: { specialistId: 
     setDayErrors({})
     setFormError(null)
     setNotice(null)
+    setChangedElsewhere(false)
     setEditing(true)
   }
 
@@ -125,6 +150,9 @@ export default function WeeklyScheduleSection({ specialistId }: { specialistId: 
       {load.status === 'ready' && editing && (
         <form onSubmit={(event) => { event.preventDefault(); void handleSave() }} noValidate>
           {formError && <p className="form-error" role="alert">{formError}</p>}
+          {changedElsewhere && (
+            <p className="field-error" role="status">El horario cambió en otro equipo. Si guardas, reemplazarás esos cambios.</p>
+          )}
           <div className="schedule-editor">
             {DAYS.map(({ day, label }) => (
               <fieldset key={day} className="schedule-day">

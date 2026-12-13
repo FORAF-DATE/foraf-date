@@ -4,5 +4,8 @@ package org.foraf.medp.domain;
 public enum AgendaUpdateType {
     SCHEDULE_REPLACED,
     BLOCK_CREATED,
-    BLOCK_RELEASED
+    BLOCK_RELEASED,
+    SPECIALIST_REGISTERED,
+    SPECIALIST_UPDATED,
+    SPECIALIST_STATUS_CHANGED
 }
