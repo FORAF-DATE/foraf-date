@@ -12,6 +12,10 @@ import {
 } from './common.js';
 
 const directoryDuration = new Trend('medp_directory_duration', true);
+const detailDuration = new Trend('medp_specialist_detail_duration', true);
+const detailFailures = new Rate('medp_specialist_detail_failures');
+const ownProfileDuration = new Trend('medp_own_profile_duration', true);
+const ownProfileFailures = new Rate('medp_own_profile_failures');
 const scheduleDuration = new Trend('medp_schedule_replace_duration', true);
 const blockCreateDuration = new Trend('medp_block_create_duration', true);
 const blockReleaseDuration = new Trend('medp_block_release_duration', true);
@@ -53,6 +57,10 @@ export const options = {
     },
     thresholds: {
         medp_directory_duration: [`p(95)<${config.p95ThresholdMs}`],
+        medp_specialist_detail_duration: [`p(95)<${config.p95ThresholdMs}`],
+        medp_specialist_detail_failures: [`rate<=${config.errorRateThreshold}`],
+        medp_own_profile_duration: [`p(95)<${config.p95ThresholdMs}`],
+        medp_own_profile_failures: [`rate<=${config.errorRateThreshold}`],
         medp_schedule_replace_duration: [`p(95)<${config.p95ThresholdMs}`],
         medp_block_create_duration: [`p(95)<${config.p95ThresholdMs}`],
         medp_block_release_duration: [`p(95)<${config.p95ThresholdMs}`],
@@ -102,6 +110,21 @@ export default function (data) {
     directoryDuration.add(list.timings.duration);
     directoryFailures.add(!listOk);
     check(list, { 'directory listed': () => listOk });
+
+    // One specialist, and the profile the ophthalmologist opens when entering the application.
+    const detail = http.get(specialistsUrl(`/${specialist.id}`), authorized(data.adminToken));
+    const detailBody = responseJson(detail);
+    const detailOk = detail.status === 200 && detailBody && detailBody.id === specialist.id;
+    detailDuration.add(detail.timings.duration);
+    detailFailures.add(!detailOk);
+    check(detail, { 'specialist retrieved': () => detailOk });
+
+    const own = http.get(specialistsUrl('/me'), authorized(data.ophthalmologistToken));
+    const ownBody = responseJson(own);
+    const ownOk = own.status === 200 && ownBody && Boolean(ownBody.id);
+    ownProfileDuration.add(own.timings.duration);
+    ownProfileFailures.add(!ownOk);
+    check(own, { 'own profile retrieved': () => ownOk });
 
     // Weekly schedule replacement.
     const schedule = http.put(
@@ -164,6 +187,10 @@ export function handleSummary(data) {
         metrics: {
             directoryDuration: data.metrics.medp_directory_duration.values,
             directoryFailures: data.metrics.medp_directory_failures.values,
+            specialistDetailDuration: data.metrics.medp_specialist_detail_duration.values,
+            specialistDetailFailures: data.metrics.medp_specialist_detail_failures.values,
+            ownProfileDuration: data.metrics.medp_own_profile_duration.values,
+            ownProfileFailures: data.metrics.medp_own_profile_failures.values,
             scheduleReplaceDuration: data.metrics.medp_schedule_replace_duration.values,
             scheduleReplaceFailures: data.metrics.medp_schedule_replace_failures.values,
             blockCreateDuration: data.metrics.medp_block_create_duration.values,

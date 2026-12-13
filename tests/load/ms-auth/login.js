@@ -18,6 +18,10 @@ const CANDIDATE_SHA = __ENV.TEST_CANDIDATE_SHA || 'local';
 
 const loginDuration = new Trend('auth_login_duration', true);
 const loginFailureRate = new Rate('auth_login_failure_rate');
+const sessionDuration = new Trend('auth_session_duration', true);
+const sessionFailureRate = new Rate('auth_session_failure_rate');
+const logoutDuration = new Trend('auth_logout_duration', true);
+const logoutFailureRate = new Rate('auth_logout_failure_rate');
 
 function requirePositiveInteger(name, value) {
     if (!Number.isInteger(value) || value < 1) {
@@ -80,6 +84,10 @@ export const options = {
     thresholds: {
         auth_login_duration: [`p(95)<${P95_THRESHOLD_MS}`],
         auth_login_failure_rate: [`rate<${ERROR_RATE_THRESHOLD}`],
+        auth_session_duration: [`p(95)<${P95_THRESHOLD_MS}`],
+        auth_session_failure_rate: [`rate<${ERROR_RATE_THRESHOLD}`],
+        auth_logout_duration: [`p(95)<${P95_THRESHOLD_MS}`],
+        auth_logout_failure_rate: [`rate<${ERROR_RATE_THRESHOLD}`],
     },
 };
 
@@ -158,7 +166,24 @@ function recordLogin(response, endpoint) {
     if (!succeeded) {
         console.error(`${endpoint} login failed with HTTP ${response.status}`);
     }
-    sleep(1);
+}
+
+/** Uses the session the login left in the cookie jar, as a client does, and then closes it. */
+function useAndCloseSession() {
+    const session = http.get(`${BASE_URL}/api/auth/patients/me`, { tags: { phase: 'load', endpoint: 'patient-session' } });
+    const sessionOk = session.status === 200;
+    sessionDuration.add(session.timings.duration);
+    sessionFailureRate.add(!sessionOk);
+    check(session, { 'session accepted': () => sessionOk });
+
+    const logout = http.post(`${BASE_URL}/api/auth/logout`, null, {
+        ...jsonHeaders,
+        tags: { phase: 'load', endpoint: 'logout' },
+    });
+    const logoutOk = logout.status === 204;
+    logoutDuration.add(logout.timings.duration);
+    logoutFailureRate.add(!logoutOk);
+    check(logout, { 'session closed': () => logoutOk });
 }
 
 export function patientLogin(data) {
@@ -172,6 +197,8 @@ export function patientLogin(data) {
         },
     );
     recordLogin(response, 'patient');
+    useAndCloseSession();
+    sleep(1);
 }
 
 export function staffLogin() {
@@ -184,6 +211,7 @@ export function staffLogin() {
         },
     );
     recordLogin(response, 'staff');
+    sleep(1);
 }
 
 export function handleSummary(data) {
@@ -209,6 +237,10 @@ export function handleSummary(data) {
         results: {
             loginP95Milliseconds: loginP95,
             loginFailureRate,
+            sessionDuration: data.metrics.auth_session_duration?.values ?? null,
+            sessionFailures: data.metrics.auth_session_failure_rate?.values ?? null,
+            logoutDuration: data.metrics.auth_logout_duration?.values ?? null,
+            logoutFailures: data.metrics.auth_logout_failure_rate?.values ?? null,
         },
     };
     const p95Result = Number.isFinite(loginP95) ? `${loginP95.toFixed(2)} ms` : 'unavailable';
