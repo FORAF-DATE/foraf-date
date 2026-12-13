@@ -81,11 +81,9 @@ if ! printf '%s' "$public_key" | base64 --decode | openssl rsa -pubin -noout >/d
 fi
 
 echo 'QA JWT signing secret and public key parameter are ready.'
-if [[ "${1:-}" != '--initialize-only' ]]; then
-    jwt=$(jq -cn --arg arn "$secret_arn" --arg public "$public_key" '{
-        private_key_secret_arn: $arn, public_key_b64: $public,
-        issuer: (env.QA_JWT_ISSUER // "ms-auth"), audience: (env.QA_JWT_AUDIENCE // "foraf-date"),
-        key_id: (env.QA_JWT_KEY_ID // "qa-rs256-v1")
-    }')
-    printf 'TF_VAR_jwt=%s\n' "$jwt" >> "${GITHUB_ENV:?}"
-fi
+jwt=$(jq -cn --arg arn "$secret_arn" --arg public "$public_key" '{
+    private_key_secret_arn: $arn, public_key_b64: $public,
+    issuer: (env.QA_JWT_ISSUER // "ms-auth"), audience: (env.QA_JWT_AUDIENCE // "foraf-date"),
+    key_id: (env.QA_JWT_KEY_ID // "qa-rs256-v1")
+}')
+printf 'TF_VAR_jwt=%s\n' "$jwt" >> "${GITHUB_ENV:?}"

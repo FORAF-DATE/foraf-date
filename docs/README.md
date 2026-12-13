@@ -6,7 +6,7 @@ How to run the three test layers of `services/ms-medical-professionals` locally 
 | --- | --- | --- | --- | --- |
 | Unit | `MEDP-TES-01` | `src/test/java/org/foraf/medp/unit` (`*UnitTest`) | `./mvnw -Dtest='*UnitTest' test` | `Backend UT` (`backend-unit.yml`) |
 | Functional API | `MEDP-TES-02` | `src/test/java/org/foraf/medp/functional` (`*IntegrationTest`) | `./mvnw -Dtest='*IntegrationTest' test` | `Backend FT` (`backend-functional.yml`) |
-| Load (k6) | `MEDP-TES-03` | `tests/load/ms-medical-professionals` | `docker compose ... run --rm ms-medp-k6` (see below) | `Backend LT` (`backend-load.yml`) and `Backend LT on QA` (`backend-load-qa.yml`) |
+| Load (k6) | `MEDP-TES-03` | `tests/load/ms-medical-professionals` | `docker compose ... run --rm ms-medp-k6` (see below) | `Backend LT` (`backend-load.yml`) |
 
 Run the Maven commands from `services/ms-medical-professionals`. Unit tests need no infrastructure. Functional tests need Docker running: they start the real service against throwaway PostgreSQL, Redis, and RabbitMQ Testcontainers and sign their own test JWTs.
 
@@ -49,7 +49,6 @@ By default the run ramps to 5 virtual users for 5 seconds and holds for 10 secon
 ### CI and QA
 
 - `Backend LT` starts MS-Auth (seeded with CI-only passwords), MS-Patients, MS-MedicalProfessionals, and MS-Service-Catalog from the candidate images, creates the specialty, and runs the k6 suites, including the slot queries.
-- `Backend LT on QA` has the `MS-MedicalProfessionals load on QA` job (also selectable with `test_mode: medp`). It uses the GitHub `QA` environment variables `MS_MEDP_BASE_URL`, `MS_AUTH_BASE_URL`, `MS_MEDP_K6_SPECIALTY_ID`, `MS_MEDP_K6_MAX_VUS`, `MS_MEDP_K6_RAMP_DURATION`, `MS_MEDP_K6_STEADY_DURATION`, `MS_MEDP_K6_P95_THRESHOLD_MS`, and `MS_MEDP_K6_ERROR_RATE_THRESHOLD`, and the secrets `MS_MEDP_K6_ADMIN_USERNAME`, `MS_MEDP_K6_ADMIN_PASSWORD`, `MS_MEDP_K6_OPHTHALMOLOGIST_USERNAME`, and `MS_MEDP_K6_OPHTHALMOLOGIST_PASSWORD`. It fails when a threshold is exceeded and uploads a report named after the candidate commit SHA.
 
 ---
 
@@ -61,7 +60,7 @@ How to run the test layers of `services/ms-service-catalog` locally and where th
 | --- | --- | --- | --- | --- |
 | Unit | `SRVC-TES-01` | `src/test/java/org/foraf/srvc/unit` (`*UnitTest`) | `./mvnw -Dtest='*UnitTest' test` | `Backend UT` (`backend-unit.yml`) |
 | Functional API and gRPC | `SRVC-TES-02` | `src/test/java/org/foraf/srvc/functional` (`*IntegrationTest`) | `./mvnw -Dtest='*IntegrationTest' test` | `Backend FT` (`backend-functional.yml`) |
-| Load (k6) | `SRVC-TES-03` | `tests/load/ms-service-catalog` | `docker compose ... run --rm ms-srvc-k6` (see below) | `Backend LT` (`backend-load.yml`) and `Backend LT on QA` (`backend-load-qa.yml`) |
+| Load (k6) | `SRVC-TES-03` | `tests/load/ms-service-catalog` | `docker compose ... run --rm ms-srvc-k6` (see below) | `Backend LT` (`backend-load.yml`) |
 
 Run the Maven commands from `services/ms-service-catalog`. Unit tests need no infrastructure. Functional tests need Docker running: they start the real service against throwaway PostgreSQL, Redis, and RabbitMQ Testcontainers, a local stand-in for MS-Medical-Professionals, and the real gRPC server on a free port, and they sign their own test JWTs.
 
@@ -96,4 +95,14 @@ By default the run ramps to 5 virtual users for 5 seconds and holds for 10 secon
 ### CI and QA
 
 - `Backend LT` also starts MS-MedicalProfessionals and MS-Service-Catalog from the candidate images and runs `ms-srvc-k6` after the other suites.
-- `Backend LT on QA` has the `MS-Service-Catalog load on QA` job (also selectable with `test_mode: srvc`). It uses the GitHub `QA` environment variables `MS_SRVC_BASE_URL`, `MS_AUTH_BASE_URL`, `MS_SRVC_K6_SPECIALTY_ID` (optional), `MS_SRVC_K6_MAX_VUS`, `MS_SRVC_K6_RAMP_DURATION`, `MS_SRVC_K6_STEADY_DURATION`, `MS_SRVC_K6_P95_THRESHOLD_MS`, and `MS_SRVC_K6_ERROR_RATE_THRESHOLD`, and the secrets `MS_SRVC_K6_ADMIN_USERNAME` and `MS_SRVC_K6_ADMIN_PASSWORD`. The job is skipped while `MS_SRVC_BASE_URL` is not defined, which is the case until `SRVC-INFRA-01` and `SRVC-INFRA-02` deploy the service to QA. Once it runs, it fails when a threshold is exceeded and uploads a report named after the candidate commit SHA.
+
+## Desktop E2E
+
+`clients/desktop/e2e` drives the built Electron app with Playwright against MS-Auth, MS-MedicalProfessionals and MS-ServiceCatalog: administrator sign-in, catalog activation, standard price, specialists, and what an ophthalmologist cannot reach. `Desktop E2E` (`desktop-e2e.yml`) runs it in the promotion workflow when the Desktop or one of those services changes.
+
+The test creates a consultation reason and changes the price (restored at the end), so run it against disposable data. With the three services running and their seed passwords in the environment:
+
+```bash
+npm run build --workspace foraf-date-desktop
+npm run e2e --workspace foraf-date-desktop
+```
