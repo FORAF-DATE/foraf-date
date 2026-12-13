@@ -24,26 +24,29 @@ public class StaffAccountSeeder {
     }
 
     public void seed(Credentials credentials) {
-        requirePassword(credentials.adminPassword(), "AUTH_SEED_ADMIN_PASSWORD");
-        requirePassword(credentials.receptionistPassword(), "AUTH_SEED_RECEPTIONIST_PASSWORD");
-        requirePassword(credentials.ophthalmologistPassword(), "AUTH_SEED_OPHTHALMOLOGIST_PASSWORD");
+        requirePassword(credentials.admin().password(), "AUTH_SEED_ADMIN_PASSWORD");
+        requirePassword(credentials.receptionist().password(), "AUTH_SEED_RECEPTIONIST_PASSWORD");
+        requirePassword(credentials.ophthalmologist().password(), "AUTH_SEED_OPHTHALMOLOGIST_PASSWORD");
+        requirePassword(credentials.secondOphthalmologist().password(), "AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD");
 
-        upsert("admin.test", "Ana Ruiz", Role.ADMINISTRATOR, credentials.adminPassword());
-        upsert("receptionist.test", "Lucía Torres", Role.RECEPTIONIST, credentials.receptionistPassword());
-        upsert("ophthalmologist.test", "Mateo Silva", Role.OPHTHALMOLOGIST, credentials.ophthalmologistPassword());
+        upsert(credentials.admin(), "admin.test", Role.ADMINISTRATOR);
+        upsert(credentials.receptionist(), "receptionist.test", Role.RECEPTIONIST);
+        upsert(credentials.ophthalmologist(), "ophthalmologist.test", Role.OPHTHALMOLOGIST);
+        upsert(credentials.secondOphthalmologist(), "ophthalmologist2.test", Role.OPHTHALMOLOGIST);
 
-        LOGGER.info("Seeded 3 staff test accounts from environment variables");
+        LOGGER.info("Seeded 4 staff accounts from environment variables");
     }
 
-    private void upsert(String username, String displayName, Role role, String password) {
-        UUID id = userRepository.findByUsername(username)
+    /** An environment that renames an account takes over the default one, so its id and linked records survive. */
+    private void upsert(Account account, String defaultUsername, Role role) {
+        UUID id = userRepository.findByUsername(account.username())
+                .or(() -> userRepository.findByUsername(defaultUsername).filter(user -> user.getRole() == role))
                 .map(UserEntity::getId)
                 .orElseGet(UUID::randomUUID);
         userRepository.saveAndFlush(new UserEntity(
                 id,
-                username,
-                passwordEncoder.encode(password),
-                displayName,
+                account.username(),
+                passwordEncoder.encode(account.password()),
                 role,
                 AccountStatus.ACTIVE
         ));
@@ -56,9 +59,13 @@ public class StaffAccountSeeder {
     }
 
     public record Credentials(
-            String adminPassword,
-            String receptionistPassword,
-            String ophthalmologistPassword
+            Account admin,
+            Account receptionist,
+            Account ophthalmologist,
+            Account secondOphthalmologist
     ) {
+    }
+
+    public record Account(String username, String password) {
     }
 }

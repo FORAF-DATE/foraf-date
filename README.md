@@ -823,16 +823,19 @@ Run `npm run typecheck --workspace foraf-date-desktop` and `npm run test:unit --
 
 Internal staff accounts authenticate against `POST /api/auth/staff/login`. The sign-in screen displays the `Acceso del personal` card alongside the `Acceso por rol` reference panel (`Administración`, `Recepción`, `Especialista`). Once signed in, the client displays the dedicated role screen:
 
-| Account Role | Username | Seed Password Variable | Example Display Name | Role Home Screen | Role Label |
+| Account Role | Username Variable | Local Default | Password Variable | Role Home Screen | Role Label |
 |---|---|---|---|---|---|
-| Administrator | `admin.test` | `AUTH_SEED_ADMIN_PASSWORD` | `Lucía Torres` / `Ana Ruiz` | `Administración` | `ROL · Administrador` |
-| Receptionist | `receptionist.test` | `AUTH_SEED_RECEPTIONIST_PASSWORD` | `Elena Ruiz` / `Lucía Torres` | `Recepción` | `ROL · Recepcionista` |
-| Ophthalmologist | `ophthalmologist.test` | `AUTH_SEED_OPHTHALMOLOGIST_PASSWORD` | `Diego León` / `Mateo Silva` | `Especialista` | `ROL · Oftalmólogo` |
+| Administrator | `AUTH_SEED_ADMIN_USERNAME` | `admin.test` | `AUTH_SEED_ADMIN_PASSWORD` | `Administración` | `ROL · Administrador` |
+| Receptionist | `AUTH_SEED_RECEPTIONIST_USERNAME` | `receptionist.test` | `AUTH_SEED_RECEPTIONIST_PASSWORD` | `Recepción` | `ROL · Recepcionista` |
+| Ophthalmologist | `AUTH_SEED_OPHTHALMOLOGIST_USERNAME` | `ophthalmologist.test` | `AUTH_SEED_OPHTHALMOLOGIST_PASSWORD` | `Especialista` | `ROL · Oftalmólogo` |
+| Ophthalmologist | `AUTH_SEED_OPHTHALMOLOGIST_2_USERNAME` | `ophthalmologist2.test` | `AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD` | `Especialista` | `ROL · Oftalmólogo` |
+
+Staff accounts have no personal name: the Desktop identifies the signed-in user by role only.
 
 ### Handled scenarios & error states
 
-- **Successful Sign-In**: MS-Auth returns `{ id, name, username, role }` and sets the session cookie. `id` is the account id, the same value carried as the JWT subject, which other services (for example MS-MedicalProfessionals through `authUserId`) use to link a record to the account; no credential data is returned. The panel calls `GET /api/auth/staff/me` to load the role and identity.
-- **Role Home Screen**: Displays `Sesión de personal activa.` and the staff info panel with `NOMBRE`, `USUARIO`, and `ROL · <Rol>`.
+- **Successful Sign-In**: MS-Auth returns `{ id, username, role }` and sets the session cookie. `id` is the account id, the same value carried as the JWT subject, which other services (for example MS-MedicalProfessionals through `authUserId`) use to link a record to the account; no credential data is returned. The panel calls `GET /api/auth/staff/me` to load the role and identity.
+- **Role Home Screen**: Displays `Sesión de personal activa.` and `ROL · <Rol>`.
 - **Invalid Credentials (`INVALID_CREDENTIALS` 422)**: Displays `El usuario o la contraseña no son correctos.` and retains the user on the sign-in screen without establishing a session.
 - **Pending Activation (`ACCOUNT_INACTIVE` 403)**: Displays `Activa tu cuenta para continuar.`
 - **Disabled Account or Patient Account on Desktop (`ACCOUNT_TYPE_FORBIDDEN` / `ACCOUNT_DISABLED` 403)**: Displays `Esta cuenta no está habilitada para acceder al escritorio.`
@@ -1163,7 +1166,7 @@ curl -i -X POST http://localhost:8080/api/auth/staff/login -c foraf.cookies -H "
 `200 OK`:
 
 ```json
-{"id":"7c9e6679-7425-40de-944b-e07fc1f90ae7","name":"Lucía Torres","username":"lucia.torres","role":"RECEPTIONIST"}
+{"id":"7c9e6679-7425-40de-944b-e07fc1f90ae7","username":"receptionist.test","role":"RECEPTIONIST"}
 ```
 
 `id` is the account id and always equals the `sub` claim of the issued JWT. `GET /api/auth/staff/me` (session cookie or `Authorization: Bearer`) returns the same body for the current staff session, `401` without one.
@@ -1181,22 +1184,30 @@ Supported roles are `ADMINISTRATOR`, `RECEPTIONIST` and `OPHTHALMOLOGIST`. A pat
 
 ### Internal Staff Seed
 
-Local development can seed three active internal staff accounts after Flyway migrations. The seed is disabled by default (`auth.seed.enabled=false`) and only runs when `AUTH_SEED_ENABLED=true` is present in `.env`:
+Local development can seed four active internal staff accounts after Flyway migrations. The seed is disabled by default (`auth.seed.enabled=false`) and only runs when `AUTH_SEED_ENABLED=true` is present in `.env`:
 
 ```properties
 AUTH_SEED_ENABLED=true
+AUTH_SEED_ADMIN_USERNAME=admin.test
 AUTH_SEED_ADMIN_PASSWORD=<local-password>
+AUTH_SEED_RECEPTIONIST_USERNAME=receptionist.test
 AUTH_SEED_RECEPTIONIST_PASSWORD=<local-password>
+AUTH_SEED_OPHTHALMOLOGIST_USERNAME=ophthalmologist.test
 AUTH_SEED_OPHTHALMOLOGIST_PASSWORD=<local-password>
+AUTH_SEED_OPHTHALMOLOGIST_2_USERNAME=ophthalmologist2.test
+AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD=<local-password>
 ```
 
-`docker compose up --build -d` passes these variables to `ms-auth`. The `ApplicationRunner` is idempotent: it creates a missing account by username, updates an existing one in place, preserves its `id`, and hashes the configured password with the same `PasswordEncoder` used by registration. Every enabled startup rotates the password hash and restores `ACTIVE` status, `display_name` and `role`.
+`docker compose up --build -d` passes these variables to `ms-auth`. The `ApplicationRunner` is idempotent: it creates a missing account by username, updates an existing one in place, preserves its `id`, and hashes the configured password with the same `PasswordEncoder` used by registration. Every enabled startup rotates the password hash and restores `ACTIVE` status and `role`.
 
-| Username | display_name | role |
-|---|---|---|
-| `admin.test` | `Ana Ruiz` | `ADMINISTRATOR` |
-| `receptionist.test` | `Lucía Torres` | `RECEPTIONIST` |
-| `ophthalmologist.test` | `Mateo Silva` | `OPHTHALMOLOGIST` |
+| Default username | role |
+|---|---|
+| `admin.test` | `ADMINISTRATOR` |
+| `receptionist.test` | `RECEPTIONIST` |
+| `ophthalmologist.test` | `OPHTHALMOLOGIST` |
+| `ophthalmologist2.test` | `OPHTHALMOLOGIST` |
+
+The `AUTH_SEED_*_USERNAME` variables change the usernames per environment. An account that still has its default name is renamed, keeping its id.
 
 No password is hardcoded in the seed source, `.env.example`, Spring properties or logs. Local Compose reads the actual values from `.env`; GitHub Actions reads QA values from GitHub variables and secrets. A missing or blank required seed password fails startup with `Missing required seed password: <VARIABLE_NAME>` before any account is saved.
 
@@ -1210,7 +1221,7 @@ curl -i -X POST http://localhost:8080/api/auth/staff/login -c foraf.cookies -H "
   -d '{"username":"receptionist.test","password":"<local-password>"}'
 ```
 
-Expected: `200 OK` with a `Set-Cookie` header and `name`, `username` and `role` in the body.
+Expected: `200 OK` with a `Set-Cookie` header and `id`, `username` and `role` in the body.
 
 ### Sign-Out
 
@@ -1267,7 +1278,7 @@ The V1 schema is a proposed implementation based on `FORAF-DATE_MS-Auth_Modelo_d
 
 | Table | Purpose | Key fields |
 |---|---|---|
-| `users` | Access account and role | `id`, `username` (unique, 4-30), `password_hash`, `display_name`, `role`, `status`, `created_at` |
+| `users` | Access account and role | `id`, `username` (unique, 4-30), `password_hash`, `role`, `status`, `created_at` |
 | `auth_sessions` | JWT sessions with SHA-256 token hashes, expiration and revocation | `id`, `user_id` (FK), `token_hash` (SHA-256, unique), `created_at`, `expires_at`, `revoked_at` |
 
 Relationship: a `user` can have zero or many `auth_sessions`; each session belongs to a single user.

@@ -79,8 +79,6 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
   it('inicia sesión como Administrador y muestra la pantalla Administración', async () => {
     fetchMock.mockResolvedValue(
       apiResponse(200, {
-
-        name: 'Lucía Torres',
         username: 'lucia.torres',
         role: 'ADMINISTRATOR',
       }),
@@ -93,8 +91,6 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
 
     expect(await screen.findByRole('heading', { name: 'Administración' })).toBeInTheDocument()
     expect(screen.getByText('Sesión de personal activa.')).toBeInTheDocument()
-    expect(screen.getByTestId('staff-name')).toHaveTextContent('Lucía Torres')
-    expect(screen.getByTestId('staff-username')).toHaveTextContent('lucia.torres')
     expect(screen.getByTestId('staff-role')).toHaveTextContent('ROL · Administrador')
 
     expect(sessionStorage.getItem('foraf-date.staff.session')).toBeNull()
@@ -103,8 +99,6 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
   it('inicia sesión como Recepcionista y muestra la pantalla Recepción', async () => {
     fetchMock.mockResolvedValue(
       apiResponse(200, {
-
-        name: 'Elena Ruiz',
         username: 'elena.ruiz',
         role: 'RECEPTIONIST',
       }),
@@ -117,16 +111,12 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
 
     expect(await screen.findByRole('heading', { name: 'Recepción' })).toBeInTheDocument()
     expect(screen.getByText('Sesión de personal activa.')).toBeInTheDocument()
-    expect(screen.getByTestId('staff-name')).toHaveTextContent('Elena Ruiz')
-    expect(screen.getByTestId('staff-username')).toHaveTextContent('elena.ruiz')
     expect(screen.getByTestId('staff-role')).toHaveTextContent('ROL · Recepcionista')
   })
 
   it('inicia sesión como Oftalmólogo y muestra la pantalla Especialista', async () => {
     fetchMock.mockResolvedValue(
       apiResponse(200, {
-
-        name: 'Diego León',
         username: 'diego.leon',
         role: 'OPHTHALMOLOGIST',
       }),
@@ -139,8 +129,6 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
 
     expect(await screen.findByRole('heading', { name: 'Especialista' })).toBeInTheDocument()
     expect(screen.getByText('Sesión de personal activa.')).toBeInTheDocument()
-    expect(screen.getByTestId('staff-name')).toHaveTextContent('Diego León')
-    expect(screen.getByTestId('staff-username')).toHaveTextContent('diego.leon')
     expect(screen.getByTestId('staff-role')).toHaveTextContent('ROL · Oftalmólogo')
   })
 
@@ -206,8 +194,6 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
     fetchMock.mockRejectedValueOnce(new Error('Connection failure'))
     fetchMock.mockResolvedValue(
       apiResponse(200, {
-
-        name: 'Elena Ruiz',
         username: 'elena.ruiz',
         role: 'RECEPTIONIST',
       }),
@@ -224,6 +210,5 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
     await user.click(screen.getByRole('button', { name: 'Reintentar' }))
 
     expect(await screen.findByRole('heading', { name: 'Recepción' })).toBeInTheDocument()
-    expect(screen.getByTestId('staff-name')).toHaveTextContent('Elena Ruiz')
   })
 })

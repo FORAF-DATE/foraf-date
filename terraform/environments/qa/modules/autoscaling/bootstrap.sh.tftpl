@@ -84,10 +84,12 @@ umask 077
     (
         staff_seed_secret=$(retry read_secret '${auth_staff_seed_secret_arn}')
         printf '%s\n' 'AUTH_SEED_ENABLED=true'
-        for role in ADMIN RECEPTIONIST OPHTHALMOLOGIST; do
-            key="AUTH_SEED_$${role}_PASSWORD"
-            password=$(jq -er --arg key "$key" '.[$key] | select(type == "string" and test("[^[:space:]]") and (test("[\r\n]") | not))' <<< "$staff_seed_secret")
-            printf '%s=%s\n' "$key" "$password"
+        for role in ADMIN RECEPTIONIST OPHTHALMOLOGIST OPHTHALMOLOGIST_2; do
+            for field in USERNAME PASSWORD; do
+                key="AUTH_SEED_$${role}_$${field}"
+                value=$(jq -er --arg key "$key" '.[$key] | select(type == "string" and test("[^[:space:]]") and (test("[\r\n]") | not))' <<< "$staff_seed_secret")
+                printf '%s=%s\n' "$key" "$value"
+            done
         done
     )%{ endif }
 
