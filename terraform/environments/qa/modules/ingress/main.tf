@@ -1,5 +1,10 @@
 locals {
   services = toset(keys(var.ports))
+
+  # Target group names are limited to 32 characters.
+  target_group_service_names = {
+    ms-medical-professionals = "ms-medp"
+  }
 }
 
 data "aws_ami" "amazon_linux" {
@@ -48,6 +53,18 @@ resource "aws_vpc_security_group_ingress_rule" "alb_from_patients" {
 
   tags = {
     Name = "${var.name}-alb-from-patients"
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "alb_from_medical_professionals" {
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = var.backend_security_group_ids["ms-medical-professionals"]
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+
+  tags = {
+    Name = "${var.name}-alb-from-medp"
   }
 }
 
@@ -176,7 +193,7 @@ resource "aws_lb" "alb" {
 resource "aws_lb_target_group" "backend" {
   for_each = local.services
 
-  name                 = "${var.name}-${each.key}-tg"
+  name                 = "${var.name}-${lookup(local.target_group_service_names, each.key, each.key)}-tg"
   port                 = var.ports[each.key]
   protocol             = "HTTP"
   vpc_id               = var.vpc_id
@@ -194,7 +211,7 @@ resource "aws_lb_target_group" "backend" {
   }
 
   tags = {
-    Name = "${var.name}-${each.key}-tg"
+    Name = "${var.name}-${lookup(local.target_group_service_names, each.key, each.key)}-tg"
   }
 }
 
@@ -372,6 +389,26 @@ resource "aws_lb_listener_rule" "auth" {
 
   tags = {
     Name = "${var.name}-auth-route"
+  }
+}
+
+resource "aws_lb_listener_rule" "medical_professionals" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 25
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.backend["ms-medical-professionals"].arn
+  }
+
+  condition {
+    path_pattern {
+      values = ["/api/v1/medical-professionals/*"]
+    }
+  }
+
+  tags = {
+    Name = "${var.name}-medp-route"
   }
 }
 

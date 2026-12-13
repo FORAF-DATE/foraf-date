@@ -69,6 +69,11 @@ resource "aws_launch_template" "this" {
     webhook_url                   = var.service_name == "ms-patients" ? var.webhook_url : ""
     webhook_runtime_secret_arn    = var.service_name == "ms-patients" ? var.webhook_runtime_secret_arn : ""
     webhook_secret_version        = var.service_name == "ms-patients" ? var.webhook_secret_version : 0
+    redis_host                    = var.redis_host
+    redis_port                    = var.redis_port
+    rabbitmq_host                 = var.rabbitmq_host
+    rabbitmq_secret_arn           = var.rabbitmq_secret_arn
+    service_catalog_base_url      = var.service_catalog_base_url
   }))
 
   tag_specifications {
