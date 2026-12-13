@@ -1,0 +1,56 @@
+package org.foraf.medp.functional;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
+
+/** The live agenda stream: a change in an agenda reaches the clients that follow that specialist, through Redis. */
+class AgendaStreamApiIntegrationTest extends AbstractApiIntegrationTest {
+
+    private static final String STREAM = SPECIALISTS + "/availability-stream";
+
+    @Test
+    void pushesAgendaChangesOnlyToTheClientsThatFollowThatSpecialist() throws Exception {
+        String changed = createSpecialist(UUID.randomUUID()).get("id").asText();
+        String other = createSpecialist(UUID.randomUUID()).get("id").asText();
+        MockHttpServletResponse all = open(STREAM);
+        MockHttpServletResponse following = open(STREAM + "?specialistId=" + changed);
+        MockHttpServletResponse unrelated = open(STREAM + "?specialistId=" + other);
+        assertTrue(all.getContentAsString().contains(":connected"));
+
+        Instant start = LocalDate.now().plusDays(7).atTime(10, 0).toInstant(ZoneOffset.UTC);
+        call(HttpMethod.POST, SPECIALISTS + "/" + changed + "/blocks", adminToken,
+                "{\"startAt\":\"%s\",\"endAt\":\"%s\",\"blockType\":\"ABSENCE\",\"reason\":\"Leave\"}"
+                        .formatted(start, start.plus(Duration.ofHours(1))));
+
+        awaitContent(all, changed);
+        awaitContent(following, changed);
+        assertTrue(all.getContentAsString().contains("event:agenda-update"));
+        assertFalse(unrelated.getContentAsString().contains("event:agenda-update"));
+    }
+
+    private MockHttpServletResponse open(String path) throws Exception {
+        return mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(request().asyncStarted())
+                .andReturn().getResponse();
+    }
+
+    /** The update travels through Redis, so it arrives a moment after the request that caused it. */
+    private static void awaitContent(MockHttpServletResponse response, String expected) throws Exception {
+        Instant deadline = Instant.now().plusSeconds(10);
+        while (!response.getContentAsString().contains(expected)) {
+            assertTrue(Instant.now().isBefore(deadline), "No agenda update arrived on the stream");
+            Thread.sleep(50);
+        }
+    }
+}
