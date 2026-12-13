@@ -34,6 +34,8 @@ AWS assigns the API Gateway `execute-api` ID when the REST API is created; Terra
 python terraform/environments/qa/scripts/load_consultation_reasons.py "$(terraform -chdir=terraform/environments/qa output -raw api_base_url)"
 ```
 
+Their target groups check `/actuator/health/liveness`, so a Redis or RabbitMQ outage does not make the Auto Scaling group replace them. A healthy target therefore does not prove those connections; `/actuator/health` on the instance does.
+
 `modules/shared` creates what both services use:
 
 - **Redis:** one `cache.t3.micro` ElastiCache node, reachable only from the services listed in `local.messaging_services`.
