@@ -57,7 +57,7 @@ if ! derived_public_key=$(printf '%s' "$jwt_private_key" | base64 --decode | ope
 fi
 %{ endif }
 
-%{ if service == "ms-medical-professionals" ~}
+%{ if contains(["ms-medical-professionals", "ms-service-catalog"], service) ~}
 rabbitmq_secret=$(retry read_secret '${rabbitmq_secret_arn}')
 rabbitmq_user=$(jq -er '.username' <<< "$rabbitmq_secret")
 rabbitmq_password=$(jq -er '.password' <<< "$rabbitmq_secret")
@@ -82,7 +82,27 @@ umask 077
     printf 'MEDP_JWT_PUBLIC_KEY_B64=%s\n' "$jwt_public_key"
     printf 'MEDP_JWT_ISSUER=%s\n' '${jwt_issuer}'
     printf 'MEDP_JWT_AUDIENCE=%s\n' '${jwt_audience}'
-    printf 'MEDP_SERVICE_CATALOG_BASE_URL=%s\n' '${service_catalog_base_url}'
+    printf 'MEDP_SERVICE_CATALOG_BASE_URL=%s\n' '${internal_base_url}'
+    printf '%s\n' 'JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=50'
+%{ else ~}
+%{ if service == "ms-service-catalog" ~}
+    printf 'SRVC_DB_HOST=%s\n' '${database.host}'
+    printf 'SRVC_DB_PORT=%s\n' '${database.port}'
+    printf 'SRVC_DB_NAME=%s\n' '${database.name}'
+    printf 'SRVC_DB_USER=%s\n' "$database_user"
+    printf 'SRVC_DB_PASSWORD=%s\n' "$database_password"
+    printf 'SPRING_DATASOURCE_URL=jdbc:postgresql://%s:%s/%s?sslmode=require\n' \
+        '${database.host}' '${database.port}' '${database.name}'
+    printf 'SRVC_REDIS_HOST=%s\n' '${redis_host}'
+    printf 'SRVC_REDIS_PORT=%s\n' '${redis_port}'
+    printf 'SRVC_RABBITMQ_HOST=%s\n' '${rabbitmq_host}'
+    printf '%s\n' 'SRVC_RABBITMQ_PORT=5672'
+    printf 'SRVC_RABBITMQ_USER=%s\n' "$rabbitmq_user"
+    printf 'SRVC_RABBITMQ_PASSWORD=%s\n' "$rabbitmq_password"
+    printf 'SRVC_JWT_PUBLIC_KEY_B64=%s\n' "$jwt_public_key"
+    printf 'SRVC_JWT_ISSUER=%s\n' '${jwt_issuer}'
+    printf 'SRVC_JWT_AUDIENCE=%s\n' '${jwt_audience}'
+    printf 'SRVC_MEDP_BASE_URL=%s\n' '${internal_base_url}'
     printf '%s\n' 'JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=50'
 %{ else ~}
     printf 'SPRING_DATASOURCE_URL=jdbc:postgresql://%s:%s/%s?sslmode=require\n' \
@@ -102,6 +122,7 @@ umask 077
     printf 'PATIENTS_JWT_AUDIENCE=%s\n' '${jwt_audience}'
     printf 'PATIENTS_JWT_KEY_ID=%s\n' '${jwt_key_id}'
 %{ endif }
+%{ endif ~}
 %{ endif ~}
 
     if [[ "$service" == 'ms-auth' && -n "$cors_allowed_origins" ]]; then
@@ -140,7 +161,7 @@ umask 077
 } > "$work_dir/env"
 
 docker run --detach --restart unless-stopped --name "$service" \
-%{ if service == "ms-medical-professionals" ~}
+%{ if contains(["ms-medical-professionals", "ms-service-catalog"], service) ~}
     --memory 768m \
 %{ endif ~}
     --env-file "$work_dir/env" --publish "$port:$port" "$image"

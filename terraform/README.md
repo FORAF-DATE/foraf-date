@@ -9,8 +9,8 @@ The QA environment is defined in `environments/qa/`. It creates:
 | Component | Description |
 |-----------|-------------|
 | **VPC** | Single VPC in `us-east-1` with public and private subnets |
-| **RDS** | Three PostgreSQL 16.16 instances for `ms_auth`, `ms_patients` and `ms_medp` |
-| **ECR** | Docker registries for the three backend service images and the RabbitMQ image |
+| **RDS** | Four PostgreSQL 16.16 instances for `ms_auth`, `ms_patients`, `ms_medp` and `ms_srvc` |
+| **ECR** | Docker registries for the four backend service images and the RabbitMQ image |
 | **EC2** | Auto Scaling backend instances, a RabbitMQ instance and a Nginx frontend instance (when published) |
 | **ElastiCache** | One Redis 7 node shared by the services that need it |
 | **ALB** | Internal Application Load Balancer with API routing and a frontend default target |
@@ -20,22 +20,30 @@ The QA environment is defined in `environments/qa/`. It creates:
 
 The application subnets are named `foraf-date-qa-private-app-subnet-1` and `foraf-date-qa-private-app-subnet-2`. Their route table has no internet route. RDS manages the master passwords in AWS Secrets Manager.
 
-The regional API Gateway REST API serves HTTPS at stage `qa` and forwards the root and SPA paths through VPC Link V2 to the internal ALB. Its `/api/{proxy+}` route remains dedicated to backend APIs. The ALB listens on private HTTP port `80`, routes `/api/patients*` to `ms-patients` on `8081`, `/api/auth*` to `ms-auth` on `8080` and `/api/v1/medical-professionals/*` to `ms-medical-professionals` on `8082`, and sends other paths to Nginx. Nginx serves the SPA from a versioned artifact in a private S3 bucket. The web build uses `/qa/` as its base path, keeping browser pages, API requests, cookies, and the service worker on the API Gateway origin. Native clients use the HTTPS API Gateway URL and configured CORS.
+The regional API Gateway REST API serves HTTPS at stage `qa` and forwards the root and SPA paths through VPC Link V2 to the internal ALB. Its `/api/{proxy+}` route remains dedicated to backend APIs. The ALB listens on private HTTP port `80`, routes `/api/patients*` to `ms-patients` on `8081`, `/api/auth*` to `ms-auth` on `8080` `/api/v1/medical-professionals/*` to `ms-medical-professionals` on `8082` and the catalog paths (`/api/v1/services`, `specialties`, `specialists`, `catalog`) to `ms-service-catalog` on `8083`, and sends other paths to Nginx. Nginx serves the SPA from a versioned artifact in a private S3 bucket. The web build uses `/qa/` as its base path, keeping browser pages, API requests, cookies, and the service worker on the API Gateway origin. Native clients use the HTTPS API Gateway URL and configured CORS.
 
 AWS assigns the API Gateway `execute-api` ID when the REST API is created; Terraform cannot set or reserve that ID. The hostname remains stable while the same REST API resource is retained in the remote Terraform state. A full destroy followed by a new apply creates a new API and therefore a new `execute-api` hostname. To keep a URL stable across full rebuilds, configure an API Gateway custom domain backed by an ACM certificate and DNS record. Add that after the application domain is available. Do not use a hard-coded API ID as a Terraform setting: it cannot make AWS recreate the same generated ID.
 
-## MS-MedicalProfessionals and shared messaging
+## MedicalProfessionals, ServiceCatalog and shared messaging
 
-`ms-medical-professionals` has its own ECR repository, RDS instance, target group (`foraf-date-qa-ms-medp-tg`, shortened because of the 32-character limit) and listener rule, like the other services. Its Auto Scaling group keeps exactly one `t3.micro`: a failed instance is replaced, but the service is down until the new one is healthy. `ms-auth` and `ms-patients` keep two to four instances.
+`ms-medical-professionals` has its own ECR repository, RDS instance, target group (`foraf-date-qa-ms-medp-tg`, shortened because of the 32-character limit) and listener rule, like the other services. Every backend Auto Scaling group, including `ms-auth` and `ms-patients`, keeps exactly one `t3.micro`: a failed instance is replaced, but the service is down until the new one is healthy, and so it is during a deployment that replaces the instance.
 
-`modules/shared` creates what MS-Service-Catalog will reuse:
+`ms-service-catalog` is set up the same way (`foraf-date-qa-ms-srvc-tg`, one instance, its own RDS). The two services call each other through the internal ALB; the catalog gRPC port and `/actuator/prometheus` are not routed. QA starts without consultation reasons and with the standard price at 0.00. After the first deployment, load the eleven initial reasons once (it asks for the QA administrator password, and skips the ones that already exist):
+
+```bash
+python terraform/environments/qa/scripts/load_consultation_reasons.py "$(terraform -chdir=terraform/environments/qa output -raw api_base_url)"
+```
+
+Their target groups check `/actuator/health/liveness`, so a Redis or RabbitMQ outage does not make the Auto Scaling group replace them. A healthy target therefore does not prove those connections; `/actuator/health` on the instance does.
+
+`modules/shared` creates what both services use:
 
 - **Redis:** one `cache.t3.micro` ElastiCache node, reachable only from the services listed in `local.messaging_services`.
 - **RabbitMQ:** one `t3.micro` with a fixed private IP (Amazon MQ is not available in the lab). Its password is generated into the `foraf-date-qa/rabbitmq` secret. The private instances have no internet access, so `scripts/publish-rabbitmq.sh` copies the image to ECR. Messages still queued are lost if the instance is replaced.
 
 The `/api/v1/medical-professionals/{proxy+}` API Gateway route streams responses (`response_transfer_mode = "STREAM"`) so the live availability stream is not buffered.
 
-With these resources QA runs eight EC2 instances: auth 2, patients 2, medical professionals 1, RabbitMQ 1, web 1 and n8n 1. Check the lab limit before adding more; auth and patients can scale above this under load.
+With these resources QA runs seven EC2 instances: auth, patients, medical professionals, service catalog, RabbitMQ, web and n8n, one each.
 
 ## Frontend and Downloads
 
@@ -251,6 +259,7 @@ Apply the first plan so the ECR repositories exist. With Docker running, build a
 bash terraform/environments/qa/scripts/images.sh ms-auth qa-v1 --write-tfvars
 bash terraform/environments/qa/scripts/images.sh ms-patients qa-v2 --write-tfvars
 bash terraform/environments/qa/scripts/images.sh ms-medical-professionals qa-v1 --write-tfvars
+bash terraform/environments/qa/scripts/images.sh ms-service-catalog qa-v1 --write-tfvars
 bash terraform/environments/qa/scripts/publish-rabbitmq.sh 3.13-alpine
 ```
 

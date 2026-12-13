@@ -125,6 +125,7 @@ resource "aws_api_gateway_integration" "proxy" {
   depends_on = [
     aws_lb_listener_rule.auth,
     aws_lb_listener_rule.patients,
+    aws_lb_listener_rule.service_catalog,
     aws_lb_listener_rule.api_not_found,
   ]
 }

@@ -4,6 +4,7 @@ locals {
   # Target group names are limited to 32 characters.
   target_group_service_names = {
     ms-medical-professionals = "ms-medp"
+    ms-service-catalog       = "ms-srvc"
   }
 }
 
@@ -65,6 +66,18 @@ resource "aws_vpc_security_group_ingress_rule" "alb_from_medical_professionals" 
 
   tags = {
     Name = "${var.name}-alb-from-medp"
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "alb_from_service_catalog" {
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = var.backend_security_group_ids["ms-service-catalog"]
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+
+  tags = {
+    Name = "${var.name}-alb-from-srvc"
   }
 }
 
@@ -199,9 +212,11 @@ resource "aws_lb_target_group" "backend" {
   vpc_id               = var.vpc_id
   deregistration_delay = 30
 
+  # MedicalProfessionals and ServiceCatalog report shared Redis and RabbitMQ in their health;
+  # liveness keeps an outage there from replacing their instances over and over.
   health_check {
     enabled             = true
-    path                = var.health_check_path
+    path                = contains(["ms-medical-professionals", "ms-service-catalog"], each.key) ? "/actuator/health/liveness" : var.health_check_path
     protocol            = "HTTP"
     matcher             = "200"
     interval            = 30
@@ -409,6 +424,26 @@ resource "aws_lb_listener_rule" "medical_professionals" {
 
   tags = {
     Name = "${var.name}-medp-route"
+  }
+}
+
+resource "aws_lb_listener_rule" "service_catalog" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 26
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.backend["ms-service-catalog"].arn
+  }
+
+  condition {
+    path_pattern {
+      values = ["/api/v1/services*", "/api/v1/specialties*", "/api/v1/specialists/*", "/api/v1/catalog/*"]
+    }
+  }
+
+  tags = {
+    Name = "${var.name}-srvc-route"
   }
 }
 
