@@ -3,7 +3,7 @@ import * as path from 'path'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { isAllowedApiRequest } from './apiRoutes'
-import { isSpecialistId, readAgendaStream, type AgendaStreamMessage } from './agendaStream'
+import { PRICE_STREAM, isSpecialistId, readAgendaStream, type AgendaStreamMessage } from './agendaStream'
 
 let mainWindow: BrowserWindow | null = null
 const rendererFile = path.join(__dirname, '../dist/index.html')
@@ -77,8 +77,8 @@ function closeAgendaStreams() {
   agendaStreams.clear()
 }
 
-/** `specialistId` null follows the changes of every specialist. */
-async function openAgendaStream(sender: Electron.WebContents, streamId: string, specialistId: string | null) {
+/** `target` is the price stream, a specialist id, or null to follow the agenda of every specialist. */
+async function openAgendaStream(sender: Electron.WebContents, streamId: string, target: string | null) {
   const controller = new AbortController()
   agendaStreams.set(streamId, controller)
   const send = (message: AgendaStreamMessage) => {
@@ -86,8 +86,9 @@ async function openAgendaStream(sender: Electron.WebContents, streamId: string, 
     if (agendaStreams.get(streamId) === controller && !sender.isDestroyed()) sender.send('staff-stream', streamId, message)
   }
   try {
-    const url = new URL('specialists/availability-stream', await apiBase('medp'))
-    if (specialistId !== null) url.searchParams.set('specialistId', specialistId)
+    const price = target === PRICE_STREAM
+    const url = new URL(price ? 'catalog/price/stream' : 'specialists/availability-stream', await apiBase(price ? 'catalog' : 'medp'))
+    if (target !== null && !price) url.searchParams.set('specialistId', target)
     const response = await sender.session.fetch(url.toString(), {
       credentials: 'include',
       redirect: 'error',
@@ -155,11 +156,12 @@ if (process.env.NODE_ENV !== 'test') {
       })
       return { status: response.status, body: await response.text() }
     })
-    ipcMain.handle('staff-stream-open', (event, streamId: unknown, specialistId: unknown) => {
-      if (!isTrustedSender(event) || typeof streamId !== 'string' || (specialistId !== null && !isSpecialistId(specialistId))) {
+    ipcMain.handle('staff-stream-open', (event, streamId: unknown, target: unknown) => {
+      if (!isTrustedSender(event) || typeof streamId !== 'string'
+          || (target !== null && target !== PRICE_STREAM && !isSpecialistId(target))) {
         throw new Error('Unsupported staff stream request')
       }
-      void openAgendaStream(event.sender, streamId, specialistId)
+      void openAgendaStream(event.sender, streamId, target)
     })
     ipcMain.handle('staff-stream-close', (event, streamId: unknown) => {
       if (!isTrustedSender(event) || typeof streamId !== 'string') return

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useApiError } from '../../hooks/useApiError'
 import { useStaffSession } from '../../hooks/useStaffSession'
+import { followPrice } from '../../services/agendaStream'
 import { changeStandardPrice, getStandardPrice } from '../../services/catalogApi'
 import type { StandardPrice } from '../../types/catalog'
 import { canReadCatalog } from '../../utils/navigation'
@@ -49,6 +50,27 @@ function PriceEditor() {
       .catch((error: unknown) => { if (active) setLoad({ status: 'error', message: describeError(error).message }) })
     return () => { active = false }
   }, [attempt, describeError])
+
+  // Administration and reception share the price: a change made elsewhere is shown without touching what is typed.
+  useEffect(() => {
+    let active = true
+    const stop = followPrice(() => {
+      getStandardPrice()
+        .then((price) => {
+          // An answer older than what is shown (a save finished meanwhile) is ignored.
+          if (active) {
+            setLoad((current) => (current.status === 'ready' && Date.parse(price.updatedAt) < Date.parse(current.price.updatedAt)
+              ? current
+              : { status: 'ready', price }))
+          }
+        })
+        .catch((error: unknown) => { if (active) describeError(error) })
+    })
+    return () => {
+      active = false
+      stop()
+    }
+  }, [describeError])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

@@ -18,6 +18,11 @@ services:
     environment:
       MEDP_STREAM_TIMEOUT: 3s
 
+  # Same for the price stream (see ms-service-catalog/srvc-price-stream-load.js).
+  ms-service-catalog:
+    environment:
+      SRVC_STREAM_TIMEOUT: 3s
+
   webhook-sink:
     build:
       context: ./tests/load/ms-patients/webhook-sink
