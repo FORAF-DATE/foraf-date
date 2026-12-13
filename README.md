@@ -622,7 +622,7 @@ Sign-in errors use the MS-Auth codes: `INVALID_CREDENTIALS` → `El usuario o la
 
 ### Browser E2E flow (Playwright)
 
-`e2e/auth-journey.spec.ts` exercises registration, login, cookie attributes, session restoration after reload, authenticated access to Patients, logout, replay rejection by both services and protected navigation.
+`e2e/auth-journey.spec.ts` exercises registration, login, cookie attributes, session restoration after reload, authenticated access to Patients, logout, replay rejection by both services and protected navigation. `e2e/patient-profile.spec.ts` covers completing the patient profile, editing the contact data and rejecting a cédula that another patient already registered.
 
 With MS-Auth running on port 8080, run from the repository root:
 

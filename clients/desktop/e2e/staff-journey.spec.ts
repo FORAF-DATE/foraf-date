@@ -6,10 +6,11 @@ import * as path from 'node:path'
 // The services the build points to; the test also calls them directly to prepare its own data.
 const AUTH_URL = process.env.E2E_AUTH_URL ?? 'http://localhost:8080/api/auth'
 const CATALOG_URL = process.env.E2E_CATALOG_URL ?? 'http://localhost:8083/api/v1'
+const MEDP_URL = process.env.E2E_MEDP_URL ?? 'http://localhost:8082/api/v1/medical-professionals'
 // Fixed id of the GENERAL specialty, seeded by MS-Service-Catalog.
 const GENERAL_SPECIALTY_ID = '3f6c2a10-7b1e-4c55-9d2a-0a1b2c3d4e01'
 
-function account(role: 'ADMIN' | 'OPHTHALMOLOGIST', defaultUsername: string) {
+function account(role: 'ADMIN' | 'RECEPTIONIST' | 'OPHTHALMOLOGIST', defaultUsername: string) {
   const password = process.env[`AUTH_SEED_${role}_PASSWORD`]
   if (!password) throw new Error(`Set AUTH_SEED_${role}_PASSWORD to the password MS-Auth seeded`)
   return { username: process.env[`AUTH_SEED_${role}_USERNAME`] || defaultUsername, password }
@@ -17,25 +18,30 @@ function account(role: 'ADMIN' | 'OPHTHALMOLOGIST', defaultUsername: string) {
 
 const admin = () => account('ADMIN', 'admin.test')
 const ophthalmologist = () => account('OPHTHALMOLOGIST', 'ophthalmologist.test')
+const receptionist = () => account('RECEPTIONIST', 'receptionist.test')
 
 const run = Date.now()
 const reason = { code: `E2E-${run}`, name: `E2E motivo ${run}` }
 let adminCookie = ''
 let originalPrice = 0
 
-async function api(url: string, method: string, body?: unknown) {
+async function api(url: string, method: string, body?: unknown, cookie = adminCookie) {
   const response = await fetch(url, {
     method,
-    headers: { 'Content-Type': 'application/json', 'X-Session-Request': '1', Cookie: adminCookie },
+    headers: { 'Content-Type': 'application/json', 'X-Session-Request': '1', Cookie: cookie },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (!response.ok) throw new Error(`${method} ${url} answered ${response.status}`)
   return response
 }
 
+async function cookieOf(user: { username: string; password: string }) {
+  const login = await api(`${AUTH_URL}/staff/login`, 'POST', user)
+  return login.headers.getSetCookie()[0].split(';')[0]
+}
+
 test.beforeAll(async () => {
-  const login = await api(`${AUTH_URL}/staff/login`, 'POST', admin())
-  adminCookie = login.headers.getSetCookie()[0].split(';')[0]
+  adminCookie = await cookieOf(admin())
   originalPrice = ((await (await api(`${CATALOG_URL}/catalog/price`, 'GET')).json()) as { price: number }).price
   // The Desktop cannot create consultation reasons, so the test brings its own.
   await api(`${CATALOG_URL}/services`, 'POST', {
@@ -115,4 +121,87 @@ test('an ophthalmologist only gets their own sections, and the bridge refuses ot
     return bridge.request({ service: 'catalog', method: 'DELETE', path: 'services' }).then(() => '', (error: Error) => error.message)
   })
   expect(refused).toContain('Unsupported staff API request')
+})
+
+test('an ophthalmologist keeps their profile, weekly schedule and blocks, and sees changes live', async () => {
+  await signIn(ophthalmologist())
+  await section('Perfil').click()
+
+  // A fresh environment has no profile yet; a repeated local run edits the one it already has.
+  const register = page.getByRole('button', { name: 'Guardar perfil' })
+  const edit = page.getByRole('button', { name: 'Editar perfil' })
+  await expect(register.or(edit)).toBeVisible()
+  if (await edit.isVisible()) {
+    await edit.click()
+    await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  } else {
+    await register.click()
+    await expect(page.getByText('Ingresa tu nombre completo.')).toBeVisible()
+    await page.getByLabel('Nombre completo').fill('E2E Oftalmólogo')
+    await page.getByLabel('Número de licencia profesional').fill(`E2E-${run}`)
+    await page.getByRole('checkbox').first().check()
+    await register.click()
+  }
+  await expect(page.getByText('Perfil guardado correctamente.')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Editar horario' }).click()
+  const start = page.getByLabel('Lunes: hora de inicio 1')
+  if (await start.count() === 0) await page.getByRole('button', { name: 'Agregar tramo a Lunes' }).click()
+  await start.fill('09:00')
+  await page.getByLabel('Lunes: hora de fin 1').fill('12:00')
+  await page.getByRole('button', { name: 'Guardar horario' }).click()
+  await expect(page.getByText('Horario guardado correctamente.')).toBeVisible()
+
+  const blockReason = `E2E bloqueo ${run}`
+  await page.getByRole('button', { name: 'Nuevo bloqueo' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Tipo').selectOption('ABSENCE')
+  await dialog.getByLabel('Desde').fill('2030-01-07T10:00')
+  await dialog.getByLabel('Hasta').fill('2030-01-07T11:00')
+  await dialog.getByLabel('Motivo (opcional)').fill(blockReason)
+  await dialog.getByRole('button', { name: 'Crear bloqueo' }).click()
+  await expect(page.getByText('Bloqueo creado correctamente.')).toBeVisible()
+  const block = page.getByRole('row').filter({ hasText: blockReason })
+  await block.getByRole('button', { name: /Liberar bloqueo/ }).click()
+  await dialog.getByRole('button', { name: 'Liberar', exact: true }).click()
+  await expect(page.getByText('Bloqueo liberado correctamente.')).toBeVisible()
+  await expect(block).toHaveCount(0)
+
+  // Administration deactivates and reactivates the profile elsewhere: the open screen follows without reloading.
+  const own = (await (await api(`${MEDP_URL}/specialists/me`, 'GET', undefined,
+    await cookieOf(ophthalmologist()))).json()) as { id: string }
+  const inactive = page.getByText('Tu perfil está inactivo')
+  await api(`${MEDP_URL}/specialists/${own.id}/status`, 'PATCH', { status: 'INACTIVE' })
+  await expect(inactive).toBeVisible()
+  await api(`${MEDP_URL}/specialists/${own.id}/status`, 'PATCH', { status: 'ACTIVE' })
+  await expect(inactive).toHaveCount(0)
+})
+
+test('the administrator deactivates and activates a specialist', async () => {
+  const own = (await (await api(`${MEDP_URL}/specialists/me`, 'GET', undefined,
+    await cookieOf(ophthalmologist()))).json()) as { fullName: string }
+
+  await signIn(admin())
+  await section('Especialistas').click()
+  await page.getByLabel('Buscar').fill(own.fullName)
+  for (const action of ['Desactivar', 'Activar']) {
+    await page.getByRole('button', { name: `${action} ${own.fullName}` }).click()
+    await page.getByRole('dialog').getByRole('button', { name: action, exact: true }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  await expect(page.getByRole('button', { name: `Desactivar ${own.fullName}` })).toBeVisible()
+})
+
+test('reception reads the catalog and reaches the price, without the other sections', async () => {
+  await signIn(receptionist())
+
+  await expect(section('Especialistas')).toHaveCount(0)
+  await expect(section('Perfil')).toHaveCount(0)
+  await section('Motivos de consulta').click()
+  await page.getByLabel('Buscar').fill(reason.code)
+  await expect(page.getByText(reason.name)).toBeVisible()
+  await expect(page.getByRole('button', { name: `Desactivar ${reason.name}` })).toHaveCount(0)
+
+  await section('Precio de la consulta').click()
+  await expect(page.getByTestId('current-price')).toBeVisible()
 })
