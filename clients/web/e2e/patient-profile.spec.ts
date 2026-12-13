@@ -13,6 +13,12 @@ function cedula() {
   return digits + ((10 - (sum % 10)) % 10)
 }
 
+/** The profile lives in its own section; a reload goes back to the home one. */
+async function openMyData(page: Page) {
+  await page.getByRole('complementary', { name: 'Menú del paciente' })
+    .getByRole('button', { name: 'Mis datos', exact: true }).click()
+}
+
 async function signUpAndSignIn(page: Page) {
   const username = `e2e.p${sequence++}${Date.now()}`
   await page.goto('/registro')
@@ -25,6 +31,7 @@ async function signUpAndSignIn(page: Page) {
   await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Ingresar' }).click()
   await expect(page).toHaveURL(/\/bienvenida$/)
+  await openMyData(page)
 }
 
 async function fillProfile(page: Page, identificationNumber: string) {
@@ -53,6 +60,7 @@ test('completar el perfil, conservarlo y editar los datos de contacto', async ({
   await fillProfile(page, identificationNumber)
   await expect(page.getByText('Perfil completado correctamente.')).toBeVisible()
   await page.reload()
+  await openMyData(page)
   await expect(page.getByText(identificationNumber)).toBeVisible()
   await expect(page.getByText('paciente.prueba@gmail.com')).toBeVisible()
 
@@ -62,6 +70,7 @@ test('completar el perfil, conservarlo y editar los datos de contacto', async ({
   await form.getByRole('button', { name: 'Guardar cambios' }).click()
   await expect(page.getByText('Tus datos se actualizaron correctamente.')).toBeVisible()
   await page.reload()
+  await openMyData(page)
   await expect(page.getByText('Cotacachi, calle Bolívar')).toBeVisible()
 })
 
