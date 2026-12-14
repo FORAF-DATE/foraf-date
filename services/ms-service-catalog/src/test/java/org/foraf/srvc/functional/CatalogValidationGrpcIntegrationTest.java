@@ -14,11 +14,15 @@ import io.grpc.Metadata;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.MetadataUtils;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.CatalogValidationServiceGrpc;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.RejectionReason;
+import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ServiceSummary;
+import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.SpecialtyServicesRequest;
+import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.SpecialtyServicesResponse;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ValidationRequest;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ValidationResponse;
 import org.foraf.srvc.testsupport.MedpStub;
@@ -95,6 +99,47 @@ class CatalogValidationGrpcIntegrationTest extends AbstractApiIntegrationTest {
         assertEquals(Status.Code.INVALID_ARGUMENT, failureOf(adminToken, "not-a-uuid", UUID.randomUUID()));
         assertEquals(Status.Code.INVALID_ARGUMENT, failureOf(adminToken, UUID.randomUUID(), "123"));
         assertEquals(Status.Code.INVALID_ARGUMENT, failureOf(adminToken, "", ""));
+    }
+
+    // --- services by specialty
+
+    private SpecialtyServicesResponse servicesOf(String token, Object... specialtyIds) {
+        Metadata headers = new Metadata();
+        headers.put(Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER), "Bearer " + token);
+        SpecialtyServicesRequest.Builder request = SpecialtyServicesRequest.newBuilder();
+        for (Object specialtyId : specialtyIds) {
+            request.addSpecialtyIds(specialtyId.toString());
+        }
+        return CatalogValidationServiceGrpc.newBlockingStub(channel).withDeadlineAfter(30, TimeUnit.SECONDS)
+                .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers))
+                .listServicesBySpecialties(request.build());
+    }
+
+    @Test
+    void listsTheActiveServicesWhosePrimaryOrCompatibleSpecialtyIsRequested() throws Exception {
+        String primary = createService(RETINA, null).get("id").asText();
+        String compatible = createService(CORNEA, Set.of(RETINA)).get("id").asText();
+        String other = createService(GLAUCOMA, null).get("id").asText();
+        String inactive = createService(RETINA, null).get("id").asText();
+        setServiceActive(inactive, false);
+
+        List<String> ids = servicesOf(ophthalmologistToken, RETINA).getServicesList().stream()
+                .map(ServiceSummary::getId).toList();
+
+        assertTrue(ids.containsAll(List.of(primary, compatible)));
+        assertFalse(ids.contains(other));
+        assertFalse(ids.contains(inactive));
+        assertEquals(0, servicesOf(adminToken).getServicesCount());
+    }
+
+    @Test
+    void onlyAdministratorsAndOphthalmologistsMayListServicesBySpecialty() {
+        for (String token : new String[] {receptionistToken, patientToken, internalToken}) {
+            assertEquals(Status.Code.PERMISSION_DENIED,
+                    assertThrows(StatusRuntimeException.class, () -> servicesOf(token, RETINA)).getStatus().getCode());
+        }
+        assertEquals(Status.Code.INVALID_ARGUMENT,
+                assertThrows(StatusRuntimeException.class, () -> servicesOf(adminToken, "retina")).getStatus().getCode());
     }
 
     // --- validation results

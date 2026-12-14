@@ -84,6 +84,7 @@ resource "aws_launch_template" "this" {
     rabbitmq_host                 = var.rabbitmq_host
     rabbitmq_secret_arn           = var.rabbitmq_secret_arn
     internal_base_url             = var.internal_base_url
+    grpc_address                  = var.grpc_address
   }))
 
   tag_specifications {
@@ -108,7 +109,7 @@ resource "aws_autoscaling_group" "this" {
   health_check_type         = var.health_check_type
   health_check_grace_period = var.health_check_grace_period
 
-  target_group_arns = [var.target_group_arn]
+  target_group_arns = compact([var.target_group_arn, var.grpc_target_group_arn])
 
   launch_template {
     id      = aws_launch_template.this.id

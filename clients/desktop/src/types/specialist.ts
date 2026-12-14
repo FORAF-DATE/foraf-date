@@ -25,3 +25,11 @@ export interface SpecialistInput {
   contactEmail: string | null
   specialtyIds: string[]
 }
+
+/** A catalog service covered by a specialty. */
+export interface OfferedService {
+  id: string
+  code: string
+  name: string
+  durationMinutes: number
+}
