@@ -27,7 +27,7 @@ function on(method: string, suffix: string, respond: Respond | Response) {
 function specialist(id: string, fullName: string, license: string, status: 'ACTIVE' | 'INACTIVE', specialtyId: string, specialtyName: string) {
   return {
     id, authUserId: `auth-${id}`, fullName, professionalLicenseNumber: license, contactEmail: null, status,
-    specialties: [{ id: specialtyId, name: specialtyName }], createdAt: '2026-12-12T10:00:00Z', updatedAt: '2026-12-12T10:00:00Z',
+    specialties: [{ id: specialtyId, name: specialtyName }], services: [] as Array<{ id: string; name: string | null }>, createdAt: '2026-12-12T10:00:00Z', updatedAt: '2026-12-12T10:00:00Z',
   }
 }
 
@@ -91,6 +91,18 @@ describe('Directorio de especialistas en Electron Desktop (MEDP-FE-01)', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('No tienes acceso a esta sección.')
     expect(calls.filter((call) => call.url.includes('/specialists'))).toHaveLength(0)
+  })
+
+  it('muestra en la columna Servicios los elegidos, o Todos cuando no eligió ninguno (MEDP-DEV-09)', async () => {
+    defaultApi()
+    on('GET', '/api/v1/medical-professionals/specialists', apiResponse(200, [
+      { ...SPECIALISTS[0], services: [{ id: 's-1', name: 'Examen de retina' }] },
+      SPECIALISTS[1],
+    ]))
+    await openDirectory()
+
+    expect(await screen.findByRole('cell', { name: 'Examen de retina' })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: 'Todos' })).toBeInTheDocument()
   })
 
   it('filtra por nombre, especialidad y estado y permite limpiar los filtros', async () => {

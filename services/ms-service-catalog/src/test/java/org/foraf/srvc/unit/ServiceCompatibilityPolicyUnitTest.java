@@ -115,6 +115,6 @@ class ServiceCompatibilityPolicyUnitTest {
 
     @Test
     void aSpecialistSummaryCopiesAndToleratesMissingSpecialties() {
-        assertTrue(new SpecialistSummary(java.util.UUID.randomUUID(), "Ana", true, null).specialtyIds().isEmpty());
+        assertTrue(new SpecialistSummary(java.util.UUID.randomUUID(), "Ana", true, null, null).specialtyIds().isEmpty());
     }
 }

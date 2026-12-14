@@ -28,7 +28,8 @@ public final class MedpStub {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     /** A registered specialist; {@code status} is {@code ACTIVE} or {@code INACTIVE}. */
-    public record Specialist(UUID id, String fullName, String status, List<UUID> specialtyIds) {
+    public record Specialist(UUID id, String fullName, String status, List<UUID> specialtyIds,
+                             List<UUID> serviceIds) {
     }
 
     /** A request the catalog made to the stub. */
@@ -65,9 +66,15 @@ public final class MedpStub {
 
     public Specialist register(String fullName, boolean active, UUID... specialtyIds) {
         Specialist specialist = new Specialist(UUID.randomUUID(), fullName, active ? "ACTIVE" : "INACTIVE",
-                List.of(specialtyIds));
+                List.of(specialtyIds), List.of());
         specialists.put(specialist.id(), specialist);
         return specialist;
+    }
+
+    /** The specialist from now on attends only these services. */
+    public void select(Specialist specialist, UUID... serviceIds) {
+        specialists.put(specialist.id(), new Specialist(specialist.id(), specialist.fullName(), specialist.status(),
+                specialist.specialtyIds(), List.of(serviceIds)));
     }
 
     /** Every request fails with this HTTP status until {@link #reset()}. */
@@ -135,6 +142,7 @@ public final class MedpStub {
         body.put("status", specialist.status());
         body.put("specialties", specialist.specialtyIds().stream()
                 .map(id -> Map.of("id", id, "name", "Specialty " + id)).toList());
+        body.put("services", specialist.serviceIds().stream().map(id -> Map.of("id", id)).toList());
         return body;
     }
 

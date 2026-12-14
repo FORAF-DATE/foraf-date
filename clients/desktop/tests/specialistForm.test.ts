@@ -24,6 +24,7 @@ function specialist(overrides: Partial<Specialist> = {}): Specialist {
     contactEmail: 'vmendoza@foraf.org',
     status: 'ACTIVE',
     specialties: [{ id: RETINA, name: 'Retina' }],
+    services: [],
     createdAt: '2026-12-12T10:00:00Z',
     updatedAt: '2026-12-12T10:00:00Z',
     ...overrides,
@@ -31,7 +32,7 @@ function specialist(overrides: Partial<Specialist> = {}): Specialist {
 }
 
 function validValues(overrides: Partial<SpecialistFormValues> = {}): SpecialistFormValues {
-  return { fullName: 'Diego León', professionalLicenseNumber: 'MSP-1', specialtyIds: [RETINA], ...overrides }
+  return { fullName: 'Diego León', professionalLicenseNumber: 'MSP-1', specialtyIds: [RETINA], serviceIds: [], ...overrides }
 }
 
 describe('Formulario del perfil del especialista (MEDP-FE-01)', () => {
@@ -71,7 +72,22 @@ describe('Formulario del perfil del especialista (MEDP-FE-01)', () => {
       fullName: 'Valeria Mendoza',
       professionalLicenseNumber: 'MSP-OFT-0891',
       specialtyIds: [RETINA],
+      serviceIds: [],
     })
+  })
+})
+
+describe('Servicios elegidos por el especialista (MEDP-DEV-09)', () => {
+  const offered = [{ id: 'offered', code: 'RET-EXAM', name: 'Examen de retina', durationMinutes: 30 }]
+
+  it('envía solo los elegidos que ofrecen las especialidades marcadas', () => {
+    const values = validValues({ serviceIds: ['offered', 'removed'] })
+
+    expect(toSpecialistInput(values, null, offered).serviceIds).toEqual(['offered'])
+  })
+
+  it('no envía la selección mientras no conoce los servicios, para que se conserve', () => {
+    expect(toSpecialistInput(validValues({ serviceIds: ['offered'] }))).not.toHaveProperty('serviceIds')
   })
 })
 

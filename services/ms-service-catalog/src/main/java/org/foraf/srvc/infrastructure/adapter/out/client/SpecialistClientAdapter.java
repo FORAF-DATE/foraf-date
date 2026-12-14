@@ -131,15 +131,21 @@ public class SpecialistClientAdapter implements SpecialistDirectory {
         return new SpecialistDirectoryUnavailableException("MS-Medical-Professionals is unavailable", cause);
     }
 
-    private record MedpSpecialist(UUID id, String fullName, String status, List<MedpSpecialty> specialties) {
+    private record MedpSpecialist(UUID id, String fullName, String status, List<MedpSpecialty> specialties,
+                                  List<MedpService> services) {
 
         SpecialistSummary toSummary() {
             Set<UUID> specialtyIds = specialties == null ? Set.of()
                     : specialties.stream().map(MedpSpecialty::id).collect(Collectors.toSet());
-            return new SpecialistSummary(id, fullName, "ACTIVE".equals(status), specialtyIds);
+            Set<UUID> serviceIds = services == null ? Set.of()
+                    : services.stream().map(MedpService::id).collect(Collectors.toSet());
+            return new SpecialistSummary(id, fullName, "ACTIVE".equals(status), specialtyIds, serviceIds);
         }
     }
 
     private record MedpSpecialty(UUID id) {
+    }
+
+    private record MedpService(UUID id) {
     }
 }

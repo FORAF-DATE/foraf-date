@@ -33,7 +33,7 @@ public class SlotCalculatorDomainService {
         Objects.requireNonNull(zone, "zone");
         Objects.requireNonNull(now, "now");
         if (!specialist.isActive() || service == null || !service.active()
-                || !service.isPerformedBy(specialist.specialties())) {
+                || !service.isPerformedBy(specialist.specialties()) || !specialist.attends(service.id())) {
             return List.of();
         }
         List<ScheduleBlock> activeBlocks = blocks.stream()

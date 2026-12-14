@@ -4,8 +4,8 @@ export type AgendaStreamMessage = { type: 'open' } | { type: 'update' } | { type
 /** The server sends a heartbeat every 25 s, so a longer silence means the connection is dead. */
 export const IDLE_TIMEOUT_MS = 60000
 
-const EVENT_LINE = /^event: ?(agenda|price)-update$/m
-/** The stream of the standard price (MS-Service-Catalog); any other target is an agenda of MS-MedicalProfessionals. */
+const EVENT_LINE = /^event: ?(agenda|price|service)-update$/m
+/** The stream of the catalog: standard price and services (MS-Service-Catalog); any other target is an agenda of MS-MedicalProfessionals. */
 export const PRICE_STREAM = 'price'
 const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
 

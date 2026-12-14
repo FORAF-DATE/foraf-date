@@ -38,7 +38,7 @@ class SlotCalculatorDomainServiceUnitTest {
 
     private Specialist specialist(SpecialistStatus status, Specialty... specialties) {
         return new Specialist(UUID.randomUUID(), UUID.randomUUID(), "Valeria Mendoza", "MSP-OFT-0891", null, status,
-                List.of(specialties), NOW, NOW);
+                List.of(specialties), Set.of(), NOW, NOW);
     }
 
     private CatalogService service(int minutes, boolean active) {
@@ -62,6 +62,19 @@ class SlotCalculatorDomainServiceUnitTest {
                                           List<ScheduleBlock> blocks, LocalDate from, LocalDate to, ZoneId zone,
                                           Instant now) {
         return calculator.calculate(who, service, schedule, blocks, from, to, zone, now);
+    }
+
+    // --- selected services
+
+    @Test
+    void onlyTheSelectedServicesHaveSlotsOnceTheSpecialistSelectsAny() {
+        CatalogService selected = service(30, true);
+        Specialist selective = specialist.withServices(Set.of(selected.id()));
+        WeeklySchedule monday = schedule(selective, window(1, "08:00", "09:00"));
+
+        assertEquals(2, calculate(selective, selected, monday, List.of(), MONDAY, MONDAY, GUAYAQUIL, NOW).size());
+        assertTrue(calculate(selective, service(30, true), monday, List.of(), MONDAY, MONDAY, GUAYAQUIL, NOW)
+                .isEmpty());
     }
 
     // --- segmentation

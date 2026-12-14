@@ -72,7 +72,7 @@ class AvailableSlotsQueryHandlerUnitTest {
         handler = new AvailableSlotsQueryHandler(specialists, schedules, blocks, catalog, cache,
                 new SlotCalculatorDomainService(), Clock.fixed(NOW, ZoneOffset.UTC), CLINIC_ZONE);
         specialist = new Specialist(UUID.randomUUID(), UUID.randomUUID(), "Valeria Mendoza", "MSP-OFT-0891", null,
-                SpecialistStatus.ACTIVE, List.of(retina), NOW, NOW);
+                SpecialistStatus.ACTIVE, List.of(retina), Set.of(), NOW, NOW);
         query = new AvailableSlotsQuery(specialist.id(), serviceId, MONDAY, MONDAY);
         when(cache.findSlots(any(), any(), any(), any())).thenReturn(Optional.empty());
         when(specialists.findById(specialist.id())).thenReturn(Optional.of(specialist));

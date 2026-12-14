@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import { useApiError } from '../../hooks/useApiError'
 import { useStaffSession } from '../../hooks/useStaffSession'
+import { useCatalogVersion } from '../../hooks/useAgendaVersion'
 import { changeServiceStatus, listServices, listSpecialties } from '../../services/catalogApi'
 import type { CatalogService, Specialty } from '../../types/catalog'
 import { ADMINISTRATOR_ROLE, canReadCatalog } from '../../utils/navigation'
@@ -49,6 +50,7 @@ function CatalogManager({ canManage }: { canManage: boolean }) {
   const [notice, setNotice] = useState<string | null>(null)
   const [statusBusy, setStatusBusy] = useState(false)
   const [statusError, setStatusError] = useState<string | null>(null)
+  const catalogVersion = useCatalogVersion()
 
   useEffect(() => {
     let active = true
@@ -58,6 +60,16 @@ function CatalogManager({ canManage }: { canManage: boolean }) {
       .catch((error: unknown) => { if (active) setLoad({ status: 'error', message: describeError(error).message }) })
     return () => { active = false }
   }, [attempt, describeError])
+
+  // A service changed on another screen: read again without hiding the list or touching the filters.
+  useEffect(() => {
+    if (catalogVersion === 0) return
+    let active = true
+    Promise.all([listServices(), listSpecialties()])
+      .then(([services, specialties]) => { if (active) setLoad({ status: 'ready', services, specialties }) })
+      .catch((error: unknown) => { if (active) describeError(error) })
+    return () => { active = false }
+  }, [catalogVersion, describeError])
 
   const services = load.status === 'ready' ? load.services : []
   const specialties = load.status === 'ready' ? load.specialties : []
@@ -203,10 +215,10 @@ function CatalogManager({ canManage }: { canManage: boolean }) {
                   <caption className="visually-hidden">Servicios</caption>
                   <thead>
                     <tr>
-                      {!compact && <th scope="col">Código</th>}
+                      {!compact && <th scope="col" className="col-wide">Código</th>}
                       <th scope="col">Servicio</th>
-                      {!compact && <th scope="col">Especialidad</th>}
-                      {!compact && <th scope="col" className="num">Duración</th>}
+                      {!compact && <th scope="col" className="col-narrowest">Especialidad</th>}
+                      {!compact && <th scope="col" className="num col-wide">Duración</th>}
                       <th scope="col" className="num">Precio</th>
                       {canManage && <th scope="col">Estado</th>}
                       {canManage && <th scope="col"><span className="visually-hidden">Acciones</span></th>}
@@ -219,15 +231,17 @@ function CatalogManager({ canManage }: { canManage: boolean }) {
                         ref={service.id === selectedId ? selectedRow : undefined}
                         className={service.id === selectedId ? 'row-selected' : undefined}
                       >
-                        {!compact && <td className="mono">{service.code}</td>}
+                        {!compact && <td className="mono col-wide">{service.code}</td>}
                         <td>
                           <button type="button" className="link-button" onClick={() => selectService(service.id)}>
                             {service.name}
                           </button>
                           {compact && <span className="cell-sub">{service.code} · {specialtyName(service.specialtyId)}</span>}
+                          {!compact && <span className="cell-sub cell-narrow" data-text={`${service.code} · ${service.durationMinutes} min`} />}
+                          {!compact && <span className="cell-sub cell-narrowest" data-text={specialtyName(service.specialtyId)} />}
                         </td>
-                        {!compact && <td>{specialtyName(service.specialtyId)}</td>}
-                        {!compact && <td className="num">{service.durationMinutes} min</td>}
+                        {!compact && <td className="col-narrowest">{specialtyName(service.specialtyId)}</td>}
+                        {!compact && <td className="num col-wide">{service.durationMinutes} min</td>}
                         <td className="num">{formatPrice(service.price)}</td>
                         {canManage && (
                           <td>

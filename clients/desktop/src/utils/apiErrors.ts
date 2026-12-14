@@ -9,6 +9,8 @@ export interface DescribedError {
   message: string
   /** Set when the problem belongs to one form field, so it can be shown next to it. */
   field?: ErrorField
+  /** True when a selected service stopped being offered, so the list on screen is outdated. */
+  servicesOutdated?: boolean
   /** True when the session ended and the user must sign in again. */
   sessionExpired?: boolean
 }
@@ -22,6 +24,12 @@ export function describeApiError(error: unknown): DescribedError {
 
   switch (error.status) {
     case 400: {
+      if (/selected service/i.test(error.detail ?? '')) {
+        return {
+          message: 'Un servicio que marcaste no está disponible temporalmente. Revisa la lista y guarda de nuevo.',
+          servicesOutdated: true,
+        }
+      }
       const rejected = /^(\w+) /.exec(error.detail ?? '')?.[1]
       const field = rejected && ERROR_FIELDS.includes(rejected) ? (rejected as ErrorField) : undefined
       return { message: 'Revisa los datos e inténtalo de nuevo.', field }
