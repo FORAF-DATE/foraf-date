@@ -24,13 +24,13 @@ type DialogState =
   | { kind: 'none' }
   | { kind: 'status'; service: CatalogService }
 
-/** Administration manages the catalog; reception reads and prints it; any other role has no access. */
+/** Administration manages the catalog; reception only reads it; any other role has no access. */
 export default function CatalogPage() {
   const session = useStaffSession()
   if (!canReadCatalog(session.role)) {
     return (
       <section className="content-card content-card-narrow">
-        <h1>Motivos de consulta</h1>
+        <h1>Servicios</h1>
         <p className="form-error" role="alert">No tienes acceso a esta sección. Solo está disponible para administración y recepción.</p>
         <Link className="btn btn-secondary" to="/panel">Volver al inicio</Link>
       </section>
@@ -49,7 +49,6 @@ function CatalogManager({ canManage }: { canManage: boolean }) {
   const [notice, setNotice] = useState<string | null>(null)
   const [statusBusy, setStatusBusy] = useState(false)
   const [statusError, setStatusError] = useState<string | null>(null)
-  const [printId, setPrintId] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
@@ -104,18 +103,6 @@ function CatalogManager({ canManage }: { canManage: boolean }) {
     setDialog({ kind: 'status', service })
   }
 
-  // The print layout shows only the detail panel, so the service is selected first and printed once it is on screen.
-  function requestPrint(id: string) {
-    selectService(id)
-    setPrintId(id)
-  }
-
-  useEffect(() => {
-    if (printId === null || selectedId !== printId) return
-    setPrintId(null)
-    window.print()
-  }, [printId, selectedId])
-
   function selectService(id: string) {
     setSelectedId(id)
   }
@@ -135,11 +122,11 @@ function CatalogManager({ canManage }: { canManage: boolean }) {
       <section className="content-card catalog-main">
         <div className="page-header">
           <div>
-            <h1>Motivos de consulta</h1>
+            <h1>Servicios</h1>
             <p className="subtitle">
               {canManage
-                ? 'Revisa los motivos de consulta, actívalos o desactívalos y consulta los especialistas que pueden atenderlos. El precio es el mismo para todos.'
-                : 'Revisa los motivos de consulta que atiende la fundación.'}
+                ? 'Revisa los servicios, actívalos o desactívalos y mira qué especialistas pueden atenderlos. El precio es el mismo para todos.'
+                : 'Revisa los servicios que atiende la fundación.'}
             </p>
           </div>
         </div>
@@ -165,7 +152,7 @@ function CatalogManager({ canManage }: { canManage: boolean }) {
                 <input
                   id="filter-query"
                   type="search"
-                  placeholder="Código o nombre del motivo"
+                  placeholder="Código o nombre del servicio"
                   value={filters.query}
                   onChange={(event) => setFilters({ ...filters, query: event.target.value })}
                 />
@@ -213,16 +200,16 @@ function CatalogManager({ canManage }: { canManage: boolean }) {
             ) : (
               <div className="table-wrap">
                 <table className="data-table">
-                  <caption className="visually-hidden">Motivos de consulta</caption>
+                  <caption className="visually-hidden">Servicios</caption>
                   <thead>
                     <tr>
                       {!compact && <th scope="col">Código</th>}
-                      <th scope="col">Motivo de consulta</th>
+                      <th scope="col">Servicio</th>
                       {!compact && <th scope="col">Especialidad</th>}
                       {!compact && <th scope="col" className="num">Duración</th>}
                       <th scope="col" className="num">Precio</th>
                       {canManage && <th scope="col">Estado</th>}
-                      <th scope="col"><span className="visually-hidden">Acciones</span></th>
+                      {canManage && <th scope="col"><span className="visually-hidden">Acciones</span></th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -249,16 +236,14 @@ function CatalogManager({ canManage }: { canManage: boolean }) {
                             </span>
                           </td>
                         )}
-                        <td className="row-actions">
-                          <button type="button" className="btn btn-small" onClick={() => requestPrint(service.id)}
-                            aria-label={`Imprimir ${service.name}`}>Imprimir</button>
-                          {canManage && (
+                        {canManage && (
+                          <td className="row-actions">
                             <button type="button" className="btn btn-small" onClick={() => openStatusDialog(service)}
                               aria-label={`${service.active ? 'Desactivar' : 'Activar'} ${service.name}`}>
                               {service.active ? 'Desactivar' : 'Activar'}
                             </button>
-                          )}
-                        </td>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -274,7 +259,6 @@ function CatalogManager({ canManage }: { canManage: boolean }) {
           service={selected}
           specialties={specialties}
           canManage={canManage}
-          onPrint={() => window.print()}
           onToggleStatus={() => openStatusDialog(selected)}
           onClose={() => setSelectedId(null)}
         />

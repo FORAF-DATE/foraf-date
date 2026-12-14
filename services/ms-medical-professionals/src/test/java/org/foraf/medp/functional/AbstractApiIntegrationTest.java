@@ -161,11 +161,23 @@ abstract class AbstractApiIntegrationTest {
 
     /** Declares a throwaway queue bound to every {@code medp.*} event and returns its name. */
     protected String listenToEvents() {
+        awaitEmptyOutbox();
         // Exclusive queues disappear with the connection; autoDelete would drop the queue after the first receive.
         Queue queue = new Queue("test-" + UUID.randomUUID(), false, true, false);
         amqpAdmin.declareQueue(queue);
         amqpAdmin.declareBinding(BindingBuilder.bind(queue).to(medpEventsExchange).with("medp.#"));
         return queue.getName();
+    }
+
+    /** Events are published in the background; this keeps those of the test setup out of a new queue. */
+    private void awaitEmptyOutbox() {
+        long deadline = System.currentTimeMillis() + 10_000;
+        while (jdbc.queryForObject("SELECT count(*) FROM event_outbox WHERE published_at IS NULL", Long.class) > 0) {
+            if (System.currentTimeMillis() > deadline) {
+                throw new IllegalStateException("The outbox did not drain");
+            }
+            java.util.concurrent.locks.LockSupport.parkNanos(50_000_000);
+        }
     }
 
     protected Event nextEvent(String queue) throws Exception {

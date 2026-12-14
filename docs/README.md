@@ -109,7 +109,7 @@ By default the run ramps to 5 virtual users for 5 seconds and holds for 10 secon
 
 `clients/desktop/e2e` drives the built Electron app with Playwright against MS-Auth, MS-MedicalProfessionals and MS-ServiceCatalog: catalog activation, standard price and specialist activation as administrator; profile, weekly schedule, blocks and live updates as ophthalmologist; the reception views; a price changed elsewhere appearing on the open screen; and what each role cannot reach. `Desktop E2E` (`desktop-e2e.yml`) runs it in the promotion workflow when the Desktop or one of those services changes.
 
-The tests create a consultation reason, change the price (restored at the end) and write the ophthalmologist's profile, schedule and blocks, so run them against disposable data. With the three services running and their seed passwords in the environment:
+The tests create a service, change the price (restored at the end) and write the ophthalmologist's profile, schedule and blocks, so run them against disposable data. With the three services running and their seed passwords in the environment:
 
 ```bash
 npm run build --workspace foraf-date-desktop

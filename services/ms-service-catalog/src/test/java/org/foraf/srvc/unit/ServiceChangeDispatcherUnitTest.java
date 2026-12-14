@@ -19,17 +19,21 @@ import org.junit.jupiter.api.Test;
 class ServiceChangeDispatcherUnitTest {
 
     @Test
-    void evictsTheCacheAndThenPublishesTheEvent() {
+    void recordsTheEventWithTheChangeAndEvictsTheCacheAfterwards() {
         CatalogCache cache = mock(CatalogCache.class);
         CatalogEventPublisher publisher = mock(CatalogEventPublisher.class);
         OphthalmicService service = TestData.service();
         ServiceChangeEvent event = ServiceChangeEvent.of(ServiceChangeType.UPDATED, service, TestData.NOW);
 
-        new ServiceChangeDispatcher(cache, publisher, mock(PriceUpdateNotifier.class)).onServiceChanged(event);
+        ServiceChangeDispatcher dispatcher =
+                new ServiceChangeDispatcher(cache, publisher, mock(PriceUpdateNotifier.class));
 
-        var order = inOrder(cache, publisher);
-        order.verify(cache).evictService(service.id());
+        dispatcher.recordServiceChange(event);
+        dispatcher.onServiceChanged(event);
+
+        var order = inOrder(publisher, cache);
         order.verify(publisher).publish(event);
+        order.verify(cache).evictService(service.id());
     }
 
     @Test

@@ -41,6 +41,7 @@ import org.foraf.medp.domain.SpecialtyNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.support.TransactionOperations;
 
 class SpecialistCommandHandlerUnitTest {
 
@@ -60,7 +61,8 @@ class SpecialistCommandHandlerUnitTest {
         cache = mock(AvailabilityCache.class);
         events = mock(SpecialistEventPublisher.class);
         notifier = mock(AgendaUpdateNotifier.class);
-        handler = new SpecialistCommandHandler(specialists, specialties, cache, events, notifier);
+        handler = new SpecialistCommandHandler(specialists, specialties, cache, events, notifier,
+                TransactionOperations.withoutTransaction());
         retina = TestData.specialty();
     }
 

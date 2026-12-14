@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useAgendaVersion } from '../../hooks/useAgendaVersion'
 import { useApiError } from '../../hooks/useApiError'
 import { listCompatibleSpecialists } from '../../services/catalogApi'
 import type { CatalogService, CompatibleSpecialist, Specialty } from '../../types/catalog'
-import { formatPrice } from './catalogForm'
+
+// The catalog drops its cached list when it receives its own event, which can arrive after the live announcement.
+const CACHE_SETTLE_MS = 2000
 
 interface ServiceDetailPanelProps {
   service: CatalogService
   specialties: Specialty[]
-  /** Administration changes the status and sees the compatible specialists; reception only reads and prints. */
+  /** Administration changes the status and sees the available ophthalmologists; reception only reads. */
   canManage: boolean
-  onPrint: () => void
   onToggleStatus: () => void
   onClose: () => void
 }
@@ -19,7 +21,7 @@ type SpecialistsState =
   | { status: 'ready'; specialists: CompatibleSpecialist[] }
   | { status: 'error'; message: string }
 
-export default function ServiceDetailPanel({ service, specialties, canManage, onPrint, onToggleStatus, onClose }: ServiceDetailPanelProps) {
+export default function ServiceDetailPanel({ service, specialties, canManage, onToggleStatus, onClose }: ServiceDetailPanelProps) {
   const describeError = useApiError()
   const [state, setState] = useState<SpecialistsState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -29,23 +31,33 @@ export default function ServiceDetailPanel({ service, specialties, canManage, on
     [specialties],
   )
 
-  // The list depends on the specialties of the service, so it is read again whenever the service changes.
+  const agendaVersion = useAgendaVersion(canManage ? null : undefined, true)
+
+  // Only another service starts from the loading message: a refresh keeps the current list on screen.
+  useEffect(() => { setState({ status: 'loading' }) }, [service.id])
+
+  // The list is read again when the service changes and when any specialist does.
   useEffect(() => {
     if (!canManage) return undefined
     let active = true
-    setState({ status: 'loading' })
-    listCompatibleSpecialists(service.id)
-      .then((specialists) => { if (active) setState({ status: 'ready', specialists }) })
-      .catch((error: unknown) => { if (active) setState({ status: 'error', message: describeError(error).message }) })
-    return () => { active = false }
-  }, [canManage, service.id, service.updatedAt, attempt, describeError])
+    const read = () => {
+      listCompatibleSpecialists(service.id)
+        .then((specialists) => { if (active) setState({ status: 'ready', specialists }) })
+        .catch((error: unknown) => { if (active) setState({ status: 'error', message: describeError(error).message }) })
+    }
+    read()
+    const again = agendaVersion > 0 ? setTimeout(read, CACHE_SETTLE_MS) : undefined
+    return () => {
+      active = false
+      clearTimeout(again)
+    }
+  }, [canManage, service.id, service.updatedAt, attempt, agendaVersion, describeError])
 
   return (
     <aside className="detail-panel" aria-label={`Detalle de ${service.name}`}>
-      <p className="print-only print-brand">FORAF-DATE · Motivos de consulta · {new Date().toLocaleDateString('es-EC')}</p>
       <div className="detail-header">
         <div>
-          <p className="detail-eyebrow">Motivo seleccionado</p>
+          <p className="detail-eyebrow">Servicio seleccionado</p>
           <h2 className="detail-title">{service.name}</h2>
           <p className="detail-code">{service.code}</p>
         </div>
@@ -61,10 +73,6 @@ export default function ServiceDetailPanel({ service, specialties, canManage, on
           <span className="detail-stat-label">Duración</span>
           <span className="detail-stat-value">{service.durationMinutes} min</span>
         </div>
-        <div className="detail-stat">
-          <span className="detail-stat-label">Precio</span>
-          <span className="detail-stat-value">{formatPrice(service.price)}</span>
-        </div>
       </div>
 
       <dl className="detail-list">
@@ -73,21 +81,12 @@ export default function ServiceDetailPanel({ service, specialties, canManage, on
           <dt>Especialidad principal</dt>
           <dd><span className="chip chip-primary">{nameOf(service.specialtyId)}</span></dd>
         </div>
-        <div>
-          <dt>Especialidades compatibles</dt>
-          <dd>
-            {service.compatibleSpecialtyIds.length > 0
-              ? <span className="chip-list">{service.compatibleSpecialtyIds.map((id) => <span key={id} className="chip">{nameOf(id)}</span>)}</span>
-              : 'Ninguna.'}
-          </dd>
-        </div>
-        <div><dt>Preparación previa</dt><dd>{service.requiresPreparation ? 'Sí' : 'No'}</dd></div>
       </dl>
 
       {canManage && (
       <section aria-labelledby="compatible-specialists-title">
-        <h3 id="compatible-specialists-title" className="detail-subtitle">Especialistas compatibles</h3>
-        {state.status === 'loading' && <p role="status" className="field-hint">Cargando especialistas…</p>}
+        <h3 id="compatible-specialists-title" className="detail-subtitle">Oftalmólogos disponibles</h3>
+        {state.status === 'loading' && <p role="status" className="field-hint">Cargando oftalmólogos…</p>}
         {state.status === 'error' && (
           <div className="form-error" role="alert">
             <div>{state.message}</div>
@@ -97,7 +96,7 @@ export default function ServiceDetailPanel({ service, specialties, canManage, on
           </div>
         )}
         {state.status === 'ready' && (state.specialists.length === 0 ? (
-          <p className="field-hint">No hay especialistas activos disponibles.</p>
+          <p className="field-hint">No hay oftalmólogos disponibles.</p>
         ) : (
           <ul className="specialist-list">
             {state.specialists.map((specialist) => (
@@ -111,14 +110,13 @@ export default function ServiceDetailPanel({ service, specialties, canManage, on
       </section>
       )}
 
-      <div className="detail-actions">
-        <button type="button" className="btn btn-secondary" onClick={onPrint}>Imprimir</button>
-        {canManage && (
+      {canManage && (
+        <div className="detail-actions">
           <button type="button" className="btn btn-secondary" onClick={onToggleStatus}>
             {service.active ? 'Desactivar' : 'Activar'}
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </aside>
   )
 }

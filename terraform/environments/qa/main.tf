@@ -159,18 +159,18 @@ module "autoscaling" {
   internal_base_url = contains(local.messaging_services, each.key) ? module.ingress[0].internal_auth_base_url : ""
 
   target_group_arn = module.ingress[0].target_group_arns[each.key]
+  alarm_topic_arn  = aws_sns_topic.alerts.arn
 
-  jwt_private_key_secret_arn  = var.jwt != null ? var.jwt.private_key_secret_arn : ""
-  jwt_access_probe_secret_arn = var.jwt != null ? var.jwt.private_key_secret_arn : ""
-  jwt_public_key_b64          = var.jwt != null ? var.jwt.public_key_b64 : ""
-  jwt_issuer                  = var.jwt != null ? var.jwt.issuer : ""
-  jwt_audience                = var.jwt != null ? var.jwt.audience : ""
-  jwt_key_id                  = var.jwt != null ? var.jwt.key_id : ""
+  jwt_private_key_secret_arn = var.jwt != null ? var.jwt.private_key_secret_arn : ""
+  jwt_public_key_b64         = var.jwt != null ? var.jwt.public_key_b64 : ""
+  jwt_issuer                 = var.jwt != null ? var.jwt.issuer : ""
+  jwt_audience               = var.jwt != null ? var.jwt.audience : ""
+  jwt_key_id                 = var.jwt != null ? var.jwt.key_id : ""
 
   auth_staff_seed_secret_arn = var.auth_staff_seed_secret_arn
 
-  auth_cors_allowed_origins     = var.auth_cors_allowed_origins
-  patients_cors_allowed_origins = var.patients_cors_allowed_origins
+  auth_cors_allowed_origins     = distinct(concat(var.auth_cors_allowed_origins, [regex("^https://[^/]+", module.ingress[0].api_base_url)]))
+  patients_cors_allowed_origins = distinct(concat(var.patients_cors_allowed_origins, [regex("^https://[^/]+", module.ingress[0].api_base_url)]))
 
   webhook_enabled            = var.n8n_enabled && each.key == "ms-patients"
   webhook_url                = var.n8n_enabled ? module.n8n[0].webhook_url : ""
@@ -192,7 +192,8 @@ module "autoscaling" {
   health_check_grace_period = 300
   health_check_type         = "ELB"
 
-  depends_on = [module.database, module.network, module.shared]
+  # ms-auth must not boot before the key policy replaces the initial one, which denies every instance.
+  depends_on = [module.database, module.network, module.shared, aws_secretsmanager_secret_policy.jwt_signing_key]
 }
 
 # Runs only when a launch template version changes, and replaces only the instances left on an older one.
@@ -211,13 +212,15 @@ resource "terraform_data" "replace_outdated_instances" {
 }
 
 data "aws_ecr_image" "backend" {
-  for_each = local.backend_ports
+  for_each = local.backend_image_tags == null ? {} : local.backend_ports
 
   repository_name = aws_ecr_repository.backend[each.key].name
   image_tag       = local.backend_image_tags[each.key]
 }
 
 resource "aws_vpc_security_group_egress_rule" "patients_to_internal_alb" {
+  count = local.backend_image_tags == null ? 0 : 1
+
   security_group_id            = module.network.application_security_group_ids["ms-patients"]
   referenced_security_group_id = module.ingress[0].alb_security_group_id
   ip_protocol                  = "tcp"
@@ -230,6 +233,8 @@ resource "aws_vpc_security_group_egress_rule" "patients_to_internal_alb" {
 }
 
 resource "aws_vpc_security_group_egress_rule" "medical_professionals_to_internal_alb" {
+  count = local.backend_image_tags == null ? 0 : 1
+
   security_group_id            = module.network.application_security_group_ids["ms-medical-professionals"]
   referenced_security_group_id = module.ingress[0].alb_security_group_id
   ip_protocol                  = "tcp"
@@ -242,6 +247,8 @@ resource "aws_vpc_security_group_egress_rule" "medical_professionals_to_internal
 }
 
 resource "aws_vpc_security_group_egress_rule" "service_catalog_to_internal_alb" {
+  count = local.backend_image_tags == null ? 0 : 1
+
   security_group_id            = module.network.application_security_group_ids["ms-service-catalog"]
   referenced_security_group_id = module.ingress[0].alb_security_group_id
   ip_protocol                  = "tcp"
@@ -284,5 +291,5 @@ module "frontend" {
   upload_android_apk       = var.frontend_native_downloads_enabled
   upload_desktop_installer = var.frontend_native_downloads_enabled
   android_apk_path         = "${local.repo_root}/clients/android/app/build/outputs/apk/debug/app-debug.apk"
-  desktop_installer_path   = "${local.repo_root}/clients/desktop/release/FORAF-DATE-Desktop-Setup-0.1.0-x64.exe"
+  desktop_installer_path   = "${local.repo_root}/clients/desktop/release/FORAF-DATE-Desktop-Setup-1.0.0-x64.exe"
 }

@@ -85,7 +85,7 @@ variable "upload_desktop_installer" {
 }
 
 variable "desktop_installer_path" {
-  description = "Local path to the desktop installer. Defaults to clients/desktop/release/FORAF-DATE-Desktop-Setup-0.1.0-x64.exe."
+  description = "Local path to the desktop installer. Defaults to clients/desktop/release/FORAF-DATE-Desktop-Setup-1.0.0-x64.exe."
   type        = string
   default     = ""
 }

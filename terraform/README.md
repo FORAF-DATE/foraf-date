@@ -28,11 +28,7 @@ AWS assigns the API Gateway `execute-api` ID when the REST API is created; Terra
 
 `ms-medical-professionals` has its own ECR repository, RDS instance, target group (`foraf-date-qa-ms-medp-tg`, shortened because of the 32-character limit) and listener rule, like the other services. Every backend Auto Scaling group, including `ms-auth` and `ms-patients`, keeps exactly one `t3.micro`: a failed instance is replaced, but the service is down until the new one is healthy, and so it is during a deployment that replaces the instance.
 
-`ms-service-catalog` is set up the same way (`foraf-date-qa-ms-srvc-tg`, one instance, its own RDS). The two services call each other through the internal ALB; the catalog gRPC port and `/actuator/prometheus` are not routed. QA starts without consultation reasons and with the standard price at 0.00. After the first deployment, load the eleven initial reasons once (it asks for the QA administrator password, and skips the ones that already exist):
-
-```bash
-python terraform/environments/qa/scripts/load_consultation_reasons.py "$(terraform -chdir=terraform/environments/qa output -raw api_base_url)"
-```
+`ms-service-catalog` is set up the same way (`foraf-date-qa-ms-srvc-tg`, one instance, its own RDS). The two services call each other through the internal ALB; the catalog gRPC port and `/actuator/prometheus` are not routed. The catalog migrations load the eleven initial services, and the standard price starts at 0.00.
 
 Their target groups check `/actuator/health/liveness`, so a Redis or RabbitMQ outage does not make the Auto Scaling group replace them. A healthy target therefore does not prove those connections; `/actuator/health` on the instance does.
 
@@ -134,6 +130,12 @@ Each Terraform-managed resource that supports tags has a descriptive `Name` star
 An apply replaces a backend instance only when its launch template version changes: a new image, different configuration, or a new version of a secret the service reads at startup (database, RabbitMQ, JWT key, staff seed or webhook). Terraform compares secret version identifiers only and never reads the values. A secret rotated outside Terraform, such as the RDS password, is picked up by the next apply.
 
 The lab role may not call `autoscaling:StartInstanceRefresh`, so the Auto Scaling groups have no `instance_refresh` block. Instead, `terraform_data.replace_outdated_instances` runs `scripts/replace-outdated-instances.sh` when a launch template version changes. It terminates only the instances left on an older version and waits until their replacements are healthy; each replaced service is unavailable meanwhile. The apply needs `bash` and the AWS CLI. If the script fails, the next apply runs it again.
+
+## Alarms
+
+`alarms.tf` creates the `foraf-date-qa-alerts` SNS topic and a low storage alarm for each database (below 2 GiB). Each Auto Scaling group has a maximum of one instance, so there are no scaling policies: a high CPU alarm (80 % for 5 minutes) and an instance-down alarm notify the topic instead.
+
+Set the `ALARM_EMAIL` variable in the GitHub `QA` environment (`alarm_email` for a manual apply) to subscribe an address, then accept the confirmation message that AWS sends. Without it the topic has no subscribers.
 
 ## Run the scripts
 
@@ -335,7 +337,7 @@ Each instance pulls its image by digest and reads its RDS master's credentials a
 
 The first approved **Deploy QA** run creates the signing key pair, and later runs reuse it.
 
-The runner generates a 2048-bit RSA pair and stores the Base64 PKCS#8 private PEM in Secrets Manager as `foraf-date-qa/auth-jwt-signing-key`. It stores the Base64 X.509 public PEM in Parameter Store as `/foraf-date/qa/jwt/public-key-b64`. The signing key value stays out of GitHub settings, Terraform inputs, user data, and logs. GitHub needs the existing `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` environment secrets plus the `QA_AWS_ACCOUNT_ID` environment variable. Optional `QA_JWT_KEY_ID`, `QA_JWT_ISSUER`, and `QA_JWT_AUDIENCE` variables default to `qa-rs256-v1`, `ms-auth`, and `foraf-date`.
+The runner generates a 2048-bit RSA pair and stores the Base64 PKCS#8 private PEM in Secrets Manager as `foraf-date-qa/auth-jwt-signing-key`. It stores the Base64 X.509 public PEM in Parameter Store as `/foraf-date/qa/jwt/public-key-b64`. The signing key value stays out of GitHub settings, Terraform inputs, user data, and logs. GitHub needs the existing `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` environment secrets plus the `QA_AWS_ACCOUNT_ID` environment variable. Optional `QA_JWT_KEY_ID`, `QA_JWT_ISSUER`, and `QA_JWT_AUDIENCE` environment secrets default to `qa-rs256-v1`, `ms-auth`, and `foraf-date`. The runner creates the secret with a policy that denies every EC2 instance; `jwt.tf` replaces it before the instances are created with one that allows reading the key only from inside the QA VPC and denies changes from any instance. Terraform also adds the API Gateway origin to the CORS origins of `ms-auth` and `ms-patients`, so sign-in works from the first deployment.
 
 For Terraform runs outside GitHub Actions, supply the same values to the `jwt` input object as `private_key_secret_arn`, `public_key_b64`, `key_id`, `issuer`, and `audience`. This object is required once backend image tags are enabled.
 
