@@ -310,16 +310,6 @@ jobs:
           source scripts/trim-env.sh
           trim_env TF_VAR_alarm_email TF_VAR_n8n_enabled TF_VAR_n8n_welcome_email_provider \
             TF_VAR_n8n_outlook_credential_id TF_VAR_n8n_credentials_version
-          # The output does not exist on the first deployment into an empty state.
-          api_base_url=$(terraform output -raw api_base_url 2>/dev/null) || api_base_url=''
-          [[ "$api_base_url" == https://* ]] || api_base_url=''
-          cors_origins=$(jq -ce --arg origin "$(sed -E 's#(/qa)?/?$##' <<< "$api_base_url")" \
-            'if type == "array" then . else error("CORS_ALLOWED_ORIGINS must be a JSON array") end
-             | if all(.[]; type == "string") then . else error("CORS_ALLOWED_ORIGINS entries must be strings") end
-             | if $origin == "" or index($origin) then . else . + [$origin] end' \
-            <<< "${TF_VAR_auth_cors_allowed_origins:-[]}")
-          export TF_VAR_auth_cors_allowed_origins="$cors_origins"
-          export TF_VAR_patients_cors_allowed_origins="$cors_origins"
           terraform apply -input=false -auto-approve -lock-timeout=5m
 
       - name: Verify services and frontend

@@ -123,12 +123,6 @@ variable "jwt_private_key_secret_arn" {
   default     = ""
 }
 
-variable "jwt_access_probe_secret_arn" {
-  description = "Secrets Manager ARN for JWT access probe"
-  type        = string
-  default     = ""
-}
-
 variable "jwt_public_key_b64" {
   description = "Base64-encoded public key"
   type        = string

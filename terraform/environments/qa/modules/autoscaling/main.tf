@@ -68,7 +68,6 @@ resource "aws_launch_template" "this" {
     }
     auth_base_url                 = var.service_name == "ms-patients" ? var.auth_base_url : ""
     jwt_private_key_secret_arn    = var.service_name == "ms-auth" ? var.jwt_private_key_secret_arn : ""
-    jwt_access_probe_secret_arn   = var.service_name == "ms-patients" ? var.jwt_access_probe_secret_arn : ""
     jwt_public_key_b64            = var.jwt_public_key_b64
     jwt_issuer                    = var.jwt_issuer
     jwt_audience                  = var.jwt_audience
