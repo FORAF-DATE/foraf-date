@@ -135,6 +135,12 @@ An apply replaces a backend instance only when its launch template version chang
 
 The lab role may not call `autoscaling:StartInstanceRefresh`, so the Auto Scaling groups have no `instance_refresh` block. Instead, `terraform_data.replace_outdated_instances` runs `scripts/replace-outdated-instances.sh` when a launch template version changes. It terminates only the instances left on an older version and waits until their replacements are healthy; each replaced service is unavailable meanwhile. The apply needs `bash` and the AWS CLI. If the script fails, the next apply runs it again.
 
+## Alarms
+
+`alarms.tf` creates the `foraf-date-qa-alerts` SNS topic and a low storage alarm for each database (below 2 GiB). Each Auto Scaling group has a maximum of one instance, so there are no scaling policies: a high CPU alarm (80 % for 5 minutes) and an instance-down alarm notify the topic instead.
+
+Set the `ALARM_EMAIL` variable in the GitHub `QA` environment (`alarm_email` for a manual apply) to subscribe an address, then accept the confirmation message that AWS sends. Without it the topic has no subscribers.
+
 ## Run the scripts
 
 On Windows, open Git Bash and run the script you need from the repository root. The QA deployment and destroy scripts use the `default` profile and `us-east-1`.
@@ -335,7 +341,7 @@ Each instance pulls its image by digest and reads its RDS master's credentials a
 
 The first approved **Deploy QA** run creates the signing key pair, and later runs reuse it.
 
-The runner generates a 2048-bit RSA pair and stores the Base64 PKCS#8 private PEM in Secrets Manager as `foraf-date-qa/auth-jwt-signing-key`. It stores the Base64 X.509 public PEM in Parameter Store as `/foraf-date/qa/jwt/public-key-b64`. The signing key value stays out of GitHub settings, Terraform inputs, user data, and logs. GitHub needs the existing `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` environment secrets plus the `QA_AWS_ACCOUNT_ID` environment variable. Optional `QA_JWT_KEY_ID`, `QA_JWT_ISSUER`, and `QA_JWT_AUDIENCE` variables default to `qa-rs256-v1`, `ms-auth`, and `foraf-date`.
+The runner generates a 2048-bit RSA pair and stores the Base64 PKCS#8 private PEM in Secrets Manager as `foraf-date-qa/auth-jwt-signing-key`. It stores the Base64 X.509 public PEM in Parameter Store as `/foraf-date/qa/jwt/public-key-b64`. The signing key value stays out of GitHub settings, Terraform inputs, user data, and logs. GitHub needs the existing `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` environment secrets plus the `QA_AWS_ACCOUNT_ID` environment variable. Optional `QA_JWT_KEY_ID`, `QA_JWT_ISSUER`, and `QA_JWT_AUDIENCE` environment secrets default to `qa-rs256-v1`, `ms-auth`, and `foraf-date`.
 
 For Terraform runs outside GitHub Actions, supply the same values to the `jwt` input object as `private_key_secret_arn`, `public_key_b64`, `key_id`, `issuer`, and `audience`. This object is required once backend image tags are enabled.
 

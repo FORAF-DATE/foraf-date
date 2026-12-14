@@ -206,3 +206,9 @@ variable "frontend_native_downloads_enabled" {
   type        = bool
   default     = true
 }
+
+variable "alarm_email" {
+  description = "Address that receives the alarms. Empty creates the topic without subscribers."
+  type        = string
+  default     = ""
+}

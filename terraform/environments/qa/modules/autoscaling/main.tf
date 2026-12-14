@@ -136,53 +136,38 @@ resource "aws_autoscaling_group" "this" {
   }
 }
 
-# CPU scaling policies
-resource "aws_autoscaling_policy" "cpu_target_tracking" {
-  name                   = "${var.name}-${var.service_name}-cpu-target"
-  scaling_adjustment     = 1
-  adjustment_type        = "ChangeInCapacity"
-  cooldown               = 300
-  autoscaling_group_name = aws_autoscaling_group.this.name
-}
-
-resource "aws_autoscaling_policy" "cpu_scale_in" {
-  name                   = "${var.name}-${var.service_name}-cpu-scale-in"
-  scaling_adjustment     = -1
-  adjustment_type        = "ChangeInCapacity"
-  cooldown               = 300
-  autoscaling_group_name = aws_autoscaling_group.this.name
-}
-
+# A single instance per service cannot scale, so the alarms notify instead.
 resource "aws_cloudwatch_metric_alarm" "cpu_high" {
   alarm_name          = "${var.name}-${var.service_name}-cpu-high"
   comparison_operator = "GreaterThanThreshold"
-  evaluation_periods  = 2
+  evaluation_periods  = 5
   metric_name         = "CPUUtilization"
   namespace           = "AWS/EC2"
   period              = 60
   statistic           = "Average"
-  threshold           = 70
+  threshold           = 80
 
   dimensions = {
     AutoScalingGroupName = aws_autoscaling_group.this.name
   }
 
-  alarm_actions = [aws_autoscaling_policy.cpu_target_tracking.arn]
+  alarm_actions = [var.alarm_topic_arn]
 }
 
-resource "aws_cloudwatch_metric_alarm" "cpu_low" {
-  alarm_name          = "${var.name}-${var.service_name}-cpu-low"
-  comparison_operator = "LessThanThreshold"
-  evaluation_periods  = 2
-  metric_name         = "CPUUtilization"
+resource "aws_cloudwatch_metric_alarm" "instance_down" {
+  alarm_name          = "${var.name}-${var.service_name}-instance-down"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 5
+  metric_name         = "StatusCheckFailed"
   namespace           = "AWS/EC2"
   period              = 60
-  statistic           = "Average"
-  threshold           = 30
+  statistic           = "Maximum"
+  threshold           = 0
+  treat_missing_data  = "breaching"
 
   dimensions = {
     AutoScalingGroupName = aws_autoscaling_group.this.name
   }
 
-  alarm_actions = [aws_autoscaling_policy.cpu_scale_in.arn]
+  alarm_actions = [var.alarm_topic_arn]
 }

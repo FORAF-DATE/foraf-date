@@ -224,3 +224,8 @@ variable "health_check_type" {
   type        = string
   default     = "ELB"
 }
+
+variable "alarm_topic_arn" {
+  description = "SNS topic that receives the service alarms."
+  type        = string
+}

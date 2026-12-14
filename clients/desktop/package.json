@@ -1,7 +1,7 @@
 {
   "name": "foraf-date-desktop",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "FORAF-DATE staff desktop application",
   "author": "FORAF-DATE",
   "main": "dist-electron/main.js",

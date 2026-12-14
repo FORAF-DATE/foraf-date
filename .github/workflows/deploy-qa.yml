@@ -31,6 +31,12 @@ on:
         required: false
       N8N_OUTLOOK_BOOTSTRAP_CREDENTIAL:
         required: false
+      QA_JWT_ISSUER:
+        required: false
+      QA_JWT_AUDIENCE:
+        required: false
+      QA_JWT_KEY_ID:
+        required: false
   workflow_dispatch:
 
 permissions:
@@ -50,8 +56,6 @@ jobs:
       api_base_url: ${{ steps.verify.outputs.api_base_url }}
       aws_account_id: ${{ steps.verify.outputs.aws_account_id }}
       aws_region: ${{ steps.verify.outputs.aws_region }}
-      frontend_bucket: ${{ steps.verify.outputs.frontend_bucket }}
-      state_bucket: ${{ steps.verify.outputs.state_bucket }}
     env:
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -62,9 +66,9 @@ jobs:
       TF_IN_AUTOMATION: "true"
       TF_STATE_BUCKET: ${{ vars.QA_TF_STATE_BUCKET }}
       QA_ENVIRONMENT: ${{ vars.TF_ENVIRONMENT || 'qa' }}
-      QA_JWT_ISSUER: ${{ vars.QA_JWT_ISSUER || 'ms-auth' }}
-      QA_JWT_AUDIENCE: ${{ vars.QA_JWT_AUDIENCE || 'foraf-date' }}
-      QA_JWT_KEY_ID: ${{ vars.QA_JWT_KEY_ID || 'qa-rs256-v1' }}
+      QA_JWT_ISSUER: ${{ secrets.QA_JWT_ISSUER || 'ms-auth' }}
+      QA_JWT_AUDIENCE: ${{ secrets.QA_JWT_AUDIENCE || 'foraf-date' }}
+      QA_JWT_KEY_ID: ${{ secrets.QA_JWT_KEY_ID || 'qa-rs256-v1' }}
       TF_VAR_aws_region: ${{ vars.AWS_REGION || 'us-east-1' }}
       TF_VAR_backend_instance_type: ${{ vars.BACKEND_INSTANCE_TYPE || 't3.micro' }}
       TF_VAR_db_instance_class: ${{ vars.DB_INSTANCE_CLASS || 'db.t3.micro' }}
@@ -76,6 +80,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # Values pasted into GitHub can keep spaces or line breaks around them.
+      - name: Trim GitHub variables
+        run: |
+          set -euo pipefail
+          source terraform/environments/qa/scripts/trim-env.sh
+          names=(AWS_REGION TF_STATE_BUCKET QA_ENVIRONMENT QA_JWT_ISSUER QA_JWT_AUDIENCE QA_JWT_KEY_ID
+            TF_VAR_aws_account_id TF_VAR_aws_region TF_VAR_backend_instance_type TF_VAR_db_instance_class
+            TF_VAR_frontend_bucket_name TF_VAR_auth_cors_allowed_origins TF_VAR_patients_cors_allowed_origins)
+          trim_env "${names[@]}"
+          for name in "${names[@]}"; do
+            printf '%s<<FORAF_VALUE\n%s\nFORAF_VALUE\n' "$name" "${!name}" >> "$GITHUB_ENV"
+          done
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -281,8 +297,7 @@ jobs:
       - name: Deploy QA infrastructure and web
         working-directory: terraform/environments/qa
         env:
-          TF_VAR_auth_cors_allowed_origins: ${{ vars.CORS_ALLOWED_ORIGINS || '[]' }}
-          TF_VAR_patients_cors_allowed_origins: ${{ vars.CORS_ALLOWED_ORIGINS || '[]' }}
+          TF_VAR_alarm_email: ${{ vars.ALARM_EMAIL }}
           TF_VAR_n8n_enabled: ${{ vars.N8N_ENABLED || 'false' }}
           TF_VAR_n8n_welcome_email_provider: ${{ vars.N8N_WELCOME_EMAIL_PROVIDER || 'gmail' }}
           TF_VAR_n8n_outlook_credential_id: ${{ vars.N8N_OUTLOOK_CREDENTIAL_ID }}
@@ -292,10 +307,16 @@ jobs:
           TF_VAR_n8n_gmail_app_password: ${{ secrets.N8N_GMAIL_APP_PASSWORD }}
         run: |
           set -euo pipefail
-          cors_origins=$(jq -ce --arg origin "$(terraform output -raw api_base_url | sed -E 's#(/qa)?/?$##')" \
+          source scripts/trim-env.sh
+          trim_env TF_VAR_alarm_email TF_VAR_n8n_enabled TF_VAR_n8n_welcome_email_provider \
+            TF_VAR_n8n_outlook_credential_id TF_VAR_n8n_credentials_version
+          # The output does not exist on the first deployment into an empty state.
+          api_base_url=$(terraform output -raw api_base_url 2>/dev/null) || api_base_url=''
+          [[ "$api_base_url" == https://* ]] || api_base_url=''
+          cors_origins=$(jq -ce --arg origin "$(sed -E 's#(/qa)?/?$##' <<< "$api_base_url")" \
             'if type == "array" then . else error("CORS_ALLOWED_ORIGINS must be a JSON array") end
              | if all(.[]; type == "string") then . else error("CORS_ALLOWED_ORIGINS entries must be strings") end
-             | if index($origin) then . else . + [$origin] end' \
+             | if $origin == "" or index($origin) then . else . + [$origin] end' \
             <<< "${TF_VAR_auth_cors_allowed_origins:-[]}")
           export TF_VAR_auth_cors_allowed_origins="$cors_origins"
           export TF_VAR_patients_cors_allowed_origins="$cors_origins"
@@ -368,8 +389,6 @@ jobs:
             printf 'api_base_url=%s\n' "$api_base_url"
             printf 'aws_account_id=%s\n' "$TF_VAR_aws_account_id"
             printf 'aws_region=%s\n' "$AWS_REGION"
-            printf 'frontend_bucket=%s\n' "$TF_VAR_frontend_bucket_name"
-            printf 'state_bucket=%s\n' "$TF_STATE_BUCKET"
           } >> "$GITHUB_OUTPUT"
 
   package-android:
@@ -460,10 +479,10 @@ jobs:
       AWS_REGION: ${{ needs.deploy.outputs.aws_region }}
       AWS_PAGER: ""
       TF_IN_AUTOMATION: 'true'
-      TF_STATE_BUCKET: ${{ needs.deploy.outputs.state_bucket }}
+      TF_STATE_BUCKET: ${{ vars.QA_TF_STATE_BUCKET }}
       TF_VAR_aws_region: ${{ needs.deploy.outputs.aws_region }}
       TF_VAR_aws_account_id: ${{ needs.deploy.outputs.aws_account_id }}
-      TF_VAR_frontend_bucket_name: ${{ needs.deploy.outputs.frontend_bucket }}
+      TF_VAR_frontend_bucket_name: ${{ vars.FRONTEND_BUCKET_NAME || 'foraf-date-qa' }}
     defaults:
       run:
         working-directory: terraform/environments/qa/modules/clients/downloads
@@ -486,6 +505,8 @@ jobs:
       - name: Publish downloads with Terraform
         run: |
           set -euo pipefail
+          source "$GITHUB_WORKSPACE/terraform/environments/qa/scripts/trim-env.sh"
+          trim_env TF_STATE_BUCKET TF_VAR_frontend_bucket_name
           : "${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID in the QA GitHub environment}"
           : "${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY in the QA GitHub environment}"
           : "${AWS_SESSION_TOKEN:?Set AWS_SESSION_TOKEN in the QA GitHub environment}"
