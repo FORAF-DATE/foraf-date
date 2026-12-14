@@ -1,0 +1,444 @@
+services:
+  ms-auth-db:
+    image: postgres:16-alpine
+    container_name: ms-auth-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "${DB_PORT}:5432"
+    volumes:
+      - ms_auth_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ms-patients-db:
+    image: postgres:16-alpine
+    profiles: [patients]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${PATIENTS_DB_NAME}
+      POSTGRES_USER: ${PATIENTS_DB_USER}
+      POSTGRES_PASSWORD: ${PATIENTS_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:${PATIENTS_DB_PORT}:5432"
+    volumes:
+      - ms_patients_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ms-medp-db:
+    image: postgres:16-alpine
+    profiles: [medp]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${MEDP_DB_NAME}
+      POSTGRES_USER: ${MEDP_DB_USER}
+      POSTGRES_PASSWORD: ${MEDP_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:${MEDP_DB_PORT}:5432"
+    volumes:
+      - ms_medp_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ms-srvc-db:
+    image: postgres:16-alpine
+    profiles: [srvc]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${SRVC_DB_NAME}
+      POSTGRES_USER: ${SRVC_DB_USER}
+      POSTGRES_PASSWORD: ${SRVC_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:${SRVC_DB_PORT}:5432"
+    volumes:
+      - ms_srvc_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ms-srvc-redis:
+    image: redis:7-alpine
+    profiles: [srvc]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${SRVC_REDIS_PORT}:6379"
+    volumes:
+      - ms_srvc_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ms-srvc-rabbitmq:
+    image: rabbitmq:3.13-alpine
+    profiles: [srvc]
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${SRVC_RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${SRVC_RABBITMQ_PASSWORD}
+    ports:
+      - "127.0.0.1:${SRVC_RABBITMQ_PORT}:5672"
+    volumes:
+      - ms_srvc_rabbitmqdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+
+  ms-medp-redis:
+    image: redis:7-alpine
+    profiles: [medp]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MEDP_REDIS_PORT}:6379"
+    volumes:
+      - ms_medp_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ms-medp-rabbitmq:
+    image: rabbitmq:3.13-alpine
+    profiles: [medp]
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${MEDP_RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${MEDP_RABBITMQ_PASSWORD}
+    ports:
+      - "127.0.0.1:${MEDP_RABBITMQ_PORT}:5672"
+    volumes:
+      - ms_medp_rabbitmqdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+
+  n8n:
+    profiles: [patients]
+    image: n8nio/n8n:2.49.9
+    restart: unless-stopped
+    environment:
+      N8N_HOST: 0.0.0.0
+      N8N_LISTEN_ADDRESS: 0.0.0.0
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: http
+      N8N_SECURE_COOKIE: ${N8N_SECURE_COOKIE:-false}
+      N8N_WEBHOOK_URL: ${N8N_PUBLIC_URL:-http://localhost:5678/}
+      GENERIC_TIMEZONE: America/Guayaquil
+      TZ: America/Guayaquil
+      PATIENTS_WEBHOOK_TOKEN: ${PATIENTS_WEBHOOK_TOKEN:-}
+      GMAIL_SENDER_EMAIL: ${GMAIL_SENDER_EMAIL:-}
+      GMAIL_APP_PASSWORD: ${GMAIL_APP_PASSWORD:-}
+      N8N_WELCOME_EMAIL_PROVIDER: ${N8N_WELCOME_EMAIL_PROVIDER:-gmail}
+      N8N_OUTLOOK_CREDENTIAL_ID: ${N8N_OUTLOOK_CREDENTIAL_ID:-}
+      NODE_OPTIONS: --require=/n8n-import/microsoft-ipv4.cjs
+    ports:
+      - "${N8N_PORT:-5678}:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./integrations/n8n:/n8n-import:ro
+      - ./integrations/n8n/docker-entrypoint.sh:/n8n-entrypoint.sh:ro
+    entrypoint: ["/bin/sh", "/n8n-entrypoint.sh"]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'node -e "fetch(''http://127.0.0.1:5678/healthz'').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"'
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  ms-auth:
+    build:
+      context: .
+      dockerfile: services/ms-auth/Dockerfile
+    container_name: ms-auth
+    restart: unless-stopped
+    depends_on:
+      ms-auth-db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://ms-auth-db:5432/${DB_NAME}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:-ms-auth}
+      AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-foraf-date}
+      AUTH_JWT_KEY_ID: ${AUTH_JWT_KEY_ID:-primary}
+      AUTH_JWT_PRIVATE_KEY_B64: ${AUTH_JWT_PRIVATE_KEY_B64:-}
+      AUTH_JWT_PUBLIC_KEY_B64: ${AUTH_JWT_PUBLIC_KEY_B64:-}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      AUTH_COOKIE_SAME_SITE: ${AUTH_COOKIE_SAME_SITE:-Lax}
+      AUTH_CORS_ALLOWED_ORIGINS: ${AUTH_CORS_ALLOWED_ORIGINS:-}
+      AUTH_SEED_ENABLED: ${AUTH_SEED_ENABLED:-false}
+      AUTH_SEED_ADMIN_USERNAME: ${AUTH_SEED_ADMIN_USERNAME:-admin.test}
+      AUTH_SEED_ADMIN_PASSWORD: ${AUTH_SEED_ADMIN_PASSWORD:-}
+      AUTH_SEED_RECEPTIONIST_USERNAME: ${AUTH_SEED_RECEPTIONIST_USERNAME:-receptionist.test}
+      AUTH_SEED_RECEPTIONIST_PASSWORD: ${AUTH_SEED_RECEPTIONIST_PASSWORD:-}
+      AUTH_SEED_OPHTHALMOLOGIST_USERNAME: ${AUTH_SEED_OPHTHALMOLOGIST_USERNAME:-ophthalmologist.test}
+      AUTH_SEED_OPHTHALMOLOGIST_PASSWORD: ${AUTH_SEED_OPHTHALMOLOGIST_PASSWORD:-}
+      AUTH_SEED_OPHTHALMOLOGIST_2_USERNAME: ${AUTH_SEED_OPHTHALMOLOGIST_2_USERNAME:-ophthalmologist2.test}
+      AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD: ${AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD:-}
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  ms-patients:
+    profiles: [patients]
+    build:
+      context: .
+      dockerfile: services/ms-patients/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      ms-patients-db:
+        condition: service_healthy
+      n8n:
+        condition: service_healthy
+    environment:
+      PATIENTS_AUTH_BASE_URL: http://ms-auth:8080
+      PATIENTS_DB_HOST: ms-patients-db
+      PATIENTS_DB_PORT: "5432"
+      PATIENTS_DB_NAME: ${PATIENTS_DB_NAME}
+      PATIENTS_DB_USER: ${PATIENTS_DB_USER}
+      PATIENTS_DB_PASSWORD: ${PATIENTS_DB_PASSWORD}
+      PATIENTS_PORT: "8081"
+      PATIENTS_JWT_ISSUER: ${AUTH_JWT_ISSUER:-ms-auth}
+      PATIENTS_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-foraf-date}
+      PATIENTS_JWT_KEY_ID: ${AUTH_JWT_KEY_ID:-primary}
+      PATIENTS_JWT_PUBLIC_KEY_B64: ${PATIENTS_JWT_PUBLIC_KEY_B64:-${AUTH_JWT_PUBLIC_KEY_B64:-}}
+      PATIENTS_WEBHOOK_ENABLED: ${PATIENTS_WEBHOOK_ENABLED:-false}
+      PATIENTS_WEBHOOK_URL: ${PATIENTS_WEBHOOK_URL:-http://n8n:5678/webhook/welcome}
+      PATIENTS_WEBHOOK_TOKEN: ${PATIENTS_WEBHOOK_TOKEN:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${PATIENTS_PORT}:8081"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:$$PATIENTS_PORT/actuator/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  ms-medical-professionals:
+    profiles: [medp]
+    build:
+      context: .
+      dockerfile: services/ms-medical-professionals/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      ms-medp-db:
+        condition: service_healthy
+      ms-medp-redis:
+        condition: service_healthy
+      ms-medp-rabbitmq:
+        condition: service_healthy
+    environment:
+      MEDP_DB_HOST: ms-medp-db
+      MEDP_DB_PORT: "5432"
+      MEDP_DB_NAME: ${MEDP_DB_NAME}
+      MEDP_DB_USER: ${MEDP_DB_USER}
+      MEDP_DB_PASSWORD: ${MEDP_DB_PASSWORD}
+      MEDP_REDIS_HOST: ms-medp-redis
+      MEDP_REDIS_PORT: "6379"
+      MEDP_REDIS_PASSWORD: ${MEDP_REDIS_PASSWORD:-}
+      MEDP_RABBITMQ_HOST: ms-medp-rabbitmq
+      MEDP_RABBITMQ_PORT: "5672"
+      MEDP_RABBITMQ_USER: ${MEDP_RABBITMQ_USER}
+      MEDP_RABBITMQ_PASSWORD: ${MEDP_RABBITMQ_PASSWORD}
+      MEDP_PORT: "8082"
+      MEDP_JWT_ISSUER: ${AUTH_JWT_ISSUER:-ms-auth}
+      MEDP_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-foraf-date}
+      MEDP_JWT_PUBLIC_KEY_B64: ${MEDP_JWT_PUBLIC_KEY_B64:-${AUTH_JWT_PUBLIC_KEY_B64:-}}
+      MEDP_SERVICE_CATALOG_BASE_URL: http://ms-service-catalog:8083
+    ports:
+      - "127.0.0.1:${MEDP_PORT:-8082}:8082"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8082/actuator/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  ms-service-catalog:
+    profiles: [srvc]
+    build:
+      context: .
+      dockerfile: services/ms-service-catalog/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      ms-srvc-db:
+        condition: service_healthy
+      ms-srvc-redis:
+        condition: service_healthy
+      ms-srvc-rabbitmq:
+        condition: service_healthy
+    environment:
+      SRVC_DB_HOST: ms-srvc-db
+      SRVC_DB_PORT: "5432"
+      SRVC_DB_NAME: ${SRVC_DB_NAME}
+      SRVC_DB_USER: ${SRVC_DB_USER}
+      SRVC_DB_PASSWORD: ${SRVC_DB_PASSWORD}
+      SRVC_REDIS_HOST: ms-srvc-redis
+      SRVC_REDIS_PORT: "6379"
+      SRVC_REDIS_PASSWORD: ${SRVC_REDIS_PASSWORD:-}
+      SRVC_RABBITMQ_HOST: ms-srvc-rabbitmq
+      SRVC_RABBITMQ_PORT: "5672"
+      SRVC_RABBITMQ_USER: ${SRVC_RABBITMQ_USER}
+      SRVC_RABBITMQ_PASSWORD: ${SRVC_RABBITMQ_PASSWORD}
+      SRVC_PORT: "8083"
+      SRVC_GRPC_PORT: "9093"
+      SRVC_JWT_ISSUER: ${AUTH_JWT_ISSUER:-ms-auth}
+      SRVC_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-foraf-date}
+      SRVC_JWT_PUBLIC_KEY_B64: ${SRVC_JWT_PUBLIC_KEY_B64:-${AUTH_JWT_PUBLIC_KEY_B64:-}}
+      SRVC_MEDP_BASE_URL: http://ms-medical-professionals:8082
+    ports:
+      - "127.0.0.1:${SRVC_PORT:-8083}:8083"
+      - "127.0.0.1:${SRVC_GRPC_PORT:-9093}:9093"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8083/actuator/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  ms-auth-k6:
+    profiles: [load-test]
+    image: grafana/k6:0.54.0
+    user: "0:0"
+    depends_on:
+      ms-auth:
+        condition: service_healthy
+    volumes:
+      - ./tests/load/ms-auth:/scripts:ro
+      - ./artifacts/load-tests/ms-auth:/results
+    environment:
+      AUTH_LOAD_BASE_URL: ${AUTH_LOAD_BASE_URL:-http://ms-auth:8080}
+      AUTH_LOAD_PATIENT_USERNAME_PREFIX: ${AUTH_LOAD_PATIENT_USERNAME_PREFIX:-k6patient}
+      AUTH_LOAD_PATIENT_PASSWORD: ${AUTH_LOAD_PATIENT_PASSWORD:-}
+      AUTH_LOAD_PATIENT_ACCOUNT_COUNT: ${AUTH_LOAD_PATIENT_ACCOUNT_COUNT:-5}
+      AUTH_LOAD_INCLUDE_STAFF_LOGIN: ${AUTH_LOAD_INCLUDE_STAFF_LOGIN:-false}
+      AUTH_LOAD_STAFF_USERNAME: ${AUTH_LOAD_STAFF_USERNAME:-receptionist.test}
+      AUTH_LOAD_STAFF_PASSWORD: ${AUTH_LOAD_STAFF_PASSWORD:-}
+      AUTH_LOAD_MAX_VUS: ${AUTH_LOAD_MAX_VUS:-5}
+      AUTH_LOAD_RAMP_DURATION: ${AUTH_LOAD_RAMP_DURATION:-5s}
+      AUTH_LOAD_STEADY_DURATION: ${AUTH_LOAD_STEADY_DURATION:-10s}
+      AUTH_LOAD_P95_THRESHOLD_MS: ${AUTH_LOAD_P95_THRESHOLD_MS:-1000}
+      AUTH_LOAD_ERROR_RATE_THRESHOLD: ${AUTH_LOAD_ERROR_RATE_THRESHOLD:-0.01}
+      TEST_CANDIDATE_SHA: ${TEST_CANDIDATE_SHA:-local}
+    entrypoint: ["/bin/sh", "/scripts/run-k6.sh"]
+
+  ms-patients-k6:
+    profiles: [load-test]
+    image: grafana/k6:0.54.0
+    user: "0:0"
+    depends_on:
+      ms-patients:
+        condition: service_healthy
+    volumes:
+      - ./tests/load/ms-patients:/scripts:ro
+      - ./artifacts/load-tests/ms-patients:/results
+    environment:
+      PATIENTS_LOAD_MODE: ${PATIENTS_LOAD_MODE:-load}
+      PATIENTS_LOAD_BASE_URL: ${PATIENTS_LOAD_BASE_URL:-http://ms-patients:8081}
+      PATIENTS_LOAD_AUTH_BASE_URL: ${PATIENTS_LOAD_AUTH_BASE_URL:-http://ms-auth:8080}
+      PATIENTS_LOAD_USERNAME_PREFIX: ${PATIENTS_LOAD_USERNAME_PREFIX:-patload}
+      PATIENTS_LOAD_AUTH_PASSWORD: ${PATIENTS_LOAD_AUTH_PASSWORD:-}
+      PATIENTS_LOAD_GMAIL_BASE: ${GMAIL_RECIPIENT_EMAIL:-}
+      PATIENTS_LOAD_MAX_VUS: ${PATIENTS_LOAD_MAX_VUS:-5}
+      PATIENTS_LOAD_RAMP_DURATION: ${PATIENTS_LOAD_RAMP_DURATION:-5s}
+      PATIENTS_LOAD_STEADY_DURATION: ${PATIENTS_LOAD_STEADY_DURATION:-10s}
+      PATIENTS_LOAD_P95_THRESHOLD_MS: ${PATIENTS_LOAD_P95_THRESHOLD_MS:-1000}
+      PATIENTS_LOAD_ERROR_RATE_THRESHOLD: ${PATIENTS_LOAD_ERROR_RATE_THRESHOLD:-0.01}
+      PATIENTS_LOAD_RUN_ID: ${PATIENTS_LOAD_RUN_ID:-}
+      PATIENTS_LOAD_WEBHOOK_MODE: ${PATIENTS_LOAD_WEBHOOK_MODE:-n8n}
+      TEST_CANDIDATE_SHA: ${TEST_CANDIDATE_SHA:-local}
+    entrypoint: ["/bin/sh", "/scripts/run-k6.sh"]
+
+  ms-medp-k6:
+    profiles: [load-test]
+    image: grafana/k6:0.54.0
+    user: "0:0"
+    depends_on:
+      ms-medical-professionals:
+        condition: service_healthy
+    volumes:
+      - ./tests/load/ms-medical-professionals:/scripts:ro
+      - ./artifacts/load-tests/ms-medical-professionals:/results
+    environment:
+      MEDP_LOAD_BASE_URL: ${MEDP_LOAD_BASE_URL:-http://ms-medical-professionals:8082}
+      MEDP_LOAD_AUTH_BASE_URL: ${MEDP_LOAD_AUTH_BASE_URL:-http://ms-auth:8080}
+      MEDP_LOAD_ADMIN_USERNAME: ${MEDP_LOAD_ADMIN_USERNAME:-admin.test}
+      MEDP_LOAD_ADMIN_PASSWORD: ${MEDP_LOAD_ADMIN_PASSWORD:-}
+      MEDP_LOAD_OPHTHALMOLOGIST_USERNAME: ${MEDP_LOAD_OPHTHALMOLOGIST_USERNAME:-ophthalmologist.test}
+      MEDP_LOAD_OPHTHALMOLOGIST_PASSWORD: ${MEDP_LOAD_OPHTHALMOLOGIST_PASSWORD:-}
+      MEDP_LOAD_SPECIALTY_ID: ${MEDP_LOAD_SPECIALTY_ID:-}
+      MEDP_LOAD_CATALOG_BASE_URL: ${MEDP_LOAD_CATALOG_BASE_URL:-}
+      MEDP_LOAD_CATALOG_SPECIALTY_ID: ${MEDP_LOAD_CATALOG_SPECIALTY_ID:-}
+      MEDP_LOAD_MAX_VUS: ${MEDP_LOAD_MAX_VUS:-5}
+      MEDP_LOAD_RAMP_DURATION: ${MEDP_LOAD_RAMP_DURATION:-5s}
+      MEDP_LOAD_STEADY_DURATION: ${MEDP_LOAD_STEADY_DURATION:-10s}
+      MEDP_LOAD_P95_THRESHOLD_MS: ${MEDP_LOAD_P95_THRESHOLD_MS:-1000}
+      MEDP_LOAD_ERROR_RATE_THRESHOLD: ${MEDP_LOAD_ERROR_RATE_THRESHOLD:-0.01}
+      MEDP_LOAD_RUN_ID: ${MEDP_LOAD_RUN_ID:-}
+      TEST_CANDIDATE_SHA: ${TEST_CANDIDATE_SHA:-local}
+    entrypoint: ["/bin/sh", "/scripts/run-k6.sh"]
+
+  ms-srvc-k6:
+    profiles: [load-test]
+    image: grafana/k6:0.54.0
+    user: "0:0"
+    depends_on:
+      ms-service-catalog:
+        condition: service_healthy
+    volumes:
+      - ./tests/load/ms-service-catalog:/scripts:ro
+      - ./artifacts/load-tests/ms-service-catalog:/results
+      - ./services/ms-service-catalog/src/main/proto:/protos:ro
+    environment:
+      SRVC_LOAD_BASE_URL: ${SRVC_LOAD_BASE_URL:-http://ms-service-catalog:8083}
+      SRVC_LOAD_AUTH_BASE_URL: ${SRVC_LOAD_AUTH_BASE_URL:-http://ms-auth:8080}
+      SRVC_LOAD_MEDP_BASE_URL: ${SRVC_LOAD_MEDP_BASE_URL:-http://ms-medical-professionals:8082}
+      SRVC_LOAD_GRPC_ADDRESS: ${SRVC_LOAD_GRPC_ADDRESS:-ms-service-catalog:9093}
+      SRVC_LOAD_ADMIN_USERNAME: ${SRVC_LOAD_ADMIN_USERNAME:-admin.test}
+      SRVC_LOAD_ADMIN_PASSWORD: ${SRVC_LOAD_ADMIN_PASSWORD:-}
+      SRVC_LOAD_SPECIALTY_ID: ${SRVC_LOAD_SPECIALTY_ID:-}
+      SRVC_LOAD_MAX_VUS: ${SRVC_LOAD_MAX_VUS:-5}
+      SRVC_LOAD_RAMP_DURATION: ${SRVC_LOAD_RAMP_DURATION:-5s}
+      SRVC_LOAD_STEADY_DURATION: ${SRVC_LOAD_STEADY_DURATION:-10s}
+      SRVC_LOAD_P95_THRESHOLD_MS: ${SRVC_LOAD_P95_THRESHOLD_MS:-1000}
+      SRVC_LOAD_ERROR_RATE_THRESHOLD: ${SRVC_LOAD_ERROR_RATE_THRESHOLD:-0.01}
+      SRVC_LOAD_RUN_ID: ${SRVC_LOAD_RUN_ID:-}
+      TEST_CANDIDATE_SHA: ${TEST_CANDIDATE_SHA:-local}
+    entrypoint: ["/bin/sh", "/scripts/run-k6.sh"]
+
+volumes:
+  ms_auth_pgdata:
+  ms_patients_pgdata:
+  ms_medp_pgdata:
+  ms_medp_redisdata:
+  ms_medp_rabbitmqdata:
+  ms_srvc_pgdata:
+  ms_srvc_redisdata:
+  ms_srvc_rabbitmqdata:
+  n8n_data:

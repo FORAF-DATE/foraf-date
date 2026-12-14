@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+region='${region}'
+image='${image}'
+
+retry() {
+    local attempt
+    for attempt in {1..12}; do
+        if "$@"; then return 0; fi
+        sleep 10
+    done
+    return 1
+}
+
+retry dnf -y install docker jq
+systemctl enable --now docker
+
+work_dir=$(mktemp -d)
+trap 'rm -f -- "$work_dir/env" "$work_dir/config.json"; rmdir -- "$work_dir"' EXIT
+export DOCKER_CONFIG="$work_dir"
+
+ecr_login() {
+    aws ecr get-login-password --region "$region" |
+        docker login --username AWS --password-stdin '${registry}'
+}
+
+retry ecr_login
+retry docker pull "$image"
+
+read_secret() {
+    aws secretsmanager get-secret-value --region "$region" --secret-id '${secret_arn}' \
+        --query SecretString --output text
+}
+
+secret=$(retry read_secret)
+
+umask 077
+{
+    printf 'RABBITMQ_DEFAULT_USER=%s\n' "$(jq -er '.username' <<< "$secret")"
+    printf 'RABBITMQ_DEFAULT_PASS=%s\n' "$(jq -er '.password' <<< "$secret")"
+} > "$work_dir/env"
+
+docker run --detach --restart unless-stopped --name rabbitmq --hostname rabbitmq \
+    --memory 1536m --env-file "$work_dir/env" --publish 5672:5672 \
+    --volume rabbitmq-data:/var/lib/rabbitmq "$image"
+
+if retry docker exec rabbitmq rabbitmq-diagnostics -q ping; then
+    printf '%s\n' 'production RabbitMQ is healthy.' | tee /dev/console
+else
+    printf '%s\n' 'production RabbitMQ did not become healthy.' | tee /dev/console >&2
+    exit 1
+fi

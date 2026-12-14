@@ -1,0 +1,94 @@
+#!/bin/bash
+set -euo pipefail
+
+frontend_bootstrap_error() {
+    local exit_code=$?
+    local failed_command=$BASH_COMMAND
+    local failed_line=$BASH_LINENO
+    trap - ERR
+
+    printf 'Frontend bootstrap failed at line %s (exit %s): %s\n' \
+        "$failed_line" "$exit_code" "$failed_command" >&2
+    systemctl status nginx --no-pager >&2 || true
+    journalctl -u nginx --no-pager -n 50 >&2 || true
+    exit "$exit_code"
+}
+trap frontend_bootstrap_error ERR
+
+retry() {
+    local attempt
+    for attempt in {1..12}; do
+        if "$@"; then return 0; fi
+        sleep 10
+    done
+    return 1
+}
+
+echo "Installing Nginx"
+retry dnf install -y nginx
+
+echo "Downloading frontend artifact"
+install -d -m 0755 /usr/share/nginx/html/foraf-date
+retry aws s3 sync "s3://${artifact_bucket}/${artifact_prefix}/" /usr/share/nginx/html/foraf-date/ --region "${region}" --delete
+test -s /usr/share/nginx/html/foraf-date/index.html
+
+echo "Writing Nginx frontend configuration"
+cat > /etc/nginx/nginx.conf <<'NGINX'
+user nginx;
+worker_processes auto;
+error_log /var/log/nginx/error.log warn;
+pid /run/nginx.pid;
+
+events {
+    worker_connections 1024;
+}
+
+http {
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+    sendfile on;
+    keepalive_timeout 65;
+
+    server {
+        listen 80 default_server;
+        server_name _;
+        absolute_redirect off;
+        root /usr/share/nginx/html/foraf-date;
+        index index.html;
+
+        location = /healthz {
+            access_log off;
+            default_type text/plain;
+            return 200 "ok";
+        }
+
+        location = /manifest.webmanifest {
+            default_type application/manifest+json;
+        }
+
+        location = /index.html {
+            add_header Cache-Control "no-cache" always;
+            try_files $uri =404;
+        }
+
+        location = /sw.js {
+            add_header Cache-Control "no-cache" always;
+            try_files $uri =404;
+        }
+
+        location / {
+            try_files $uri $uri/ /index.html;
+        }
+    }
+}
+NGINX
+
+echo "Validating Nginx configuration"
+nginx -t
+
+echo "Enabling and starting Nginx"
+systemctl enable --now nginx
+
+echo "Checking local frontend health endpoint"
+curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 1 \
+    http://127.0.0.1/healthz | grep -qx ok
