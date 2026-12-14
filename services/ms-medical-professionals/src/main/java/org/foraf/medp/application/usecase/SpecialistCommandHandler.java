@@ -20,6 +20,7 @@ import org.foraf.medp.domain.SpecialistStatusChangedEvent;
 import org.foraf.medp.domain.Specialty;
 import org.foraf.medp.domain.SpecialtyNotFoundException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * Command side: registers specialists, updates their profile, and changes their status. Administrators manage any
@@ -36,15 +37,17 @@ public class SpecialistCommandHandler {
     private final SpecialistEventPublisher eventPublisher;
 
     private final AgendaUpdateNotifier agendaNotifier;
+    private final TransactionOperations transaction;
 
     public SpecialistCommandHandler(SpecialistRepository specialists, SpecialtyRepository specialties,
                                     AvailabilityCache availabilityCache, SpecialistEventPublisher eventPublisher,
-                                    AgendaUpdateNotifier agendaNotifier) {
+                                    AgendaUpdateNotifier agendaNotifier, TransactionOperations transaction) {
         this.specialists = specialists;
         this.specialties = specialties;
         this.availabilityCache = availabilityCache;
         this.eventPublisher = eventPublisher;
         this.agendaNotifier = agendaNotifier;
+        this.transaction = transaction;
     }
 
     public Specialist register(RegisterSpecialistCommand command) {
@@ -52,10 +55,12 @@ public class SpecialistCommandHandler {
                 command.fullName(),
                 command.professionalLicenseNumber(), command.contactEmail(),
                 resolveSpecialties(command.specialtyIds()), Instant.now());
-        specialists.create(specialist);
-        // A new specialist changes who can perform the services of those specialties.
-        eventPublisher.publishSpecialtiesChanged(new SpecialistSpecialtiesChangedEvent(specialist.id(),
-                specialtyIds(specialist), specialist.createdAt()));
+        transaction.executeWithoutResult(status -> {
+            specialists.create(specialist);
+            // A new specialist changes who can perform the services of those specialties.
+            eventPublisher.publishSpecialtiesChanged(new SpecialistSpecialtiesChangedEvent(specialist.id(),
+                    specialtyIds(specialist), specialist.createdAt()));
+        });
         notifyClients(AgendaUpdateType.SPECIALIST_REGISTERED, specialist.id());
         return specialist;
     }
@@ -65,21 +70,25 @@ public class SpecialistCommandHandler {
         command.caller().requireProfileAccess(current);
         Specialist updated = current.withProfile(command.fullName(), command.professionalLicenseNumber(),
                 command.contactEmail(), resolveSpecialties(command.specialtyIds()), Instant.now());
-        specialists.update(updated);
-        Set<UUID> previousSpecialtyIds = specialtyIds(current);
         Set<UUID> currentSpecialtyIds = specialtyIds(updated);
-        if (!previousSpecialtyIds.equals(currentSpecialtyIds)) {
+        boolean specialtiesChanged = !specialtyIds(current).equals(currentSpecialtyIds);
+        transaction.executeWithoutResult(status -> {
+            specialists.update(updated);
+            if (specialtiesChanged) {
+                eventPublisher.publishSpecialtiesChanged(new SpecialistSpecialtiesChangedEvent(updated.id(),
+                        currentSpecialtyIds, updated.updatedAt()));
+            }
+        });
+        if (specialtiesChanged) {
             availabilityCache.evictSpecialist(updated.id());
-            eventPublisher.publishSpecialtiesChanged(new SpecialistSpecialtiesChangedEvent(updated.id(),
-                    currentSpecialtyIds, updated.updatedAt()));
         }
         notifyClients(AgendaUpdateType.SPECIALIST_UPDATED, updated.id());
         return updated;
     }
 
     /**
-     * Changes the status. Once the change is persisted, the specialist's availability cache is evicted and a
-     * status event is published. Repeating the current status is a no-op without side effects.
+     * Changes the status, storing the status event with the change. Once committed, the specialist's availability
+     * cache is evicted. Repeating the current status is a no-op without side effects.
      */
     public Specialist changeStatus(ChangeSpecialistStatusCommand command) {
         Specialist current = find(command.specialistId());
@@ -88,9 +97,12 @@ public class SpecialistCommandHandler {
         }
         Instant now = Instant.now();
         Specialist updated = current.withStatus(command.status(), now);
-        specialists.update(updated);
+        transaction.executeWithoutResult(status -> {
+            specialists.update(updated);
+            eventPublisher.publishStatusChanged(
+                    new SpecialistStatusChangedEvent(updated.id(), updated.status(), now));
+        });
         availabilityCache.evictSpecialist(updated.id());
-        eventPublisher.publishStatusChanged(new SpecialistStatusChangedEvent(updated.id(), updated.status(), now));
         notifyClients(AgendaUpdateType.SPECIALIST_STATUS_CHANGED, updated.id());
         return updated;
     }

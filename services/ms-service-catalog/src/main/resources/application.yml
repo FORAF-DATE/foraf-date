@@ -15,12 +15,20 @@ spring:
       port: ${SRVC_REDIS_PORT}
       password: ${SRVC_REDIS_PASSWORD:}
       timeout: 2s
+  task:
+    scheduling:
+      pool:
+        # A slow broker must not delay the stream heartbeats.
+        size: 2
   rabbitmq:
     host: ${SRVC_RABBITMQ_HOST}
     port: ${SRVC_RABBITMQ_PORT}
     username: ${SRVC_RABBITMQ_USER}
     password: ${SRVC_RABBITMQ_PASSWORD}
     virtual-host: ${SRVC_RABBITMQ_VHOST:/}
+    # The outbox marks an event as published only after the broker confirms it.
+    publisher-confirm-type: simple
+    connection-timeout: 5s
     listener:
       simple:
         default-requeue-rejected: false

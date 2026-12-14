@@ -49,6 +49,7 @@ import org.foraf.medp.domain.WeeklySchedule.SlotDefinition;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.support.TransactionOperations;
 
 class ScheduleCommandHandlerUnitTest {
 
@@ -76,7 +77,8 @@ class ScheduleCommandHandlerUnitTest {
         cache = mock(AvailabilityCache.class);
         events = mock(AvailabilityEventPublisher.class);
         agendaNotifier = mock(AgendaUpdateNotifier.class);
-        handler = new ScheduleCommandHandler(specialists, schedules, blocks, cache, events, agendaNotifier);
+        handler = new ScheduleCommandHandler(specialists, schedules, blocks, cache, events, agendaNotifier,
+                TransactionOperations.withoutTransaction());
         ownerUserId = UUID.randomUUID();
         specialist = TestData.specialist(ownerUserId, SpecialistStatus.INACTIVE);
         admin = new Caller(UUID.randomUUID(), CallerRole.ADMIN);

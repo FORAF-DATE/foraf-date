@@ -15,12 +15,20 @@ spring:
       port: ${MEDP_REDIS_PORT}
       password: ${MEDP_REDIS_PASSWORD:}
       timeout: 2s
+  task:
+    scheduling:
+      pool:
+        # A slow broker must not delay the stream heartbeats.
+        size: 2
   rabbitmq:
     host: ${MEDP_RABBITMQ_HOST}
     port: ${MEDP_RABBITMQ_PORT}
     username: ${MEDP_RABBITMQ_USER}
     password: ${MEDP_RABBITMQ_PASSWORD}
     virtual-host: ${MEDP_RABBITMQ_VHOST:/}
+    # The outbox marks an event as published only after the broker confirms it.
+    publisher-confirm-type: simple
+    connection-timeout: 5s
 
 server:
   port: ${MEDP_PORT:8082}
