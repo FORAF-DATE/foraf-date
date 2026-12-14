@@ -223,3 +223,15 @@ variable "alarm_topic_arn" {
   description = "SNS topic that receives the service alarms."
   type        = string
 }
+
+variable "grpc_address" {
+  description = "host:port of the MS-ServiceCatalog gRPC load balancer; only MS-MedicalProfessionals uses it."
+  type        = string
+  default     = ""
+}
+
+variable "grpc_target_group_arn" {
+  description = "Extra target group for the gRPC port; only MS-ServiceCatalog has one."
+  type        = string
+  default     = ""
+}

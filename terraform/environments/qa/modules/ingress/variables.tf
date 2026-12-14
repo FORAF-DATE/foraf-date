@@ -59,3 +59,9 @@ variable "health_check_path" {
   type        = string
   default     = "/actuator/health"
 }
+
+variable "grpc_port" {
+  description = "Port of the MS-ServiceCatalog gRPC server."
+  type        = number
+  default     = 9093
+}

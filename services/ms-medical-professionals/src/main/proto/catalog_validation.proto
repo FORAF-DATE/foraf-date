@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+// Copy of the contract owned by MS-Service-Catalog; keep both files the same apart from java_package.
+
+package ophthalmology.catalog.v1;
+
+option java_multiple_files = true;
+option java_package = "org.foraf.medp.infrastructure.client.proto";
+
+// Internal contract used by other microservices. Calls need a valid MS-Auth JWT in the `authorization` metadata.
+service CatalogValidationService {
+  // Checks that a service is active and that a specialist is active and holds a compatible specialty.
+  // UNAVAILABLE means MS-Medical-Professionals could not be reached; INVALID_ARGUMENT means a malformed id.
+  rpc ValidateServiceAndSpecialist (ValidationRequest) returns (ValidationResponse);
+
+  // Lists the active services whose primary or compatible specialty is one of the given ones, sorted by name.
+  // Only administrators and ophthalmologists may call it; INVALID_ARGUMENT means a malformed id.
+  rpc ListServicesBySpecialties (SpecialtyServicesRequest) returns (SpecialtyServicesResponse);
+}
+
+message SpecialtyServicesRequest {
+  repeated string specialty_ids = 1;
+}
+
+message SpecialtyServicesResponse {
+  repeated ServiceSummary services = 1;
+}
+
+message ServiceSummary {
+  string id = 1;
+  string code = 2;
+  string name = 3;
+  int32 duration_minutes = 4;
+}
+
+message ValidationRequest {
+  string service_id = 1;
+  string specialist_id = 2;
+}
+
+enum RejectionReason {
+  REJECTION_REASON_UNSPECIFIED = 0;
+  SERVICE_NOT_FOUND = 1;
+  SERVICE_INACTIVE = 2;
+  SPECIALIST_NOT_FOUND = 3;
+  SPECIALIST_INACTIVE = 4;
+  SPECIALTY_MISMATCH = 5;
+}
+
+message ValidationResponse {
+  bool valid = 1;
+  RejectionReason rejection_reason = 2;  // UNSPECIFIED when valid
+  int32 duration_minutes = 3;            // set whenever the service exists
+  string price = 4;                      // decimal text such as "45.56"; set whenever the service exists
+  string service_name = 5;               // set whenever the service exists
+}

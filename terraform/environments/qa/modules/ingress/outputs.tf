@@ -17,3 +17,11 @@ output "target_group_arns" {
 output "frontend_target_group_arn" {
   value = try(aws_lb_target_group.frontend[0].arn, null)
 }
+
+output "grpc_address" {
+  value = "${aws_lb.grpc.dns_name}:${var.grpc_port}"
+}
+
+output "grpc_target_group_arn" {
+  value = aws_lb_target_group.grpc.arn
+}

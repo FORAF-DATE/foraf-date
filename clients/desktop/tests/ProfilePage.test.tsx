@@ -37,6 +37,7 @@ function defaultApi(role = 'OPHTHALMOLOGIST') {
   ]))
   on('GET', `/specialists/${OWN_ID}/schedules`, apiResponse(200, { specialistId: OWN_ID, schedules: [] }))
   on('GET', `/specialists/${OWN_ID}/blocks`, apiResponse(200, []))
+  on('GET', '/specialty-services', apiResponse(200, []))
 }
 
 function specialistCalls(method?: string) {
@@ -60,7 +61,7 @@ describe('Perfil del oftalmólogo en Electron Desktop (MEDP-FE-01)', () => {
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? 'GET'
       calls.push({ method, url, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined })
-      const route = routes.find((candidate) => candidate.method === method && url.endsWith(candidate.suffix))
+      const route = routes.find((candidate) => candidate.method === method && (url.endsWith(candidate.suffix) || url.split('?')[0].endsWith(candidate.suffix)))
       if (!route) throw new Error(`Unexpected request: ${method} ${url}`)
       return route.respond(init)
     })
@@ -208,5 +209,36 @@ describe('Perfil del oftalmólogo en Electron Desktop (MEDP-FE-01)', () => {
     on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(200, OWN))
     await user.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(await screen.findByText('Mateo Silva', { selector: 'dd' })).toBeInTheDocument()
+  })
+
+  it('muestra los servicios de las especialidades marcadas y los quita al desmarcar (SRVC-DEV-06)', async () => {
+    defaultApi()
+    on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(404, { status: 404 }))
+    on('GET', '/specialty-services', apiResponse(200, [
+      { id: 'c0000000-0000-4000-8000-000000000001', code: 'RET-EXAM', name: 'Examen de retina', durationMinutes: 30 },
+    ]))
+    await openProfile()
+    expect(await screen.findByText('Marca una especialidad para ver sus servicios.')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByLabelText('Retina'))
+    expect(await screen.findByText('Examen de retina')).toBeInTheDocument()
+    expect(calls.some((call) => call.url.endsWith(`/specialty-services?specialtyIds=${RETINA}`))).toBe(true)
+
+    await userEvent.click(screen.getByLabelText('Retina'))
+    expect(screen.queryByText('Examen de retina')).not.toBeInTheDocument()
+    expect(screen.getByText('Marca una especialidad para ver sus servicios.')).toBeInTheDocument()
+  })
+
+  it('permite guardar el perfil aunque el catálogo no responda (SRVC-DEV-06)', async () => {
+    defaultApi()
+    on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(200, OWN))
+    on('GET', '/specialty-services', apiResponse(503, { status: 503 }))
+    on('PUT', `/specialists/${OWN_ID}`, apiResponse(200, OWN))
+    await openProfile()
+
+    expect(await screen.findByText(/No se pudieron cargar los servicios/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Editar perfil' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    expect(await screen.findByText('Perfil guardado correctamente.')).toBeInTheDocument()
   })
 })

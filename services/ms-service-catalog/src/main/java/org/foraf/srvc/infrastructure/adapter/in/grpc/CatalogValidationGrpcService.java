@@ -2,15 +2,21 @@ package org.foraf.srvc.infrastructure.adapter.in.grpc;
 
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
+import java.util.stream.Collectors;
 import org.foraf.srvc.domain.exception.SpecialistAccessDeniedException;
 import org.foraf.srvc.domain.exception.SpecialistDirectoryUnavailableException;
 import org.foraf.srvc.domain.model.CompatibilityResult;
 import org.foraf.srvc.domain.model.OphthalmicService;
 import org.foraf.srvc.domain.port.in.ServiceCompatibilityUseCase;
+import org.foraf.srvc.domain.port.in.ServiceQueryUseCase;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.CatalogValidationServiceGrpc;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.RejectionReason;
+import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ServiceSummary;
+import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.SpecialtyServicesRequest;
+import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.SpecialtyServicesResponse;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ValidationRequest;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ValidationResponse;
 import org.springframework.security.core.Authentication;
@@ -26,9 +32,34 @@ import org.springframework.stereotype.Service;
 public class CatalogValidationGrpcService extends CatalogValidationServiceGrpc.CatalogValidationServiceImplBase {
 
     private final ServiceCompatibilityUseCase compatibility;
+    private final ServiceQueryUseCase services;
 
-    public CatalogValidationGrpcService(ServiceCompatibilityUseCase compatibility) {
+    public CatalogValidationGrpcService(ServiceCompatibilityUseCase compatibility, ServiceQueryUseCase services) {
         this.compatibility = compatibility;
+        this.services = services;
+    }
+
+    @Override
+    public void listServicesBySpecialties(SpecialtyServicesRequest request,
+                                          StreamObserver<SpecialtyServicesResponse> observer) {
+        Set<UUID> specialtyIds;
+        try {
+            specialtyIds = request.getSpecialtyIdsList().stream().map(UUID::fromString).collect(Collectors.toSet());
+        } catch (IllegalArgumentException exception) {
+            observer.onError(Status.INVALID_ARGUMENT.withDescription("specialty_ids must be UUIDs").asException());
+            return;
+        }
+        SpecialtyServicesResponse.Builder response = SpecialtyServicesResponse.newBuilder();
+        services.listServices(false).stream()
+                .filter(service -> specialtyIds.contains(service.specialtyId())
+                        || service.compatibleSpecialtyIds().stream().anyMatch(specialtyIds::contains))
+                .forEach(service -> response.addServices(ServiceSummary.newBuilder()
+                        .setId(service.id().toString())
+                        .setCode(service.code())
+                        .setName(service.name())
+                        .setDurationMinutes(service.durationMinutes())));
+        observer.onNext(response.build());
+        observer.onCompleted();
     }
 
     @Override

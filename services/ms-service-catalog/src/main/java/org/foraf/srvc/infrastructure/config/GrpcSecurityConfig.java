@@ -9,7 +9,8 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 
 /**
  * Protects every gRPC method with the same JWT validation and role mapping used by the REST API. The callers of the
- * validation service are staff, patients, and other services, so any of those roles may call it.
+ * validation method are staff, patients, and other services, so any of those roles may call it. The list of services
+ * by specialty is for the specialist profile, edited by administrators and ophthalmologists.
  */
 @Configuration
 public class GrpcSecurityConfig {
@@ -21,6 +22,8 @@ public class GrpcSecurityConfig {
             throws Exception {
         return grpc
                 .authorizeRequests(requests -> requests
+                        .methods("ophthalmology.catalog.v1.CatalogValidationService/ListServicesBySpecialties")
+                        .hasAnyAuthority("ROLE_ADMIN", "ROLE_OPHTHALMOLOGIST")
                         .allRequests().hasAnyAuthority("ROLE_ADMIN", "ROLE_RECEPTIONIST", "ROLE_PATIENT",
                                 "ROLE_INTERNAL_SERVICE"))
                 .oauth2ResourceServer(oauth2 -> oauth2

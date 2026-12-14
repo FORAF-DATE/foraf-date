@@ -1,4 +1,5 @@
-FROM maven:3.9.13-eclipse-temurin-21-alpine AS build
+# Debian image: the protoc plugin does not run on Alpine.
+FROM maven:3.9.13-eclipse-temurin-21 AS build
 WORKDIR /workspace
 
 # Configurar Maven con timeouts más largos para conexiones lentas

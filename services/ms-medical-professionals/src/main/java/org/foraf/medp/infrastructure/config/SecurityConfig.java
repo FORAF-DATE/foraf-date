@@ -59,6 +59,8 @@ public class SecurityConfig {
                                 .hasAnyRole("ADMIN", "OPHTHALMOLOGIST")
                         .requestMatchers(HttpMethod.DELETE, SPECIALISTS_BASE + "/*/blocks/*")
                                 .hasAnyRole("ADMIN", "OPHTHALMOLOGIST")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/medical-professionals/specialty-services")
+                                .hasAnyRole("ADMIN", "OPHTHALMOLOGIST")
                         // Ownership of the profile is checked in the command handler.
                         .requestMatchers(HttpMethod.POST, SPECIALISTS_BASE)
                                 .hasAnyRole("ADMIN", "OPHTHALMOLOGIST")
