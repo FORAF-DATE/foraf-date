@@ -50,7 +50,7 @@ if ($exportExitCode -ne 0 -or -not $credential) {
 
 try {
     $credential | gh secret set N8N_OUTLOOK_BOOTSTRAP_CREDENTIAL --env $Environment --repo $Repository
-    if ($LASTEXITCODE -ne 0) { throw 'GitHub did not save the QA secret.' }
+    if ($LASTEXITCODE -ne 0) { throw "GitHub did not save the $Environment secret." }
 } finally {
     Remove-Variable credential
 }
@@ -68,4 +68,4 @@ if (-not $SkipVersionBump) {
     Write-Output "Bumped N8N_CREDENTIALS_VERSION to $next so Terraform writes the new secret."
 }
 
-Write-Output "QA secret saved. Set N8N_WELCOME_EMAIL_PROVIDER=outlook and N8N_OUTLOOK_CREDENTIAL_ID=$CredentialId in the $Environment environment, then deploy."
+Write-Output "$Environment secret saved. Set N8N_WELCOME_EMAIL_PROVIDER=outlook and N8N_OUTLOOK_CREDENTIAL_ID=$CredentialId in the $Environment environment, then deploy."

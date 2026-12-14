@@ -29,6 +29,12 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.sha }}
         run: |
+          # main is built in parts: skip until the client has been promoted.
+          if [[ ! -f clients/desktop/package.json ]]; then
+            echo 'desktop_changed=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           # Manual runs and initial pushes have nothing to compare with, so they run the suite.
           if [[ "$EVENT_NAME" == workflow_dispatch || -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
             echo 'desktop_changed=true' >> "$GITHUB_OUTPUT"
@@ -57,6 +63,8 @@ jobs:
       AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD: ci-only-e2e-password
     steps:
       - uses: actions/checkout@v6
+      - name: Create the test environment file
+        run: bash scripts/ci-env.sh .env.ci
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -71,14 +79,14 @@ jobs:
         run: |
           export AUTH_JWT_PRIVATE_KEY_B64="$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | base64 -w0)"
           export AUTH_JWT_PUBLIC_KEY_B64="$(printf '%s' "$AUTH_JWT_PRIVATE_KEY_B64" | base64 -d | openssl pkey -pubout | base64 -w0)"
-          docker compose --env-file .env.example --profile medp --profile srvc up --build --wait --wait-timeout 180 ms-auth ms-medical-professionals ms-service-catalog
+          docker compose --env-file .env.ci --profile medp --profile srvc up --build --wait --wait-timeout 180 ms-auth ms-medical-professionals ms-service-catalog
       - name: Build the Desktop
         run: npm run build --workspace foraf-date-desktop
       - name: Run Playwright on Electron
         run: xvfb-run --auto-servernum npm run e2e --workspace foraf-date-desktop
       - name: Show service logs on failure
         if: failure()
-        run: docker compose --env-file .env.example --profile medp --profile srvc logs --no-color
+        run: docker compose --env-file .env.ci --profile medp --profile srvc logs --no-color
       - name: Upload Playwright reports
         if: always()
         uses: actions/upload-artifact@v4

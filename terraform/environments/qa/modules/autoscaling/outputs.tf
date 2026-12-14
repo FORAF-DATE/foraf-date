@@ -24,6 +24,6 @@ output "launch_template_latest_version" {
 }
 
 output "cpu_alarm_arn" {
-  description = "ARN of the CPU scaling policy"
-  value       = aws_autoscaling_policy.cpu_target_tracking.arn
+  description = "ARN of the CPU alarm"
+  value       = aws_cloudwatch_metric_alarm.cpu_high.arn
 }

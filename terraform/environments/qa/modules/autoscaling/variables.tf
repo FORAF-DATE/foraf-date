@@ -123,12 +123,6 @@ variable "jwt_private_key_secret_arn" {
   default     = ""
 }
 
-variable "jwt_access_probe_secret_arn" {
-  description = "Secrets Manager ARN for JWT access probe"
-  type        = string
-  default     = ""
-}
-
 variable "jwt_public_key_b64" {
   description = "Base64-encoded public key"
   type        = string
@@ -223,4 +217,9 @@ variable "health_check_type" {
   description = "Health check type: ELB or EC2"
   type        = string
   default     = "ELB"
+}
+
+variable "alarm_topic_arn" {
+  description = "SNS topic that receives the service alarms."
+  type        = string
 }

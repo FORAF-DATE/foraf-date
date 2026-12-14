@@ -9,6 +9,7 @@ Monorepo for the FORAF Foundation's ophthalmology appointment platform. It conta
 git clone https://github.com/FORAF-DATE/foraf-date.git
 Set-Location foraf-date
 Copy-Item .env.example .env
+# .env.example lists names only: fill in the database, RabbitMQ and port values in .env
 .\scripts\generate-jwt-keys.ps1 -UpdateEnv
 
 # 2. Start all services (MS-Auth + Web)
@@ -20,7 +21,7 @@ Start-Process http://localhost:4173
 
 ## Start here
 
-Use the repository-root `.env` for local configuration and set up the [JWT signing keys](#jwt-signing-keys-rs256) before starting Compose. Docker Compose loads `.env` automatically and Git ignores it. Keep local test credentials out of `.env.example`. GitHub Actions reads QA configuration from the GitHub `QA` environment's variables and secrets.
+Use the repository-root `.env` for local configuration and set up the [JWT signing keys](#jwt-signing-keys-rs256) before starting Compose. Docker Compose loads `.env` automatically and Git ignores it. `.env.example` lists variable names only: after copying it to `.env`, fill in the values (Compose needs at least the database, RabbitMQ and port settings). Existing `.env` files keep working. Keep local test credentials out of `.env.example`; CI generates its own test values with `scripts/ci-env.sh`. GitHub Actions reads QA configuration from the GitHub `QA` environment's variables and secrets.
 
 ```powershell
 # Start MS-Auth, PostgreSQL, and the web client
@@ -213,7 +214,7 @@ The QA workflow stores the web build in a private S3 artifact bucket and serves 
 ### Desktop Application (Electron)
 - **Installer Download:** [https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/desktop/installer.exe](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/desktop/installer.exe)
 - **Type:** Windows x64 installer (unsigned)
-- **Filename:** FORAF-DATE-Desktop-Setup-0.1.0-x64.exe
+- **Filename:** FORAF-DATE-Desktop-Setup-1.0.0-x64.exe
 
 **Important Notes:**
 - The QA web client and API are served over HTTPS.
@@ -241,7 +242,7 @@ When an update changes a specialist's set of specialties, MS-MedicalProfessional
 
 ### Local startup
 
-Copy the `MEDP_*` values from `.env.example` to your local `.env`, then start the database from the repository root and run the service with the same values exported in the launch terminal.
+Copy the `MEDP_*` names from `.env.example` to your local `.env` and fill in the values, then start the database from the repository root and run the service with the same values exported in the launch terminal.
 
 ```bash
 export MEDP_DB_HOST=localhost
@@ -273,7 +274,7 @@ MS-Service-Catalog (`services/ms-service-catalog`, package `org.foraf.srvc`) own
 
 Security validates MS-Auth RS256 JWTs locally from the header or the session cookie. The `ADMINISTRATOR` role is exposed as `ROLE_ADMIN`; `RECEPTIONIST` and `PATIENT` are read-only for services (a receptionist only manages the standard price, see below); requests without a token are `PUBLIC` and can only read `GET /api/v1/**`; any other `/api/v1/**` call needs `ADMIN`, and `/internal/v1/**` needs `INTERNAL_SERVICE` (MS-Auth does not issue that role yet). `X-Correlation-Id` is propagated to the logs and echoed in the response.
 
-Copy the `SRVC_*` values from `.env.example` to your local `.env` (set `SRVC_JWT_PUBLIC_KEY_B64` to the same value as `AUTH_JWT_PUBLIC_KEY_B64`), then start the dependencies and the service from the repository root with the same values exported in the launch terminal:
+Copy the `SRVC_*` names from `.env.example` to your local `.env` and fill in the values (set `SRVC_JWT_PUBLIC_KEY_B64` to the same value as `AUTH_JWT_PUBLIC_KEY_B64`), then start the dependencies and the service from the repository root with the same values exported in the launch terminal:
 
 ```bash
 set -a
@@ -753,8 +754,8 @@ The installer is written to `clients/desktop/release/` as `FORAF-DATE-Desktop-Se
 From the repository root, confirm the installer exists and open it with:
 
 ```powershell
-Get-Item '.\clients\desktop\release\FORAF-DATE-Desktop-Setup-0.1.0-x64.exe'
-Start-Process '.\clients\desktop\release\FORAF-DATE-Desktop-Setup-0.1.0-x64.exe'
+Get-Item '.\clients\desktop\release\FORAF-DATE-Desktop-Setup-1.0.0-x64.exe'
+Start-Process '.\clients\desktop\release\FORAF-DATE-Desktop-Setup-1.0.0-x64.exe'
 ```
 
 If the version changes, use the matching version in the filename.

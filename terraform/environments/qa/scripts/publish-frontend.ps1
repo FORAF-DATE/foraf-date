@@ -15,7 +15,7 @@ foreach ($commandName in @("aws", "terraform", "npm")) {
 $qaDirectory = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $repositoryRoot = (Resolve-Path (Join-Path $qaDirectory "..\..\..")).Path
 $apkPath = Join-Path $repositoryRoot "clients\android\app\build\outputs\apk\debug\app-debug.apk"
-$desktopPath = Join-Path $repositoryRoot "clients\desktop\release\FORAF-DATE-Desktop-Setup-0.1.0-x64.exe"
+$desktopPath = Join-Path $repositoryRoot "clients\desktop\release\FORAF-DATE-Desktop-Setup-1.0.0-x64.exe"
 
 $missing = @()
 if (-not (Test-Path -LiteralPath $apkPath)) { $missing += $apkPath }

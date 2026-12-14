@@ -44,6 +44,9 @@ jobs:
               echo 'load-required=false' >> "$GITHUB_OUTPUT" ;;
             QA:dev:true|main:QA:true)
               echo 'load-required=true' >> "$GITHUB_OUTPUT" ;;
+            # Release branches bring QA into main in parts; load tests start with the last part.
+            main:release/*:true)
+              echo 'load-required=false' >> "$GITHUB_OUTPUT" ;;
             *) echo "Invalid promotion route: BASE=$BASE HEAD=$HEAD SAME_REPO=$SAME_REPO"; exit 1 ;;
           esac
   build:
@@ -112,3 +115,6 @@ jobs:
       N8N_GMAIL_APP_PASSWORD: ${{ secrets.N8N_GMAIL_APP_PASSWORD }}
       N8N_GMAIL_SENDER_EMAIL: ${{ secrets.N8N_GMAIL_SENDER_EMAIL }}
       N8N_OUTLOOK_BOOTSTRAP_CREDENTIAL: ${{ secrets.N8N_OUTLOOK_BOOTSTRAP_CREDENTIAL }}
+      QA_JWT_ISSUER: ${{ secrets.QA_JWT_ISSUER }}
+      QA_JWT_AUDIENCE: ${{ secrets.QA_JWT_AUDIENCE }}
+      QA_JWT_KEY_ID: ${{ secrets.QA_JWT_KEY_ID }}
