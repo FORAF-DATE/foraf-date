@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -25,7 +25,7 @@ function on(method: string, suffix: string, respond: Respond | Response) {
 
 const OWN = {
   id: OWN_ID, authUserId: 'auth-1', fullName: 'Mateo Silva', professionalLicenseNumber: 'MSP-OFT-0555',
-  contactEmail: 'mateo@foraf.org', status: 'ACTIVE', specialties: [{ id: RETINA, name: 'Retina' }],
+  contactEmail: 'mateo@foraf.org', status: 'ACTIVE', specialties: [{ id: RETINA, name: 'Retina' }], services: [],
   createdAt: '2026-12-12T10:00:00Z', updatedAt: '2026-12-12T10:00:00Z',
 }
 
@@ -110,7 +110,7 @@ describe('Perfil del oftalmólogo en Electron Desktop (MEDP-FE-01)', () => {
 
     expect(await screen.findByText('Perfil guardado correctamente.')).toBeInTheDocument()
     expect(specialistCalls('POST')[0].body).toEqual({
-      fullName: 'Mateo Silva', professionalLicenseNumber: 'MSP-OFT-0555', contactEmail: null, specialtyIds: [GLAUCOMA],
+      fullName: 'Mateo Silva', professionalLicenseNumber: 'MSP-OFT-0555', contactEmail: null, specialtyIds: [GLAUCOMA], serviceIds: [],
     })
     expect(screen.queryByLabelText('Nombre completo')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Editar perfil' })).toBeInTheDocument()
@@ -209,6 +209,73 @@ describe('Perfil del oftalmólogo en Electron Desktop (MEDP-FE-01)', () => {
     on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(200, OWN))
     await user.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(await screen.findByText('Mateo Silva', { selector: 'dd' })).toBeInTheDocument()
+  })
+
+  it('guarda los servicios que el especialista marca y en lectura muestra solo esos (MEDP-DEV-09)', async () => {
+    const exam = { id: 'c0000000-0000-4000-8000-000000000001', code: 'RET-EXAM', name: 'Examen de retina', durationMinutes: 30 }
+    const laser = { id: 'c0000000-0000-4000-8000-000000000002', code: 'RET-LASER', name: 'Láser de retina', durationMinutes: 45 }
+    defaultApi()
+    on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(200, OWN))
+    on('GET', '/specialty-services', apiResponse(200, [exam, laser]))
+    on('PUT', `/specialists/${OWN_ID}`, apiResponse(200, { ...OWN, services: [{ id: exam.id, name: exam.name }] }))
+    await openProfile()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar perfil' }))
+    expect(screen.getByText(/Si no marcas ninguno, atenderás todos los servicios/)).toBeInTheDocument()
+    await userEvent.click(await screen.findByLabelText('Examen de retina'))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(await screen.findByText('Perfil guardado correctamente.')).toBeInTheDocument()
+    expect(specialistCalls('PUT')[0].body).toMatchObject({ serviceIds: [exam.id] })
+    expect(await screen.findByText('Examen de retina')).toBeInTheDocument()
+    expect(screen.queryByText('Láser de retina')).not.toBeInTheDocument()
+  })
+
+  it('avisa que un servicio marcado ya no está disponible y vuelve a leer la lista (MEDP-DEV-09)', async () => {
+    const exam = { id: 'c0000000-0000-4000-8000-000000000001', code: 'RET-EXAM', name: 'Examen de retina', durationMinutes: 30 }
+    defaultApi()
+    on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(200, OWN))
+    on('GET', '/specialty-services', apiResponse(200, [exam]))
+    on('PUT', `/specialists/${OWN_ID}`, apiResponse(400, {
+      status: 400, detail: 'Every selected service must be an active service of the selected specialties',
+    }))
+    await openProfile()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar perfil' }))
+    await userEvent.click(await screen.findByLabelText('Examen de retina'))
+    on('GET', '/specialty-services', apiResponse(200, []))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(await screen.findByText(/no está disponible temporalmente/)).toBeInTheDocument()
+    expect(await screen.findByText('No hay servicios disponibles para estas especialidades.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Examen de retina')).not.toBeInTheDocument()
+  })
+
+  it('actualiza los servicios en vivo y avisa si se desactiva uno marcado (MEDP-DEV-09)', async () => {
+    const exam = { id: 'c0000000-0000-4000-8000-000000000001', code: 'RET-EXAM', name: 'Examen de retina', durationMinutes: 30 }
+    const listeners: Array<(message: { type: 'update' }) => void> = []
+    window.staffStream = {
+      open: (target, listener) => {
+        if (target === 'price') listeners.push(listener)
+        return () => {}
+      },
+    }
+    defaultApi()
+    on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(200, OWN))
+    on('GET', '/specialty-services', apiResponse(200, [exam]))
+    try {
+      await openProfile()
+      await userEvent.click(await screen.findByRole('button', { name: 'Editar perfil' }))
+      await userEvent.click(await screen.findByLabelText('Examen de retina'))
+
+      on('GET', '/specialty-services', apiResponse(200, []))
+      act(() => listeners.forEach((listener) => listener({ type: 'update' })))
+
+      expect(await screen.findByText('Un servicio que marcaste no está disponible temporalmente.')).toBeInTheDocument()
+      expect(screen.queryByLabelText('Examen de retina')).not.toBeInTheDocument()
+    } finally {
+      delete window.staffStream
+    }
   })
 
   it('muestra los servicios de las especialidades marcadas y los quita al desmarcar (SRVC-DEV-06)', async () => {

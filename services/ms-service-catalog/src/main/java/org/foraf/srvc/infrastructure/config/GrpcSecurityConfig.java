@@ -23,7 +23,8 @@ public class GrpcSecurityConfig {
         return grpc
                 .authorizeRequests(requests -> requests
                         .methods("ophthalmology.catalog.v1.CatalogValidationService/ListServicesBySpecialties")
-                        .hasAnyAuthority("ROLE_ADMIN", "ROLE_OPHTHALMOLOGIST")
+                        .hasAnyAuthority("ROLE_ADMIN", "ROLE_OPHTHALMOLOGIST", "ROLE_RECEPTIONIST", "ROLE_PATIENT",
+                                "ROLE_INTERNAL_SERVICE")
                         .allRequests().hasAnyAuthority("ROLE_ADMIN", "ROLE_RECEPTIONIST", "ROLE_PATIENT",
                                 "ROLE_INTERNAL_SERVICE"))
                 .oauth2ResourceServer(oauth2 -> oauth2

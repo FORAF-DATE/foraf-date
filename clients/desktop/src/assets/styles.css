@@ -772,6 +772,7 @@ select[aria-invalid='true'] {
 }
 
 .table-wrap {
+  container-type: inline-size;
   overflow-x: auto;
   border: 1px solid #d1dfe4;
   border-radius: 12px;
@@ -1099,9 +1100,55 @@ select[aria-invalid='true'] {
   border-radius: 8px;
 }
 
+.specialty-services-list .check-row {
+  margin: 0;
+}
+
+/*
+ * The tables follow their own width, not the window's: col-wide and col-narrowest columns leave as it shrinks and the
+ * matching cell-narrow and cell-narrowest lines show the same data inside another cell. Those lines are drawn from
+ * data-text so the value is not written twice in the document.
+ */
+.cell-sub[data-text]::after {
+  content: attr(data-text);
+}
+
+.cell-narrow,
+.cell-narrowest {
+  display: none;
+}
+
+@container (max-width: 860px) {
+  .data-table th,
+  .data-table td {
+    padding: 10px 12px;
+  }
+
+  .data-table .col-wide {
+    display: none;
+  }
+
+  .data-table .cell-narrow {
+    display: block;
+  }
+}
+
+/* The smallest window: one more column moves so the action stays in view. */
+@container (max-width: 640px) {
+  .data-table .col-narrowest {
+    display: none;
+  }
+
+  .data-table .cell-narrowest {
+    display: block;
+  }
+}
+
 @media (max-width: 1100px) {
   .catalog {
     flex-direction: column;
+    /* Without it each block takes the width of its text and the page scrolls sideways. */
+    align-items: stretch;
   }
 
   .detail-panel {

@@ -1,5 +1,6 @@
 package org.foraf.medp.unit;
 
+import java.util.Set;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -21,7 +22,7 @@ final class TestData {
 
     static Specialist specialist(UUID authUserId, SpecialistStatus status) {
         return new Specialist(UUID.randomUUID(), authUserId, "Valeria Mendoza", "MSP-OFT-0891",
-                "vmendoza@foraf.org", status, List.of(specialty()), NOW, NOW);
+                "vmendoza@foraf.org", status, List.of(specialty()), Set.of(), NOW, NOW);
     }
 
     static Specialist activeSpecialist() {

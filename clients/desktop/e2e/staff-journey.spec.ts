@@ -24,6 +24,7 @@ const run = Date.now()
 const reason = { code: `E2E-${run}`, name: `E2E motivo ${run}` }
 let adminCookie = ''
 let originalPrice = 0
+let serviceId = ''
 
 async function api(url: string, method: string, body?: unknown, cookie = adminCookie) {
   const response = await fetch(url, {
@@ -44,10 +45,13 @@ test.beforeAll(async () => {
   adminCookie = await cookieOf(admin())
   originalPrice = ((await (await api(`${CATALOG_URL}/catalog/price`, 'GET')).json()) as { price: number }).price
   // The Desktop cannot create services, so the test brings its own.
-  await api(`${CATALOG_URL}/services`, 'POST', {
+  const created = await api(`${CATALOG_URL}/services`, 'POST', {
     specialtyId: GENERAL_SPECIALTY_ID, ...reason, durationMinutes: 30, requiresPreparation: false,
   })
+  serviceId = ((await created.json()) as { id: string }).id
 })
+
+const setServiceActive = (active: boolean) => api(`${CATALOG_URL}/services/${serviceId}/status`, 'PATCH', { active })
 
 test.afterAll(async () => {
   if (adminCookie) await api(`${CATALOG_URL}/catalog/price`, 'PUT', { price: originalPrice })
@@ -177,6 +181,57 @@ test('an ophthalmologist keeps their profile, weekly schedule and blocks, and se
   await expect(inactive).toHaveCount(0)
 })
 
+test('an ophthalmologist chooses which services they attend', async () => {
+  const cookie = await cookieOf(ophthalmologist())
+  const original = (await (await api(`${MEDP_URL}/specialists/me`, 'GET', undefined, cookie)).json()) as {
+    id: string; fullName: string; professionalLicenseNumber: string; contactEmail: string | null
+    specialties: Array<{ id: string }>; services: Array<{ id: string }>
+  }
+  await signIn(ophthalmologist())
+  await section('Perfil').click()
+  const services = page.getByRole('region', { name: 'Servicios' })
+  const save = async () => {
+    await page.getByRole('button', { name: 'Guardar cambios' }).click()
+    await expect(page.getByText('Perfil guardado correctamente.')).toBeVisible()
+  }
+
+  try {
+    await page.getByRole('button', { name: 'Editar perfil' }).click()
+    await expect(services.getByText('Si no marcas ninguno, atenderás todos los servicios')).toBeVisible()
+    await page.getByLabel('Oftalmología general').check()
+    for (const box of await services.getByRole('checkbox').all()) await box.uncheck()
+    await services.getByLabel(reason.name).check()
+
+    // Administration withdraws the service elsewhere: the open form follows, says so, and follows its return.
+    await setServiceActive(false)
+    await expect(services.getByLabel(reason.name)).toHaveCount(0)
+    await expect(services.getByText('Un servicio que marcaste no está disponible temporalmente.')).toBeVisible()
+    await setServiceActive(true)
+    await expect(services.getByLabel(reason.name)).toBeChecked()
+    await save()
+    await expect(services.getByRole('listitem')).toHaveText([new RegExp(reason.name)])
+    // The saved view follows too.
+    await setServiceActive(false)
+    await expect(services.getByText('Los servicios que marcaste no están disponibles temporalmente.')).toBeVisible()
+    await setServiceActive(true)
+    await expect(services.getByRole('listitem')).toHaveText([new RegExp(reason.name)])
+
+    await page.getByRole('button', { name: 'Editar perfil' }).click()
+    await services.getByLabel(reason.name).uncheck()
+    await save()
+    await expect(services.getByRole('listitem').filter({ hasText: reason.name })).toBeVisible()
+    expect(await services.getByRole('listitem').count()).toBeGreaterThan(1)
+  } finally {
+    await api(`${MEDP_URL}/specialists/${original.id}`, 'PUT', {
+      fullName: original.fullName,
+      professionalLicenseNumber: original.professionalLicenseNumber,
+      contactEmail: original.contactEmail,
+      specialtyIds: original.specialties.map((specialty) => specialty.id),
+      serviceIds: original.services.map((service) => service.id),
+    }, cookie)
+  }
+})
+
 test('an open price screen follows a change made on another computer', async () => {
   await signIn(receptionist())
   await section('Precio de los servicios').click()
@@ -200,6 +255,20 @@ test('the administrator deactivates and activates a specialist', async () => {
     await expect(page.getByRole('dialog')).toHaveCount(0)
   }
   await expect(page.getByRole('button', { name: `Desactivar ${own.fullName}` })).toBeVisible()
+})
+
+test('an open service list follows a deactivation made on another computer', async () => {
+  await signIn(receptionist())
+  await section('Servicios').click()
+  await page.getByLabel('Buscar').fill(reason.code)
+  const row = page.getByRole('row').filter({ hasText: reason.name })
+  await expect(row).toBeVisible()
+
+  // Reception only sees active services: the row leaves and comes back.
+  await setServiceActive(false)
+  await expect(row).toHaveCount(0)
+  await setServiceActive(true)
+  await expect(row).toBeVisible()
 })
 
 test('reception reads the catalog and reaches the price, without the other sections', async () => {

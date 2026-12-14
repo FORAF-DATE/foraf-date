@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ConfirmDialog from '../../components/ConfirmDialog'
-import { useAgendaVersion } from '../../hooks/useAgendaVersion'
+import { useAgendaVersion, useCatalogVersion } from '../../hooks/useAgendaVersion'
 import { useApiError } from '../../hooks/useApiError'
 import { useStaffSession } from '../../hooks/useStaffSession'
 import { listSpecialties } from '../../services/catalogApi'
@@ -20,6 +20,15 @@ type LoadState =
   | { status: 'loading' }
   | { status: 'ready'; specialists: Specialist[]; specialties: Specialty[] }
   | { status: 'error'; message: string }
+
+const describeSpecialties = (specialist: Specialist) => specialist.specialties.map((specialty) => specialty.name).join(', ')
+
+/** Without a selection the specialist attends every service of their specialties. */
+function describeServices(specialist: Specialist) {
+  if (specialist.services.length === 0) return 'Todos'
+  const names = specialist.services.flatMap((service) => service.name ?? [])
+  return names.length > 0 ? names.join(', ') : 'No disponibles'
+}
 
 /** Administration sees every profile the ophthalmologists filled in and activates or deactivates them. */
 export default function SpecialistsPage() {
@@ -46,6 +55,8 @@ function SpecialistDirectory() {
   const [busy, setBusy] = useState(false)
   const [dialogError, setDialogError] = useState<string | null>(null)
   const version = useAgendaVersion(null)
+  // The names of the Servicios column come from the catalog.
+  const catalogVersion = useCatalogVersion()
 
   useEffect(() => {
     let active = true
@@ -58,13 +69,13 @@ function SpecialistDirectory() {
 
   // A new `version` means a specialist changed somewhere: reload without hiding the list or touching the filters.
   useEffect(() => {
-    if (version === 0) return
+    if (version === 0 && catalogVersion === 0) return
     let active = true
     Promise.all([listSpecialists(), listSpecialties()])
       .then(([specialists, specialties]) => { if (active) setLoad({ status: 'ready', specialists, specialties }) })
       .catch((error: unknown) => { if (active) describeError(error) })
     return () => { active = false }
-  }, [version, describeError])
+  }, [version, catalogVersion, describeError])
 
   const specialists = load.status === 'ready' ? load.specialists : []
   const specialties = load.status === 'ready' ? load.specialties : []
@@ -178,8 +189,9 @@ function SpecialistDirectory() {
                 <thead>
                   <tr>
                     <th scope="col">Nombre</th>
-                    <th scope="col">Licencia</th>
-                    <th scope="col">Especialidades</th>
+                    <th scope="col" className="col-wide">Licencia</th>
+                    <th scope="col" className="col-narrowest">Especialidades</th>
+                    <th scope="col" className="col-wide">Servicios</th>
                     <th scope="col">Estado</th>
                     <th scope="col"><span className="visually-hidden">Acciones</span></th>
                   </tr>
@@ -187,9 +199,18 @@ function SpecialistDirectory() {
                 <tbody>
                   {visible.map((specialist) => (
                     <tr key={specialist.id}>
-                      <td>{specialist.fullName}</td>
-                      <td className="mono">{specialist.professionalLicenseNumber}</td>
-                      <td>{specialist.specialties.map((specialty) => specialty.name).join(', ')}</td>
+                      <td>
+                        {specialist.fullName}
+                        <span className="cell-sub cell-narrow" data-text={specialist.professionalLicenseNumber} />
+                        <span className="cell-sub cell-narrowest" data-text={describeSpecialties(specialist)} />
+                        <span className="cell-sub cell-narrowest" data-text={`Servicios: ${describeServices(specialist)}`} />
+                      </td>
+                      <td className="mono col-wide">{specialist.professionalLicenseNumber}</td>
+                      <td className="col-narrowest">
+                        {describeSpecialties(specialist)}
+                        <span className="cell-sub cell-narrow" data-text={`Servicios: ${describeServices(specialist)}`} />
+                      </td>
+                      <td className="col-wide">{describeServices(specialist)}</td>
                       <td>
                         <span className={specialist.status === 'ACTIVE' ? 'badge badge-active' : 'badge badge-inactive'}>
                           {specialist.status === 'ACTIVE' ? 'Activo' : 'Inactivo'}

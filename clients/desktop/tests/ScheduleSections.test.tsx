@@ -26,7 +26,7 @@ function on(method: string, suffix: string, respond: Respond | Response) {
 
 const OWN = {
   id: OWN_ID, authUserId: 'auth-1', fullName: 'Mateo Silva', professionalLicenseNumber: 'MSP-OFT-0555',
-  contactEmail: null, status: 'ACTIVE', specialties: [{ id: RETINA, name: 'Retina' }],
+  contactEmail: null, status: 'ACTIVE', specialties: [{ id: RETINA, name: 'Retina' }], services: [],
   createdAt: '2026-12-12T10:00:00Z', updatedAt: '2026-12-12T10:00:00Z',
 }
 
@@ -95,7 +95,8 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
 
     beforeEach(() => {
       close.mockReset()
-      window.staffStream = { open: (_id, listener) => { notify = listener; return close } }
+      // The profile also follows the catalog stream; these tests drive the specialist's one.
+      window.staffStream = { open: (id, listener) => { if (id !== 'price') notify = listener; return close } }
     })
 
     afterEach(() => {

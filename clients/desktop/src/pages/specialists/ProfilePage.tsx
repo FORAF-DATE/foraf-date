@@ -7,7 +7,7 @@ import { listSpecialties } from '../../services/catalogApi'
 import { getOwnSpecialist, registerSpecialist, updateSpecialist } from '../../services/specialistApi'
 import { ApiProblemError } from '../../services/apiClient'
 import type { Specialty } from '../../types/catalog'
-import type { Specialist } from '../../types/specialist'
+import type { OfferedService, Specialist } from '../../types/specialist'
 import { OPHTHALMOLOGIST_ROLE } from '../../utils/navigation'
 import BlocksSection from './BlocksSection'
 import SpecialtyServices from './SpecialtyServices'
@@ -54,6 +54,9 @@ function ProfileEditor() {
   const [saving, setSaving] = useState(false)
   // A saved profile is shown read-only; the form comes back only when the user asks to edit it.
   const [editing, setEditing] = useState(false)
+  const [offered, setOffered] = useState<OfferedService[] | null>(null)
+  // Changing it reads the services again.
+  const [servicesRead, setServicesRead] = useState(0)
   const agendaVersion = useAgendaVersion(load.status === 'ready' ? load.profile?.id : undefined)
 
   useEffect(() => {
@@ -101,6 +104,14 @@ function ProfileEditor() {
     setErrors((current) => ({ ...current, specialtyIds: undefined }))
   }
 
+  function toggleService(id: string) {
+    change({
+      serviceIds: values.serviceIds.includes(id)
+        ? values.serviceIds.filter((current) => current !== id)
+        : [...values.serviceIds, id],
+    })
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (load.status !== 'ready') return
@@ -111,7 +122,7 @@ function ProfileEditor() {
     if (Object.keys(invalid).length > 0) return
     setSaving(true)
     try {
-      const input = toSpecialistInput(values, load.profile?.contactEmail ?? null)
+      const input = toSpecialistInput(values, load.profile?.contactEmail ?? null, offered)
       const saved = load.profile ? await updateSpecialist(load.profile.id, input) : await registerSpecialist(input)
       setLoad({ ...load, profile: saved })
       setValues(formFromSpecialist(saved))
@@ -119,6 +130,7 @@ function ProfileEditor() {
       setNotice('Perfil guardado correctamente.')
     } catch (error) {
       const described = describeError(error)
+      if (described.servicesOutdated) setServicesRead((current) => current + 1)
       if (described.field && described.field !== 'price') setErrors({ [described.field]: described.message })
       else setFormError(described.message)
     } finally {
@@ -192,7 +204,10 @@ function ProfileEditor() {
       )}
 
       {load.status === 'ready' && load.profile && !showForm && (
-        <SpecialtyServices specialtyIds={load.profile.specialties.map((specialty) => specialty.id)} />
+        <SpecialtyServices
+          specialtyIds={load.profile.specialties.map((specialty) => specialty.id)}
+          selectedIds={load.profile.services.map((service) => service.id)}
+        />
       )}
 
       {showForm && load.status === 'ready' && (
@@ -250,7 +265,13 @@ function ProfileEditor() {
             </fieldset>
           </div>
 
-          <SpecialtyServices specialtyIds={values.specialtyIds} />
+          <SpecialtyServices
+            key={servicesRead}
+            specialtyIds={values.specialtyIds}
+            selectedIds={values.serviceIds}
+            onToggle={toggleService}
+            onLoaded={setOffered}
+          />
 
           <div className="form-actions">
             <button type="submit" className="btn btn-primary" disabled={saving}>

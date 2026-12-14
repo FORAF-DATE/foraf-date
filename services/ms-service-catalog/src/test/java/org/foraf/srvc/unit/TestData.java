@@ -39,6 +39,6 @@ final class TestData {
     }
 
     static SpecialistSummary specialist(String name, boolean active, UUID... specialtyIds) {
-        return new SpecialistSummary(UUID.randomUUID(), name, active, Set.of(specialtyIds));
+        return new SpecialistSummary(UUID.randomUUID(), name, active, Set.of(specialtyIds), Set.of());
     }
 }

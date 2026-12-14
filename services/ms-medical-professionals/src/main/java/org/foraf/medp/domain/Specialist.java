@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -18,6 +19,7 @@ public record Specialist(
         String contactEmail,
         SpecialistStatus status,
         List<Specialty> specialties,
+        Set<UUID> serviceIds,
         Instant createdAt,
         Instant updatedAt) {
 
@@ -36,24 +38,35 @@ public record Specialist(
         if (specialties.isEmpty()) {
             throw new InvalidSpecialistException("At least one specialty is required");
         }
+        serviceIds = serviceIds == null ? Set.of() : Set.copyOf(serviceIds);
     }
 
     /** Registers a new specialist, active by default. */
     public static Specialist register(UUID authUserId, String fullName, String professionalLicenseNumber,
                                       String contactEmail, List<Specialty> specialties, Instant now) {
         return new Specialist(UUID.randomUUID(), authUserId, fullName, professionalLicenseNumber, contactEmail,
-                SpecialistStatus.ACTIVE, specialties, now, now);
+                SpecialistStatus.ACTIVE, specialties, Set.of(), now, now);
     }
 
     public Specialist withProfile(String newFullName, String newLicenseNumber, String newContactEmail,
                                   List<Specialty> newSpecialties, Instant now) {
         return new Specialist(id, authUserId, newFullName, newLicenseNumber, newContactEmail, status,
-                newSpecialties, createdAt, now);
+                newSpecialties, serviceIds, createdAt, now);
     }
 
     public Specialist withStatus(SpecialistStatus newStatus, Instant now) {
         return new Specialist(id, authUserId, fullName, professionalLicenseNumber, contactEmail, newStatus,
-                specialties, createdAt, now);
+                specialties, serviceIds, createdAt, now);
+    }
+
+    public Specialist withServices(Set<UUID> newServiceIds) {
+        return new Specialist(id, authUserId, fullName, professionalLicenseNumber, contactEmail, status,
+                specialties, newServiceIds, createdAt, updatedAt);
+    }
+
+    /** A specialist who selected no service attends every service of their specialties. */
+    public boolean attends(UUID serviceId) {
+        return serviceIds.isEmpty() || serviceIds.contains(serviceId);
     }
 
     public boolean isActive() {

@@ -1,5 +1,5 @@
 import { fold } from '../catalog/catalogForm'
-import type { Specialist, SpecialistInput, SpecialistStatus } from '../../types/specialist'
+import type { OfferedService, Specialist, SpecialistInput, SpecialistStatus } from '../../types/specialist'
 
 export const NAME_MAX_LENGTH = 150
 export const LICENSE_MAX_LENGTH = 50
@@ -8,12 +8,13 @@ export interface SpecialistFormValues {
   fullName: string
   professionalLicenseNumber: string
   specialtyIds: string[]
+  serviceIds: string[]
 }
 
 export type SpecialistFormErrors = Partial<Record<keyof SpecialistFormValues, string>>
 
 export function emptySpecialistForm(): SpecialistFormValues {
-  return { fullName: '', professionalLicenseNumber: '', specialtyIds: [] }
+  return { fullName: '', professionalLicenseNumber: '', specialtyIds: [], serviceIds: [] }
 }
 
 export function formFromSpecialist(specialist: Specialist): SpecialistFormValues {
@@ -21,6 +22,7 @@ export function formFromSpecialist(specialist: Specialist): SpecialistFormValues
     fullName: specialist.fullName,
     professionalLicenseNumber: specialist.professionalLicenseNumber,
     specialtyIds: specialist.specialties.map((specialty) => specialty.id),
+    serviceIds: specialist.services.map((service) => service.id),
   }
 }
 
@@ -39,13 +41,21 @@ export function validateSpecialistForm(values: SpecialistFormValues): Specialist
   return errors
 }
 
-/** The form does not collect the contact email, so an edit sends back the one already stored. */
-export function toSpecialistInput(values: SpecialistFormValues, contactEmail: string | null = null): SpecialistInput {
+/**
+ * The form does not collect the contact email, so an edit sends back the one already stored. Only the selected services
+ * that the checked specialties offer are sent; while that list is unknown the stored selection is left as it is.
+ */
+export function toSpecialistInput(
+  values: SpecialistFormValues,
+  contactEmail: string | null = null,
+  offered: OfferedService[] | null = null,
+): SpecialistInput {
   return {
     fullName: values.fullName.trim(),
     professionalLicenseNumber: values.professionalLicenseNumber.trim(),
     contactEmail,
     specialtyIds: values.specialtyIds,
+    ...(offered && { serviceIds: values.serviceIds.filter((id) => offered.some((service) => service.id === id)) }),
   }
 }
 

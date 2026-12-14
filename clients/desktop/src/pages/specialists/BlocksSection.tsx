@@ -117,8 +117,8 @@ export default function BlocksSection({ specialistId, version }: { specialistId:
                   <tr>
                     <th scope="col">Tipo</th>
                     <th scope="col">Desde</th>
-                    <th scope="col">Hasta</th>
-                    <th scope="col">Motivo</th>
+                    <th scope="col" className="col-narrowest">Hasta</th>
+                    <th scope="col" className="col-wide">Motivo</th>
                     <th scope="col">Estado</th>
                     <th scope="col"><span className="visually-hidden">Acciones</span></th>
                   </tr>
@@ -126,10 +126,16 @@ export default function BlocksSection({ specialistId, version }: { specialistId:
                 <tbody>
                   {visible.map((block) => (
                     <tr key={block.id}>
-                      <td>{blockTypeLabel(block.blockType)}</td>
-                      <td>{formatBlockDate(block.startAt)}</td>
-                      <td>{formatBlockDate(block.endAt)}</td>
-                      <td>{block.reason ?? '—'}</td>
+                      <td>
+                        {blockTypeLabel(block.blockType)}
+                        {block.reason && <span className="cell-sub cell-narrow" data-text={block.reason} />}
+                      </td>
+                      <td>
+                        {formatBlockDate(block.startAt)}
+                        <span className="cell-sub cell-narrowest" data-text={`hasta ${formatBlockDate(block.endAt)}`} />
+                      </td>
+                      <td className="col-narrowest">{formatBlockDate(block.endAt)}</td>
+                      <td className="col-wide">{block.reason ?? '—'}</td>
                       <td>
                         <span className={block.status === 'ACTIVE' ? 'badge badge-active' : 'badge badge-inactive'}>
                           {block.status === 'ACTIVE' ? 'Activo' : 'Liberado'}

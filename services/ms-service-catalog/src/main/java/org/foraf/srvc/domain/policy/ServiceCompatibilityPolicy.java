@@ -38,9 +38,17 @@ public final class ServiceCompatibilityPolicy {
         if (!specialist.active()) {
             return CompatibilityResult.rejected(RejectionReason.SPECIALIST_INACTIVE, service);
         }
-        return matches(service, specialist.specialtyIds())
+        if (!matches(service, specialist.specialtyIds())) {
+            return CompatibilityResult.rejected(RejectionReason.SPECIALTY_MISMATCH, service);
+        }
+        return isSelected(service, specialist)
                 ? CompatibilityResult.ok(service)
-                : CompatibilityResult.rejected(RejectionReason.SPECIALTY_MISMATCH, service);
+                : CompatibilityResult.rejected(RejectionReason.SERVICE_NOT_SELECTED, service);
+    }
+
+    /** A specialist who selected no service attends every service of their specialties. */
+    public static boolean isSelected(OphthalmicService service, SpecialistSummary specialist) {
+        return specialist.serviceIds().isEmpty() || specialist.serviceIds().contains(service.id());
     }
 
     /** True when any of the specialties is the service's primary or one of its compatible specialties. */
