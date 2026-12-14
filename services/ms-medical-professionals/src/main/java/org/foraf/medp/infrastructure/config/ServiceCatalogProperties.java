@@ -8,6 +8,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * unreachable; its Resilience4j policies use the instance name `serviceCatalog`.
  */
 @ConfigurationProperties(prefix = "medp.service-catalog")
-public record ServiceCatalogProperties(String baseUrl, Duration connectTimeout, Duration readTimeout,
+public record ServiceCatalogProperties(String baseUrl, String grpcAddress, Duration connectTimeout, Duration readTimeout,
                                        Duration fallbackTtl) {
 }

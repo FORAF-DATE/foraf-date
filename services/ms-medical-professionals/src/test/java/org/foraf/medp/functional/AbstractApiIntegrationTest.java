@@ -41,6 +41,7 @@ abstract class AbstractApiIntegrationTest {
     static final String SPECIALISTS = "/api/v1/medical-professionals/specialists";
 
     static final CatalogStub CATALOG = new CatalogStub();
+    static final CatalogGrpcStub CATALOG_GRPC = new CatalogGrpcStub();
 
     private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
     private static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);
@@ -64,6 +65,7 @@ abstract class AbstractApiIntegrationTest {
         registry.add("spring.rabbitmq.username", RABBIT::getAdminUsername);
         registry.add("spring.rabbitmq.password", RABBIT::getAdminPassword);
         registry.add("medp.service-catalog.base-url", CATALOG::baseUrl);
+        registry.add("medp.service-catalog.grpc-address", CATALOG_GRPC::address);
         TestJwtKeys.register(registry);
     }
 
@@ -94,6 +96,8 @@ abstract class AbstractApiIntegrationTest {
     @BeforeEach
     void resetCatalog() {
         CATALOG.reset();
+        CATALOG_GRPC.reset();
+        circuitBreakers.circuitBreaker("serviceCatalogGrpc").reset();
         circuitBreakers.circuitBreaker("serviceCatalog").reset();
     }
 

@@ -10,6 +10,25 @@ service CatalogValidationService {
   // Checks that a service is active and that a specialist is active and holds a compatible specialty.
   // UNAVAILABLE means MS-Medical-Professionals could not be reached; INVALID_ARGUMENT means a malformed id.
   rpc ValidateServiceAndSpecialist (ValidationRequest) returns (ValidationResponse);
+
+  // Lists the active services whose primary or compatible specialty is one of the given ones, sorted by name.
+  // Only administrators and ophthalmologists may call it; INVALID_ARGUMENT means a malformed id.
+  rpc ListServicesBySpecialties (SpecialtyServicesRequest) returns (SpecialtyServicesResponse);
+}
+
+message SpecialtyServicesRequest {
+  repeated string specialty_ids = 1;
+}
+
+message SpecialtyServicesResponse {
+  repeated ServiceSummary services = 1;
+}
+
+message ServiceSummary {
+  string id = 1;
+  string code = 2;
+  string name = 3;
+  int32 duration_minutes = 4;
 }
 
 message ValidationRequest {

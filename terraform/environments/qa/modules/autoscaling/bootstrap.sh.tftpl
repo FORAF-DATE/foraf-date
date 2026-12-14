@@ -84,6 +84,7 @@ umask 077
     printf 'MEDP_JWT_ISSUER=%s\n' '${jwt_issuer}'
     printf 'MEDP_JWT_AUDIENCE=%s\n' '${jwt_audience}'
     printf 'MEDP_SERVICE_CATALOG_BASE_URL=%s\n' '${internal_base_url}'
+    printf 'MEDP_SERVICE_CATALOG_GRPC_ADDRESS=%s\n' '${grpc_address}'
     printf '%s\n' 'JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=50'
 %{ else ~}
 %{ if service == "ms-service-catalog" ~}
@@ -164,6 +165,9 @@ umask 077
 docker run --detach --restart unless-stopped --name "$service" \
 %{ if contains(["ms-medical-professionals", "ms-service-catalog"], service) ~}
     --memory 768m \
+%{ endif ~}
+%{ if service == "ms-service-catalog" ~}
+    --publish 9093:9093 \
 %{ endif ~}
     --env-file "$work_dir/env" --publish "$port:$port" "$image"
 

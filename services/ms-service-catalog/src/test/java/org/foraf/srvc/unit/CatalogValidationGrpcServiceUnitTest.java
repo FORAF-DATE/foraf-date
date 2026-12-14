@@ -24,6 +24,7 @@ import org.foraf.srvc.domain.model.CompatibilityResult;
 import org.foraf.srvc.domain.model.OphthalmicService;
 import org.foraf.srvc.domain.model.RejectionReason;
 import org.foraf.srvc.domain.port.in.ServiceCompatibilityUseCase;
+import org.foraf.srvc.domain.port.in.ServiceQueryUseCase;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.CatalogValidationGrpcService;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ValidationRequest;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ValidationResponse;
@@ -46,7 +47,7 @@ class CatalogValidationGrpcServiceUnitTest {
     @BeforeEach
     void setUp() {
         compatibility = mock(ServiceCompatibilityUseCase.class);
-        grpc = new CatalogValidationGrpcService(compatibility);
+        grpc = new CatalogValidationGrpcService(compatibility, mock(ServiceQueryUseCase.class));
         Jwt jwt = Jwt.withTokenValue("caller-token").header("alg", "none").claim("role", "PATIENT")
                 .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));

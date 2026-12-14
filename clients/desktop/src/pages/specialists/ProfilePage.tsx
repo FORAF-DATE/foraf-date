@@ -10,6 +10,7 @@ import type { Specialty } from '../../types/catalog'
 import type { Specialist } from '../../types/specialist'
 import { OPHTHALMOLOGIST_ROLE } from '../../utils/navigation'
 import BlocksSection from './BlocksSection'
+import SpecialtyServices from './SpecialtyServices'
 import WeeklyScheduleSection from './WeeklyScheduleSection'
 import {
   LICENSE_MAX_LENGTH,
@@ -190,6 +191,10 @@ function ProfileEditor() {
         </dl>
       )}
 
+      {load.status === 'ready' && load.profile && !showForm && (
+        <SpecialtyServices specialtyIds={load.profile.specialties.map((specialty) => specialty.id)} />
+      )}
+
       {showForm && load.status === 'ready' && (
         <form onSubmit={handleSubmit} noValidate>
           {formError && <p className="form-error" role="alert">{formError}</p>}
@@ -244,6 +249,8 @@ function ProfileEditor() {
               {errors.specialtyIds && <p className="field-error" role="alert">{errors.specialtyIds}</p>}
             </fieldset>
           </div>
+
+          <SpecialtyServices specialtyIds={values.specialtyIds} />
 
           <div className="form-actions">
             <button type="submit" className="btn btn-primary" disabled={saving}>

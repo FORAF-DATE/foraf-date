@@ -18,6 +18,7 @@ describe('Llamadas permitidas al proceso principal (SRVC-FE-01)', () => {
   it.each([
     ['GET', 'specialists'],
     ['GET', 'specialists/me'],
+    ['GET', 'specialty-services?specialtyIds=a0000000-0000-4000-8000-000000000001,a0000000-0000-4000-8000-000000000002'],
     ['POST', 'specialists'],
     ['PUT', `specialists/${ID}`],
     ['PATCH', `specialists/${ID}/status`],
@@ -36,6 +37,8 @@ describe('Llamadas permitidas al proceso principal (SRVC-FE-01)', () => {
     ['PUT', 'specialists'],
     ['POST', `specialists/${ID}`],
     ['PATCH', 'specialists/me'],
+    ['GET', 'specialty-services'],
+    ['GET', 'specialty-services?specialtyIds=all'],
     ['POST', `specialists/${ID}/schedules`],
     ['DELETE', `specialists/${ID}/blocks`],
     ['PATCH', `specialists/${ID}/blocks/${ID}`],

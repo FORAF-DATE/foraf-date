@@ -54,6 +54,7 @@ function defaultApi(slots = SLOTS, blocks = BLOCKS) {
   on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(200, OWN))
   on('GET', `/specialists/${OWN_ID}/schedules`, apiResponse(200, { specialistId: OWN_ID, schedules: slots }))
   on('GET', `/specialists/${OWN_ID}/blocks`, apiResponse(200, blocks))
+  on('GET', `/specialty-services?specialtyIds=${RETINA}`, apiResponse(200, []))
 }
 
 function calls_(method: string, suffix: string) {

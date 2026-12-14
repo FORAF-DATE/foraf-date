@@ -159,7 +159,10 @@ module "autoscaling" {
   internal_base_url = contains(local.messaging_services, each.key) ? module.ingress[0].internal_auth_base_url : ""
 
   target_group_arn = module.ingress[0].target_group_arns[each.key]
-  alarm_topic_arn  = aws_sns_topic.alerts.arn
+  # The catalog also answers gRPC, behind its own network load balancer.
+  grpc_address          = each.key == "ms-medical-professionals" ? module.ingress[0].grpc_address : ""
+  grpc_target_group_arn = each.key == "ms-service-catalog" ? module.ingress[0].grpc_target_group_arn : ""
+  alarm_topic_arn       = aws_sns_topic.alerts.arn
 
   jwt_private_key_secret_arn = var.jwt != null ? var.jwt.private_key_secret_arn : ""
   jwt_public_key_b64         = var.jwt != null ? var.jwt.public_key_b64 : ""
