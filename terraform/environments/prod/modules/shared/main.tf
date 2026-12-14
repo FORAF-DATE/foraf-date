@@ -1,5 +1,6 @@
-# Resources shared by the MedicalProfessionals and ServiceCatalog services: a Redis node and a
-# RabbitMQ broker. Amazon MQ is not available in the AWS Academy lab, so the broker runs on EC2.
+# Resources shared by the MedicalProfessionals and ServiceCatalog services: a Redis primary with a
+# replica and a RabbitMQ broker. Amazon MQ is not available in the AWS Academy lab, so the broker
+# runs on EC2.
 
 data "aws_ami" "amazon_linux" {
   most_recent = true
@@ -59,16 +60,20 @@ resource "aws_vpc_security_group_egress_rule" "clients_to_redis" {
   }
 }
 
-resource "aws_elasticache_cluster" "redis" {
-  cluster_id           = "${var.name}-redis"
-  engine               = "redis"
-  engine_version       = "7.1"
-  parameter_group_name = "default.redis7"
-  node_type            = var.redis_node_type
-  num_cache_nodes      = 1
-  port                 = 6379
-  subnet_group_name    = aws_elasticache_subnet_group.redis.name
-  security_group_ids   = [aws_security_group.redis.id]
+resource "aws_elasticache_replication_group" "redis" {
+  replication_group_id       = "${var.name}-redis"
+  description                = "Shared Redis for the production services"
+  engine                     = "redis"
+  engine_version             = "7.1"
+  parameter_group_name       = "default.redis7"
+  node_type                  = var.redis_node_type
+  num_cache_clusters         = 2
+  automatic_failover_enabled = true
+  multi_az_enabled           = true
+  transit_encryption_enabled = false
+  port                       = 6379
+  subnet_group_name          = aws_elasticache_subnet_group.redis.name
+  security_group_ids         = [aws_security_group.redis.id]
 
   tags = {
     Name = "${var.name}-redis"

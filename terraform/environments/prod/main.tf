@@ -17,7 +17,7 @@ locals {
     ms-service-catalog       = 8083
   }
 
-  # Services that use the shared Redis node and RabbitMQ broker.
+  # Services that use the shared Redis and RabbitMQ broker.
   messaging_services = toset(["ms-medical-professionals", "ms-service-catalog"])
 
   rabbitmq_image_tag = "3.13-alpine"
