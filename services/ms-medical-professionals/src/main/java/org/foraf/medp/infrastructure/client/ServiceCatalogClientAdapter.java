@@ -57,6 +57,11 @@ public class ServiceCatalogClientAdapter implements ServiceCatalog {
         return CompletableFuture.supplyAsync(() -> fetch(serviceId), executor);
     }
 
+    @Override
+    public void forget(UUID serviceId) {
+        lastKnown.remove(serviceId);
+    }
+
     private Optional<CatalogService> fetch(UUID serviceId) {
         return restClient.get().uri(SERVICE_PATH, serviceId).exchange((request, response) -> {
             int status = response.getStatusCode().value();

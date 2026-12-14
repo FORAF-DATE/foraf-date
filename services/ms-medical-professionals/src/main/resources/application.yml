@@ -29,6 +29,9 @@ spring:
     # The outbox marks an event as published only after the broker confirms it.
     publisher-confirm-type: simple
     connection-timeout: 5s
+    listener:
+      simple:
+        default-requeue-rejected: false
 
 server:
   port: ${MEDP_PORT:8082}
@@ -63,6 +66,8 @@ medp:
     cookie-name: ${MEDP_JWT_COOKIE_NAME:foraf_session}
   messaging:
     exchange: medp.events
+    catalog-exchange: ophthalmology.catalog.events
+    catalog-events-queue: ${MEDP_CATALOG_EVENTS_QUEUE:medp.catalog-events}
   service-catalog:
     base-url: ${MEDP_SERVICE_CATALOG_BASE_URL}
     grpc-address: ${MEDP_SERVICE_CATALOG_GRPC_ADDRESS:localhost:9093}

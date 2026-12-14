@@ -236,6 +236,34 @@ class AvailableSlotsApiIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
+    void aCatalogServiceEventEvictsTheSlotsOfThatServiceOnly() throws Exception {
+        String specialistId = workingSpecialist();
+        String otherService = UUID.randomUUID().toString();
+        putSlotsCacheKey(specialistId, otherService + ":" + FROM + ":" + TO);
+
+        for (String routingKey : List.of("catalog.service.updated", "catalog.service.status-changed")) {
+            CATALOG.register(serviceId, 30, retina, List.of());
+            redis.delete(key(specialistId, serviceId));
+            assertEquals(4, slots(adminToken, specialistId, serviceId).size());
+            CATALOG.register(serviceId, 60, retina, List.of());
+
+            publishCatalogEvent(routingKey, serviceId);
+
+            awaitEviction(specialistId, serviceId);
+            assertEquals(2, slots(adminToken, specialistId, serviceId).size(), routingKey);
+        }
+        assertTrue(slotsCacheKeyExists(specialistId, otherService + ":" + FROM + ":" + TO));
+    }
+
+    private void awaitEviction(String specialistId, UUID service) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 10_000;
+        while (hasKey(key(specialistId, service))) {
+            assertTrue(System.currentTimeMillis() < deadline, "the cached slots were not evicted");
+            Thread.sleep(50);
+        }
+    }
+
+    @Test
     void replacingTheWeeklyScheduleEvictsTheCachedSlots() throws Exception {
         String specialistId = workingSpecialist();
         assertEquals(4, slots(adminToken, specialistId, serviceId).size());
@@ -396,6 +424,19 @@ class AvailableSlotsApiIntegrationTest extends AbstractApiIntegrationTest {
         assertEquals(0, slots(adminToken, specialistId, serviceId).size());
         redis.delete(key(specialistId, serviceId));
         CATALOG.failWith(500);
+
+        call(HttpMethod.GET, url(specialistId, serviceId, FROM, TO), adminToken, null)
+                .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void aChangedServiceIsNotAnsweredWithItsOldDataDuringAnOutage() throws Exception {
+        String specialistId = workingSpecialist();
+        slots(adminToken, specialistId, serviceId);
+        CATALOG.failWith(500);
+
+        publishCatalogEvent("catalog.service.status-changed", serviceId);
+        awaitEviction(specialistId, serviceId);
 
         call(HttpMethod.GET, url(specialistId, serviceId, FROM, TO), adminToken, null)
                 .andExpect(status().isServiceUnavailable());

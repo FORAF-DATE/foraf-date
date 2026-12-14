@@ -12,6 +12,9 @@ public interface AvailabilityCache {
     Optional<List<AvailableSlot>> findSlots(UUID specialistId, UUID serviceId, LocalDate from, LocalDate to);
 
     /** Caches the slots of a query, empty ones included; a cache outage is ignored. */
+    /** Drops the cached slots of one service for every specialist. */
+    void evictService(UUID serviceId);
+
     void putSlots(UUID specialistId, UUID serviceId, LocalDate from, LocalDate to, List<AvailableSlot> slots);
 
     /** Drops every cached availability entry of the specialist. */
