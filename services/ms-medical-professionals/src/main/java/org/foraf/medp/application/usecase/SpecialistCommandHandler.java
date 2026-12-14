@@ -53,6 +53,9 @@ public class SpecialistCommandHandler {
                 command.professionalLicenseNumber(), command.contactEmail(),
                 resolveSpecialties(command.specialtyIds()), Instant.now());
         specialists.create(specialist);
+        // A new specialist changes who can perform the services of those specialties.
+        eventPublisher.publishSpecialtiesChanged(new SpecialistSpecialtiesChangedEvent(specialist.id(),
+                specialtyIds(specialist), specialist.createdAt()));
         notifyClients(AgendaUpdateType.SPECIALIST_REGISTERED, specialist.id());
         return specialist;
     }

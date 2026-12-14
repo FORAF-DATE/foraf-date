@@ -93,7 +93,7 @@ function renderCatalog() {
 
 async function openCatalog() {
   renderCatalog()
-  expect(await screen.findByRole('heading', { name: 'Motivos de consulta' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Servicios' })).toBeInTheDocument()
   await screen.findByText('Tomografía macular')
 }
 
@@ -114,12 +114,6 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
     vi.unstubAllGlobals()
   })
 
-  const print = vi.fn()
-  beforeEach(() => {
-    print.mockReset()
-    window.print = print
-  })
-
   describe('acceso por rol', () => {
     it.each(['ADMINISTRATOR', 'RECEPTIONIST'])('muestra el catálogo y el precio en la navegación del rol %s', async (role) => {
       defaultApi(role)
@@ -127,8 +121,8 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
 
       const nav = await screen.findByRole('navigation', { name: 'Navegación principal' })
       expect(within(nav).getByRole('link', { name: 'Inicio' })).toBeInTheDocument()
-      expect(within(nav).getByRole('link', { name: 'Motivos de consulta' })).toHaveAttribute('href', '/catalogo')
-      expect(within(nav).getByRole('link', { name: 'Precio de la consulta' })).toHaveAttribute('href', '/precio')
+      expect(within(nav).getByRole('link', { name: 'Servicios' })).toHaveAttribute('href', '/catalogo')
+      expect(within(nav).getByRole('link', { name: 'Precio de los servicios' })).toHaveAttribute('href', '/precio')
     })
 
     it.each(['OPHTHALMOLOGIST'])('bloquea el catálogo al rol %s sin llamar a la API', async (role) => {
@@ -138,8 +132,8 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
       expect(await screen.findByRole('alert')).toHaveTextContent('No tienes acceso a esta sección.')
       expect(screen.getByRole('link', { name: 'Volver al inicio' })).toHaveAttribute('href', '/panel')
       const nav = screen.getByRole('navigation', { name: 'Navegación principal' })
-      expect(within(nav).queryByRole('link', { name: 'Motivos de consulta' })).not.toBeInTheDocument()
-      expect(within(nav).queryByRole('link', { name: 'Precio de la consulta' })).not.toBeInTheDocument()
+      expect(within(nav).queryByRole('link', { name: 'Servicios' })).not.toBeInTheDocument()
+      expect(within(nav).queryByRole('link', { name: 'Precio de los servicios' })).not.toBeInTheDocument()
       expect(catalogCalls()).toHaveLength(0)
     })
 
@@ -191,7 +185,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
       expect(screen.queryByRole('table')).not.toBeInTheDocument()
 
       release(apiResponse(200, [service()]))
-      expect(await screen.findByRole('table', { name: 'Motivos de consulta' })).toBeInTheDocument()
+      expect(await screen.findByRole('table', { name: 'Servicios' })).toBeInTheDocument()
       expect(screen.queryByText('Cargando…')).not.toBeInTheDocument()
     })
 
@@ -275,33 +269,6 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
     })
   })
 
-  describe('imprimir', () => {
-    it('imprime desde la fila: abre el detalle del servicio y lanza la impresión', async () => {
-      defaultApi()
-      const user = userEvent.setup()
-      await openCatalog()
-      expect(screen.queryByRole('button', { name: /^Editar|Nuevo servicio/ })).not.toBeInTheDocument()
-
-      await user.click(screen.getByRole('button', { name: 'Imprimir Tomografía macular' }))
-
-      expect(await screen.findByRole('complementary', { name: 'Detalle de Tomografía macular' })).toBeInTheDocument()
-      await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
-    })
-
-    it('imprime desde el detalle sin volver a abrir nada', async () => {
-      defaultApi()
-      const user = userEvent.setup()
-      await openCatalog()
-      await user.click(screen.getByRole('button', { name: 'Tomografía macular' }))
-      const panel = await screen.findByRole('complementary', { name: 'Detalle de Tomografía macular' })
-
-      await user.click(within(panel).getByRole('button', { name: 'Imprimir' }))
-
-      expect(print).toHaveBeenCalledTimes(1)
-      expect(within(panel).queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument()
-    })
-  })
-
   describe('vista de recepción (solo lectura)', () => {
     async function openAsReceptionist() {
       defaultApi('RECEPTIONIST')
@@ -309,14 +276,14 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
       await openCatalog()
     }
 
-    it('lista los servicios y solo ofrece imprimir, sin editar ni cambiar el estado', async () => {
+    it('lista los servicios sin acciones, en solo lectura', async () => {
       await openAsReceptionist()
 
       const row = within(rowOf('Tomografía macular'))
-      expect(row.getByRole('button', { name: 'Imprimir Tomografía macular' })).toBeInTheDocument()
+      expect(row.queryByRole('button', { name: /^Imprimir/ })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /^(Editar|Activar|Desactivar)/ })).not.toBeInTheDocument()
       expect(screen.queryByRole('columnheader', { name: 'Estado' })).not.toBeInTheDocument()
-      expect(screen.getByText('Revisa los motivos de consulta que atiende la fundación.')).toBeInTheDocument()
+      expect(screen.getByText('Revisa los servicios que atiende la fundación.')).toBeInTheDocument()
     })
 
     it('oculta el filtro de estado y conserva la búsqueda y la especialidad', async () => {
@@ -327,7 +294,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
       expect(screen.getByLabelText('Especialidad')).toBeInTheDocument()
     })
 
-    it('muestra el detalle sin especialistas compatibles y sin llamar a ese endpoint', async () => {
+    it('muestra el detalle sin oftalmólogos y sin llamar a ese endpoint', async () => {
       const user = userEvent.setup()
       await openAsReceptionist()
 
@@ -335,9 +302,10 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
 
       const panel = await screen.findByRole('complementary', { name: 'Detalle de Tomografía macular' })
       expect(within(panel).getByText('Imagen de la mácula.')).toBeInTheDocument()
-      expect(within(panel).queryByText('Especialistas compatibles')).not.toBeInTheDocument()
+      expect(within(panel).queryByText('Oftalmólogos disponibles')).not.toBeInTheDocument()
       expect(within(panel).queryByRole('button', { name: /^(Editar|Activar|Desactivar)$/ })).not.toBeInTheDocument()
-      expect(within(panel).getByRole('button', { name: 'Imprimir' })).toBeInTheDocument()
+      expect(within(panel).getAllByRole('button')).toHaveLength(1)
+      expect(within(panel).getByRole('button', { name: 'Cerrar detalle' })).toBeInTheDocument()
       expect(catalogCalls('GET').some((call) => call.url.endsWith('/specialists'))).toBe(false)
     })
   })
@@ -405,12 +373,12 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
     })
   })
 
-  describe('detalle y especialistas compatibles', () => {
+  describe('detalle y oftalmólogos disponibles', () => {
     it('pliega las columnas que el detalle ya muestra mientras está abierto y las devuelve al cerrarlo', async () => {
       defaultApi()
       const user = userEvent.setup()
       await openCatalog()
-      const table = () => screen.getByRole('table', { name: 'Motivos de consulta' })
+      const table = () => screen.getByRole('table', { name: 'Servicios' })
       expect(within(table()).getByRole('columnheader', { name: 'Duración' })).toBeInTheDocument()
 
       await user.click(screen.getByRole('button', { name: 'Tomografía macular' }))
@@ -418,7 +386,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
       expect(within(table()).queryByRole('columnheader', { name: 'Duración' })).not.toBeInTheDocument()
       expect(within(table()).queryByRole('columnheader', { name: 'Código' })).not.toBeInTheDocument()
       expect(within(rowOf('Tomografía macular')).getByText(/OCT-MACULA · Retina/)).toBeInTheDocument()
-      expect(within(panel).getByText('Motivo seleccionado')).toBeInTheDocument()
+      expect(within(panel).getByText('Servicio seleccionado')).toBeInTheDocument()
       expect(within(panel).getByText('30 min')).toBeInTheDocument()
 
       await user.click(within(panel).getByRole('button', { name: 'Cerrar detalle' }))
@@ -426,7 +394,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
       expect(within(rowOf('Tomografía macular')).getByText('30 min')).toBeInTheDocument()
     })
 
-    it('muestra el detalle con las especialidades y los especialistas compatibles', async () => {
+    it('muestra el detalle con la especialidad y los oftalmólogos disponibles, sin precio', async () => {
       defaultApi()
       const user = userEvent.setup()
       await openCatalog()
@@ -436,21 +404,22 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
       const panel = await screen.findByRole('complementary', { name: 'Detalle de Tomografía macular' })
       expect(within(panel).getByText('Imagen de la mácula.')).toBeInTheDocument()
       expect(within(panel).getAllByText('Retina').length).toBeGreaterThan(0)
-      expect(within(panel).getByText('Glaucoma')).toBeInTheDocument()
-      expect(within(panel).getByText('Sí')).toBeInTheDocument()
+      for (const hidden of ['Precio', 'Especialidades compatibles', 'Preparación previa']) {
+        expect(within(panel).queryByText(hidden)).not.toBeInTheDocument()
+      }
       expect(await within(panel).findByText('Valeria Mendoza')).toBeInTheDocument()
       expect(within(panel).getByText('Diego León')).toBeInTheDocument()
       expect(within(panel).getByText('Glaucoma, Retina')).toBeInTheDocument()
     })
 
-    it('avisa cuando ningún especialista puede realizar el servicio', async () => {
+    it('avisa cuando ningún oftalmólogo puede realizar el servicio', async () => {
       defaultApi()
       const user = userEvent.setup()
       await openCatalog()
 
       await user.click(screen.getByRole('button', { name: 'Campo visual' }))
 
-      expect(await screen.findByText('No hay especialistas activos disponibles.')).toBeInTheDocument()
+      expect(await screen.findByText('No hay oftalmólogos disponibles.')).toBeInTheDocument()
       expect(screen.getByText('Sin descripción.')).toBeInTheDocument()
     })
 
@@ -489,7 +458,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
       await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Detalle de Tomografía macular' })).not.toBeInTheDocument())
     })
 
-    it('vuelve a leer los especialistas compatibles después de cambiar el estado del servicio', async () => {
+    it('vuelve a leer los oftalmólogos disponibles después de cambiar el estado del servicio', async () => {
       defaultApi()
       let reads = 0
       on('GET', `/api/v1/services/${OCT}/specialists`, () => {
@@ -500,7 +469,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
       const user = userEvent.setup()
       await openCatalog()
       await user.click(screen.getByRole('button', { name: 'Tomografía macular' }))
-      await screen.findByText('No hay especialistas activos disponibles.')
+      await screen.findByText('No hay oftalmólogos disponibles.')
       expect(reads).toBe(1)
 
       await user.click(screen.getByRole('button', { name: 'Desactivar Tomografía macular' }))

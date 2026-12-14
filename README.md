@@ -228,7 +228,7 @@ MS-MedicalProfessionals (`services/ms-medical-professionals`, package `org.foraf
 
 - `V1__init_schema.sql` defines the tables, foreign keys, unique `professional_license_number` and `auth_user_id`, and check constraints for statuses, block types, and time ordering.
 - `V2__gist_exclusion.sql` enables `btree_gist` and adds `no_overlapping_active_blocks`, which rejects overlapping `ACTIVE` blocks for the same specialist. `RELEASED` blocks may overlap.
-- `V3__seed_catalog_specialties.sql` seeds the five specialties owned by MS-Service-Catalog (General Ophthalmology, Retina, Glaucoma, Cornea and External Disease, and Pediatric Ophthalmology) with the same ids and names, so both services reference them by id. A specialist can only be registered with a seeded specialty id.
+- `V4__translate_specialty_names.sql` (and `V5` in the catalog) stores their names in Spanish. `V3__seed_catalog_specialties.sql` seeds the five specialties owned by MS-Service-Catalog (General Ophthalmology, Retina, Glaucoma, Cornea and External Disease, and Pediatric Ophthalmology) with the same ids and names, so both services reference them by id. A specialist can only be registered with a seeded specialty id.
 
 Specialist profile access: `POST /api/v1/medical-professionals/specialists` and `PUT .../specialists/{specialistId}` accept `ADMIN` and `OPHTHALMOLOGIST`; `PATCH .../{specialistId}/status` stays `ADMIN`-only and `RECEPTIONIST` has no access. An ophthalmologist registers only their own profile: the owning account is the JWT subject, so `authUserId` can be omitted (or must equal their own account, otherwise `403`), and they can edit only the profile bound to that account (`403` for any other, `409` for a second profile or a license number already in use). An administrator must send `authUserId` (`400` without it) and can manage any profile.
 
@@ -262,7 +262,7 @@ Flyway applies the migrations on startup. Check `http://localhost:8082/actuator/
 
 MS-Service-Catalog (`services/ms-service-catalog`, package `org.foraf.srvc`) owns the ophthalmic service catalog and specialty master data. It uses Java 21, Spring MVC, and the Maven Wrapper, with a hexagonal layout: `domain` stays free of framework annotations, `application` holds the command and query handlers, and `infrastructure` holds the REST, gRPC, messaging, persistence, cache, and client adapters. It uses PostgreSQL 16 (`ms_service_catalog`) with Flyway, Redis, RabbitMQ (`ophthalmology.catalog.events` topic exchange), an internal gRPC server (`CatalogValidationService`), and Resilience4j (`specialistClient`: 1.5 s timeout, up to 2 retries with exponential backoff, circuit breaker at 50% failures with a 20 s open state) for calls to MS-Medical-Professionals.
 
-`V1__init_schema.sql` creates `specialties`, `ophthalmic_services`, `service_compatible_specialties`, and `service_audit_log`, and `V3__single_standard_price.sql` adds the single standard price (see below):
+`V1__init_schema.sql` creates `specialties`, `ophthalmic_services`, `service_compatible_specialties`, and `service_audit_log`, and `V3__single_standard_price.sql` adds the single standard price (see below). `V4__seed_initial_services.sql` loads the eleven initial services and leaves existing rows with the same code or name untouched:
 
 - `code` and `name` are unique and must be non-empty and trimmed on both `specialties` and `ophthalmic_services`.
 - `ophthalmic_services` enforces `duration_minutes > 0`, and references its primary specialty with `ON DELETE RESTRICT`.
@@ -280,7 +280,7 @@ Copy the `SRVC_*` names from `.env.example` to your local `.env` and fill in the
 set -a
 . ./.env
 set +a
-docker compose --profile srvc up -d --wait ms-srvc-db ms-srvc-redis ms-srvc-rabbitmq
+docker compose --profile srvc up -d --wait ms-srvc-db ms-srvc-redis ms-medp-rabbitmq
 cd services/ms-service-catalog
 ./mvnw -B -DskipTests package
 java -jar target/ms-service-catalog-1.0.0-SNAPSHOT.jar
@@ -791,7 +791,7 @@ Calls to other microservices go through the Electron main process, like the staf
 
 The foundation charges one price for every service, so the screens separate who does what. Roles other than `ADMINISTRATOR` and `RECEPTIONIST` see `No tienes acceso a esta sección.` and the pages make no API calls.
 
-- **Catalog (`/catalogo`):** lists services (search by code or name ignoring accents, specialty filter, loading, empty, and error states with `Reintentar`) and shows a detail panel that can be closed. Each row and the panel offer `Imprimir`, which prints only the service detail (`@media print` hides the shell, the table, and the buttons). There is no edit or create action: services are not managed from the Desktop (the booking flow will register them). `ADMINISTRATOR` also sees inactive services with the `Estado` filter and column, activates or deactivates them after a confirmation, and sees the compatible specialists in the panel (`GET /api/v1/services/{id}/specialists`, which answers `503` when the specialist directory is down). `RECEPTIONIST` gets the same list and detail read-only: no `Activar`/`Desactivar`, no `Estado`, and no specialists panel (its role cannot call that endpoint); the API only returns active services to that role.
+- **Catalog (`/catalogo`):** lists services (search by code or name ignoring accents, specialty filter, loading, empty, and error states with `Reintentar`) and shows a detail panel that can be closed. The screen is labelled `Servicios`. There is no edit or create action: the initial services come from a catalog migration. `ADMINISTRATOR` also sees inactive services with the `Estado` filter and column, activates or deactivates them after a confirmation, and sees the available ophthalmologists in the panel (`GET /api/v1/services/{id}/specialists`, which answers `503` when the specialist directory is down). `RECEPTIONIST` gets the same list and detail read-only (the panel only offers `Cerrar`): no `Activar`/`Desactivar`, no `Estado`, and no ophthalmologists list (its role cannot call that endpoint); the API only returns active services to that role.
 - **Price (`/precio`):** `ADMINISTRATOR` and `RECEPTIONIST` read the standard price (`GET /api/v1/catalog/price`) and change it (`PUT`, from `0` to `99999999.99` with up to 2 decimals); every service shows the new value. The price is never edited per service. The open screen follows the price stream, so a change made on another computer shows its new value and date without reloading.
 
 Every successful change replaces the row locally, so the list never shows stale data.

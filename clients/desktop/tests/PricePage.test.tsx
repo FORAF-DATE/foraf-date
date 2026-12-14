@@ -36,7 +36,7 @@ async function openPrice() {
       <AppRoutes />
     </MemoryRouter>,
   )
-  expect(await screen.findByRole('heading', { name: 'Precio de la consulta' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Precio de los servicios' })).toBeInTheDocument()
 }
 
 describe('Precio único de los servicios en Electron Desktop (SRVC-FE-01)', () => {

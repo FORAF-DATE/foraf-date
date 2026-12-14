@@ -827,11 +827,14 @@ select[aria-invalid='true'] {
   white-space: nowrap;
 }
 
+/* A table cell must stay a table cell, or its row line and background no longer match the rest of the row. */
 .row-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+  text-align: right;
   white-space: nowrap;
+}
+
+.row-actions .btn + .btn {
+  margin-left: 8px;
 }
 
 .badge {
@@ -1050,12 +1053,6 @@ select[aria-invalid='true'] {
   font-weight: 800;
 }
 
-.chip-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 .chip {
   display: inline-block;
   padding: 3px 10px;
@@ -1078,10 +1075,6 @@ select[aria-invalid='true'] {
   margin-top: 2px;
   color: #496275;
   font-size: 0.78rem;
-}
-
-.catalog-with-detail .row-actions {
-  flex-wrap: wrap;
 }
 
 @media (max-width: 1100px) {
@@ -1131,51 +1124,4 @@ select[aria-invalid='true'] {
 
 .price-form .field {
   flex: 1 1 14rem;
-}
-
-.print-only {
-  display: none;
-}
-
-/* Printing a service shows only its detail panel, without the shell, the table or the action buttons. */
-@media print {
-  .shell-sidebar,
-  .shell-topbar,
-  .shell-alert,
-  .catalog-main,
-  .detail-actions,
-  .detail-header button,
-  .dialog-backdrop {
-    display: none !important;
-  }
-
-  .shell,
-  .shell-main,
-  .shell-content,
-  .catalog,
-  .catalog-with-detail {
-    display: block !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    background: #fff !important;
-  }
-
-  .detail-panel {
-    position: static !important;
-    width: 100% !important;
-    max-height: none !important;
-    box-shadow: none !important;
-    border: none !important;
-    overflow: visible !important;
-  }
-
-  .print-only {
-    display: block;
-  }
-
-  .print-brand {
-    margin: 0 0 1rem;
-    font-size: 0.85rem;
-    color: #555;
-  }
 }

@@ -43,7 +43,7 @@ async function cookieOf(user: { username: string; password: string }) {
 test.beforeAll(async () => {
   adminCookie = await cookieOf(admin())
   originalPrice = ((await (await api(`${CATALOG_URL}/catalog/price`, 'GET')).json()) as { price: number }).price
-  // The Desktop cannot create consultation reasons, so the test brings its own.
+  // The Desktop cannot create services, so the test brings its own.
   await api(`${CATALOG_URL}/services`, 'POST', {
     specialtyId: GENERAL_SPECIALTY_ID, ...reason, durationMinutes: 30, requiresPreparation: false,
   })
@@ -81,12 +81,12 @@ async function signIn(user: { username: string; password: string }) {
   await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible()
 }
 
-const section = (name: string) => page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name })
+const section = (name: string) => page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name, exact: true })
 
 test('the administrator manages the catalog and the price, and sees the specialists', async () => {
   await signIn(admin())
 
-  await section('Motivos de consulta').click()
+  await section('Servicios').click()
   await page.getByLabel('Buscar').fill(reason.code)
   for (const [action, notice] of [['Desactivar', 'Desactivado correctamente.'], ['Activar', 'Activado correctamente.']]) {
     await page.getByRole('button', { name: `${action} ${reason.name}` }).click()
@@ -94,7 +94,7 @@ test('the administrator manages the catalog and the price, and sees the speciali
     await expect(page.getByText(notice)).toBeVisible()
   }
 
-  await section('Precio de la consulta').click()
+  await section('Precio de los servicios').click()
   await page.getByLabel('Nuevo precio (USD)').fill('37.50')
   await page.getByRole('button', { name: 'Guardar precio' }).click()
   await expect(page.getByText('Precio actualizado correctamente.')).toBeVisible()
@@ -113,7 +113,7 @@ test('an ophthalmologist only gets their own sections, and the bridge refuses ot
   await signIn(ophthalmologist())
 
   await expect(section('Perfil')).toBeVisible()
-  await expect(section('Motivos de consulta')).toHaveCount(0)
+  await expect(section('Servicios')).toHaveCount(0)
   await expect(section('Especialistas')).toHaveCount(0)
 
   const refused = await page.evaluate(async () => {
@@ -179,7 +179,7 @@ test('an ophthalmologist keeps their profile, weekly schedule and blocks, and se
 
 test('an open price screen follows a change made on another computer', async () => {
   await signIn(receptionist())
-  await section('Precio de la consulta').click()
+  await section('Precio de los servicios').click()
   await expect(page.getByTestId('current-price')).toBeVisible()
 
   await api(`${CATALOG_URL}/catalog/price`, 'PUT', { price: 41.25 })
@@ -207,11 +207,11 @@ test('reception reads the catalog and reaches the price, without the other secti
 
   await expect(section('Especialistas')).toHaveCount(0)
   await expect(section('Perfil')).toHaveCount(0)
-  await section('Motivos de consulta').click()
+  await section('Servicios').click()
   await page.getByLabel('Buscar').fill(reason.code)
   await expect(page.getByText(reason.name)).toBeVisible()
   await expect(page.getByRole('button', { name: `Desactivar ${reason.name}` })).toHaveCount(0)
 
-  await section('Precio de la consulta').click()
+  await section('Precio de los servicios').click()
   await expect(page.getByTestId('current-price')).toBeVisible()
 })
