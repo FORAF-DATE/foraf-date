@@ -23,7 +23,7 @@ export default function PricePage() {
   if (!canReadCatalog(session.role)) {
     return (
       <section className="content-card content-card-narrow">
-        <h1>Precio de la consulta</h1>
+        <h1>Precio de los servicios</h1>
         <p className="form-error" role="alert">No tienes acceso a esta sección. El precio solo está disponible para administración y recepción.</p>
         <Link className="btn btn-secondary" to="/panel">Volver al inicio</Link>
       </section>
@@ -99,8 +99,8 @@ function PriceEditor() {
 
   return (
     <section className="content-card content-card-narrow">
-      <h1>Precio de la consulta</h1>
-      <p className="subtitle">La fundación cobra el mismo precio estimado por todas las consultas. Al cambiarlo, se actualiza en todos los motivos de consulta.</p>
+      <h1>Precio de los servicios</h1>
+      <p className="subtitle">La fundación cobra el mismo precio estimado por todos los servicios. Al cambiarlo, se actualiza en todos.</p>
 
       {load.status === 'loading' && <p role="status" className="field-hint">Cargando…</p>}
 

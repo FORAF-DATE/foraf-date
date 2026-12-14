@@ -127,7 +127,19 @@ abstract class AbstractApiIntegrationTest {
         amqpAdmin.declareQueue(new Queue(CATALOG_EVENTS_QUEUE, false, false, false));
         amqpAdmin.declareBinding(BindingBuilder.bind(new Queue(CATALOG_EVENTS_QUEUE, false, false, false))
                 .to(catalogEventsExchange).with("catalog.service.#"));
+        awaitEmptyOutbox();
         amqpAdmin.purgeQueue(CATALOG_EVENTS_QUEUE, true);
+    }
+
+    /** Events are published in the background; those of an earlier test must be out before the queue is purged. */
+    private void awaitEmptyOutbox() {
+        long deadline = System.currentTimeMillis() + 10_000;
+        while (jdbc.queryForObject("SELECT count(*) FROM event_outbox WHERE published_at IS NULL", Long.class) > 0) {
+            if (System.currentTimeMillis() > deadline) {
+                throw new IllegalStateException("The outbox did not drain");
+            }
+            java.util.concurrent.locks.LockSupport.parkNanos(50_000_000);
+        }
     }
 
     // --- requests

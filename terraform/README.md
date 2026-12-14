@@ -28,11 +28,7 @@ AWS assigns the API Gateway `execute-api` ID when the REST API is created; Terra
 
 `ms-medical-professionals` has its own ECR repository, RDS instance, target group (`foraf-date-qa-ms-medp-tg`, shortened because of the 32-character limit) and listener rule, like the other services. Every backend Auto Scaling group, including `ms-auth` and `ms-patients`, keeps exactly one `t3.micro`: a failed instance is replaced, but the service is down until the new one is healthy, and so it is during a deployment that replaces the instance.
 
-`ms-service-catalog` is set up the same way (`foraf-date-qa-ms-srvc-tg`, one instance, its own RDS). The two services call each other through the internal ALB; the catalog gRPC port and `/actuator/prometheus` are not routed. QA starts without consultation reasons and with the standard price at 0.00. After the first deployment, load the eleven initial reasons once (it asks for the QA administrator password, and skips the ones that already exist):
-
-```bash
-python terraform/environments/qa/scripts/load_consultation_reasons.py "$(terraform -chdir=terraform/environments/qa output -raw api_base_url)"
-```
+`ms-service-catalog` is set up the same way (`foraf-date-qa-ms-srvc-tg`, one instance, its own RDS). The two services call each other through the internal ALB; the catalog gRPC port and `/actuator/prometheus` are not routed. The catalog migrations load the eleven initial services, and the standard price starts at 0.00.
 
 Their target groups check `/actuator/health/liveness`, so a Redis or RabbitMQ outage does not make the Auto Scaling group replace them. A healthy target therefore does not prove those connections; `/actuator/health` on the instance does.
 

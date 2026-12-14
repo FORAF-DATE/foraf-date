@@ -12,8 +12,11 @@ const RETRY_MAX_MS = 30000
 /**
  * Follows the changes of one specialist (or of all of them when the id is `null`) and calls `onChange` whenever the
  * data may have changed, reconnecting with a growing delay. Returns the function that closes the stream. Only the desktop app (Electron bridge) has live updates.
+ *
+ * With `refreshOnConnect`, the first connection also counts as a change, for data that was read before the stream
+ * was listening.
  */
-export function followAgenda(specialistId: string | null, onChange: () => void): () => void {
+export function followAgenda(specialistId: string | null, onChange: () => void, refreshOnConnect = false): () => void {
   const bridge = window.staffStream
   if (!bridge) return () => {}
   let close = () => {}
@@ -32,7 +35,7 @@ export function followAgenda(specialistId: string | null, onChange: () => void):
       if (message.type === 'open') {
         delay = RETRY_MIN_MS
         // Changes made while disconnected were not announced.
-        if (reconnecting) onChange()
+        if (reconnecting || refreshOnConnect) onChange()
         reconnecting = false
         return
       }

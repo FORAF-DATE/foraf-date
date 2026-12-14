@@ -17,8 +17,8 @@ export function canReadCatalog(role: string): boolean {
 export function getNavigation(role: string): NavigationItem[] {
   const items: NavigationItem[] = [{ to: '/panel', label: 'Inicio' }]
   if (canReadCatalog(role)) {
-    items.push({ to: '/catalogo', label: 'Motivos de consulta' })
-    items.push({ to: '/precio', label: 'Precio de la consulta' })
+    items.push({ to: '/catalogo', label: 'Servicios' })
+    items.push({ to: '/precio', label: 'Precio de los servicios' })
   }
   if (role === ADMINISTRATOR_ROLE) items.push({ to: '/especialistas', label: 'Especialistas' })
   if (role === OPHTHALMOLOGIST_ROLE) items.push({ to: '/perfil', label: 'Perfil' })

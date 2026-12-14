@@ -85,23 +85,6 @@ services:
       timeout: 5s
       retries: 5
 
-  ms-srvc-rabbitmq:
-    image: rabbitmq:3.13-alpine
-    profiles: [srvc]
-    restart: unless-stopped
-    environment:
-      RABBITMQ_DEFAULT_USER: ${SRVC_RABBITMQ_USER}
-      RABBITMQ_DEFAULT_PASS: ${SRVC_RABBITMQ_PASSWORD}
-    ports:
-      - "127.0.0.1:${SRVC_RABBITMQ_PORT}:5672"
-    volumes:
-      - ms_srvc_rabbitmqdata:/var/lib/rabbitmq
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 15s
-      timeout: 10s
-      retries: 5
-
   ms-medp-redis:
     image: redis:7-alpine
     profiles: [medp]
@@ -116,9 +99,11 @@ services:
       timeout: 5s
       retries: 5
 
+  # One broker for both services, as in QA: the catalog consumes the specialist events published by
+  # MS-Medical-Professionals.
   ms-medp-rabbitmq:
     image: rabbitmq:3.13-alpine
-    profiles: [medp]
+    profiles: [medp, srvc]
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: ${MEDP_RABBITMQ_USER}
@@ -292,7 +277,7 @@ services:
         condition: service_healthy
       ms-srvc-redis:
         condition: service_healthy
-      ms-srvc-rabbitmq:
+      ms-medp-rabbitmq:
         condition: service_healthy
     environment:
       SRVC_DB_HOST: ms-srvc-db
@@ -303,10 +288,10 @@ services:
       SRVC_REDIS_HOST: ms-srvc-redis
       SRVC_REDIS_PORT: "6379"
       SRVC_REDIS_PASSWORD: ${SRVC_REDIS_PASSWORD:-}
-      SRVC_RABBITMQ_HOST: ms-srvc-rabbitmq
+      SRVC_RABBITMQ_HOST: ms-medp-rabbitmq
       SRVC_RABBITMQ_PORT: "5672"
-      SRVC_RABBITMQ_USER: ${SRVC_RABBITMQ_USER}
-      SRVC_RABBITMQ_PASSWORD: ${SRVC_RABBITMQ_PASSWORD}
+      SRVC_RABBITMQ_USER: ${MEDP_RABBITMQ_USER}
+      SRVC_RABBITMQ_PASSWORD: ${MEDP_RABBITMQ_PASSWORD}
       SRVC_PORT: "8083"
       SRVC_GRPC_PORT: "9093"
       SRVC_JWT_ISSUER: ${AUTH_JWT_ISSUER:-ms-auth}
@@ -459,5 +444,4 @@ volumes:
   ms_medp_rabbitmqdata:
   ms_srvc_pgdata:
   ms_srvc_redisdata:
-  ms_srvc_rabbitmqdata:
   n8n_data:

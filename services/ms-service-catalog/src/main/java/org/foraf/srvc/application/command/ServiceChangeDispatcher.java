@@ -11,8 +11,8 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Reacts to a service or price change only after its transaction commits: a rolled-back change evicts nothing and
- * publishes nothing. Failures in Redis or RabbitMQ are handled by the adapters and never undo the change.
+ * Reacts to a service or price change. The service event is stored within the transaction; caches are evicted only
+ * after it commits, so a rolled-back change evicts and publishes nothing. Failures in Redis never undo the change.
  */
 @Component
 public class ServiceChangeDispatcher {
@@ -29,10 +29,15 @@ public class ServiceChangeDispatcher {
         this.priceUpdates = priceUpdates;
     }
 
+    /** Runs inside the transaction of the change, so the event is stored only if the change is. */
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void recordServiceChange(ServiceChangeEvent event) {
+        eventPublisher.publish(event);
+    }
+
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onServiceChanged(ServiceChangeEvent event) {
         cache.evictService(event.service().id());
-        eventPublisher.publish(event);
     }
 
     /** Every service shows the standard price, so a price change drops all cached services. */

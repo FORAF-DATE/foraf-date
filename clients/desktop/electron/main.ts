@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu } from 'electron'
 import * as path from 'path'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
@@ -16,6 +16,39 @@ const API_TARGETS = {
   catalog: { devPath: '/api/v1/', configFile: 'catalog-api.json' },
   medp: { devPath: '/api/v1/medical-professionals/', configFile: 'medp-api.json' },
 } as const
+
+/** The default Electron menu is in English; this one keeps the same shortcuts with Spanish labels. */
+const applicationMenu: Electron.MenuItemConstructorOptions[] = [
+  { label: 'Archivo', submenu: [{ role: 'quit', label: 'Salir' }] },
+  {
+    label: 'Editar',
+    submenu: [
+      { role: 'undo', label: 'Deshacer' },
+      { role: 'redo', label: 'Rehacer' },
+      { type: 'separator' },
+      { role: 'cut', label: 'Cortar' },
+      { role: 'copy', label: 'Copiar' },
+      { role: 'paste', label: 'Pegar' },
+      { role: 'selectAll', label: 'Seleccionar todo' },
+    ],
+  },
+  {
+    label: 'Ver',
+    submenu: [
+      { role: 'reload', label: 'Recargar' },
+      { type: 'separator' },
+      { role: 'resetZoom', label: 'Tamaño real' },
+      { role: 'zoomIn', label: 'Acercar' },
+      { role: 'zoomOut', label: 'Alejar' },
+      { type: 'separator' },
+      { role: 'togglefullscreen', label: 'Pantalla completa' },
+    ],
+  },
+  {
+    label: 'Ventana',
+    submenu: [{ role: 'minimize', label: 'Minimizar' }, { role: 'close', label: 'Cerrar' }],
+  },
+]
 
 export function createWindow(): BrowserWindow {
   mainWindow = new BrowserWindow({
@@ -168,6 +201,7 @@ if (process.env.NODE_ENV !== 'test') {
       agendaStreams.get(streamId)?.abort()
       agendaStreams.delete(streamId)
     })
+    Menu.setApplicationMenu(Menu.buildFromTemplate(applicationMenu))
     createWindow()
 
     app.on('activate', () => {

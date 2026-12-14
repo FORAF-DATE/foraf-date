@@ -7,30 +7,21 @@ import org.foraf.srvc.domain.model.OphthalmicService;
 import org.foraf.srvc.domain.model.ServiceChangeEvent;
 import org.foraf.srvc.domain.port.out.CatalogEventPublisher;
 import org.foraf.srvc.infrastructure.config.CorrelationIdFilter;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
-import org.springframework.amqp.AmqpException;
-import org.springframework.amqp.core.TopicExchange;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
 
 /**
  * Publishes catalog events to the {@code ophthalmology.catalog.events} exchange. Each message carries the full
- * service state, so consumers can keep a local copy without calling back; a broker outage is logged and never
- * fails the caller.
+ * service state, so consumers can keep a local copy without calling back. Messages go through the
+ * transactional outbox.
  */
 @Component
-public class RabbitCatalogEventPublisher implements CatalogEventPublisher {
+public class OutboxCatalogEventPublisher implements CatalogEventPublisher {
 
-    private static final Logger log = LoggerFactory.getLogger(RabbitCatalogEventPublisher.class);
+    private final EventOutbox outbox;
 
-    private final RabbitTemplate rabbitTemplate;
-    private final TopicExchange exchange;
-
-    public RabbitCatalogEventPublisher(RabbitTemplate rabbitTemplate, TopicExchange catalogEventsExchange) {
-        this.rabbitTemplate = rabbitTemplate;
-        this.exchange = catalogEventsExchange;
+    public OutboxCatalogEventPublisher(EventOutbox outbox) {
+        this.outbox = outbox;
     }
 
     @Override
@@ -38,11 +29,7 @@ public class RabbitCatalogEventPublisher implements CatalogEventPublisher {
         String eventName = event.type().eventName();
         ServiceEventMessage message = new ServiceEventMessage(event.eventId(), eventName,
                 event.occurredAt().toString(), MDC.get(CorrelationIdFilter.MDC_KEY), ServiceState.from(event.service()));
-        try {
-            rabbitTemplate.convertAndSend(exchange.getName(), eventName, message);
-        } catch (AmqpException exception) {
-            log.error("Could not publish {} for service {}", eventName, event.service().id(), exception);
-        }
+        outbox.store(eventName, message);
     }
 
     record ServiceEventMessage(UUID eventId, String eventType, String occurredAt, String correlationId,
