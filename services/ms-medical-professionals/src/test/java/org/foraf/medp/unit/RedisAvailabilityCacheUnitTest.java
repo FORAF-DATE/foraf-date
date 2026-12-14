@@ -36,6 +36,7 @@ class RedisAvailabilityCacheUnitTest {
         assertTrue(cache.findSlots(specialist, service, day, day).isEmpty());
         assertDoesNotThrow(() -> cache.putSlots(specialist, service, day, day, List.of()));
         assertDoesNotThrow(() -> cache.evictSpecialist(specialist));
+        assertDoesNotThrow(() -> cache.evictService(service));
     }
 
     @Test

@@ -16,4 +16,7 @@ public interface ServiceCatalog {
      * cannot be reached and no recent data about the service is known.
      */
     CompletionStage<Optional<CatalogService>> findService(UUID serviceId);
+
+    /** Drops the last known data of a service that changed, so an outage cannot bring the old one back. */
+    void forget(UUID serviceId);
 }

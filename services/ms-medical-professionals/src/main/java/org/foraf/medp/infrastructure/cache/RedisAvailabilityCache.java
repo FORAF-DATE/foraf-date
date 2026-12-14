@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Caches the slots of a query under {@code medp:slots:{specialistId}:{serviceId}:{from}:{to}} for ten minutes and
- * evicts every {@code medp:slots:{specialistId}:*} entry of a specialist; a Redis outage, or an entry that cannot be
+ * evicts every entry of a specialist or of a service; a Redis outage, or an entry that cannot be
  * read, is a miss and never fails the caller.
  */
 @Component
@@ -29,7 +29,8 @@ public class RedisAvailabilityCache implements AvailabilityCache {
 
     private static final Logger log = LoggerFactory.getLogger(RedisAvailabilityCache.class);
     private static final String SLOTS_KEY = "medp:slots:%s:%s:%s:%s";
-    private static final String SLOTS_KEY_PATTERN = "medp:slots:%s:*";
+    private static final String SPECIALIST_PATTERN = "medp:slots:%s:*";
+    private static final String SERVICE_PATTERN = "medp:slots:*:%s:*";
     private static final Duration SLOTS_TTL = Duration.ofMinutes(10);
 
     private final StringRedisTemplate redis;
@@ -66,7 +67,16 @@ public class RedisAvailabilityCache implements AvailabilityCache {
 
     @Override
     public void evictSpecialist(UUID specialistId) {
-        ScanOptions options = ScanOptions.scanOptions().match(SLOTS_KEY_PATTERN.formatted(specialistId)).count(100).build();
+        evict(SPECIALIST_PATTERN.formatted(specialistId));
+    }
+
+    @Override
+    public void evictService(UUID serviceId) {
+        evict(SERVICE_PATTERN.formatted(serviceId));
+    }
+
+    private void evict(String pattern) {
+        ScanOptions options = ScanOptions.scanOptions().match(pattern).count(100).build();
         try (Cursor<String> cursor = redis.scan(options)) {
             List<String> keys = new ArrayList<>();
             cursor.forEachRemaining(keys::add);
@@ -74,7 +84,7 @@ public class RedisAvailabilityCache implements AvailabilityCache {
                 redis.delete(keys);
             }
         } catch (DataAccessException ex) {
-            log.warn("Could not evict availability cache for specialist {}", specialistId, ex);
+            log.warn("Could not evict the cached slots {}", pattern, ex);
         }
     }
 }
