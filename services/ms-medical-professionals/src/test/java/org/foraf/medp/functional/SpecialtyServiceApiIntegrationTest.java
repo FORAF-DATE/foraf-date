@@ -49,6 +49,55 @@ class SpecialtyServiceApiIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
+    void aSpecialistKeepsTheSelectedServicesAndOnlyThoseHaveSlots() throws Exception {
+        UUID specialty = createSpecialty();
+        UUID chosen = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        for (UUID id : List.of(chosen, other)) {
+            CATALOG.register(id, 30, specialty, List.of());
+            CATALOG_GRPC.services.add(ServiceSummary.newBuilder().setId(id.toString()).setCode(id.toString())
+                    .setName("Servicio " + (id.equals(chosen) ? "elegido" : "otro")).setDurationMinutes(30).build());
+        }
+        JsonNode created = createSpecialistWith(specialty, chosen);
+        String id = created.get("id").asText();
+
+        assertEquals(1, created.get("services").size());
+        assertEquals("Servicio elegido", created.get("services").get(0).get("name").asText());
+        call(HttpMethod.PUT, SPECIALISTS + "/" + id + "/schedules", adminToken, """
+                {"schedules":[{"dayOfWeek":1,"startTime":"08:00","endTime":"09:00"}]}
+                """).andExpect(status().isOk());
+        assertEquals(2, slotCount(id, chosen));
+        assertEquals(0, slotCount(id, other));
+
+        call(HttpMethod.PUT, SPECIALISTS + "/" + id, adminToken, """
+                {"fullName":"Valeria Mendoza","professionalLicenseNumber":"%s","specialtyIds":["%s"],"serviceIds":[]}
+                """.formatted(created.get("professionalLicenseNumber").asText(), specialty))
+                .andExpect(status().isOk());
+        assertEquals(2, slotCount(id, other));
+    }
+
+    @Test
+    void aServiceOutsideTheSpecialtiesIsABadRequest() throws Exception {
+        call(HttpMethod.POST, SPECIALISTS, adminToken, bodyWith(createSpecialty(), UUID.randomUUID()))
+                .andExpect(status().isBadRequest());
+    }
+
+    private String bodyWith(UUID specialty, UUID serviceId) {
+        return specialistBody(UUID.randomUUID(), uniqueLicense(), specialty)
+                .replace("]}", "],\"serviceIds\":[\"" + serviceId + "\"]}");
+    }
+
+    private JsonNode createSpecialistWith(UUID specialty, UUID serviceId) throws Exception {
+        return read(call(HttpMethod.POST, SPECIALISTS, adminToken, bodyWith(specialty, serviceId))
+                .andExpect(status().isCreated()));
+    }
+
+    private int slotCount(String specialistId, UUID serviceId) throws Exception {
+        return read(call(HttpMethod.GET, SPECIALISTS + "/" + specialistId + "/available-slots?serviceId=" + serviceId
+                + "&from=2030-01-07&to=2030-01-07", adminToken, null).andExpect(status().isOk())).get("slots").size();
+    }
+
+    @Test
     void anUnavailableCatalogIsRetriedAndReportedAsServiceUnavailable() throws Exception {
         CATALOG_GRPC.unavailable = true;
 

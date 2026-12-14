@@ -123,6 +123,22 @@ class CompatibilityApiIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
+    void aSpecialistWhoSelectedServicesIsOnlyCompatibleWithThose() throws Exception {
+        String selected = createService(RETINA, null).get("id").asText();
+        String other = createService(RETINA, null).get("id").asText();
+        MedpStub.Specialist specialist = MEDP.register("Elena", true, RETINA);
+        MEDP.select(specialist, java.util.UUID.fromString(selected));
+
+        String services = call(HttpMethod.GET, servicesOf(specialist.id()), adminToken, null)
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(services.contains(selected));
+        assertFalse(services.contains(other));
+        String specialists = call(HttpMethod.GET, specialistsOf(other), adminToken, null)
+                .andReturn().getResponse().getContentAsString();
+        assertFalse(specialists.contains(specialist.id().toString()));
+    }
+
+    @Test
     void anInactiveSpecialistHasNoServicesAndIsNotCached() throws Exception {
         createService(RETINA, null);
         MedpStub.Specialist inactive = MEDP.register("Inactive", false, RETINA);

@@ -3,6 +3,8 @@ package org.foraf.medp.application.usecase;
 import org.foraf.medp.application.port.AgendaUpdateNotifier;
 import org.foraf.medp.domain.AgendaUpdate;
 import org.foraf.medp.domain.AgendaUpdateType;
+import org.foraf.medp.domain.InvalidSpecialistException;
+import org.foraf.medp.domain.OfferedService;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -38,23 +40,28 @@ public class SpecialistCommandHandler {
 
     private final AgendaUpdateNotifier agendaNotifier;
     private final TransactionOperations transaction;
+    private final SpecialtyServiceQueryHandler offeredServices;
 
     public SpecialistCommandHandler(SpecialistRepository specialists, SpecialtyRepository specialties,
                                     AvailabilityCache availabilityCache, SpecialistEventPublisher eventPublisher,
-                                    AgendaUpdateNotifier agendaNotifier, TransactionOperations transaction) {
+                                    AgendaUpdateNotifier agendaNotifier, TransactionOperations transaction,
+                                    SpecialtyServiceQueryHandler offeredServices) {
         this.specialists = specialists;
         this.specialties = specialties;
         this.availabilityCache = availabilityCache;
         this.eventPublisher = eventPublisher;
         this.agendaNotifier = agendaNotifier;
         this.transaction = transaction;
+        this.offeredServices = offeredServices;
     }
 
     public Specialist register(RegisterSpecialistCommand command) {
-        Specialist specialist = Specialist.register(command.caller().resolveProfileOwner(command.authUserId()),
+        Specialist profile = Specialist.register(command.caller().resolveProfileOwner(command.authUserId()),
                 command.fullName(),
                 command.professionalLicenseNumber(), command.contactEmail(),
                 resolveSpecialties(command.specialtyIds()), Instant.now());
+        Specialist specialist = profile.withServices(resolveServices(command.serviceIds(), Set.of(),
+                specialtyIds(profile), true, command.bearerToken()));
         transaction.executeWithoutResult(status -> {
             specialists.create(specialist);
             // A new specialist changes who can perform the services of those specialties.
@@ -72,18 +79,22 @@ public class SpecialistCommandHandler {
                 command.contactEmail(), resolveSpecialties(command.specialtyIds()), Instant.now());
         Set<UUID> currentSpecialtyIds = specialtyIds(updated);
         boolean specialtiesChanged = !specialtyIds(current).equals(currentSpecialtyIds);
+        Specialist saved = updated.withServices(resolveServices(command.serviceIds(), current.serviceIds(),
+                currentSpecialtyIds, specialtiesChanged, command.bearerToken()));
+        // Both the specialties and the selected services decide which services the specialist is compatible with.
+        boolean compatibilityChanged = specialtiesChanged || !current.serviceIds().equals(saved.serviceIds());
         transaction.executeWithoutResult(status -> {
-            specialists.update(updated);
-            if (specialtiesChanged) {
-                eventPublisher.publishSpecialtiesChanged(new SpecialistSpecialtiesChangedEvent(updated.id(),
-                        currentSpecialtyIds, updated.updatedAt()));
+            specialists.update(saved);
+            if (compatibilityChanged) {
+                eventPublisher.publishSpecialtiesChanged(new SpecialistSpecialtiesChangedEvent(saved.id(),
+                        currentSpecialtyIds, saved.updatedAt()));
             }
         });
-        if (specialtiesChanged) {
-            availabilityCache.evictSpecialist(updated.id());
+        if (compatibilityChanged) {
+            availabilityCache.evictSpecialist(saved.id());
         }
-        notifyClients(AgendaUpdateType.SPECIALIST_UPDATED, updated.id());
-        return updated;
+        notifyClients(AgendaUpdateType.SPECIALIST_UPDATED, saved.id());
+        return saved;
     }
 
     /**
@@ -105,6 +116,29 @@ public class SpecialistCommandHandler {
         availabilityCache.evictSpecialist(updated.id());
         notifyClients(AgendaUpdateType.SPECIALIST_STATUS_CHANGED, updated.id());
         return updated;
+    }
+
+    /**
+     * The selection to store. Without a requested one the current selection is kept, minus the services the new
+     * specialties no longer cover. The catalog is only asked when the selection or the specialties change.
+     */
+    private Set<UUID> resolveServices(Set<UUID> requested, Set<UUID> current, Set<UUID> specialtyIds,
+                                      boolean specialtiesChanged, String bearerToken) {
+        Set<UUID> wanted = requested == null ? current : requested;
+        if (wanted.isEmpty() || (!specialtiesChanged && wanted.equals(current))) {
+            return wanted;
+        }
+        Set<UUID> offered = offeredServices.find(specialtyIds, bearerToken).stream()
+                .map(OfferedService::id)
+                .collect(Collectors.toSet());
+        if (requested == null) {
+            return wanted.stream().filter(offered::contains).collect(Collectors.toSet());
+        }
+        if (!offered.containsAll(wanted)) {
+            throw new InvalidSpecialistException(
+                    "Every selected service must be an active service of the selected specialties");
+        }
+        return wanted;
     }
 
     private void notifyClients(AgendaUpdateType type, UUID specialistId) {

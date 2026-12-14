@@ -10,5 +10,7 @@ public record UpdateSpecialistRequest(
         @NotBlank String fullName,
         @NotBlank String professionalLicenseNumber,
         String contactEmail,
-        @NotEmpty Set<@NotNull UUID> specialtyIds) {
+        @NotEmpty Set<@NotNull UUID> specialtyIds,
+        /** Omitted keeps the current selection; empty means every service of the specialties. */
+        Set<@NotNull UUID> serviceIds) {
 }

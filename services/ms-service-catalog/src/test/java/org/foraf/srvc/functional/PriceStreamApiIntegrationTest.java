@@ -19,9 +19,9 @@ class PriceStreamApiIntegrationTest extends AbstractApiIntegrationTest {
     private static final String STREAM = PRICE + "/stream";
 
     @Test
-    void onlyAdministrationAndReceptionMayFollowThePrice() throws Exception {
+    void onlyStaffMayFollowTheCatalog() throws Exception {
         call(HttpMethod.GET, STREAM, null, null).andExpect(status().isUnauthorized());
-        for (String token : List.of(patientToken, ophthalmologistToken, internalToken)) {
+        for (String token : List.of(patientToken, internalToken)) {
             call(HttpMethod.GET, STREAM, token, null).andExpect(status().isForbidden());
         }
     }
@@ -39,6 +39,16 @@ class PriceStreamApiIntegrationTest extends AbstractApiIntegrationTest {
         awaitUpdate(reception);
     }
 
+    @Test
+    void tellsEveryOpenScreenThatAServiceChanged() throws Exception {
+        String serviceId = createService(RETINA, null).get("id").asText();
+        MockHttpServletResponse ophthalmologist = open(ophthalmologistToken);
+
+        setServiceActive(serviceId, false);
+
+        await(ophthalmologist, "event:service-update");
+    }
+
     private MockHttpServletResponse open(String token) throws Exception {
         return mockMvc.perform(MockMvcRequestBuilders.get(STREAM).header("Authorization", "Bearer " + token))
                 .andExpect(request().asyncStarted())
@@ -47,9 +57,13 @@ class PriceStreamApiIntegrationTest extends AbstractApiIntegrationTest {
 
     /** The update travels through Redis, so it arrives a moment after the request that caused it. */
     private static void awaitUpdate(MockHttpServletResponse response) throws Exception {
+        await(response, "event:price-update");
+    }
+
+    private static void await(MockHttpServletResponse response, String event) throws Exception {
         Instant deadline = Instant.now().plusSeconds(10);
-        while (!response.getContentAsString().contains("event:price-update")) {
-            assertTrue(Instant.now().isBefore(deadline), "No price update arrived on the stream");
+        while (!response.getContentAsString().contains(event)) {
+            assertTrue(Instant.now().isBefore(deadline), "No " + event + " arrived on the stream");
             Thread.sleep(50);
         }
     }

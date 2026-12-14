@@ -11,5 +11,7 @@ public record RegisterSpecialistCommand(
         String fullName,
         String professionalLicenseNumber,
         String contactEmail,
-        Set<UUID> specialtyIds) {
+        Set<UUID> specialtyIds,
+        Set<UUID> serviceIds,
+        String bearerToken) {
 }

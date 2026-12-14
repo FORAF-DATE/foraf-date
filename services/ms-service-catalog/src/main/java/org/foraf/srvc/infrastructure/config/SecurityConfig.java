@@ -51,7 +51,9 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health/**", "/actuator/prometheus").permitAll()
-                        .requestMatchers(PRICE_PATH, PRICE_STREAM_PATH).hasAnyRole("ADMIN", "RECEPTIONIST")
+                        .requestMatchers(PRICE_PATH).hasAnyRole("ADMIN", "RECEPTIONIST")
+                        // The stream also announces service changes, which the ophthalmologist profile follows.
+                        .requestMatchers(PRICE_STREAM_PATH).hasAnyRole("ADMIN", "RECEPTIONIST", "OPHTHALMOLOGIST")
                         .requestMatchers(HttpMethod.GET, COMPATIBILITY_PATHS)
                         .hasAnyRole("ADMIN", "PATIENT")
                         .requestMatchers(HttpMethod.GET, API_PATH).permitAll()

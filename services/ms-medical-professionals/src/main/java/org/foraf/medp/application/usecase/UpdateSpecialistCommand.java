@@ -10,5 +10,7 @@ public record UpdateSpecialistCommand(
         String fullName,
         String professionalLicenseNumber,
         String contactEmail,
-        Set<UUID> specialtyIds) {
+        Set<UUID> specialtyIds,
+        Set<UUID> serviceIds,
+        String bearerToken) {
 }

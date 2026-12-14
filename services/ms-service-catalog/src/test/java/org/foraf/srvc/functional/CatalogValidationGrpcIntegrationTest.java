@@ -133,10 +133,9 @@ class CatalogValidationGrpcIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
-    void onlyAdministratorsAndOphthalmologistsMayListServicesBySpecialty() {
+    void everyKnownRoleMayListServicesBySpecialtyButTheIdsMustBeValid() {
         for (String token : new String[] {receptionistToken, patientToken, internalToken}) {
-            assertEquals(Status.Code.PERMISSION_DENIED,
-                    assertThrows(StatusRuntimeException.class, () -> servicesOf(token, RETINA)).getStatus().getCode());
+            servicesOf(token, RETINA);
         }
         assertEquals(Status.Code.INVALID_ARGUMENT,
                 assertThrows(StatusRuntimeException.class, () -> servicesOf(adminToken, "retina")).getStatus().getCode());
@@ -159,6 +158,19 @@ class CatalogValidationGrpcIntegrationTest extends AbstractApiIntegrationTest {
             assertEquals(standardPrice().toPlainString(), response.getPrice());
             assertEquals(service.get("name").asText(), response.getServiceName());
         }
+    }
+
+    @Test
+    void aSpecialistWhoSelectedServicesIsOnlyValidForThose() throws Exception {
+        String selected = createService(RETINA, null).get("id").asText();
+        String other = createService(RETINA, null).get("id").asText();
+        MedpStub.Specialist specialist = MEDP.register("Elena", true, RETINA);
+        MEDP.select(specialist, UUID.fromString(selected));
+
+        assertTrue(validate(adminToken, selected, specialist.id()).getValid());
+        ValidationResponse rejected = validate(adminToken, other, specialist.id());
+        assertFalse(rejected.getValid());
+        assertEquals(RejectionReason.SERVICE_NOT_SELECTED, rejected.getRejectionReason());
     }
 
     @Test

@@ -45,6 +45,7 @@ enum RejectionReason {
   SPECIALIST_NOT_FOUND = 3;
   SPECIALIST_INACTIVE = 4;
   SPECIALTY_MISMATCH = 5;
+  SERVICE_NOT_SELECTED = 6;
 }
 
 message ValidationResponse {

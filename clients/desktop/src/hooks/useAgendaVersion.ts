@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PRICE_STREAM } from '../../electron/agendaStream'
 import { followAgenda } from '../services/agendaStream'
 
 /**
@@ -12,4 +13,9 @@ export function useAgendaVersion(specialistId: string | null | undefined, refres
     return followAgenda(specialistId, () => setVersion((current) => current + 1), refreshOnConnect)
   }, [specialistId, refreshOnConnect])
   return version
+}
+
+/** Grows each time a service or the price changes in the catalog. */
+export function useCatalogVersion(): number {
+  return useAgendaVersion(PRICE_STREAM, true)
 }

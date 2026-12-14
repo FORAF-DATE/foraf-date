@@ -8,9 +8,11 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.foraf.medp.application.port.SpecialistRepository;
 import org.foraf.medp.domain.DuplicateLicenseNumberException;
@@ -61,6 +63,7 @@ public class JdbcSpecialistRepository implements SpecialistRepository {
                     .param("updatedAt", timestamp(specialist.updatedAt()))
                     .update();
             insertSpecialties(specialist);
+            insertServices(specialist);
         } catch (DuplicateKeyException exception) {
             throw translate(exception, specialist);
         }
@@ -89,6 +92,10 @@ public class JdbcSpecialistRepository implements SpecialistRepository {
                     .param("id", specialist.id())
                     .update();
             insertSpecialties(specialist);
+            jdbc.sql("DELETE FROM specialist_services WHERE specialist_id = :id")
+                    .param("id", specialist.id())
+                    .update();
+            insertServices(specialist);
         } catch (DuplicateKeyException exception) {
             throw translate(exception, specialist);
         }
@@ -143,15 +150,39 @@ public class JdbcSpecialistRepository implements SpecialistRepository {
         }
     }
 
+    private void insertServices(Specialist specialist) {
+        for (UUID serviceId : specialist.serviceIds()) {
+            jdbc.sql("INSERT INTO specialist_services (specialist_id, service_id) VALUES (:specialistId, :serviceId)")
+                    .param("specialistId", specialist.id())
+                    .param("serviceId", serviceId)
+                    .update();
+        }
+    }
+
+    private Map<UUID, Set<UUID>> loadServices(Collection<UUID> specialistIds) {
+        Map<UUID, Set<UUID>> result = new HashMap<>();
+        jdbc.sql("SELECT specialist_id, service_id FROM specialist_services WHERE specialist_id IN (:ids)")
+                .param("ids", specialistIds)
+                .query((rs, rowNum) -> {
+                    result.computeIfAbsent(rs.getObject("specialist_id", UUID.class), key -> new HashSet<>())
+                            .add(rs.getObject("service_id", UUID.class));
+                    return null;
+                })
+                .list();
+        return result;
+    }
+
     private List<Specialist> assemble(List<SpecialistRow> rows) {
         if (rows.isEmpty()) {
             return List.of();
         }
-        Map<UUID, List<Specialty>> specialtiesBySpecialist = loadSpecialties(rows.stream().map(SpecialistRow::id).toList());
+        List<UUID> ids = rows.stream().map(SpecialistRow::id).toList();
+        Map<UUID, List<Specialty>> specialtiesBySpecialist = loadSpecialties(ids);
+        Map<UUID, Set<UUID>> servicesBySpecialist = loadServices(ids);
         return rows.stream()
                 .map(row -> new Specialist(row.id(), row.authUserId(), row.fullName(), row.licenseNumber(),
-                        row.contactEmail(), row.status(), specialtiesBySpecialist.get(row.id()), row.createdAt(),
-                        row.updatedAt()))
+                        row.contactEmail(), row.status(), specialtiesBySpecialist.get(row.id()),
+                        servicesBySpecialist.get(row.id()), row.createdAt(), row.updatedAt()))
                 .toList();
     }
 

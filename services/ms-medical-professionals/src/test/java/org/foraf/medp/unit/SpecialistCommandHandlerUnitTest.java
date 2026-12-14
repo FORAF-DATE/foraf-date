@@ -25,11 +25,13 @@ import org.foraf.medp.application.port.SpecialtyRepository;
 import org.foraf.medp.application.usecase.ChangeSpecialistStatusCommand;
 import org.foraf.medp.application.usecase.RegisterSpecialistCommand;
 import org.foraf.medp.application.usecase.SpecialistCommandHandler;
+import org.foraf.medp.application.usecase.SpecialtyServiceQueryHandler;
 import org.foraf.medp.application.usecase.UpdateSpecialistCommand;
 import org.foraf.medp.domain.Caller;
 import org.foraf.medp.domain.CallerRole;
 import org.foraf.medp.domain.DuplicateLicenseNumberException;
 import org.foraf.medp.domain.InvalidSpecialistException;
+import org.foraf.medp.domain.OfferedService;
 import org.foraf.medp.domain.ProfileAccessDeniedException;
 import org.foraf.medp.domain.Specialist;
 import org.foraf.medp.domain.SpecialistAlreadyRegisteredException;
@@ -50,6 +52,7 @@ class SpecialistCommandHandlerUnitTest {
     private AvailabilityCache cache;
     private SpecialistEventPublisher events;
     private AgendaUpdateNotifier notifier;
+    private SpecialtyServiceQueryHandler offered;
     private SpecialistCommandHandler handler;
     private Specialty retina;
     private final Caller admin = new Caller(UUID.randomUUID(), CallerRole.ADMIN);
@@ -61,8 +64,9 @@ class SpecialistCommandHandlerUnitTest {
         cache = mock(AvailabilityCache.class);
         events = mock(SpecialistEventPublisher.class);
         notifier = mock(AgendaUpdateNotifier.class);
+        offered = mock(SpecialtyServiceQueryHandler.class);
         handler = new SpecialistCommandHandler(specialists, specialties, cache, events, notifier,
-                TransactionOperations.withoutTransaction());
+                TransactionOperations.withoutTransaction(), offered);
         retina = TestData.specialty();
     }
 
@@ -80,12 +84,12 @@ class SpecialistCommandHandlerUnitTest {
 
     private RegisterSpecialistCommand registration(Set<UUID> specialtyIds) {
         return new RegisterSpecialistCommand(admin, UUID.randomUUID(), "Valeria Mendoza", "msp-1", "v@foraf.org",
-                specialtyIds);
+                specialtyIds, null, "token");
     }
 
     private RegisterSpecialistCommand registrationBy(Caller caller, UUID authUserId) {
         return new RegisterSpecialistCommand(caller, authUserId, "Valeria Mendoza", "msp-1", "v@foraf.org",
-                Set.of(retina.id()));
+                Set.of(retina.id()), null, "token");
     }
 
     @Test
@@ -141,7 +145,7 @@ class SpecialistCommandHandlerUnitTest {
         when(specialties.findByIds(any())).thenReturn(List.of(retina));
 
         Specialist updated = handler.update(new UpdateSpecialistCommand(admin, inactive.id(), "New Name", "msp-2", null,
-                Set.of(retina.id())));
+                Set.of(retina.id()), null, "token"));
 
         assertEquals(SpecialistStatus.INACTIVE, updated.status());
         assertEquals("New Name", updated.fullName());
@@ -205,7 +209,7 @@ class SpecialistCommandHandlerUnitTest {
 
         Specialist updated = handler.update(new UpdateSpecialistCommand(
                 new Caller(ownerUserId, CallerRole.OPHTHALMOLOGIST), own.id(), "New Name", "msp-2", null,
-                Set.of(retina.id())));
+                Set.of(retina.id()), null, "token"));
 
         assertEquals("New Name", updated.fullName());
         verify(specialists).update(updated);
@@ -218,7 +222,7 @@ class SpecialistCommandHandlerUnitTest {
 
         assertThrows(ProfileAccessDeniedException.class, () -> handler.update(new UpdateSpecialistCommand(
                 new Caller(UUID.randomUUID(), CallerRole.OPHTHALMOLOGIST), someoneElse.id(), "New Name", "msp-2",
-                null, Set.of(retina.id()))));
+                null, Set.of(retina.id()), null, "token")));
 
         verify(specialists, never()).update(any());
         verifyNoInteractions(events, cache);
@@ -230,7 +234,72 @@ class SpecialistCommandHandlerUnitTest {
         when(specialists.findById(missing)).thenReturn(Optional.empty());
 
         assertThrows(SpecialistNotFoundException.class, () -> handler.update(new UpdateSpecialistCommand(admin, missing,
-                "Name", "msp-2", null, Set.of(retina.id()))));
+                "Name", "msp-2", null, Set.of(retina.id()), null, "token")));
+    }
+
+    private UpdateSpecialistCommand selection(Specialist specialist, Set<UUID> serviceIds) {
+        return new UpdateSpecialistCommand(admin, specialist.id(), specialist.fullName(),
+                specialist.professionalLicenseNumber(), null, Set.of(retina.id()), serviceIds, "token");
+    }
+
+    private static OfferedService offeredService(UUID id) {
+        return new OfferedService(id, "CODE", "Service", 30);
+    }
+
+    @Test
+    void selectingServicesStoresThemAndAnnouncesTheCompatibilityChange() {
+        Specialist current = TestData.activeSpecialist();
+        UUID service = UUID.randomUUID();
+        when(specialists.findById(current.id())).thenReturn(Optional.of(current));
+        when(specialties.findByIds(any())).thenReturn(current.specialties());
+        when(offered.find(any(), any())).thenReturn(List.of(offeredService(service)));
+
+        Specialist updated = handler.update(new UpdateSpecialistCommand(admin, current.id(), current.fullName(),
+                current.professionalLicenseNumber(), null, Set.of(current.specialties().get(0).id()),
+                Set.of(service), "token"));
+
+        assertEquals(Set.of(service), updated.serviceIds());
+        verify(events).publishSpecialtiesChanged(any());
+        verify(cache).evictSpecialist(current.id());
+    }
+
+    @Test
+    void aServiceTheSpecialtiesDoNotCoverIsRejected() {
+        Specialist current = TestData.activeSpecialist();
+        when(specialists.findById(current.id())).thenReturn(Optional.of(current));
+        when(specialties.findByIds(any())).thenReturn(List.of(retina));
+        when(offered.find(any(), any())).thenReturn(List.of());
+
+        assertThrows(InvalidSpecialistException.class,
+                () -> handler.update(selection(current, Set.of(UUID.randomUUID()))));
+
+        verify(specialists, never()).update(any());
+    }
+
+    @Test
+    void anOmittedSelectionIsKeptAndTheCatalogIsNotAsked() {
+        UUID service = UUID.randomUUID();
+        Specialist current = TestData.activeSpecialist().withServices(Set.of(service));
+        when(specialists.findById(current.id())).thenReturn(Optional.of(current));
+        when(specialties.findByIds(any())).thenReturn(current.specialties());
+
+        Specialist updated = handler.update(new UpdateSpecialistCommand(admin, current.id(), "New Name",
+                current.professionalLicenseNumber(), null, Set.of(current.specialties().get(0).id()), null, "token"));
+
+        assertEquals(Set.of(service), updated.serviceIds());
+        verifyNoInteractions(offered, events);
+    }
+
+    @Test
+    void changingTheSpecialtiesDropsTheSelectedServicesTheyNoLongerCover() {
+        UUID kept = UUID.randomUUID();
+        UUID dropped = UUID.randomUUID();
+        Specialist current = TestData.activeSpecialist().withServices(Set.of(kept, dropped));
+        when(specialists.findById(current.id())).thenReturn(Optional.of(current));
+        when(specialties.findByIds(any())).thenReturn(List.of(retina));
+        when(offered.find(any(), any())).thenReturn(List.of(offeredService(kept)));
+
+        assertEquals(Set.of(kept), handler.update(selection(current, null)).serviceIds());
     }
 
     @Test

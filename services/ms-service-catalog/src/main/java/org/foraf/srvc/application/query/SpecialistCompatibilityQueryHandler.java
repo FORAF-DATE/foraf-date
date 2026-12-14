@@ -60,7 +60,7 @@ public class SpecialistCompatibilityQueryHandler implements SpecialistCompatibil
         Map<UUID, SpecialistSummary> byId = new LinkedHashMap<>();
         for (CompletableFuture<List<SpecialistSummary>> lookup : lookups) {
             for (SpecialistSummary specialist : await(lookup)) {
-                if (specialist.active()) {
+                if (specialist.active() && ServiceCompatibilityPolicy.isSelected(service, specialist)) {
                     byId.putIfAbsent(specialist.id(), specialist);
                 }
             }
@@ -85,7 +85,8 @@ public class SpecialistCompatibilityQueryHandler implements SpecialistCompatibil
             return List.of();
         }
         List<OphthalmicService> compatible = activeServices().stream()
-                .filter(service -> ServiceCompatibilityPolicy.matches(service, specialist.specialtyIds()))
+                .filter(service -> ServiceCompatibilityPolicy.matches(service, specialist.specialtyIds())
+                        && ServiceCompatibilityPolicy.isSelected(service, specialist))
                 .toList();
         cache.saveServiceIdsForSpecialist(specialistId, compatible.stream().map(OphthalmicService::id).toList());
         return compatible;

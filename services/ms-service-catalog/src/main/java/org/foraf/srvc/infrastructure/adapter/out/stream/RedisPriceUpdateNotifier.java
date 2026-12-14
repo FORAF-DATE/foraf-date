@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component;
 public class RedisPriceUpdateNotifier implements PriceUpdateNotifier {
 
     public static final String CHANNEL = "srvc:price-updates";
+    public static final String SERVICES_CHANNEL = "srvc:service-updates";
 
     private static final Logger log = LoggerFactory.getLogger(RedisPriceUpdateNotifier.class);
 
@@ -34,6 +35,15 @@ public class RedisPriceUpdateNotifier implements PriceUpdateNotifier {
             redis.convertAndSend(CHANNEL, objectMapper.writeValueAsString(update));
         } catch (JsonProcessingException | RuntimeException failure) {
             log.warn("Could not announce the price update", failure);
+        }
+    }
+
+    @Override
+    public void notifyServicesChanged() {
+        try {
+            redis.convertAndSend(SERVICES_CHANNEL, "{}");
+        } catch (RuntimeException failure) {
+            log.warn("Could not announce the service change", failure);
         }
     }
 }
