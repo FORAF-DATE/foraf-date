@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import java.util.UUID;
+import java.nio.charset.StandardCharsets;
+import org.springframework.amqp.core.MessageBuilder;
 import org.foraf.medp.testsupport.CatalogStub;
 import org.foraf.medp.testsupport.TestJwtKeys;
 import org.junit.jupiter.api.BeforeEach;
@@ -182,6 +184,18 @@ abstract class AbstractApiIntegrationTest {
             }
             java.util.concurrent.locks.LockSupport.parkNanos(50_000_000);
         }
+    }
+
+    /** Publishes a service event the way MS-ServiceCatalog does, including the class name its converter records. */
+    protected void publishCatalogEvent(String routingKey, UUID serviceId) {
+        Message message = MessageBuilder
+                .withBody("""
+                        {"eventId":"%s","eventType":"%s","service":{"id":"%s","durationMinutes":60,"active":true}}
+                        """.formatted(UUID.randomUUID(), routingKey, serviceId).getBytes(StandardCharsets.UTF_8))
+                .setContentType("application/json")
+                .setHeader("__TypeId__", "org.foraf.srvc.OutboxCatalogEventPublisher$ServiceEventMessage")
+                .build();
+        rabbitTemplate.send("ophthalmology.catalog.events", routingKey, message);
     }
 
     protected Event nextEvent(String queue) throws Exception {
