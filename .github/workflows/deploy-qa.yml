@@ -37,6 +37,8 @@ on:
         required: false
       QA_JWT_KEY_ID:
         required: false
+      GH_VARIABLES_TOKEN:
+        required: false
   workflow_dispatch:
 
 permissions:
@@ -62,9 +64,7 @@ jobs:
       AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
       AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
       AWS_PAGER: ""
-      TF_VAR_aws_account_id: ${{ vars.QA_AWS_ACCOUNT_ID }}
       TF_IN_AUTOMATION: "true"
-      TF_STATE_BUCKET: ${{ vars.QA_TF_STATE_BUCKET }}
       QA_ENVIRONMENT: ${{ vars.TF_ENVIRONMENT || 'qa' }}
       QA_JWT_ISSUER: ${{ secrets.QA_JWT_ISSUER || 'ms-auth' }}
       QA_JWT_AUDIENCE: ${{ secrets.QA_JWT_AUDIENCE || 'foraf-date' }}
@@ -72,9 +72,6 @@ jobs:
       TF_VAR_aws_region: ${{ vars.AWS_REGION || 'us-east-1' }}
       TF_VAR_backend_instance_type: ${{ vars.BACKEND_INSTANCE_TYPE || 't3.micro' }}
       TF_VAR_db_instance_class: ${{ vars.DB_INSTANCE_CLASS || 'db.t3.micro' }}
-      TF_VAR_frontend_bucket_name: ${{ vars.FRONTEND_BUCKET_NAME || 'foraf-date-qa' }}
-      TF_VAR_auth_cors_allowed_origins: ${{ vars.CORS_ALLOWED_ORIGINS || '[]' }}
-      TF_VAR_patients_cors_allowed_origins: ${{ vars.CORS_ALLOWED_ORIGINS || '[]' }}
       TF_VAR_frontend_native_downloads_enabled: "false"
     steps:
       - uses: actions/checkout@v4
@@ -85,13 +82,14 @@ jobs:
         run: |
           set -euo pipefail
           source terraform/environments/qa/scripts/trim-env.sh
-          names=(AWS_REGION TF_STATE_BUCKET QA_ENVIRONMENT QA_JWT_ISSUER QA_JWT_AUDIENCE QA_JWT_KEY_ID
-            TF_VAR_aws_account_id TF_VAR_aws_region TF_VAR_backend_instance_type TF_VAR_db_instance_class
-            TF_VAR_frontend_bucket_name TF_VAR_auth_cors_allowed_origins TF_VAR_patients_cors_allowed_origins)
+          names=(AWS_REGION QA_ENVIRONMENT QA_JWT_ISSUER QA_JWT_AUDIENCE QA_JWT_KEY_ID
+            TF_VAR_aws_region TF_VAR_backend_instance_type TF_VAR_db_instance_class)
           trim_env "${names[@]}"
           for name in "${names[@]}"; do
             printf '%s<<FORAF_VALUE\n%s\nFORAF_VALUE\n' "$name" "${!name}" >> "$GITHUB_ENV"
           done
+      - name: Resolve the AWS account and the account-scoped bucket names
+        run: bash terraform/environments/qa/scripts/resolve-names.sh
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -109,18 +107,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$QA_ENVIRONMENT" = qa
-          : "${TF_STATE_BUCKET:?Set QA_TF_STATE_BUCKET to the existing QA Terraform state bucket}"
-          : "${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID in the QA GitHub environment}"
-          : "${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY in the QA GitHub environment}"
-          : "${AWS_SESSION_TOKEN:?Set AWS_SESSION_TOKEN in the QA GitHub environment}"
           command -v jq
           command -v pwsh
           docker buildx version
-          account=$(aws sts get-caller-identity --query Account --output text)
-          if [[ "$account" != "$TF_VAR_aws_account_id" ]]; then
-            echo "::error::The runner is authenticated to a different AWS account than QA."
-            exit 1
-          fi
           bash scripts/configure-qa-jwt.sh
           if aws s3api head-bucket --bucket "$TF_STATE_BUCKET" --region "$AWS_REGION" 2>/dev/null; then
             echo "State bucket exists: $TF_STATE_BUCKET"
@@ -469,10 +458,7 @@ jobs:
       AWS_REGION: ${{ needs.deploy.outputs.aws_region }}
       AWS_PAGER: ""
       TF_IN_AUTOMATION: 'true'
-      TF_STATE_BUCKET: ${{ vars.QA_TF_STATE_BUCKET }}
       TF_VAR_aws_region: ${{ needs.deploy.outputs.aws_region }}
-      TF_VAR_aws_account_id: ${{ needs.deploy.outputs.aws_account_id }}
-      TF_VAR_frontend_bucket_name: ${{ vars.FRONTEND_BUCKET_NAME || 'foraf-date-qa' }}
     defaults:
       run:
         working-directory: terraform/environments/qa/modules/clients/downloads
@@ -492,19 +478,11 @@ jobs:
         with:
           terraform_version: 1.13.3
           terraform_wrapper: false
+      - name: Resolve the AWS account and the account-scoped bucket names
+        run: bash "$GITHUB_WORKSPACE/terraform/environments/qa/scripts/resolve-names.sh"
       - name: Publish downloads with Terraform
         run: |
           set -euo pipefail
-          source "$GITHUB_WORKSPACE/terraform/environments/qa/scripts/trim-env.sh"
-          trim_env TF_STATE_BUCKET TF_VAR_frontend_bucket_name
-          : "${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID in the QA GitHub environment}"
-          : "${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY in the QA GitHub environment}"
-          : "${AWS_SESSION_TOKEN:?Set AWS_SESSION_TOKEN in the QA GitHub environment}"
-          account=$(aws sts get-caller-identity --query Account --output text)
-          if [[ "$account" != "$TF_VAR_aws_account_id" ]]; then
-            echo "::error::The runner is authenticated to a different AWS account than QA."
-            exit 1
-          fi
           terraform init -input=false \
             -backend-config="bucket=$TF_STATE_BUCKET" \
             -backend-config="key=foraf-date/qa/downloads.tfstate" \
@@ -519,3 +497,18 @@ jobs:
           curl --fail --silent --show-error --head --retry 4 "$apk" -o /dev/null
           curl --fail --silent --show-error --head --retry 4 "$installer" -o /dev/null
           printf '[Android APK](%s) | [Windows installer](%s)\n' "$apk" "$installer" >> "$GITHUB_STEP_SUMMARY"
+      # GITHUB_TOKEN cannot write environment variables, so this needs a fine-grained token with the
+      # repository "Variables" write permission, saved as the GH_VARIABLES_TOKEN secret of the QA environment.
+      - name: Publish the QA links as environment variables
+        env:
+          GH_TOKEN: ${{ secrets.GH_VARIABLES_TOKEN }}
+          WEB_URL: ${{ needs.deploy.outputs.api_base_url }}/
+        run: |
+          set -euo pipefail
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::notice::GH_VARIABLES_TOKEN is not set, so QA_WEB_URL, QA_APK_URL and QA_DESKTOP_URL were not updated."
+            exit 0
+          fi
+          gh variable set QA_WEB_URL --env QA --repo "$GITHUB_REPOSITORY" --body "$WEB_URL"
+          gh variable set QA_APK_URL --env QA --repo "$GITHUB_REPOSITORY" --body "$(terraform output -raw android_download_url)"
+          gh variable set QA_DESKTOP_URL --env QA --repo "$GITHUB_REPOSITORY" --body "$(terraform output -raw desktop_download_url)"

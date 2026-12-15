@@ -4,7 +4,6 @@ set -euo pipefail
 
 export AWS_PROFILE="${AWS_PROFILE:-default}"
 AWS_REGION="${AWS_REGION:-us-east-1}"
-FRONTEND_BUCKET_NAME="${FRONTEND_BUCKET_NAME:-foraf-date-qa}"
 
 if ! command -v aws >/dev/null 2>&1; then
     printf '%s\n' 'AWS CLI was not found. Install it and retry.' >&2
@@ -17,6 +16,7 @@ account_id=$(aws sts get-caller-identity \
     --query Account \
     --output text \
     --no-cli-pager)
+FRONTEND_BUCKET_NAME="${FRONTEND_BUCKET_NAME:-foraf-date-qa-$account_id}"
 
 printf 'AWS account: %s\nBucket: %s\nRegion: %s\n' "$account_id" "$FRONTEND_BUCKET_NAME" "$AWS_REGION"
 printf '%s\n' 'Preview of objects that will be deleted:'
