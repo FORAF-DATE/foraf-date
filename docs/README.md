@@ -4,6 +4,7 @@
 - [MS-Service-Catalog tests](#ms-service-catalog-tests)
 - [Desktop E2E](#desktop-e2e)
 - [MS-Auth and MS-Patients tests](#ms-auth-and-ms-patients-tests)
+- [Manual endpoint testing with Postman](./ENDPOINT_TESTING_GUIDE.md)
 
 # MS-MedicalProfessionals tests
 

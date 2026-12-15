@@ -118,3 +118,4 @@ jobs:
       QA_JWT_ISSUER: ${{ secrets.QA_JWT_ISSUER }}
       QA_JWT_AUDIENCE: ${{ secrets.QA_JWT_AUDIENCE }}
       QA_JWT_KEY_ID: ${{ secrets.QA_JWT_KEY_ID }}
+      GH_VARIABLES_TOKEN: ${{ secrets.GH_VARIABLES_TOKEN }}
