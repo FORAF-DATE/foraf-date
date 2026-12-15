@@ -143,10 +143,25 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
-    void anInactiveSpecialistCanStillManageTheirSchedule() throws Exception {
+    void aDeactivatedSpecialistCanReadButNotChangeTheirAgendaUntilReactivated() throws Exception {
+        call(HttpMethod.PUT, schedulesPath, adminToken, MONDAY_SCHEDULE).andExpect(status().isOk());
+        JsonNode created = read(call(HttpMethod.POST, blocksPath, ownerToken,
+                block("2026-12-15T09:00:00Z", "2026-12-15T10:00:00Z", "SURGERY")).andExpect(status().isCreated()));
         call(HttpMethod.PATCH, SPECIALISTS + "/" + specialistId + "/status", adminToken,
                 "{\"status\":\"INACTIVE\"}").andExpect(status().isOk());
 
+        call(HttpMethod.PUT, schedulesPath, ownerToken, "{\"schedules\":[]}").andExpect(status().isForbidden());
+        call(HttpMethod.POST, blocksPath, ownerToken,
+                block("2026-12-16T09:00:00Z", "2026-12-16T10:00:00Z", "SURGERY")).andExpect(status().isForbidden());
+        call(HttpMethod.DELETE, blocksPath + "/" + created.get("id").asText(), ownerToken, null)
+                .andExpect(status().isForbidden());
+        call(HttpMethod.GET, schedulesPath, ownerToken, null).andExpect(status().isOk());
+        call(HttpMethod.GET, blocksPath, ownerToken, null).andExpect(status().isOk());
+        assertEquals(2, storedSlots());
+
+        call(HttpMethod.PUT, schedulesPath, adminToken, MONDAY_SCHEDULE).andExpect(status().isOk());
+        call(HttpMethod.PATCH, SPECIALISTS + "/" + specialistId + "/status", adminToken,
+                "{\"status\":\"ACTIVE\"}").andExpect(status().isOk());
         call(HttpMethod.PUT, schedulesPath, ownerToken, MONDAY_SCHEDULE).andExpect(status().isOk());
     }
 
