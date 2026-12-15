@@ -58,6 +58,12 @@ function ProfileEditor() {
   // Changing it reads the services again.
   const [servicesRead, setServicesRead] = useState(0)
   const agendaVersion = useAgendaVersion(load.status === 'ready' ? load.profile?.id : undefined)
+  // A deactivated profile is read-only until an administrator reactivates it.
+  const deactivated = load.status === 'ready' && load.profile?.status === 'INACTIVE'
+
+  useEffect(() => {
+    if (deactivated) setEditing(false)
+  }, [deactivated])
 
   useEffect(() => {
     let active = true
@@ -165,7 +171,7 @@ function ProfileEditor() {
               : 'Estos son tus datos profesionales y las especialidades en las que atiendes.'}
           </p>
         </div>
-        {load.status === 'ready' && load.profile && !editing && (
+        {load.status === 'ready' && load.profile && !editing && !deactivated && (
           <button type="button" className="btn btn-primary" onClick={startEditing}>Editar perfil</button>
         )}
       </div>
@@ -181,8 +187,10 @@ function ProfileEditor() {
         </div>
       )}
 
-      {load.status === 'ready' && load.profile && load.profile.status === 'INACTIVE' && (
-        <p className="field-hint" role="status">Tu perfil está inactivo: no aparecerás al agendar hasta que administración lo active.</p>
+      {deactivated && (
+        <p className="field-hint" role="status">
+          Tu perfil está desactivado: no aparecerás al agendar y no puedes cambiar tus datos, tu horario ni tus bloqueos hasta que administración lo active.
+        </p>
       )}
       {load.status === 'ready' && notice && <p className="notice-success" role="status">{notice}</p>}
 
@@ -210,7 +218,7 @@ function ProfileEditor() {
         />
       )}
 
-      {showForm && load.status === 'ready' && (
+      {showForm && load.status === 'ready' && !deactivated && (
         <form onSubmit={handleSubmit} noValidate>
           {formError && <p className="form-error" role="alert">{formError}</p>}
 
@@ -286,8 +294,8 @@ function ProfileEditor() {
 
       {load.status === 'ready' && load.profile && (
         <>
-          <WeeklyScheduleSection specialistId={load.profile.id} version={agendaVersion} />
-          <BlocksSection specialistId={load.profile.id} version={agendaVersion} />
+          <WeeklyScheduleSection specialistId={load.profile.id} version={agendaVersion} readOnly={deactivated} />
+          <BlocksSection specialistId={load.profile.id} version={agendaVersion} readOnly={deactivated} />
         </>
       )}
     </section>

@@ -31,10 +31,36 @@ class CallerUnitTest {
     }
 
     @Test
-    void anOphthalmologistManagesTheirOwnAgendaEvenWhenInactive() {
+    void anOphthalmologistReadsTheirOwnAgendaEvenWhenInactive() {
         Specialist inactive = TestData.specialist(ownerUserId, SpecialistStatus.INACTIVE);
 
         assertDoesNotThrow(() -> new Caller(ownerUserId, CallerRole.OPHTHALMOLOGIST).requireAgendaAccess(inactive));
+    }
+
+    @Test
+    void anOphthalmologistCannotChangeTheirAgendaOrProfileWhenInactive() {
+        Specialist inactive = TestData.specialist(ownerUserId, SpecialistStatus.INACTIVE);
+        Caller owner = new Caller(ownerUserId, CallerRole.OPHTHALMOLOGIST);
+
+        assertThrows(AgendaAccessDeniedException.class, () -> owner.requireAgendaChange(inactive));
+        assertThrows(ProfileAccessDeniedException.class, () -> owner.requireProfileAccess(inactive));
+    }
+
+    @Test
+    void anOphthalmologistChangesTheirAgendaAndProfileWhenActive() {
+        Caller owner = new Caller(ownerUserId, CallerRole.OPHTHALMOLOGIST);
+
+        assertDoesNotThrow(() -> owner.requireAgendaChange(specialist));
+        assertDoesNotThrow(() -> owner.requireProfileAccess(specialist));
+    }
+
+    @Test
+    void anAdminChangesTheAgendaAndProfileOfAnInactiveSpecialist() {
+        Specialist inactive = TestData.specialist(ownerUserId, SpecialistStatus.INACTIVE);
+        Caller admin = new Caller(UUID.randomUUID(), CallerRole.ADMIN);
+
+        assertDoesNotThrow(() -> admin.requireAgendaChange(inactive));
+        assertDoesNotThrow(() -> admin.requireProfileAccess(inactive));
     }
 
     @Test

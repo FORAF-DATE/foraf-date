@@ -104,6 +104,6 @@ public class ScheduleCommandHandler {
     private void authorize(Caller caller, UUID specialistId) {
         Specialist specialist = specialists.findById(specialistId)
                 .orElseThrow(() -> new SpecialistNotFoundException(specialistId));
-        caller.requireAgendaAccess(specialist);
+        caller.requireAgendaChange(specialist);
     }
 }

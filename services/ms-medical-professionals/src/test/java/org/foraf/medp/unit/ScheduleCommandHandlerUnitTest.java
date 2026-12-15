@@ -80,7 +80,7 @@ class ScheduleCommandHandlerUnitTest {
         handler = new ScheduleCommandHandler(specialists, schedules, blocks, cache, events, agendaNotifier,
                 TransactionOperations.withoutTransaction());
         ownerUserId = UUID.randomUUID();
-        specialist = TestData.specialist(ownerUserId, SpecialistStatus.INACTIVE);
+        specialist = TestData.specialist(ownerUserId, SpecialistStatus.ACTIVE);
         admin = new Caller(UUID.randomUUID(), CallerRole.ADMIN);
         owner = new Caller(ownerUserId, CallerRole.OPHTHALMOLOGIST);
         when(specialists.findById(specialist.id())).thenReturn(Optional.of(specialist));
@@ -109,7 +109,7 @@ class ScheduleCommandHandlerUnitTest {
     // --- weekly schedule
 
     @Test
-    void theOwnerReplacesTheScheduleOfAnInactiveSpecialist() {
+    void theOwnerReplacesTheirSchedule() {
         WeeklySchedule saved = handler.replaceWeeklySchedule(replace(owner, mondayMorning()));
 
         verify(schedules).replace(saved);
@@ -118,6 +118,24 @@ class ScheduleCommandHandlerUnitTest {
         verify(events).publishUpdated(event.capture());
         assertEquals(specialist.id(), event.getValue().specialistId());
         assertNull(event.getValue().affectedFrom());
+    }
+
+    @Test
+    void aDeactivatedOwnerCannotChangeTheAgendaButAnAdminCan() {
+        Specialist inactive = TestData.specialist(ownerUserId, SpecialistStatus.INACTIVE);
+        when(specialists.findById(inactive.id())).thenReturn(Optional.of(inactive));
+        Caller deactivatedOwner = new Caller(ownerUserId, CallerRole.OPHTHALMOLOGIST);
+
+        assertThrows(AgendaAccessDeniedException.class, () -> handler.replaceWeeklySchedule(
+                new ReplaceWeeklyScheduleCommand(deactivatedOwner, inactive.id(), mondayMorning())));
+        assertThrows(AgendaAccessDeniedException.class, () -> handler.createBlock(new CreateScheduleBlockCommand(
+                deactivatedOwner, inactive.id(), BlockType.SURGERY, START, END, "Cataract")));
+        assertThrows(AgendaAccessDeniedException.class, () -> handler.releaseBlock(
+                new ReleaseScheduleBlockCommand(deactivatedOwner, inactive.id(), UUID.randomUUID())));
+        verifyNoInteractions(schedules, blocks, events, cache, agendaNotifier);
+
+        handler.replaceWeeklySchedule(new ReplaceWeeklyScheduleCommand(admin, inactive.id(), mondayMorning()));
+        verify(schedules).replace(any());
     }
 
     @Test

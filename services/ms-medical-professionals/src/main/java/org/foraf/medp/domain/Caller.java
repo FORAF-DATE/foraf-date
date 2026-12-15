@@ -30,21 +30,32 @@ public record Caller(UUID userId, CallerRole role) {
         throw new ProfileAccessDeniedException("Not allowed to register a profile for another account");
     }
 
-    /** Admins edit any profile; an ophthalmologist only their own. */
+    /** Admins edit any profile; an ophthalmologist only their own, and only while it is active. */
     public void requireProfileAccess(Specialist specialist) {
         boolean allowed = role == CallerRole.ADMIN
                 || (role == CallerRole.OPHTHALMOLOGIST && specialist.authUserId().equals(userId));
         if (!allowed) {
             throw ProfileAccessDeniedException.forSpecialist(specialist.id());
         }
+        if (role != CallerRole.ADMIN && !specialist.isActive()) {
+            throw ProfileAccessDeniedException.forDeactivated(specialist.id());
+        }
     }
 
-    /** Admins manage any agenda; an ophthalmologist only their own. */
+    /** Admins read any agenda; an ophthalmologist only their own, active or not. */
     public void requireAgendaAccess(Specialist specialist) {
         boolean allowed = role == CallerRole.ADMIN
                 || (role == CallerRole.OPHTHALMOLOGIST && specialist.authUserId().equals(userId));
         if (!allowed) {
             throw new AgendaAccessDeniedException(specialist.id());
+        }
+    }
+
+    /** Admins change any agenda; an ophthalmologist only their own, and only while the profile is active. */
+    public void requireAgendaChange(Specialist specialist) {
+        requireAgendaAccess(specialist);
+        if (role != CallerRole.ADMIN && !specialist.isActive()) {
+            throw AgendaAccessDeniedException.forDeactivated(specialist.id());
         }
     }
 }
