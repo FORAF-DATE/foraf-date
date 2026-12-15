@@ -6,7 +6,7 @@ parameter_name='/foraf-date/qa/jwt/public-key-b64'
 : "${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID in the QA GitHub environment}"
 : "${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY in the QA GitHub environment}"
 : "${AWS_SESSION_TOKEN:?Set AWS_SESSION_TOKEN in the QA GitHub environment}"
-: "${TF_VAR_aws_account_id:?Set QA_AWS_ACCOUNT_ID in the QA GitHub environment}"
+: "${TF_VAR_aws_account_id:?Run resolve-names.sh first to resolve the AWS account}"
 account=$(aws sts get-caller-identity --query Account --output text)
 if [[ "$account" != "$TF_VAR_aws_account_id" ]]; then
     echo '::error::The runner is authenticated to a different AWS account than QA.'
