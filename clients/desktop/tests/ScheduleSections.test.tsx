@@ -118,15 +118,29 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
     it('muestra y quita el aviso de perfil desactivado cuando el administrador cambia el estado', async () => {
       defaultApi()
       await openProfile()
-      expect(screen.queryByText(/Tu perfil está inactivo/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Tu perfil está desactivado/)).not.toBeInTheDocument()
 
       on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(200, { ...OWN, status: 'INACTIVE' }))
       act(() => notify({ type: 'update' }))
-      expect(await screen.findByText(/Tu perfil está inactivo/)).toBeInTheDocument()
+      expect(await screen.findByText(/Tu perfil está desactivado/)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Editar horario' })).not.toBeInTheDocument()
 
       on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(200, OWN))
       act(() => notify({ type: 'update' }))
-      await waitFor(() => expect(screen.queryByText(/Tu perfil está inactivo/)).not.toBeInTheDocument())
+      await waitFor(() => expect(screen.queryByText(/Tu perfil está desactivado/)).not.toBeInTheDocument())
+      expect(await screen.findByRole('button', { name: 'Editar horario' })).toBeInTheDocument()
+    })
+
+    it('cierra el editor de horario abierto cuando el perfil se desactiva', async () => {
+      defaultApi()
+      await openProfile()
+      await userEvent.click(await screen.findByRole('button', { name: 'Editar horario' }))
+      expect(await screen.findByRole('button', { name: 'Guardar horario' })).toBeInTheDocument()
+
+      on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(200, { ...OWN, status: 'INACTIVE' }))
+      act(() => notify({ type: 'update' }))
+
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Guardar horario' })).not.toBeInTheDocument())
     })
 
     it('no pisa lo que se está editando y avisa del cambio', async () => {

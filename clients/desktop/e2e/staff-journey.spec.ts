@@ -174,11 +174,19 @@ test('an ophthalmologist keeps their profile, weekly schedule and blocks, and se
   // Administration deactivates and reactivates the profile elsewhere: the open screen follows without reloading.
   const own = (await (await api(`${MEDP_URL}/specialists/me`, 'GET', undefined,
     await cookieOf(ophthalmologist()))).json()) as { id: string }
-  const inactive = page.getByText('Tu perfil está inactivo')
+  const inactive = page.getByText('Tu perfil está desactivado')
+  const editActions = ['Editar perfil', 'Editar horario', 'Nuevo bloqueo']
   await api(`${MEDP_URL}/specialists/${own.id}/status`, 'PATCH', { status: 'INACTIVE' })
   await expect(inactive).toBeVisible()
+  for (const name of editActions) await expect(page.getByRole('button', { name })).toHaveCount(0)
+  // The service refuses the changes too, and the ophthalmologist can still read.
+  const ownCookie = await cookieOf(ophthalmologist())
+  await expect(api(`${MEDP_URL}/specialists/${own.id}/schedules`, 'PUT', { schedules: [] }, ownCookie))
+    .rejects.toThrow('answered 403')
+  await api(`${MEDP_URL}/specialists/${own.id}/schedules`, 'GET', undefined, ownCookie)
   await api(`${MEDP_URL}/specialists/${own.id}/status`, 'PATCH', { status: 'ACTIVE' })
   await expect(inactive).toHaveCount(0)
+  for (const name of editActions) await expect(page.getByRole('button', { name })).toBeVisible()
 })
 
 test('an ophthalmologist chooses which services they attend', async () => {

@@ -191,12 +191,16 @@ describe('Perfil del oftalmólogo en Electron Desktop (MEDP-FE-01)', () => {
     expect(screen.getByLabelText('Nombre completo')).toHaveValue('Mateo Silva')
   })
 
-  it('avisa que el perfil está inactivo', async () => {
+  it('avisa que el perfil está desactivado y no deja editar datos, horario ni bloqueos', async () => {
     defaultApi()
     on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(200, { ...OWN, status: 'INACTIVE' }))
     await openProfile()
 
-    expect(await screen.findByText(/Tu perfil está inactivo/)).toBeInTheDocument()
+    expect(await screen.findByText(/Tu perfil está desactivado/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Editar perfil' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Editar horario' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Nuevo bloqueo' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Liberar bloqueo/ })).not.toBeInTheDocument()
   })
 
   it('muestra el error de carga y permite reintentar', async () => {

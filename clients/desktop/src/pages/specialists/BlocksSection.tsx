@@ -24,7 +24,7 @@ type LoadState =
 type StatusFilter = 'ACTIVE' | 'RELEASED' | 'ALL'
 
 /** Temporary blocks of the agenda (surgery, absence, training…): created in a dialog and released after a confirmation. */
-export default function BlocksSection({ specialistId, version }: { specialistId: string; version: number }) {
+export default function BlocksSection({ specialistId, version, readOnly = false }: { specialistId: string; version: number; readOnly?: boolean }) {
   const describeError = useApiError()
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -52,6 +52,14 @@ export default function BlocksSection({ specialistId, version }: { specialistId:
     return () => { active = false }
   }, [specialistId, version, describeError])
 
+  // The dialogs close if the profile is deactivated while one is open.
+  useEffect(() => {
+    if (readOnly) {
+      setCreating(false)
+      setReleasing(null)
+    }
+  }, [readOnly])
+
   const blocks = load.status === 'ready' ? load.blocks : []
   const visible = useMemo(
     () => blocks.filter((block) => filter === 'ALL' || block.status === filter),
@@ -76,7 +84,7 @@ export default function BlocksSection({ specialistId, version }: { specialistId:
           <h2 id="blocks-title">Bloqueos</h2>
           <p className="subtitle">Horas en las que no atiendes por una cirugía, una ausencia u otro motivo. Libéralos cuando ya no apliquen.</p>
         </div>
-        {load.status === 'ready' && (
+        {load.status === 'ready' && !readOnly && (
           <button type="button" className="btn btn-primary" onClick={() => { setNotice(null); setCreating(true) }}>Nuevo bloqueo</button>
         )}
       </div>
@@ -142,7 +150,7 @@ export default function BlocksSection({ specialistId, version }: { specialistId:
                         </span>
                       </td>
                       <td className="row-actions">
-                        {block.status === 'ACTIVE' && (
+                        {block.status === 'ACTIVE' && !readOnly && (
                           <button type="button" className="btn btn-small" onClick={() => setReleasing(block)}
                             aria-label={`Liberar bloqueo del ${formatBlockDate(block.startAt)}`}>Liberar</button>
                         )}

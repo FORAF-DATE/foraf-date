@@ -25,7 +25,7 @@ function sameHours(a: WeeklySchedule, b: WeeklySchedule): boolean {
  * The weekly attention hours of a specialist: shown read-only, edited on demand and saved as a whole. A new `version`
  * reloads them without touching what is being edited.
  */
-export default function WeeklyScheduleSection({ specialistId, version }: { specialistId: string; version: number }) {
+export default function WeeklyScheduleSection({ specialistId, version, readOnly = false }: { specialistId: string; version: number; readOnly?: boolean }) {
   const describeError = useApiError()
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -61,6 +61,11 @@ export default function WeeklyScheduleSection({ specialistId, version }: { speci
       .catch((error: unknown) => { if (active) describeError(error) })
     return () => { active = false }
   }, [specialistId, version, describeError])
+
+  // The editor closes if the profile is deactivated while it is open.
+  useEffect(() => {
+    if (readOnly) setEditing(false)
+  }, [readOnly])
 
   const saved = load.status === 'ready' ? weekFromSlots(load.schedule.schedules) : weekFromSlots([])
 
@@ -115,7 +120,7 @@ export default function WeeklyScheduleSection({ specialistId, version }: { speci
           <h2 id="schedule-title">Horario semanal</h2>
           <p className="subtitle">Los días y las horas en los que atiendes. Puedes agregar varios tramos por día.</p>
         </div>
-        {load.status === 'ready' && !editing && (
+        {load.status === 'ready' && !editing && !readOnly && (
           <button type="button" className="btn btn-primary" onClick={startEditing}>Editar horario</button>
         )}
       </div>
@@ -147,7 +152,7 @@ export default function WeeklyScheduleSection({ specialistId, version }: { speci
         </>
       )}
 
-      {load.status === 'ready' && editing && (
+      {load.status === 'ready' && editing && !readOnly && (
         <form onSubmit={(event) => { event.preventDefault(); void handleSave() }} noValidate>
           {formError && <p className="form-error" role="alert">{formError}</p>}
           {changedElsewhere && (

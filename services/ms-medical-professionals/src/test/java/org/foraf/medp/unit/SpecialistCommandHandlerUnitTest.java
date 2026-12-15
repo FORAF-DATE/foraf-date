@@ -156,6 +156,20 @@ class SpecialistCommandHandlerUnitTest {
     }
 
     @Test
+    void aDeactivatedOphthalmologistCannotUpdateTheirOwnProfile() {
+        UUID ownerId = UUID.randomUUID();
+        Specialist inactive = TestData.specialist(ownerId, SpecialistStatus.INACTIVE);
+        when(specialists.findById(inactive.id())).thenReturn(Optional.of(inactive));
+
+        assertThrows(ProfileAccessDeniedException.class, () -> handler.update(new UpdateSpecialistCommand(
+                new Caller(ownerId, CallerRole.OPHTHALMOLOGIST), inactive.id(), "New Name", "msp-2", null,
+                Set.of(retina.id()), null, "token")));
+
+        verify(specialists, never()).update(any());
+        verifyNoInteractions(events, cache, notifier);
+    }
+
+    @Test
     void anOphthalmologistRegistersTheirOwnProfileFromTheirAccountWithoutSendingAnId() {
         when(specialties.findByIds(any())).thenReturn(List.of(retina));
         Caller ophthalmologist = new Caller(UUID.randomUUID(), CallerRole.OPHTHALMOLOGIST);
