@@ -70,7 +70,6 @@ export default function PatientProfileCompletion({ open, onOpenChange, onSession
                   emailProvider={form.emailProvider}
                   onChange={(value) => form.changeField(field.name, value)}
                   onPickDate={form.pickBirthDate}
-                  onEmailBlur={form.blurEmail}
                   onProviderChange={form.changeProvider}
                 />
               ))}
