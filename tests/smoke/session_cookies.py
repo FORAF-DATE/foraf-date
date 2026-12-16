@@ -3,10 +3,15 @@
 import json
 import secrets
 import sys
+import time
 from http.cookiejar import CookieJar
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPCookieProcessor, Request, build_opener
+
+UNAVAILABLE_STATUSES = {502, 503, 504}
+UNAVAILABLE_RETRIES = 6
+UNAVAILABLE_DELAY_SECONDS = 5
 
 
 def check_session(base):
@@ -26,11 +31,21 @@ def check_session(base):
             headers["Cookie"] = f"foraf_session={cookie}"
         data = json.dumps(payload).encode() if payload is not None else None
         message = Request(base + path, data=data, headers=headers, method=method)
-        try:
-            with client.open(message, timeout=20) as response:
-                return response.status, response.headers, response.read(), response.geturl()
-        except HTTPError as response:
-            return response.code, response.headers, response.read(), response.geturl()
+        # A backend that just turned healthy can still answer 502, 503 or 504 for a few seconds.
+        # Only reads are repeated, so a registration or a login is never sent twice.
+        attempts = UNAVAILABLE_RETRIES + 1 if method == "GET" else 1
+        for attempt in range(1, attempts + 1):
+            try:
+                with client.open(message, timeout=20) as response:
+                    return response.status, response.headers, response.read(), response.geturl()
+            except HTTPError as response:
+                if response.code not in UNAVAILABLE_STATUSES or attempt == attempts:
+                    return response.code, response.headers, response.read(), response.geturl()
+            except URLError:
+                if attempt == attempts:
+                    raise
+            print(f"{path}: service not ready (attempt {attempt}/{attempts}); retrying in {UNAVAILABLE_DELAY_SECONDS}s")
+            time.sleep(UNAVAILABLE_DELAY_SECONDS)
 
     def expect(expected, path, **options):
         status, headers, body, response_url = request(path, **options)

@@ -46,6 +46,7 @@ resource "aws_launch_template" "this" {
 
     ebs {
       encrypted   = true
+      kms_key_id  = var.ebs_kms_key_arn
       volume_type = "gp3"
     }
   }

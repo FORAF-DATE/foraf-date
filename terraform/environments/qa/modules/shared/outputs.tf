@@ -13,3 +13,7 @@ output "rabbitmq_host" {
 output "rabbitmq_secret_arn" {
   value = aws_secretsmanager_secret.rabbitmq.arn
 }
+
+output "rabbitmq_instance_id" {
+  value = aws_instance.rabbitmq.id
+}
