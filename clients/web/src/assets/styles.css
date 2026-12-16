@@ -548,6 +548,12 @@ body {
     padding: 0;
   }
 
+  /* A sign-out error needs the full width, or it squeezes the account name. */
+  .patient-sidebar-footer:has(.form-error) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
   .patient-sidebar-footer .btn-outline {
     width: auto;
     margin: 0;

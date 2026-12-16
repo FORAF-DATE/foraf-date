@@ -1,12 +1,6 @@
-import { sessionRequest } from './sessionRequest'
-import { ApiConnectionError, ApiRequestError, parseErrorResponse } from './authApi'
+import { ApiConnectionError, ApiRequestError, apiRequest, parseErrorResponse, resolveBaseUrl } from './apiClient'
 
-const configuredBaseUrl = import.meta.env.VITE_PATIENTS_API_BASE_URL
-const baseUrl = (
-  typeof configuredBaseUrl === 'string' && configuredBaseUrl.length > 0
-    ? configuredBaseUrl
-    : '/api/patients'
-).replace(/\/+$/, '')
+const baseUrl = resolveBaseUrl(import.meta.env.VITE_PATIENTS_API_BASE_URL, '/api/patients')
 
 export interface CreatePatientProfile {
   fullName: string
@@ -33,18 +27,11 @@ export interface UpdatePatientProfile {
 }
 
 async function requestProfile(path: string, method?: string, body?: object) {
-  let response: Response
-  try {
-    response = await sessionRequest(`${baseUrl}${path}`, {
-      headers: {
-        ...(body ? { 'Content-Type': 'application/json' } : {}),
-      },
-      ...(method ? { method } : {}),
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    })
-  } catch {
-    throw new ApiConnectionError()
-  }
+  const response = await apiRequest(`${baseUrl}${path}`, {
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    ...(method ? { method } : {}),
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  })
   if (response.status >= 500) throw new ApiConnectionError()
   if (response.status === 401) throw new ApiRequestError('UNAUTHENTICATED')
   if (!response.ok) throw await parseErrorResponse(response)
