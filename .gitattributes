@@ -1,0 +1,1 @@
+tests/load/**/run-k6.sh text eol=lf

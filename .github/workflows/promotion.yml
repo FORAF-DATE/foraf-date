@@ -1,0 +1,114 @@
+name: FORAF CI and promotion
+on:
+  pull_request:
+    branches: [dev, QA, main]
+  push:
+    branches: [dev, QA, main]
+permissions:
+  contents: read
+jobs:
+  route:
+    name: FORAF promotion route
+    runs-on: ubuntu-latest
+    outputs:
+      load-required: ${{ steps.validate.outputs.load-required }}
+      unit-tests: ${{ steps.tests.outputs.unit }}
+      functional-tests: ${{ steps.tests.outputs.functional }}
+    env:
+      EVENT: ${{ github.event_name }}
+      BASE: ${{ github.base_ref }}
+      HEAD: ${{ github.head_ref }}
+      REF: ${{ github.ref }}
+      SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    steps:
+      - name: Validate source and target
+        id: validate
+        shell: bash
+        run: |
+          if [[ "$EVENT" == push ]]; then
+            # For push events (including merge commits), determine route from REF
+            if [[ "$REF" == refs/heads/dev || "$REF" == refs/heads/QA ]]; then
+              echo 'load-required=true' >> "$GITHUB_OUTPUT"
+            else
+              echo 'load-required=false' >> "$GITHUB_OUTPUT"
+            fi
+            exit 0
+          fi
+          
+          # For pull_request events, handle missing BASE (e.g., from fork)
+          if [[ -z "$BASE" ]]; then
+            echo 'load-required=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          
+          case "$BASE:$HEAD:$SAME_REPO" in
+            dev:feature/*:true|dev:fix/*:true|dev:test/*:true)
+              echo 'load-required=false' >> "$GITHUB_OUTPUT" ;;
+            QA:dev:true|main:QA:true)
+              echo 'load-required=true' >> "$GITHUB_OUTPUT" ;;
+            # Release branches bring QA into main in parts; load tests start with the last part.
+            main:release/*:true)
+              echo 'load-required=false' >> "$GITHUB_OUTPUT" ;;
+            *) echo "Invalid promotion route: BASE=$BASE HEAD=$HEAD SAME_REPO=$SAME_REPO"; exit 1 ;;
+          esac
+      - uses: actions/checkout@v6
+      # main is built in parts: the test jobs start when the first tests are promoted.
+      - name: Detect backend tests
+        id: tests
+        shell: bash
+        run: |
+          has() { [[ -n "$(find services -path '*/src/test/*' \( "$@" \) -print -quit)" ]] && echo true || echo false; }
+          echo "unit=$(has -name '*UnitTest.java')" >> "$GITHUB_OUTPUT"
+          echo "functional=$(has \( -name 'Test*.java' -o -name '*Test.java' -o -name '*Tests.java' -o -name '*TestCase.java' \) ! -name '*UnitTest.java')" >> "$GITHUB_OUTPUT"
+
+  build:
+    uses: ./.github/workflows/ci.yml
+
+  backend-unit:
+    needs: route
+    if: needs.route.outputs.unit-tests == 'true'
+    uses: ./.github/workflows/backend-unit.yml
+
+  backend-functional:
+    needs: route
+    if: needs.route.outputs.functional-tests == 'true'
+    uses: ./.github/workflows/backend-functional.yml
+
+  frontend-e2e:
+    uses: ./.github/workflows/frontend-e2e.yml
+
+  desktop-e2e:
+    uses: ./.github/workflows/desktop-e2e.yml
+
+  backend-load:
+    needs: route
+    if: needs.route.outputs.load-required == 'true'
+    uses: ./.github/workflows/backend-load.yml
+
+  gate:
+    name: FORAF promotion gate
+    if: always()
+    needs: [route, build, backend-unit, backend-functional, frontend-e2e, desktop-e2e, backend-load]
+    runs-on: ubuntu-latest
+    env:
+      ALL_CHECKS_PASSED: ${{ needs.route.result == 'success' && needs.build.result == 'success' && (needs.backend-unit.result == 'success' || (needs.backend-unit.result == 'skipped' && needs.route.outputs.unit-tests == 'false')) && (needs.backend-functional.result == 'success' || (needs.backend-functional.result == 'skipped' && needs.route.outputs.functional-tests == 'false')) && (needs.frontend-e2e.result == 'success' || (needs.frontend-e2e.result == 'skipped' && needs.frontend-e2e.outputs.web_changed == 'false')) && (needs.desktop-e2e.result == 'success' || (needs.desktop-e2e.result == 'skipped' && needs.desktop-e2e.outputs.desktop_changed == 'false')) }}
+      LOAD_CHECK_PASSED: ${{ needs.route.outputs.load-required == 'false' || needs.backend-load.result == 'success' }}
+      ROUTE_RESULT: ${{ needs.route.result }}
+      BUILD_RESULT: ${{ needs.build.result }}
+      UT_RESULT: ${{ needs.route.outputs.unit-tests == 'false' && 'skipped (no tests yet)' || needs.backend-unit.result }}
+      FT_RESULT: ${{ needs.route.outputs.functional-tests == 'false' && 'skipped (no tests yet)' || needs.backend-functional.result }}
+      E2E_RESULT: ${{ needs.frontend-e2e.outputs.web_changed == 'false' && 'skipped (no web changes)' || needs.frontend-e2e.result }}
+      DESKTOP_E2E_RESULT: ${{ needs.desktop-e2e.outputs.desktop_changed == 'false' && 'skipped (no desktop changes)' || needs.desktop-e2e.result }}
+      LT_RESULT: ${{ needs.backend-load.result }}
+      LT_REQUIRED: ${{ needs.route.outputs.load-required }}
+    steps:
+      - name: Require every check to pass
+        shell: bash
+        run: |
+          printf 'Route: %s\nCI: %s\nUT: %s\nFT: %s\nE2E: %s\nE2E Desktop: %s\nLT: %s (required: %s)\n' \
+            "$ROUTE_RESULT" "$BUILD_RESULT" "$UT_RESULT" "$FT_RESULT" "$E2E_RESULT" "$DESKTOP_E2E_RESULT" "$LT_RESULT" "$LT_REQUIRED"
+          if [[ "$ALL_CHECKS_PASSED" != true || "$LOAD_CHECK_PASSED" != true ]]; then
+            echo '::error::One or more checks required for the promotion failed'
+            exit 1
+          fi
+

@@ -1,0 +1,465 @@
+locals {
+  services = toset(keys(var.ports))
+
+  # Target group names are limited to 32 characters.
+  target_group_service_names = {
+    ms-medical-professionals = "ms-medp"
+    ms-service-catalog       = "ms-srvc"
+  }
+}
+
+data "aws_ami" "amazon_linux" {
+  most_recent = true
+  owners      = ["amazon"]
+
+  filter {
+    name   = "name"
+    values = ["al2023-ami-2023.*-kernel-*-x86_64"]
+  }
+
+  filter {
+    name   = "virtualization-type"
+    values = ["hvm"]
+  }
+}
+
+resource "aws_security_group" "alb" {
+  name        = "${var.name}-alb-sg"
+  description = "HTTP access to the production load balancer from API Gateway"
+  vpc_id      = var.vpc_id
+
+  tags = {
+    Name = "${var.name}-alb-sg"
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "alb_http" {
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = aws_security_group.api_gateway.id
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+
+  tags = {
+    Name = "${var.name}-alb-http-ingress"
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "alb_from_patients" {
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = var.backend_security_group_ids["ms-patients"]
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+
+  tags = {
+    Name = "${var.name}-alb-from-patients"
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "alb_from_medical_professionals" {
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = var.backend_security_group_ids["ms-medical-professionals"]
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+
+  tags = {
+    Name = "${var.name}-alb-from-medp"
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "alb_from_service_catalog" {
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = var.backend_security_group_ids["ms-service-catalog"]
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+
+  tags = {
+    Name = "${var.name}-alb-from-srvc"
+  }
+}
+
+resource "aws_vpc_security_group_egress_rule" "alb_to_backend" {
+  for_each = local.services
+
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = var.backend_security_group_ids[each.key]
+  ip_protocol                  = "tcp"
+  from_port                    = var.ports[each.key]
+  to_port                      = var.ports[each.key]
+
+  tags = {
+    Name = "${var.name}-alb-to-${each.key}"
+  }
+}
+
+resource "aws_security_group" "frontend" {
+  count = var.frontend_enabled ? 1 : 0
+
+  name        = "${var.name}-frontend-sg"
+  description = "Nginx frontend traffic from the internal load balancer"
+  vpc_id      = var.vpc_id
+
+  tags = {
+    Name = "${var.name}-frontend-sg"
+  }
+}
+
+resource "aws_vpc_security_group_egress_rule" "alb_to_frontend" {
+  count = var.frontend_enabled ? 1 : 0
+
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = aws_security_group.frontend[0].id
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+
+  tags = {
+    Name = "${var.name}-alb-to-frontend"
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "frontend_from_alb" {
+  count = var.frontend_enabled ? 1 : 0
+
+  security_group_id            = aws_security_group.frontend[0].id
+  referenced_security_group_id = aws_security_group.alb.id
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+
+  tags = {
+    Name = "${var.name}-frontend-from-alb"
+  }
+}
+
+resource "aws_vpc_security_group_egress_rule" "frontend_to_s3" {
+  count = var.frontend_enabled ? 1 : 0
+
+  security_group_id = aws_security_group.frontend[0].id
+  prefix_list_id    = var.s3_prefix_list_id
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+
+  tags = {
+    Name = "${var.name}-frontend-to-s3"
+  }
+}
+
+resource "aws_vpc_security_group_egress_rule" "frontend_to_endpoints" {
+  count = var.frontend_enabled ? 1 : 0
+
+  security_group_id            = aws_security_group.frontend[0].id
+  referenced_security_group_id = var.endpoints_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+
+  tags = {
+    Name = "${var.name}-frontend-to-endpoints"
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "endpoint_from_frontend" {
+  count = var.frontend_enabled ? 1 : 0
+
+  security_group_id            = var.endpoints_security_group_id
+  referenced_security_group_id = aws_security_group.frontend[0].id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+
+  tags = {
+    Name = "${var.name}-frontend-endpoint-ingress"
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "backend_from_alb" {
+  for_each = local.services
+
+  security_group_id            = var.backend_security_group_ids[each.key]
+  referenced_security_group_id = aws_security_group.alb.id
+  ip_protocol                  = "tcp"
+  from_port                    = var.ports[each.key]
+  to_port                      = var.ports[each.key]
+
+  tags = {
+    Name = "${var.name}-${each.key}-from-alb"
+  }
+}
+
+resource "aws_lb" "alb" {
+  name               = "${var.name}-alb"
+  internal           = true
+  load_balancer_type = "application"
+  security_groups    = [aws_security_group.alb.id]
+  subnets            = var.private_subnet_ids
+
+  tags = {
+    Name = "${var.name}-alb"
+  }
+}
+
+resource "aws_lb_target_group" "backend" {
+  for_each = local.services
+
+  name                 = "${var.name}-${lookup(local.target_group_service_names, each.key, each.key)}-tg"
+  port                 = var.ports[each.key]
+  protocol             = "HTTP"
+  vpc_id               = var.vpc_id
+  deregistration_delay = 30
+
+  # MedicalProfessionals and ServiceCatalog report shared Redis and RabbitMQ in their health;
+  # liveness keeps an outage there from replacing their instances over and over.
+  health_check {
+    enabled             = true
+    path                = contains(["ms-medical-professionals", "ms-service-catalog"], each.key) ? "/actuator/health/liveness" : var.health_check_path
+    protocol            = "HTTP"
+    matcher             = "200"
+    interval            = 30
+    timeout             = 5
+    healthy_threshold   = 2
+    unhealthy_threshold = 3
+  }
+
+  tags = {
+    Name = "${var.name}-${lookup(local.target_group_service_names, each.key, each.key)}-tg"
+  }
+}
+
+resource "aws_lb_target_group" "frontend" {
+  count = var.frontend_enabled ? 1 : 0
+
+  name                 = "${var.name}-web-tg"
+  port                 = 80
+  protocol             = "HTTP"
+  vpc_id               = var.vpc_id
+  deregistration_delay = 30
+
+  health_check {
+    enabled             = true
+    path                = "/healthz"
+    protocol            = "HTTP"
+    matcher             = "200"
+    interval            = 30
+    timeout             = 5
+    healthy_threshold   = 2
+    unhealthy_threshold = 3
+  }
+
+  tags = {
+    Name = "${var.name}-web-tg"
+  }
+}
+
+resource "aws_instance" "frontend" {
+  count = var.frontend_enabled ? 1 : 0
+
+  ami                         = data.aws_ami.amazon_linux.id
+  instance_type               = var.frontend_instance_type
+  subnet_id                   = var.private_subnet_ids[0]
+  associate_public_ip_address = false
+  vpc_security_group_ids      = [aws_security_group.frontend[0].id]
+  iam_instance_profile        = var.instance_profile_name
+  user_data_replace_on_change = true
+
+  lifecycle {
+    ignore_changes = [ami]
+  }
+
+  metadata_options {
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 1
+  }
+
+  root_block_device {
+    encrypted   = true
+    volume_type = "gp3"
+
+    tags = {
+      Name = "${var.name}-frontend-root"
+    }
+  }
+
+  user_data = templatefile("${path.module}/frontend-bootstrap.sh.tftpl", {
+    region          = var.aws_region
+    artifact_bucket = var.frontend_artifact_bucket
+    artifact_prefix = var.frontend_artifact_prefix
+  })
+
+  depends_on = [
+    aws_vpc_security_group_egress_rule.frontend_to_s3,
+    aws_vpc_security_group_ingress_rule.frontend_from_alb,
+  ]
+
+  tags = {
+    Name = "${var.name}-frontend-ec2"
+  }
+}
+
+resource "aws_lb_target_group_attachment" "frontend" {
+  count = var.frontend_enabled ? 1 : 0
+
+  target_group_arn = aws_lb_target_group.frontend[0].arn
+  target_id        = aws_instance.frontend[0].id
+  port             = 80
+}
+
+resource "aws_lb_listener" "http" {
+  load_balancer_arn = aws_lb.alb.arn
+  port              = 80
+  protocol          = "HTTP"
+
+  dynamic "default_action" {
+    for_each = var.frontend_enabled ? [aws_lb_target_group.frontend[0].arn] : []
+    content {
+      type             = "forward"
+      target_group_arn = default_action.value
+    }
+  }
+
+  dynamic "default_action" {
+    for_each = var.frontend_enabled ? [] : [true]
+    content {
+      type = "fixed-response"
+
+      fixed_response {
+        content_type = "text/plain"
+        message_body = "Not Found"
+        status_code  = "404"
+      }
+    }
+  }
+
+  tags = {
+    Name = "${var.name}-alb-http"
+  }
+}
+
+resource "aws_lb_listener_rule" "patients" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 10
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.backend["ms-patients"].arn
+  }
+
+  condition {
+    path_pattern {
+      values = ["/api/patients*"]
+    }
+  }
+
+  tags = {
+    Name = "${var.name}-patients-route"
+  }
+}
+
+resource "aws_lb_listener_rule" "internal_auth" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 15
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.backend["ms-auth"].arn
+  }
+
+  condition {
+    path_pattern {
+      values = ["/actuator/health"]
+    }
+  }
+
+  tags = {
+    Name = "${var.name}-internal-auth-route"
+  }
+}
+
+resource "aws_lb_listener_rule" "auth" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 20
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.backend["ms-auth"].arn
+  }
+
+  condition {
+    path_pattern {
+      values = ["/api/auth*"]
+    }
+  }
+
+  tags = {
+    Name = "${var.name}-auth-route"
+  }
+}
+
+resource "aws_lb_listener_rule" "medical_professionals" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 25
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.backend["ms-medical-professionals"].arn
+  }
+
+  condition {
+    path_pattern {
+      values = ["/api/v1/medical-professionals/*"]
+    }
+  }
+
+  tags = {
+    Name = "${var.name}-medp-route"
+  }
+}
+
+resource "aws_lb_listener_rule" "service_catalog" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 26
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.backend["ms-service-catalog"].arn
+  }
+
+  condition {
+    path_pattern {
+      values = ["/api/v1/services*", "/api/v1/specialties*", "/api/v1/specialists/*", "/api/v1/catalog/*"]
+    }
+  }
+
+  tags = {
+    Name = "${var.name}-srvc-route"
+  }
+}
+
+resource "aws_lb_listener_rule" "api_not_found" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 30
+
+  action {
+    type = "fixed-response"
+
+    fixed_response {
+      content_type = "application/json"
+      message_body = "{\"error\":\"Not Found\"}"
+      status_code  = "404"
+    }
+  }
+
+  condition {
+    path_pattern {
+      values = ["/api", "/api/*"]
+    }
+  }
+
+  tags = {
+    Name = "${var.name}-unknown-api-route"
+  }
+}

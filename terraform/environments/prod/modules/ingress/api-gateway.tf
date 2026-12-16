@@ -1,0 +1,259 @@
+resource "aws_security_group" "api_gateway" {
+  name        = "${var.name}-api-gateway-sg"
+  description = "API Gateway VPC link traffic to the internal ALB"
+  vpc_id      = var.vpc_id
+}
+
+resource "aws_vpc_security_group_egress_rule" "api_gateway_to_alb" {
+  security_group_id            = aws_security_group.api_gateway.id
+  referenced_security_group_id = aws_security_group.alb.id
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+}
+
+resource "aws_apigatewayv2_vpc_link" "prod" {
+  name               = "${var.name}-api-vpc-link"
+  security_group_ids = [aws_security_group.api_gateway.id]
+  subnet_ids         = var.private_subnet_ids
+
+  depends_on = [aws_vpc_security_group_egress_rule.api_gateway_to_alb]
+}
+
+resource "aws_api_gateway_rest_api" "prod" {
+  name = "${var.name}-api"
+
+  endpoint_configuration {
+    types = ["REGIONAL"]
+  }
+}
+
+resource "aws_api_gateway_resource" "api" {
+  rest_api_id = aws_api_gateway_rest_api.prod.id
+  parent_id   = aws_api_gateway_rest_api.prod.root_resource_id
+  path_part   = "api"
+}
+
+resource "aws_api_gateway_resource" "frontend_proxy" {
+  rest_api_id = aws_api_gateway_rest_api.prod.id
+  parent_id   = aws_api_gateway_rest_api.prod.root_resource_id
+  path_part   = "{proxy+}"
+}
+
+resource "aws_api_gateway_resource" "proxy" {
+  rest_api_id = aws_api_gateway_rest_api.prod.id
+  parent_id   = aws_api_gateway_resource.api.id
+  path_part   = "{proxy+}"
+}
+
+resource "aws_api_gateway_method" "root" {
+  rest_api_id   = aws_api_gateway_rest_api.prod.id
+  resource_id   = aws_api_gateway_rest_api.prod.root_resource_id
+  http_method   = "ANY"
+  authorization = "NONE"
+}
+
+resource "aws_api_gateway_method" "frontend_proxy" {
+  rest_api_id   = aws_api_gateway_rest_api.prod.id
+  resource_id   = aws_api_gateway_resource.frontend_proxy.id
+  http_method   = "ANY"
+  authorization = "NONE"
+
+  request_parameters = {
+    "method.request.path.proxy" = true
+  }
+}
+
+resource "aws_api_gateway_method" "proxy" {
+  rest_api_id   = aws_api_gateway_rest_api.prod.id
+  resource_id   = aws_api_gateway_resource.proxy.id
+  http_method   = "ANY"
+  authorization = "NONE"
+
+  request_parameters = {
+    "method.request.path.proxy" = true
+  }
+}
+
+resource "aws_api_gateway_integration" "root" {
+  rest_api_id             = aws_api_gateway_rest_api.prod.id
+  resource_id             = aws_api_gateway_rest_api.prod.root_resource_id
+  http_method             = aws_api_gateway_method.root.http_method
+  integration_http_method = "ANY"
+  type                    = "HTTP_PROXY"
+  connection_type         = "VPC_LINK"
+  connection_id           = aws_apigatewayv2_vpc_link.prod.id
+  integration_target      = aws_lb.alb.arn
+  uri                     = "http://${aws_lb.alb.dns_name}/"
+
+  depends_on = [aws_lb_listener.http]
+}
+
+resource "aws_api_gateway_integration" "frontend_proxy" {
+  rest_api_id             = aws_api_gateway_rest_api.prod.id
+  resource_id             = aws_api_gateway_resource.frontend_proxy.id
+  http_method             = aws_api_gateway_method.frontend_proxy.http_method
+  integration_http_method = "ANY"
+  type                    = "HTTP_PROXY"
+  connection_type         = "VPC_LINK"
+  connection_id           = aws_apigatewayv2_vpc_link.prod.id
+  integration_target      = aws_lb.alb.arn
+  uri                     = "http://${aws_lb.alb.dns_name}/{proxy}"
+
+  request_parameters = {
+    "integration.request.path.proxy" = "method.request.path.proxy"
+  }
+
+  depends_on = [aws_lb_listener.http]
+}
+
+resource "aws_api_gateway_integration" "proxy" {
+  rest_api_id             = aws_api_gateway_rest_api.prod.id
+  resource_id             = aws_api_gateway_resource.proxy.id
+  http_method             = aws_api_gateway_method.proxy.http_method
+  integration_http_method = "ANY"
+  type                    = "HTTP_PROXY"
+  connection_type         = "VPC_LINK"
+  connection_id           = aws_apigatewayv2_vpc_link.prod.id
+  integration_target      = aws_lb.alb.arn
+  uri                     = "http://${aws_lb.alb.dns_name}/api/{proxy}"
+
+  request_parameters = {
+    "integration.request.path.proxy" = "method.request.path.proxy"
+  }
+
+  depends_on = [
+    aws_lb_listener_rule.auth,
+    aws_lb_listener_rule.patients,
+    aws_lb_listener_rule.service_catalog,
+    aws_lb_listener_rule.api_not_found,
+  ]
+}
+
+# MedicalProfessionals keeps a server-sent events stream open, so its own proxy streams responses
+# instead of buffering them; the other services stay on the shared /api proxy.
+resource "aws_api_gateway_resource" "v1" {
+  rest_api_id = aws_api_gateway_rest_api.prod.id
+  parent_id   = aws_api_gateway_resource.api.id
+  path_part   = "v1"
+}
+
+resource "aws_api_gateway_resource" "medical_professionals" {
+  rest_api_id = aws_api_gateway_rest_api.prod.id
+  parent_id   = aws_api_gateway_resource.v1.id
+  path_part   = "medical-professionals"
+}
+
+resource "aws_api_gateway_resource" "medical_professionals_proxy" {
+  rest_api_id = aws_api_gateway_rest_api.prod.id
+  parent_id   = aws_api_gateway_resource.medical_professionals.id
+  path_part   = "{proxy+}"
+}
+
+resource "aws_api_gateway_method" "medical_professionals_proxy" {
+  rest_api_id   = aws_api_gateway_rest_api.prod.id
+  resource_id   = aws_api_gateway_resource.medical_professionals_proxy.id
+  http_method   = "ANY"
+  authorization = "NONE"
+
+  request_parameters = {
+    "method.request.path.proxy" = true
+  }
+}
+
+resource "aws_api_gateway_integration" "medical_professionals_proxy" {
+  rest_api_id             = aws_api_gateway_rest_api.prod.id
+  resource_id             = aws_api_gateway_resource.medical_professionals_proxy.id
+  http_method             = aws_api_gateway_method.medical_professionals_proxy.http_method
+  integration_http_method = "ANY"
+  type                    = "HTTP_PROXY"
+  connection_type         = "VPC_LINK"
+  connection_id           = aws_apigatewayv2_vpc_link.prod.id
+  integration_target      = aws_lb.alb.arn
+  uri                     = "http://${aws_lb.alb.dns_name}/api/v1/medical-professionals/{proxy}"
+  response_transfer_mode  = "STREAM"
+  timeout_milliseconds    = 900000
+
+  request_parameters = {
+    "integration.request.path.proxy" = "method.request.path.proxy"
+  }
+
+  depends_on = [aws_lb_listener_rule.medical_professionals]
+}
+
+# Its own path so the price stream is not buffered; the other catalog price requests go through it too.
+resource "aws_api_gateway_resource" "catalog" {
+  rest_api_id = aws_api_gateway_rest_api.prod.id
+  parent_id   = aws_api_gateway_resource.v1.id
+  path_part   = "catalog"
+}
+
+resource "aws_api_gateway_resource" "catalog_proxy" {
+  rest_api_id = aws_api_gateway_rest_api.prod.id
+  parent_id   = aws_api_gateway_resource.catalog.id
+  path_part   = "{proxy+}"
+}
+
+resource "aws_api_gateway_method" "catalog_proxy" {
+  rest_api_id   = aws_api_gateway_rest_api.prod.id
+  resource_id   = aws_api_gateway_resource.catalog_proxy.id
+  http_method   = "ANY"
+  authorization = "NONE"
+
+  request_parameters = {
+    "method.request.path.proxy" = true
+  }
+}
+
+resource "aws_api_gateway_integration" "catalog_proxy" {
+  rest_api_id             = aws_api_gateway_rest_api.prod.id
+  resource_id             = aws_api_gateway_resource.catalog_proxy.id
+  http_method             = aws_api_gateway_method.catalog_proxy.http_method
+  integration_http_method = "ANY"
+  type                    = "HTTP_PROXY"
+  connection_type         = "VPC_LINK"
+  connection_id           = aws_apigatewayv2_vpc_link.prod.id
+  integration_target      = aws_lb.alb.arn
+  uri                     = "http://${aws_lb.alb.dns_name}/api/v1/catalog/{proxy}"
+  response_transfer_mode  = "STREAM"
+  timeout_milliseconds    = 900000
+
+  request_parameters = {
+    "integration.request.path.proxy" = "method.request.path.proxy"
+  }
+
+  depends_on = [aws_lb_listener_rule.service_catalog]
+}
+
+resource "aws_api_gateway_deployment" "prod" {
+  rest_api_id = aws_api_gateway_rest_api.prod.id
+
+  triggers = {
+    redeployment = sha1(jsonencode([
+      aws_api_gateway_method.root,
+      aws_api_gateway_integration.root,
+      aws_api_gateway_resource.frontend_proxy.path,
+      aws_api_gateway_method.frontend_proxy,
+      aws_api_gateway_integration.frontend_proxy,
+      aws_api_gateway_resource.proxy.path,
+      aws_api_gateway_method.proxy.authorization,
+      aws_api_gateway_integration.proxy,
+      aws_api_gateway_resource.medical_professionals_proxy.path,
+      aws_api_gateway_method.medical_professionals_proxy,
+      aws_api_gateway_integration.medical_professionals_proxy,
+      aws_api_gateway_resource.catalog_proxy.path,
+      aws_api_gateway_method.catalog_proxy,
+      aws_api_gateway_integration.catalog_proxy,
+    ]))
+  }
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "aws_api_gateway_stage" "prod" {
+  rest_api_id   = aws_api_gateway_rest_api.prod.id
+  deployment_id = aws_api_gateway_deployment.prod.id
+  stage_name    = "prod"
+}
