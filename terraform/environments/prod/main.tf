@@ -274,6 +274,21 @@ resource "aws_vpc_security_group_egress_rule" "patients_to_n8n" {
   }
 }
 
+# The Secrets Manager endpoint has private DNS, so n8n reaches it through the VPC, not the internet.
+resource "aws_vpc_security_group_ingress_rule" "endpoint_from_n8n" {
+  count = var.n8n_enabled ? 1 : 0
+
+  security_group_id            = module.network.endpoints_security_group_id
+  referenced_security_group_id = module.n8n[0].security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+
+  tags = {
+    Name = "${local.name}-n8n-endpoint-ingress"
+  }
+}
+
 module "frontend" {
   source = "./modules/clients/frontend"
 
