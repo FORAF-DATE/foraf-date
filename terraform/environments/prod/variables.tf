@@ -73,15 +73,15 @@ variable "auth_staff_seed_secret_arn" {
 }
 
 variable "auth_cors_allowed_origins" {
-  description = "Origins allowed to call ms-auth from a browser. Empty leaves CORS disabled."
+  description = "Origins allowed to call ms-auth from a browser, besides the API Gateway origin that Terraform adds. The defaults cover the local web, Electron and Android clients."
   type        = list(string)
-  default     = []
+  default     = ["https://localhost", "http://localhost", "null"]
 }
 
 variable "patients_cors_allowed_origins" {
-  description = "Origins allowed to call ms-patients from a browser. Empty leaves CORS disabled."
+  description = "Origins allowed to call ms-patients from a browser, besides the API Gateway origin that Terraform adds. The defaults cover the local web, Electron and Android clients."
   type        = list(string)
-  default     = []
+  default     = ["https://localhost", "http://localhost", "null"]
 }
 
 variable "backend_instance_profile_name" {

@@ -100,7 +100,9 @@ resource "aws_launch_template" "this" {
 
 # Auto Scaling Group
 resource "aws_autoscaling_group" "this" {
-  name                      = "${var.name}-${var.service_name}-asg"
+  # A prefix keeps the name unique, so create_before_destroy can build the replacement while the
+  # previous group still exists (a fixed name fails with AlreadyExists).
+  name_prefix               = "${var.name}-${var.service_name}-asg-"
   vpc_zone_identifier       = var.subnet_ids
   desired_capacity          = var.desired_capacity
   min_size                  = var.min_size
