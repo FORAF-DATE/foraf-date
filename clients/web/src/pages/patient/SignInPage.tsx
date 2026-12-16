@@ -1,45 +1,31 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react'
+import type { FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import AuthCard from '../../components/AuthCard'
-import {
-  ApiConnectionError,
-  ApiRequestError,
-  CONNECTION_ERROR_MESSAGE,
-  signInPatient,
-} from '../../services/authApi'
+import FormError from '../../components/FormError'
+import TextField from '../../components/TextField'
+import { useFormState, type ServerErrorDescription } from '../../hooks/useFormState'
+import { CONNECTION_ERROR_MESSAGE, signInPatient } from '../../services/authApi'
+import { REQUIRED_MESSAGES, describeRequired } from '../../utils/authMessages'
 
 type SignInField = 'username' | 'password'
 type SignInValues = Record<SignInField, string>
-type FieldErrors = Partial<Record<SignInField, string>>
 
 const initialValues: SignInValues = {
   username: '',
   password: '',
 }
 
-function validate(values: SignInValues): FieldErrors {
-  const errors: FieldErrors = {}
-
-  if (values.username.trim().length === 0) {
-    errors.username = 'Ingresa tu usuario.'
-  }
-
-  if (values.password.trim().length === 0) {
-    errors.password = 'Ingresa tu contraseña.'
-  }
-
+function validate(values: SignInValues): Partial<SignInValues> {
+  const errors: Partial<SignInValues> = {}
+  if (values.username.trim().length === 0) errors.username = REQUIRED_MESSAGES.username
+  if (values.password.trim().length === 0) errors.password = REQUIRED_MESSAGES.password
   return errors
 }
 
-function describeServerError(
-  code: string,
-  field: string | undefined,
-): { field?: SignInField; message: string } {
+function describeServerError(code: string, field: string | undefined): ServerErrorDescription<SignInField> {
   switch (code) {
     case 'REQUIRED':
-      if (field === 'username') return { field, message: 'Ingresa tu usuario.' }
-      if (field === 'password') return { field, message: 'Ingresa tu contraseña.' }
-      return { message: 'Revisa los datos e inténtalo de nuevo.' }
+      return describeRequired(field, ['username', 'password'])
     case 'INVALID_CREDENTIALS':
       return { message: 'El usuario o la contraseña no son correctos.' }
     case 'ACCOUNT_INACTIVE':
@@ -58,59 +44,23 @@ function describeServerError(
 export default function SignInPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const [values, setValues] = useState<SignInValues>(initialValues)
-  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
-  const [formError, setFormError] = useState<string | null>(() => {
-    const state = location.state as { message?: unknown } | null
-    return typeof state?.message === 'string' ? state.message : null
-  })
-  const [isSubmitting, setIsSubmitting] = useState(false)
+  const state = location.state as { message?: unknown } | null
+  const form = useFormState<SignInField>(
+    initialValues,
+    typeof state?.message === 'string' ? state.message : null,
+  )
+  const { values, fieldErrors, formError, isSubmitting, handleChange } = form
 
-  function handleChange(event: ChangeEvent<HTMLInputElement>) {
-    const field = event.target.name as SignInField
-    const value = event.target.value
-    setValues((current) => ({ ...current, [field]: value }))
-    setFieldErrors((current) => {
-      const next = { ...current }
-      delete next[field]
-      return next
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    return form.submit(event, {
+      validate,
+      run: async () => {
+        await signInPatient(values)
+        navigate('/bienvenida', { replace: true })
+      },
+      describeError: describeServerError,
+      fallbackMessage: 'No pudimos iniciar sesión. Inténtalo de nuevo.',
     })
-    setFormError(null)
-  }
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-
-    const validationErrors = validate(values)
-    if (Object.keys(validationErrors).length > 0) {
-      setFieldErrors(validationErrors)
-      setFormError(null)
-      return
-    }
-
-    setIsSubmitting(true)
-    setFieldErrors({})
-    setFormError(null)
-
-    try {
-      await signInPatient(values)
-      navigate('/bienvenida', { replace: true })
-    } catch (error) {
-      if (error instanceof ApiRequestError) {
-        const description = describeServerError(error.code, error.field)
-        if (description.field) {
-          setFieldErrors({ [description.field]: description.message })
-        } else {
-          setFormError(description.message)
-        }
-      } else if (error instanceof ApiConnectionError) {
-        setFormError(error.message)
-      } else {
-        setFormError('No pudimos iniciar sesión. Inténtalo de nuevo.')
-      }
-    } finally {
-      setIsSubmitting(false)
-    }
   }
 
   const buttonLabel = isSubmitting
@@ -124,52 +74,29 @@ export default function SignInPage() {
       <h1>Iniciar sesión</h1>
       <p className="subtitle">Entra con tu usuario y contraseña.</p>
 
-      {formError && (
-        <p className="form-error" role="alert">
-          {formError}
-        </p>
-      )}
+      <FormError message={formError} />
 
       <form onSubmit={handleSubmit} noValidate>
-        <div className="field">
-          <label htmlFor="username">Nombre de usuario</label>
-          <input
-            id="username"
-            name="username"
-            type="text"
-            autoComplete="username"
-            placeholder="Ingresa tu usuario"
-            value={values.username}
-            onChange={handleChange}
-            aria-invalid={Boolean(fieldErrors.username)}
-            aria-describedby={fieldErrors.username ? 'username-error' : undefined}
-          />
-          {fieldErrors.username && (
-            <p className="field-error" id="username-error" role="alert">
-              {fieldErrors.username}
-            </p>
-          )}
-        </div>
-
-        <div className="field">
-          <label htmlFor="password">Contraseña</label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            placeholder="Ingresa tu contraseña"
-            value={values.password}
-            onChange={handleChange}
-            aria-invalid={Boolean(fieldErrors.password)}
-            aria-describedby={fieldErrors.password ? 'password-error' : undefined}
-          />
-          {fieldErrors.password && (
-            <p className="field-error" id="password-error" role="alert">
-              {fieldErrors.password}
-            </p>
-          )}
-        </div>
+        <TextField
+          id="username"
+          label="Nombre de usuario"
+          type="text"
+          autoComplete="username"
+          placeholder="Ingresa tu usuario"
+          value={values.username}
+          onChange={handleChange}
+          error={fieldErrors.username}
+        />
+        <TextField
+          id="password"
+          label="Contraseña"
+          type="password"
+          autoComplete="current-password"
+          placeholder="Ingresa tu contraseña"
+          value={values.password}
+          onChange={handleChange}
+          error={fieldErrors.password}
+        />
 
         <button type="submit" disabled={isSubmitting}>
           {buttonLabel}

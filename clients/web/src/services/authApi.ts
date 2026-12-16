@@ -1,4 +1,4 @@
-import { sessionRequest } from './sessionRequest'
+import { ApiRequestError, apiRequest, apiRequestOk, parseErrorResponse, readUsername, resolveBaseUrl } from './apiClient'
 import type {
   PatientMeResponse,
   PatientRegistrationRequest,
@@ -7,145 +7,41 @@ import type {
   PatientSignInResponse,
 } from '../types/auth'
 
-export class ApiRequestError extends Error {
-  readonly code: string
-  readonly field?: string
+export { ApiConnectionError, ApiRequestError, CONNECTION_ERROR_MESSAGE } from './apiClient'
 
-  constructor(code: string, field?: string) {
-    super(code)
-    this.name = 'ApiRequestError'
-    this.code = code
-    this.field = field
-  }
-}
+const baseUrl = resolveBaseUrl(import.meta.env.VITE_API_BASE_URL, '/api/auth')
 
-export const CONNECTION_ERROR_MESSAGE =
-  'No pudimos conectar con FORAF-DATE. Revisa tu conexión e inténtalo de nuevo.'
-
-export class ApiConnectionError extends Error {
-  constructor() {
-    super(CONNECTION_ERROR_MESSAGE)
-    this.name = 'ApiConnectionError'
-  }
-}
-
-const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL
-const baseUrl = (
-  typeof configuredBaseUrl === 'string' && configuredBaseUrl.length > 0
-    ? configuredBaseUrl
-    : '/api/auth'
-).replace(/\/+$/, '')
-
-export async function parseErrorResponse(response: Response): Promise<ApiRequestError> {
-  try {
-    const data: unknown = await response.json()
-    if (data !== null && typeof data === 'object') {
-      const record = data as Record<string, unknown>
-      const code = typeof record.code === 'string' ? record.code : 'MALFORMED_REQUEST'
-      const field = typeof record.field === 'string' ? record.field : undefined
-      return new ApiRequestError(code, field)
-    }
-  } catch {
-    return new ApiRequestError('MALFORMED_REQUEST')
-  }
-  return new ApiRequestError('MALFORMED_REQUEST')
+async function postCredentials(path: string, body: object): Promise<string | null> {
+  const response = await apiRequestOk(`${baseUrl}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return readUsername(response)
 }
 
 export async function registerPatient(
   request: PatientRegistrationRequest,
 ): Promise<PatientRegistrationResponse> {
-  let response: Response
-  try {
-    response = await sessionRequest(`${baseUrl}/patients/registration`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(request),
-    })
-  } catch {
-    throw new ApiConnectionError()
-  }
-
-  if (!response.ok) {
-    throw await parseErrorResponse(response)
-  }
-
-  const data: unknown = await response.json()
-  if (
-    data !== null &&
-    typeof data === 'object' &&
-    'username' in data &&
-    typeof data.username === 'string'
-  ) {
-    return { username: data.username }
-  }
-  return { username: request.username }
+  const username = await postCredentials('/patients/registration', request)
+  return { username: username ?? request.username }
 }
 
 export async function signInPatient(
   request: PatientSignInRequest,
 ): Promise<PatientSignInResponse> {
-  let response: Response
-  try {
-    response = await sessionRequest(`${baseUrl}/patients/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(request),
-    })
-  } catch {
-    throw new ApiConnectionError()
-  }
-
-  if (!response.ok) {
-    throw await parseErrorResponse(response)
-  }
-
-  const data: unknown = await response.json()
-  if (
-    data !== null &&
-    typeof data === 'object' &&
-    'username' in data &&
-    typeof data.username === 'string'
-  ) {
-    return { username: data.username }
-  }
-  throw new ApiRequestError('MALFORMED_REQUEST')
+  const username = await postCredentials('/patients/login', request)
+  if (username === null) throw new ApiRequestError('MALFORMED_REQUEST')
+  return { username }
 }
 
 export async function getCurrentPatient(): Promise<PatientMeResponse> {
-  let response: Response
-  try {
-    response = await sessionRequest(`${baseUrl}/patients/me`)
-  } catch {
-    throw new ApiConnectionError()
-  }
-
-  if (!response.ok) {
-    throw await parseErrorResponse(response)
-  }
-
-  const data: unknown = await response.json()
-  if (
-    data !== null &&
-    typeof data === 'object' &&
-    'username' in data &&
-    typeof data.username === 'string'
-  ) {
-    return { username: data.username }
-  }
-  throw new ApiRequestError('MALFORMED_REQUEST')
+  const username = await readUsername(await apiRequestOk(`${baseUrl}/patients/me`))
+  if (username === null) throw new ApiRequestError('MALFORMED_REQUEST')
+  return { username }
 }
 
 export async function signOut(): Promise<void> {
-  let response: Response
-  try {
-    response = await sessionRequest(`${baseUrl}/logout`, {
-      method: 'POST',
-    })
-  } catch {
-    throw new ApiConnectionError()
-  }
-
-  if (!response.ok && response.status !== 401) {
-    throw await parseErrorResponse(response)
-  }
+  const response = await apiRequest(`${baseUrl}/logout`, { method: 'POST' })
+  if (!response.ok && response.status !== 401) throw await parseErrorResponse(response)
 }
