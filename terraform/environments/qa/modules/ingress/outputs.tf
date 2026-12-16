@@ -25,3 +25,7 @@ output "grpc_address" {
 output "grpc_target_group_arn" {
   value = aws_lb_target_group.grpc.arn
 }
+
+output "frontend_instance_id" {
+  value = try(aws_instance.frontend[0].id, null)
+}

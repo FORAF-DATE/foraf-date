@@ -138,6 +138,7 @@ module "autoscaling" {
   subnet_ids            = module.network.application_subnet_ids
   security_group_id     = module.network.application_security_group_ids[each.key]
   instance_profile_name = var.backend_instance_profile_name
+  ebs_kms_key_arn       = aws_kms_key.ebs.arn
   service_name          = each.key
   port                  = each.value
 

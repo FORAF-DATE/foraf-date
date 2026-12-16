@@ -235,3 +235,8 @@ variable "grpc_target_group_arn" {
   type        = string
   default     = ""
 }
+
+variable "ebs_kms_key_arn" {
+  description = "Customer-managed KMS key that encrypts the root volume; its policy must allow the Auto Scaling service-linked role."
+  type        = string
+}

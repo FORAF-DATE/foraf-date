@@ -283,6 +283,9 @@ jobs:
           aws ec2 wait volume-available --volume-ids "$volume_id"
           echo "The n8n data volume $volume_id is available for the apply."
 
+      - name: Recover stopped or impaired QA instances
+        run: bash terraform/environments/qa/scripts/recover-instances.sh
+
       - name: Deploy QA infrastructure and web
         working-directory: terraform/environments/qa
         env:
@@ -405,7 +408,12 @@ jobs:
           npm ci
           npx turbo run cap:sync --filter=foraf-date-android
           cd clients/android
-          bash gradlew --no-daemon assembleDebug
+          # Only the Gradle step is repeated: its failures here have been dependency downloads.
+          for attempt in 1 2; do
+            bash gradlew --no-daemon assembleDebug && exit 0
+            echo "::warning::Gradle build failed (attempt $attempt of 2)."
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: qa-android
