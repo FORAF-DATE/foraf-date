@@ -1,190 +1,124 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import AuthCard from '../../components/AuthCard'
+import FormError from '../../components/FormError'
+import SidebarLink from '../../components/SidebarLink'
 import SignOutButton from '../../components/SignOutButton'
-import {
-  ApiConnectionError,
-  ApiRequestError,
-  getCurrentPatient,
-} from '../../services/authApi'
+import { useCurrentPatient } from '../../hooks/useCurrentPatient'
 import PatientProfileCompletion from './PatientProfileCompletion'
 
-const SESSION_ERROR_CODES = ['SESSION_EXPIRED', 'SESSION_INVALID', 'SESSION_REQUIRED']
+type Section = 'home' | 'profile'
 
 export default function WelcomePage() {
   const navigate = useNavigate()
-  const [username, setUsername] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+  const { username, error, isLoading, reload } = useCurrentPatient()
   const [signOutError, setSignOutError] = useState<string | null>(null)
-  const [attempt, setAttempt] = useState(0)
-  const [activeSection, setActiveSection] = useState<'home' | 'profile'>('home')
+  const [activeSection, setActiveSection] = useState<Section>('home')
   const [profileFormOpen, setProfileFormOpen] = useState(false)
   const handleProfileSessionLost = useCallback(() => {
     navigate('/iniciar-sesion', { replace: true, state: { message: 'Inicia sesión para continuar.' } })
   }, [navigate])
 
-  useEffect(() => {
-    let active = true
-    setIsLoading(true)
-    setError(null)
-
-    getCurrentPatient()
-      .then(({ username: currentUsername }) => {
-        if (active) {
-          setUsername(currentUsername)
-        }
-      })
-      .catch((error: unknown) => {
-        if (!active) {
-          return
-        }
-
-        if (error instanceof ApiRequestError && SESSION_ERROR_CODES.includes(error.code)) {
-          if (error.code === 'SESSION_REQUIRED') {
-            navigate('/iniciar-sesion', { replace: true })
-            return
-          }
-          const message =
-            error.code === 'SESSION_EXPIRED'
-              ? 'Tu sesión expiró. Ingresa de nuevo.'
-              : 'No pudimos cargar tu cuenta. Inténtalo de nuevo.'
-          navigate('/iniciar-sesion', { replace: true, state: { message } })
-          return
-        }
-
-        setError(
-          error instanceof ApiConnectionError
-            ? error.message
-            : 'No pudimos cargar tu cuenta. Inténtalo de nuevo.',
-        )
-      })
-      .finally(() => {
-        if (active) {
-          setIsLoading(false)
-        }
-      })
-
-    return () => {
-      active = false
-    }
-  }, [attempt, navigate])
-
-  let dashboardSection = (
-    <header className="patient-welcome">
-      <h1>Bienvenido/a</h1>
-    </header>
-  )
-  if (activeSection === 'profile') {
-    dashboardSection = (
-      <>
-        <header className="patient-section-header">
-          <h1>Mis datos</h1>
-          <p className="subtitle">Administra tus datos personales y de contacto.</p>
-        </header>
-        <PatientProfileCompletion open={profileFormOpen}
-          onOpenChange={setProfileFormOpen} onSessionLost={handleProfileSessionLost} />
-      </>
-    )
+  function goTo(section: Section) {
+    if (section === 'home') setProfileFormOpen(false)
+    setActiveSection(section)
   }
 
-  let pageContent = (
-    <>
-      <h1>Bienvenido/a</h1>
-      <p className="subtitle">No pudimos cargar tu cuenta.</p>
-      <div className="form-error" role="alert">
-        {error}
-      </div>
-      {signOutError && (
-        <div className="form-error" role="alert">
-          {signOutError}
-        </div>
-      )}
-      <div className="button-row">
-        <button
-          type="button"
-          onClick={() => {
-            setSignOutError(null)
-            setAttempt((value) => value + 1)
-          }}
-        >
-          Reintentar
-        </button>
-        <SignOutButton
-          onError={setSignOutError}
-          onSignedOut={() => navigate('/iniciar-sesion', { replace: true })}
-        />
-      </div>
-    </>
+  const signOutButton = (
+    <SignOutButton
+      onError={setSignOutError}
+      onSignedOut={() => navigate('/iniciar-sesion', { replace: true })}
+    />
   )
-
-  if (username) {
-    pageContent = (
-      <div className="patient-dashboard">
-          <aside className="patient-sidebar" aria-label="Menú del paciente">
-            <div className="patient-sidebar-account">
-              <span className="patient-avatar" aria-hidden="true">{username.slice(0, 1).toUpperCase()}</span>
-              <div>
-                <strong>Paciente</strong>
-                <span>{username}</span>
-              </div>
-            </div>
-            <nav className="patient-sidebar-nav">
-              <button
-                type="button"
-                className={`patient-sidebar-link${activeSection === 'home' ? ' is-active' : ''}`}
-                aria-current={activeSection === 'home' ? 'page' : undefined}
-                onClick={() => {
-                  setProfileFormOpen(false)
-                  setActiveSection('home')
-                }}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
-                </svg>
-                Inicio
-              </button>
-              <button
-                type="button"
-                className={`patient-sidebar-link${activeSection === 'profile' ? ' is-active' : ''}`}
-                aria-current={activeSection === 'profile' ? 'page' : undefined}
-                onClick={() => setActiveSection('profile')}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="12" cy="8" r="3.5" />
-                  <path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6" />
-                </svg>
-                Mis datos
-              </button>
-            </nav>
-            <div className="patient-sidebar-footer">
-              {signOutError && <p className="form-error" role="alert">{signOutError}</p>}
-              <SignOutButton
-                onError={setSignOutError}
-                onSignedOut={() => navigate('/iniciar-sesion', { replace: true })}
-              />
-            </div>
-          </aside>
-
-          <main className="patient-main">
-            {dashboardSection}
-          </main>
-      </div>
-    )
-  }
 
   if (isLoading) {
-    pageContent = (
-        <>
-          <h1>Bienvenida</h1>
-          <p className="subtitle">Cargando tu cuenta…</p>
-        </>
+    return (
+      <AuthCard wide fullPage>
+        <h1>Bienvenida</h1>
+        <p className="subtitle">Cargando tu cuenta…</p>
+      </AuthCard>
+    )
+  }
+
+  if (!username) {
+    return (
+      <AuthCard wide fullPage>
+        <h1>Bienvenido/a</h1>
+        <p className="subtitle">No pudimos cargar tu cuenta.</p>
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+        {signOutError && (
+          <div className="form-error" role="alert">
+            {signOutError}
+          </div>
+        )}
+        <div className="button-row">
+          <button
+            type="button"
+            onClick={() => {
+              setSignOutError(null)
+              reload()
+            }}
+          >
+            Reintentar
+          </button>
+          {signOutButton}
+        </div>
+      </AuthCard>
     )
   }
 
   return (
     <AuthCard wide fullPage>
-      {pageContent}
+      <div className="patient-dashboard">
+        <aside className="patient-sidebar" aria-label="Menú del paciente">
+          <div className="patient-sidebar-account">
+            <span className="patient-avatar" aria-hidden="true">{username.slice(0, 1).toUpperCase()}</span>
+            <div>
+              <strong>Paciente</strong>
+              <span>{username}</span>
+            </div>
+          </div>
+          <nav className="patient-sidebar-nav">
+            <SidebarLink
+              active={activeSection === 'home'}
+              onClick={() => goTo('home')}
+              icon={<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />}
+            >
+              Inicio
+            </SidebarLink>
+            <SidebarLink
+              active={activeSection === 'profile'}
+              onClick={() => goTo('profile')}
+              icon={<><circle cx="12" cy="8" r="3.5" /><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6" /></>}
+            >
+              Mis datos
+            </SidebarLink>
+          </nav>
+          <div className="patient-sidebar-footer">
+            <FormError message={signOutError} />
+            {signOutButton}
+          </div>
+        </aside>
+
+        <main className="patient-main">
+          {activeSection === 'profile' ? (
+            <>
+              <header className="patient-section-header">
+                <h1>Mis datos</h1>
+                <p className="subtitle">Administra tus datos personales y de contacto.</p>
+              </header>
+              <PatientProfileCompletion open={profileFormOpen}
+                onOpenChange={setProfileFormOpen} onSessionLost={handleProfileSessionLost} />
+            </>
+          ) : (
+            <header className="patient-welcome">
+              <h1>Bienvenido/a</h1>
+            </header>
+          )}
+        </main>
+      </div>
     </AuthCard>
   )
 }
