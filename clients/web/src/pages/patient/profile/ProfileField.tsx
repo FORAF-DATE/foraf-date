@@ -1,4 +1,4 @@
-import type { ChangeEvent, FocusEvent } from 'react'
+import type { ChangeEvent } from 'react'
 import { emailProviders, type ProfileFieldDefinition } from './profileForm'
 import { toBirthDate } from '../../../utils/birthDate'
 
@@ -11,7 +11,6 @@ interface ProfileFieldProps {
   emailProvider: string
   onChange: (value: string) => void
   onPickDate: (isoDate: string) => void
-  onEmailBlur: (event: FocusEvent<HTMLInputElement>) => void
   onProviderChange: (provider: string) => void
 }
 
@@ -31,7 +30,6 @@ export default function ProfileField(props: ProfileFieldProps) {
           placeholder={isEmail ? 'Ej. javier2' : 'placeholder' in field ? field.placeholder : undefined}
           autoCapitalize={isEmail ? 'none' : undefined}
           spellCheck={isEmail ? false : undefined}
-          onBlur={isEmail ? props.onEmailBlur : undefined}
           onChange={(event: ChangeEvent<HTMLInputElement>) => props.onChange(event.target.value)}
         />
         {isDate && (

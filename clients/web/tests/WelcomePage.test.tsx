@@ -126,6 +126,30 @@ describe('Vista privada del paciente', () => {
     }))
   })
 
+  it('acepta el guion bajo y deja solo la parte local al pegar un correo de un proveedor soportado', async () => {
+    fetchMock.mockResolvedValue(apiResponse(200, { username: 'ana.vera' }))
+    profileFetchMock.mockResolvedValueOnce(apiResponse(404, { code: 'PROFILE_NOT_FOUND' }))
+    profileFetchMock.mockResolvedValueOnce(apiResponse(201, { fullName: 'Ana Vera', welcomeStatus: 'PENDING' }))
+    const user = userEvent.setup()
+    renderApp()
+    await screen.findByRole('button', { name: 'Mis datos' })
+    await user.click(screen.getByRole('button', { name: 'Mis datos' }))
+    await user.click(await screen.findByRole('button', { name: 'Completar mis datos' }))
+    await fillProfile(user)
+    const email = screen.getByLabelText(/Correo de contacto/)
+    await user.clear(email)
+    await user.click(email)
+    await user.paste('gardenia_briones2@hotmail.com')
+    expect(email).toHaveValue('gardenia_briones2')
+    expect(screen.getByLabelText('Dominio del correo')).toHaveValue('hotmail.com')
+    await user.click(screen.getByRole('button', { name: 'Guardar mi perfil' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Perfil completado correctamente.')
+    expect(profileFetchMock).toHaveBeenLastCalledWith('/api/patients', expect.objectContaining({
+      body: JSON.stringify({ fullName: 'Ana Vera', identificationNumber: '0100000017',
+        birthDate: '1996-08-12', mobileNumber: '0991234567', contactEmail: 'gardenia_briones2@hotmail.com' }),
+    }))
+  })
+
   it('muestra el error de cédula y conserva el formulario al reintentar una desconexión', async () => {
     fetchMock.mockResolvedValue(apiResponse(200, { username: 'ana.vera' }))
     profileFetchMock.mockResolvedValueOnce(apiResponse(404, { code: 'PROFILE_NOT_FOUND' }))

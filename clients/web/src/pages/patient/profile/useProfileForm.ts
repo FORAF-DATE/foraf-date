@@ -1,4 +1,4 @@
-import { useEffect, useState, type FocusEvent, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { ApiConnectionError, ApiRequestError } from '../../../services/apiClient'
 import {
   createPatientProfile,
@@ -11,10 +11,10 @@ import {
   cleanDraft,
   draftFromProfile,
   emailProviders,
-  emailSyntax,
   emptyDraft,
   formFieldsFor,
   serverFieldMessage,
+  splitSupportedEmail,
   validateDraft,
   type Draft,
   type Field,
@@ -59,22 +59,15 @@ export function useProfileForm(options: ProfileFormOptions) {
     setErrors((current) => ({ ...current, [field]: undefined }))
   }
 
+  // A pasted address of a supported provider keeps only its local part and selects the provider.
   function changeField(field: Field, value: string) {
-    edit(field, field === 'birthDate' ? maskBirthDate(value) : value)
+    const pasted = field === 'contactEmail' ? splitSupportedEmail(value) : null
+    if (pasted) setEmailProvider(pasted.provider)
+    edit(field, pasted ? pasted.local : field === 'birthDate' ? maskBirthDate(value) : value)
   }
 
   function pickBirthDate(isoDate: string) {
     edit('birthDate', fromBirthDate(isoDate))
-  }
-
-  // A complete address typed in the email field moves its provider to the selector.
-  function blurEmail(event: FocusEvent<HTMLInputElement>) {
-    const email = event.target.value.trim().toLowerCase()
-    if (!emailSyntax.test(email)) return
-    const [local, domain] = email.split('@')
-    if (!emailProviders.includes(domain)) return
-    setEmailProvider(domain)
-    setDraft((current) => ({ ...current, contactEmail: local }))
   }
 
   function changeProvider(provider: string) {
@@ -151,6 +144,6 @@ export function useProfileForm(options: ProfileFormOptions) {
 
   return {
     draft, emailProvider, errors, saveError, connectionFailed, saving, confirmation,
-    changeField, pickBirthDate, blurEmail, changeProvider, submit,
+    changeField, pickBirthDate, changeProvider, submit,
   }
 }
