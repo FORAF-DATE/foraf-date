@@ -166,9 +166,9 @@ variable "n8n_outlook_credential_id" {
 }
 
 variable "n8n_credentials_version" {
-  description = "Version marker for writing n8n runtime credentials to Secrets Manager."
+  description = "Version of the n8n runtime secret, derived by the deploy workflow from the n8n credential inputs."
   type        = number
-  default     = 3
+  default     = 1
 
   validation {
     condition     = var.n8n_credentials_version >= 1

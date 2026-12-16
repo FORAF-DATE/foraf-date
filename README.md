@@ -375,8 +375,8 @@ editor:
    `openid offline_access Mail.Send`) and note its credential ID.
 2. Run `.\scripts\publish-qa-outlook-credential.ps1 -Repository <org>/<repo>
    -CredentialId <id>`. It exports the decrypted credential, stores it as the
-   `N8N_OUTLOOK_BOOTSTRAP_CREDENTIAL` secret in the `QA` environment, and bumps
-   `N8N_CREDENTIALS_VERSION` so Terraform writes the new secret version.
+   `N8N_OUTLOOK_BOOTSTRAP_CREDENTIAL` secret in the `QA` environment. The next
+   deploy detects the new credential and rewrites the n8n runtime secret.
 3. Set `N8N_WELCOME_EMAIL_PROVIDER=outlook` and
    `N8N_OUTLOOK_CREDENTIAL_ID=<id>` in the `QA` environment, then deploy.
 
