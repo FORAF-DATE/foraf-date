@@ -131,6 +131,13 @@ An apply replaces a backend instance only when its launch template version chang
 
 The lab role may not call `autoscaling:StartInstanceRefresh`, so the Auto Scaling groups have no `instance_refresh` block. Instead, `terraform_data.replace_outdated_instances` runs `scripts/replace-outdated-instances.sh` when a launch template version changes. It terminates only the instances left on an older version and waits until their replacements are healthy; each replaced service is unavailable meanwhile. The apply needs `bash` and the AWS CLI. If the script fails, the next apply runs it again.
 
+### Instances that went down (FOR-218)
+
+- **Cause found.** The Auto Scaling activity history showed repeated `Client.InternalError: Client error on launch` cancellations (eight per group in under two hours). The launch template encrypted the root volume with the AWS-managed `aws/ebs` key, which the Auto Scaling service-linked role could not always use. Each group retried with long pauses, so a deployment that landed in that window found the service down and the next run found it healthy.
+- **Fix.** `environments/qa/ebs-key.tf` creates a customer-managed key (`alias/foraf-date-qa-ebs`) whose policy names `AWSServiceRoleForAutoScaling`, and the launch template uses it. The first deployment with this change replaces each backend instance once through `replace_outdated_instances`.
+- **Standalone instances.** RabbitMQ, the web server and n8n now have CloudWatch alarms that recover the instance on a failed system check and reboot it on a failed instance check (`environments/qa/alarms.tf`).
+- **Deployment.** `scripts/recover-instances.sh` runs before the apply. It starts a stopped standalone instance and marks a backend with impaired EC2 checks unhealthy so its group replaces it. Target health is deliberately ignored, so an outage of Redis, RabbitMQ or a database never causes a replacement loop. The smoke test repeats its read requests while a service answers 502, 503 or 504.
+
 ## Alarms
 
 `alarms.tf` creates the `foraf-date-qa-alerts` SNS topic and a low storage alarm for each database (below 2 GiB). Each Auto Scaling group has a maximum of one instance, so there are no scaling policies: a high CPU alarm (80 % for 5 minutes) and an instance-down alarm notify the topic instead.
