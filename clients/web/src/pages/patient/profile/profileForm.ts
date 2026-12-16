@@ -18,7 +18,15 @@ export type FieldErrors = Partial<Record<Field, string>>
 export const emptyDraft: Draft = { fullName: '', identificationNumber: '', birthDate: '', mobileNumber: '', contactEmail: '', address: '' }
 export const editableFields = fields.filter(({ name }) => ['mobileNumber', 'contactEmail', 'address'].includes(name))
 export const emailProviders = ['gmail.com', 'hotmail.com', 'outlook.com']
-export const emailSyntax = /^[a-z0-9!#$%&'*+/=?^`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+export const emailSyntax = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+
+/** A complete address of a supported provider (a pasted one) as its local part and provider; otherwise null. */
+export function splitSupportedEmail(value: string): { local: string; provider: string } | null {
+  const email = value.trim().toLowerCase()
+  if (!emailSyntax.test(email)) return null
+  const [local, provider] = email.split('@')
+  return emailProviders.includes(provider) ? { local, provider } : null
+}
 
 /** The fields shown in the form: all of them to create a profile, only the contact ones to edit it. */
 export function formFieldsFor(isEditing: boolean): readonly ProfileFieldDefinition[] {
