@@ -87,7 +87,7 @@ if (!fs.existsSync(bootstrapFile)) {
     console.error("No Outlook bootstrap is mounted; connect the credential in the n8n editor.");
     process.exit(0);
   }
-  console.error("The Outlook bootstrap credential is missing. Publish N8N_OUTLOOK_BOOTSTRAP_CREDENTIAL and bump N8N_CREDENTIALS_VERSION.");
+  console.error("The Outlook bootstrap credential is missing. Publish N8N_OUTLOOK_BOOTSTRAP_CREDENTIAL and deploy.");
   process.exit(1);
 }
 try {

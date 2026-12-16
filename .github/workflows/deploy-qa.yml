@@ -294,14 +294,19 @@ jobs:
           TF_VAR_n8n_welcome_email_provider: ${{ vars.N8N_WELCOME_EMAIL_PROVIDER || 'gmail' }}
           TF_VAR_n8n_outlook_credential_id: ${{ vars.N8N_OUTLOOK_CREDENTIAL_ID }}
           TF_VAR_n8n_outlook_bootstrap_credential: ${{ secrets.N8N_OUTLOOK_BOOTSTRAP_CREDENTIAL }}
-          TF_VAR_n8n_credentials_version: ${{ vars.N8N_CREDENTIALS_VERSION || '3' }}
           TF_VAR_n8n_gmail_sender_email: ${{ secrets.N8N_GMAIL_SENDER_EMAIL }}
           TF_VAR_n8n_gmail_app_password: ${{ secrets.N8N_GMAIL_APP_PASSWORD }}
         run: |
           set -euo pipefail
           source scripts/trim-env.sh
           trim_env TF_VAR_alarm_email TF_VAR_n8n_enabled TF_VAR_n8n_welcome_email_provider \
-            TF_VAR_n8n_outlook_credential_id TF_VAR_n8n_credentials_version
+            TF_VAR_n8n_outlook_credential_id
+          # The n8n runtime secret version follows its inputs, so a changed credential is rewritten
+          # and replaces the n8n and MS-Patients instances without a manual counter.
+          n8n_inputs_hash=$(printf '%s\n' "$TF_VAR_n8n_welcome_email_provider" \
+            "$TF_VAR_n8n_outlook_credential_id" "$TF_VAR_n8n_outlook_bootstrap_credential" \
+            "$TF_VAR_n8n_gmail_sender_email" "$TF_VAR_n8n_gmail_app_password" | sha256sum | cut -c1-7)
+          export TF_VAR_n8n_credentials_version=$((16#$n8n_inputs_hash + 1))
           terraform apply -input=false -auto-approve -lock-timeout=5m
 
       - name: Verify services and frontend
