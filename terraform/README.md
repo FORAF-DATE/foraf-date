@@ -294,11 +294,11 @@ Authorize the Microsoft credential once in the local Compose n8n editor, then se
    .\scripts\publish-qa-outlook-credential.ps1 -Repository <org>/<repo> -CredentialId <id>
    ```
 
-   The script stores the credential as the `N8N_OUTLOOK_BOOTSTRAP_CREDENTIAL` secret and bumps `N8N_CREDENTIALS_VERSION` so Terraform writes a new runtime secret version. Use `-SkipVersionBump` to bump the version manually instead.
+   The script stores the credential as the `N8N_OUTLOOK_BOOTSTRAP_CREDENTIAL` secret. The Deploy QA workflow derives the runtime secret version from a hash of the n8n credential inputs, so the next deploy rewrites the secret and replaces the n8n and MS-Patients instances only when one of those inputs changed.
 3. Set the GitHub Actions variables for `QA`: `N8N_ENABLED=true`, `N8N_WELCOME_EMAIL_PROVIDER=outlook`, and `N8N_OUTLOOK_CREDENTIAL_ID=<id>`. Keep the Gmail secrets configured as a fallback.
 4. Run **Deploy QA**. The new instance imports the credential into n8n and the workflow uses the Outlook send node. Confirm the workflow is active and run the QA welcome smoke test to verify delivery.
 
-The credential is imported only when n8n does not already have it. Later deploys, instance replacements, and container restarts leave the stored credential alone, so a token that n8n refreshes is never overwritten. Increment `N8N_CREDENTIALS_VERSION` again only when publishing a new credential so the secret version is rewritten. For a direct Terraform deployment, set `n8n_outlook_bootstrap_credential` (the exported JSON), `n8n_outlook_credential_id`, `n8n_welcome_email_provider`, and a higher `n8n_credentials_version`.
+The credential is imported only when n8n does not already have it. Later deploys, instance replacements, and container restarts leave the stored credential alone, so a token that n8n refreshes is never overwritten. For a direct Terraform deployment, set `n8n_outlook_bootstrap_credential` (the exported JSON), `n8n_outlook_credential_id`, and `n8n_welcome_email_provider`.
 
 To revert the sender, set `N8N_WELCOME_EMAIL_PROVIDER=gmail` and deploy with the Gmail secrets still configured. The n8n instance, public IPv4 address, EBS storage, Secrets Manager secret and outbound data can incur charges.
 

@@ -5,9 +5,7 @@ param(
     [ValidatePattern('^[A-Za-z0-9_-]+$')]
     [string] $CredentialId = 'forafOutlookOid1',
 
-    [string] $Environment = 'QA',
-
-    [switch] $SkipVersionBump
+    [string] $Environment = 'QA'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -53,19 +51,6 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "GitHub did not save the $Environment secret." }
 } finally {
     Remove-Variable credential
-}
-
-if (-not $SkipVersionBump) {
-    $previousErrorAction = $ErrorActionPreference
-    $ErrorActionPreference = 'SilentlyContinue'
-    $previous = & gh variable get N8N_CREDENTIALS_VERSION --env $Environment --repo $Repository 2>$null
-    $previousExitCode = $LASTEXITCODE
-    $ErrorActionPreference = $previousErrorAction
-    $current = if ($previousExitCode -eq 0 -and $previous) { "$previous".Trim() } else { $null }
-    $next = if ($current -match '^\d+$') { [int] $current + 1 } else { 4 }
-    & gh variable set N8N_CREDENTIALS_VERSION --env $Environment --repo $Repository --body "$next"
-    if ($LASTEXITCODE -ne 0) { throw 'GitHub did not update N8N_CREDENTIALS_VERSION.' }
-    Write-Output "Bumped N8N_CREDENTIALS_VERSION to $next so Terraform writes the new secret."
 }
 
 Write-Output "$Environment secret saved. Set N8N_WELCOME_EMAIL_PROVIDER=outlook and N8N_OUTLOOK_CREDENTIAL_ID=$CredentialId in the $Environment environment, then deploy."
