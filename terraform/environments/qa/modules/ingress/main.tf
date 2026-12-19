@@ -206,9 +206,10 @@ resource "aws_lb" "alb" {
 resource "aws_lb_target_group" "backend" {
   for_each = local.services
 
-  name                 = "${var.name}-${lookup(local.target_group_service_names, each.key, each.key)}-tg"
+  name                 = "${var.name}-${lookup(local.target_group_service_names, each.key, each.key)}-ip-tg"
   port                 = var.ports[each.key]
   protocol             = "HTTP"
+  target_type          = "ip"
   vpc_id               = var.vpc_id
   deregistration_delay = 30
 
@@ -226,7 +227,11 @@ resource "aws_lb_target_group" "backend" {
   }
 
   tags = {
-    Name = "${var.name}-${lookup(local.target_group_service_names, each.key, each.key)}-tg"
+    Name = "${var.name}-${lookup(local.target_group_service_names, each.key, each.key)}-ip-tg"
+  }
+
+  lifecycle {
+    create_before_destroy = true
   }
 }
 
@@ -298,6 +303,14 @@ resource "aws_instance" "frontend" {
   tags = {
     Name = "${var.name}-frontend-ec2"
   }
+}
+
+# Starts the web server again if someone stops it. Terraform reports the drift in the plan.
+resource "aws_ec2_instance_state" "frontend" {
+  count = var.frontend_enabled ? 1 : 0
+
+  instance_id = aws_instance.frontend[0].id
+  state       = "running"
 }
 
 resource "aws_lb_target_group_attachment" "frontend" {

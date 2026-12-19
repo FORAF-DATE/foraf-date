@@ -70,7 +70,6 @@ jobs:
       QA_JWT_AUDIENCE: ${{ secrets.QA_JWT_AUDIENCE || 'foraf-date' }}
       QA_JWT_KEY_ID: ${{ secrets.QA_JWT_KEY_ID || 'qa-rs256-v1' }}
       TF_VAR_aws_region: ${{ vars.AWS_REGION || 'us-east-1' }}
-      TF_VAR_backend_instance_type: ${{ vars.BACKEND_INSTANCE_TYPE || 't3.micro' }}
       TF_VAR_db_instance_class: ${{ vars.DB_INSTANCE_CLASS || 'db.t3.micro' }}
       TF_VAR_frontend_native_downloads_enabled: "false"
     steps:
@@ -83,7 +82,7 @@ jobs:
           set -euo pipefail
           source terraform/environments/qa/scripts/trim-env.sh
           names=(AWS_REGION QA_ENVIRONMENT QA_JWT_ISSUER QA_JWT_AUDIENCE QA_JWT_KEY_ID
-            TF_VAR_aws_region TF_VAR_backend_instance_type TF_VAR_db_instance_class)
+            TF_VAR_aws_region TF_VAR_db_instance_class)
           trim_env "${names[@]}"
           for name in "${names[@]}"; do
             printf '%s<<FORAF_VALUE\n%s\nFORAF_VALUE\n' "$name" "${!name}" >> "$GITHUB_ENV"
@@ -283,9 +282,6 @@ jobs:
           aws ec2 wait volume-available --volume-ids "$volume_id"
           echo "The n8n data volume $volume_id is available for the apply."
 
-      - name: Recover stopped or impaired QA instances
-        run: bash terraform/environments/qa/scripts/recover-instances.sh
-
       - name: Deploy QA infrastructure and web
         working-directory: terraform/environments/qa
         env:
@@ -331,9 +327,10 @@ jobs:
               --output table; then
               echo "::error::Unable to retrieve target health details for $name."
             fi
+            # Fargate targets are IP addresses; only EC2 targets (i-...) have a console output.
             for instance_id in $(aws elbv2 describe-target-health \
               --target-group-arn "$group_arn" \
-              --query 'TargetHealthDescriptions[].Target.Id' \
+              --query 'TargetHealthDescriptions[?starts_with(Target.Id, `i-`)].Target.Id' \
               --output text 2>/dev/null || true); do
               echo "=== EC2 console output for $instance_id ==="
               aws ec2 get-console-output --instance-id "$instance_id" --latest --query 'Output' --output text 2>/dev/null || \

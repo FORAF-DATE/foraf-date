@@ -7,7 +7,7 @@ variable "aws_region" {
 variable "aws_account_id" {
   description = "AWS account allowed to host QA resources."
   type        = string
-  default     = "590183758160"
+  default     = ""
 }
 
 variable "db_instance_class" {
@@ -54,12 +54,6 @@ variable "backend_image_tags" {
     )
     error_message = "Provide a valid Docker tag for each backend service (ms-auth, ms-patients, ms-medical-professionals and ms-service-catalog)."
   }
-}
-
-variable "backend_instance_type" {
-  description = "x86_64 EC2 type for each QA backend service."
-  type        = string
-  default     = "t3.micro"
 }
 
 variable "auth_staff_seed_secret_arn" {

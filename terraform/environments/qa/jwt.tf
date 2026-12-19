@@ -1,6 +1,7 @@
 # Replaces the initial policy set by configure-qa-jwt.sh, which keeps every EC2
-# instance out. All instances share LabRole and auto scaling gives ms-auth no fixed
-# address, so the key is limited to the VPC and no instance can change the secret.
+# instance out. All backends share LabRole and ms-auth has no fixed address, so the key is
+# limited to requests that come through this VPC (EC2 and Fargate alike) and no instance can
+# change the secret.
 resource "aws_secretsmanager_secret_policy" "jwt_signing_key" {
   count = var.jwt != null ? 1 : 0
 
@@ -16,7 +17,7 @@ resource "aws_secretsmanager_secret_policy" "jwt_signing_key" {
         Principal = "*"
         Action    = "secretsmanager:GetSecretValue"
         Resource  = var.jwt.private_key_secret_arn
-        Condition = { StringNotEquals = { "aws:Ec2InstanceSourceVpc" = module.network.vpc_id } }
+        Condition = { StringNotEquals = { "aws:SourceVpc" = module.network.vpc_id } }
       },
       {
         Sid       = "DenyEC2SigningKeyChanges"

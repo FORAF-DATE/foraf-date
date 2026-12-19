@@ -32,7 +32,28 @@ resource "aws_cloudwatch_metric_alarm" "database_storage_low" {
   depends_on = [module.database]
 }
 
-# The Auto Scaling groups replace a failed backend. RabbitMQ, the web server and n8n are single
+# The ALB answers 502, 503 or 504 by itself when no task can serve a request.
+resource "aws_cloudwatch_metric_alarm" "alb_5xx" {
+  count = local.backend_image_tags == null ? 0 : 1
+
+  alarm_name          = "${local.name}-alb-5xx"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  evaluation_periods  = 1
+  metric_name         = "HTTPCode_ELB_5XX_Count"
+  namespace           = "AWS/ApplicationELB"
+  period              = 300
+  statistic           = "Sum"
+  threshold           = 10
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    LoadBalancer = module.ingress[0].alb_arn_suffix
+  }
+
+  alarm_actions = [aws_sns_topic.alerts.arn]
+}
+
+# ECS replaces a failed backend task. RabbitMQ, the web server and n8n are single
 # instances, so CloudWatch recovers them: a failed system check moves the instance to healthy
 # hardware, and a failed instance check reboots it.
 locals {

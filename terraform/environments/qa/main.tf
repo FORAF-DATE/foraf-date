@@ -39,6 +39,7 @@ module "network" {
   name                 = local.name
   vpc_cidr             = "10.42.0.0/16"
   application_services = toset(concat(keys(local.databases), ["rabbitmq"]))
+
 }
 
 module "database" {
@@ -125,94 +126,6 @@ module "n8n" {
   credentials_version             = var.n8n_credentials_version
 
   depends_on = [module.network]
-}
-
-module "autoscaling" {
-  source = "./modules/autoscaling"
-
-  for_each = local.backend_image_tags == null ? {} : local.backend_ports
-
-  name                  = local.name
-  aws_region            = var.aws_region
-  instance_type         = var.backend_instance_type
-  subnet_ids            = module.network.application_subnet_ids
-  security_group_id     = module.network.application_security_group_ids[each.key]
-  instance_profile_name = var.backend_instance_profile_name
-  ebs_kms_key_arn       = aws_kms_key.ebs.arn
-  service_name          = each.key
-  port                  = each.value
-
-  image_repository_url = aws_ecr_repository.backend[each.key].repository_url
-  image_digest         = data.aws_ecr_image.backend[each.key].image_digest
-
-  database_name              = local.databases[each.key]
-  database_host              = module.database.databases[each.key].host
-  database_port              = 5432
-  database_master_secret_arn = module.database.databases[each.key].master_secret_arn
-
-  auth_base_url = each.key == "ms-patients" ? module.ingress[0].internal_auth_base_url : ""
-
-  redis_host          = contains(local.messaging_services, each.key) ? module.shared[0].redis_host : ""
-  redis_port          = contains(local.messaging_services, each.key) ? module.shared[0].redis_port : 0
-  rabbitmq_host       = contains(local.messaging_services, each.key) ? module.shared[0].rabbitmq_host : ""
-  rabbitmq_secret_arn = contains(local.messaging_services, each.key) ? module.shared[0].rabbitmq_secret_arn : ""
-  # MedicalProfessionals and ServiceCatalog call each other through the internal load balancer.
-  internal_base_url = contains(local.messaging_services, each.key) ? module.ingress[0].internal_auth_base_url : ""
-
-  target_group_arn = module.ingress[0].target_group_arns[each.key]
-  # The catalog also answers gRPC, behind its own network load balancer.
-  grpc_address          = each.key == "ms-medical-professionals" ? module.ingress[0].grpc_address : ""
-  grpc_target_group_arn = each.key == "ms-service-catalog" ? module.ingress[0].grpc_target_group_arn : ""
-  alarm_topic_arn       = aws_sns_topic.alerts.arn
-
-  jwt_private_key_secret_arn = var.jwt != null ? var.jwt.private_key_secret_arn : ""
-  jwt_public_key_b64         = var.jwt != null ? var.jwt.public_key_b64 : ""
-  jwt_issuer                 = var.jwt != null ? var.jwt.issuer : ""
-  jwt_audience               = var.jwt != null ? var.jwt.audience : ""
-  jwt_key_id                 = var.jwt != null ? var.jwt.key_id : ""
-
-  auth_staff_seed_secret_arn = var.auth_staff_seed_secret_arn
-
-  auth_cors_allowed_origins     = distinct(concat(var.auth_cors_allowed_origins, [regex("^https://[^/]+", module.ingress[0].api_base_url)]))
-  patients_cors_allowed_origins = distinct(concat(var.patients_cors_allowed_origins, [regex("^https://[^/]+", module.ingress[0].api_base_url)]))
-
-  webhook_enabled            = var.n8n_enabled && each.key == "ms-patients"
-  webhook_url                = var.n8n_enabled ? module.n8n[0].webhook_url : ""
-  webhook_runtime_secret_arn = var.n8n_enabled ? module.n8n[0].runtime_secret_arn : ""
-  webhook_secret_version     = var.n8n_enabled ? var.n8n_credentials_version : 0
-
-  secret_ids = merge(
-    { database = module.database.databases[each.key].master_secret_arn },
-    contains(local.messaging_services, each.key) ? { rabbitmq = module.shared[0].rabbitmq_secret_arn } : {},
-    each.key == "ms-auth" && var.jwt != null ? { jwt = var.jwt.private_key_secret_arn } : {},
-    each.key == "ms-auth" && var.auth_staff_seed_secret_arn != "" ? { staff_seed = var.auth_staff_seed_secret_arn } : {},
-    each.key == "ms-patients" && var.n8n_enabled ? { webhook = module.n8n[0].runtime_secret_arn } : {},
-  )
-
-  # One self-healing instance per service keeps QA within the lab instance limit.
-  min_size                  = 1
-  desired_capacity          = 1
-  max_size                  = 1
-  health_check_grace_period = 300
-  health_check_type         = "ELB"
-
-  # ms-auth must not boot before the key policy replaces the initial one, which denies every instance.
-  depends_on = [module.database, module.network, module.shared, aws_secretsmanager_secret_policy.jwt_signing_key]
-}
-
-# Runs only when a launch template version changes, and replaces only the instances left on an older one.
-resource "terraform_data" "replace_outdated_instances" {
-  count = length(module.autoscaling) > 0 ? 1 : 0
-
-  triggers_replace = { for service, group in module.autoscaling : service => group.launch_template_latest_version }
-
-  provisioner "local-exec" {
-    interpreter = ["bash"]
-    command     = "${path.module}/scripts/replace-outdated-instances.sh"
-    environment = {
-      AWS_REGION = var.aws_region
-    }
-  }
 }
 
 data "aws_ecr_image" "backend" {
