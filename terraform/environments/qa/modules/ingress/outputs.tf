@@ -29,3 +29,31 @@ output "grpc_target_group_arn" {
 output "frontend_instance_id" {
   value = try(aws_instance.frontend[0].id, null)
 }
+
+output "alb_arn_suffix" {
+  value = aws_lb.alb.arn_suffix
+}
+
+output "target_group_arn_suffixes" {
+  value = { for service, target_group in aws_lb_target_group.backend : service => target_group.arn_suffix }
+}
+
+output "grpc_load_balancer_arn_suffix" {
+  value = aws_lb.grpc.arn_suffix
+}
+
+output "grpc_target_group_arn_suffix" {
+  value = aws_lb_target_group.grpc.arn_suffix
+}
+
+# Listener rules and the gRPC listener: ECS rejects a target group that nothing routes to yet.
+output "routing_ready" {
+  value = [
+    aws_lb_listener_rule.patients.arn,
+    aws_lb_listener_rule.internal_auth.arn,
+    aws_lb_listener_rule.auth.arn,
+    aws_lb_listener_rule.medical_professionals.arn,
+    aws_lb_listener_rule.service_catalog.arn,
+    aws_lb_listener.grpc.arn,
+  ]
+}

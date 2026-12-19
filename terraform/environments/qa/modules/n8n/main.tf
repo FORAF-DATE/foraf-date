@@ -43,7 +43,9 @@ resource "aws_instance" "n8n" {
   user_data_replace_on_change = true
 
   lifecycle {
-    ignore_changes = [ami]
+    # A stopped instance has no public IP, so Terraform would read false and replace the instance
+    # instead of starting it. The setting never changes after creation.
+    ignore_changes = [ami, associate_public_ip_address]
   }
 
   metadata_options {
@@ -86,4 +88,10 @@ resource "aws_instance" "n8n" {
     aws_vpc_security_group_egress_rule.n8n_gmail_smtp,
     aws_vpc_security_group_ingress_rule.webhook_from_patients,
   ]
+}
+
+# Starts n8n again if someone stops it. Terraform reports the drift in the plan.
+resource "aws_ec2_instance_state" "n8n" {
+  instance_id = aws_instance.n8n.id
+  state       = "running"
 }
