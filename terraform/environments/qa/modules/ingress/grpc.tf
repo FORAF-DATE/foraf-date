@@ -1,5 +1,5 @@
-# Internal Network Load Balancer for the gRPC port of MS-ServiceCatalog: a stable address while Auto Scaling
-# replaces the instance. The application load balancer cannot do it without an HTTPS listener. Only
+# Internal Network Load Balancer for the gRPC port of MS-ServiceCatalog: a stable address while ECS
+# replaces the task. The application load balancer cannot do it without an HTTPS listener. Only
 # MS-MedicalProfessionals may reach it, and it may only reach MS-ServiceCatalog.
 
 resource "aws_security_group" "grpc" {
@@ -76,9 +76,10 @@ resource "aws_lb" "grpc" {
 }
 
 resource "aws_lb_target_group" "grpc" {
-  name                 = "${var.name}-ms-srvc-grpc-tg"
+  name                 = "${var.name}-ms-srvc-grpc-ip-tg"
   port                 = var.grpc_port
   protocol             = "TCP"
+  target_type          = "ip"
   vpc_id               = var.vpc_id
   deregistration_delay = 30
 
@@ -90,7 +91,11 @@ resource "aws_lb_target_group" "grpc" {
   }
 
   tags = {
-    Name = "${var.name}-ms-srvc-grpc-tg"
+    Name = "${var.name}-ms-srvc-grpc-ip-tg"
+  }
+
+  lifecycle {
+    create_before_destroy = true
   }
 }
 

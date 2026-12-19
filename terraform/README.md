@@ -11,7 +11,8 @@ The QA environment is defined in `environments/qa/`. It creates:
 | **VPC** | Single VPC in `us-east-1` with public and private subnets |
 | **RDS** | Four PostgreSQL 16.16 instances for `ms_auth`, `ms_patients`, `ms_medp` and `ms_srvc` |
 | **ECR** | Docker registries for the four backend service images and the RabbitMQ image |
-| **EC2** | One Auto Scaling group per backend service, plus RabbitMQ, n8n (optional) and Nginx (when published) instances |
+| **ECS Fargate** | One service per backend (`ms-auth`, `ms-patients`, `ms-medical-professionals`, `ms-service-catalog`), one task each |
+| **EC2** | RabbitMQ, n8n (optional) and Nginx (when published) instances |
 | **ElastiCache** | One Redis 7 node shared by the services that need it |
 | **ALB** | Internal Application Load Balancer with API routing and a frontend default target |
 | **API Gateway** | HTTPS REST API with VPC Link V2 for the frontend and APIs |
@@ -26,11 +27,11 @@ AWS assigns the API Gateway `execute-api` ID when the REST API is created; Terra
 
 ## MedicalProfessionals, ServiceCatalog and shared messaging
 
-`ms-medical-professionals` has its own ECR repository, RDS instance, target group (`foraf-date-qa-ms-medp-tg`, shortened because of the 32-character limit) and listener rule, like the other services. Every backend Auto Scaling group, including `ms-auth` and `ms-patients`, keeps exactly one `t3.micro`: a failed instance is replaced, but the service is down until the new one is healthy, and so it is during a deployment that replaces the instance.
+`ms-medical-professionals` has its own ECR repository, RDS instance, target group (`foraf-date-qa-ms-medp-tg`, shortened because of the 32-character limit) and listener rule, like the other services. Every backend, including `ms-auth` and `ms-patients`, runs two Fargate tasks (1 vCPU, 2 GB each; Fargate requires at least 2 GB with 1 vCPU): a failed task is replaced, but the service is down until the new one is healthy, and so it is during a deployment (minimum healthy percent 0).
 
 `ms-service-catalog` is set up the same way (`foraf-date-qa-ms-srvc-tg`, one instance, its own RDS). The two services call each other through the internal ALB; the catalog gRPC port and `/actuator/prometheus` are not routed. The catalog migrations load the eleven initial services, and the standard price starts at 0.00.
 
-Their target groups check `/actuator/health/liveness`, so a Redis or RabbitMQ outage does not make the Auto Scaling group replace them. A healthy target therefore does not prove those connections; `/actuator/health` on the instance does.
+Their target groups check `/actuator/health/liveness`, so a Redis or RabbitMQ outage does not make ECS replace their tasks. A healthy target therefore does not prove those connections; `/actuator/health` on the task does.
 
 `modules/shared` creates what both services use:
 
@@ -109,7 +110,7 @@ terraform/
     └── qa/
         ├── *.tf                  # main.tf connects modules; provider, variables, outputs, and migrations
         ├── modules/
-        │   ├── autoscaling/     # One Auto Scaling group per backend service
+        │   ├── fargate-service/ # One ECS Fargate service per backend (cluster and wiring in fargate.tf)
         │   ├── clients/
         │   │   ├── downloads/   # Terraform root for the CI-published APK and installer
         │   │   └── frontend/    # Private frontend artifact and public downloads
@@ -127,20 +128,22 @@ Each Terraform-managed resource that supports tags has a descriptive `Name` star
 
 ## Instance replacement
 
-An apply replaces a backend instance only when its launch template version changes: a new image, different configuration, or a new version of a secret the service reads at startup (database, RabbitMQ, JWT key, staff seed or webhook). Terraform compares secret version identifiers only and never reads the values. A secret rotated outside Terraform, such as the RDS password, is picked up by the next apply.
+An apply replaces a backend task only when its task definition changes: a new image digest, different environment, or different secret references. ECS reads the secrets (database, RabbitMQ, JWT key, staff seed or webhook) when a task starts and Terraform never reads their values, so a secret rotated outside Terraform, such as the RDS password, is picked up by the next task start: run `aws ecs update-service --cluster foraf-date-qa-fargate --service <service> --force-new-deployment`.
 
-The lab role may not call `autoscaling:StartInstanceRefresh`, so the Auto Scaling groups have no `instance_refresh` block. Instead, `terraform_data.replace_outdated_instances` runs `scripts/replace-outdated-instances.sh` when a launch template version changes. It terminates only the instances left on an older version and waits until their replacements are healthy; each replaced service is unavailable meanwhile. The apply needs `bash` and the AWS CLI. If the script fails, the next apply runs it again.
+### Backends on ECS Fargate
+
+The four backends run on ECS Fargate. `fargate.tf` creates the `foraf-date-qa-fargate` cluster and one `modules/fargate-service` per backend; ECS reads every secret at start, and the tasks register in the `ip` target groups of the ingress (`-ip-tg`, plus the gRPC group of the catalog). The tasks use `LabRole` as execution and task role. The signing key policy admits requests that come through this VPC (`aws:SourceVpc`), so the `ms-auth` task can read it. The private network has no NAT, so the VPC endpoints (`ecr.api`, `ecr.dkr`, `secretsmanager`, `logs` and S3) carry every call the tasks make. Logs go to `/ecs/foraf-date-qa-<service>` for seven days. RabbitMQ, n8n and the web server remain EC2 instances.
 
 ### Instances that went down (FOR-218)
 
-- **Cause found.** The Auto Scaling activity history showed repeated `Client.InternalError: Client error on launch` cancellations (eight per group in under two hours). The launch template encrypted the root volume with the AWS-managed `aws/ebs` key, which the Auto Scaling service-linked role could not always use. Each group retried with long pauses, so a deployment that landed in that window found the service down and the next run found it healthy.
-- **Fix.** `environments/qa/ebs-key.tf` creates a customer-managed key (`alias/foraf-date-qa-ebs`) whose policy names `AWSServiceRoleForAutoScaling`, and the launch template uses it. The first deployment with this change replaces each backend instance once through `replace_outdated_instances`.
+- **Cause found.** The Auto Scaling activity history showed repeated `Client.InternalError: Client error on launch` cancellations in every backend group, and the instances kept failing to launch from 2026-12-18. The EC2 root volume encryption could not be used at launch even with a customer-managed key.
+- **Fix.** The backends moved to ECS Fargate, which does not launch EC2 instances, so the Auto Scaling groups, their launch templates and the EBS key were removed.
 - **Standalone instances.** RabbitMQ, the web server and n8n now have CloudWatch alarms that recover the instance on a failed system check and reboot it on a failed instance check (`environments/qa/alarms.tf`).
-- **Deployment.** `scripts/recover-instances.sh` runs before the apply. It starts a stopped standalone instance and marks a backend with impaired EC2 checks unhealthy so its group replaces it. Target health is deliberately ignored, so an outage of Redis, RabbitMQ or a database never causes a replacement loop. The smoke test repeats its read requests while a service answers 502, 503 or 504.
+- **Deployment.** An `aws_ec2_instance_state` resource with `state = "running"` sits next to RabbitMQ, the web server and n8n, so a stopped instance shows up in the plan as drift and the apply starts it again. The backends run on Fargate, where ECS replaces failed tasks by itself, so a Redis, RabbitMQ or database outage never causes a replacement loop. The smoke test repeats its read requests while a service answers 502, 503 or 504.
 
 ## Alarms
 
-`alarms.tf` creates the `foraf-date-qa-alerts` SNS topic and a low storage alarm for each database (below 2 GiB). Each Auto Scaling group has a maximum of one instance, so there are no scaling policies: a high CPU alarm (80 % for 5 minutes) and an instance-down alarm notify the topic instead.
+`alarms.tf` creates the `foraf-date-qa-alerts` SNS topic and a low storage alarm for each database (below 2 GiB). Each backend runs two tasks (`desired_count`), spread over both availability zones, with a fixed count and no scaling policies; alarms notify the topic instead: ECS CPU above 80 % and memory above 85 % (5 minutes), no healthy target for 3 minutes (every task is stopped or failing its health check), fewer healthy targets than tasks for 5 minutes (`degraded`: a spare is missing, and the delay keeps a rolling deployment from raising it), and ten or more `5xx` responses from the task in 5 minutes. The catalog also alarms when its gRPC target group has no healthy target, and the ALB alarms on ten or more `5xx` generated by the load balancer itself. Container Insights is off, so a stopped task shows up as the missing healthy target and not as a running-task count.
 
 Set the `ALARM_EMAIL` variable in the GitHub `QA` environment (`alarm_email` for a manual apply) to subscribe an address, then accept the confirmation message that AWS sends. Without it the topic has no subscribers.
 
@@ -235,7 +238,7 @@ With empty state and backend compute disabled, the first plan should add the VPC
 terraform apply "qa.tfplan"
 ```
 
-This step creates AWS resources and may incur charges. Terraform does not create IAM roles; EC2 instances use the existing `LabInstanceProfile`. When it finishes, view the VPC ID and the RDS endpoints.
+This step creates AWS resources and may incur charges. Terraform does not create IAM roles; the tasks and EC2 instances use the existing `LabRole`. When it finishes, view the VPC ID and the RDS endpoints.
 
 ```powershell
 terraform output
@@ -262,7 +265,7 @@ terraform -chdir=terraform/environments/qa plan -out=backend.tfplan
 terraform -chdir=terraform/environments/qa apply backend.tfplan
 ```
 
-The plan should add one Auto Scaling group of one instance per service in the existing private application subnets, the private VPC endpoints, Redis, RabbitMQ, the internal ALB with one target group per service, WAF, and the API Gateway REST API with VPC Link V2. Instances use the existing `LabInstanceProfile`; Terraform does not create IAM roles. If the Learner Lab identity cannot create the internet gateway, load balancer, or WAF, Terraform stops; there is no partial fallback.
+The plan should add one ECS Fargate service of one task per service in the existing private application subnets, the private VPC endpoints, Redis, RabbitMQ, the internal ALB with one target group per service, WAF, and the API Gateway REST API with VPC Link V2. Tasks use the existing `LabRole`; Terraform does not create IAM roles. If the Learner Lab identity cannot create the internet gateway, load balancer, or WAF, Terraform stops; there is no partial fallback.
 
 ### Optional n8n welcome-email integration
 
@@ -329,16 +332,17 @@ To update one service, build and push just its image with a new tag:
 bash terraform/environments/qa/scripts/images.sh ms-auth qa-v3 --write-tfvars
 ```
 
-The script changes only `ms-auth` in `backend.auto.tfvars` and keeps the other services at their current tags. Each service can use a different tag. Generate a new plan and review any proposed replacements. Existing instances keep their AMI during routine deployments, so a new Amazon Linux release does not trigger an unrelated replacement. Keep every service key in the map. The previous `backend_image_tag` setting still works as a shared default when `backend_image_tags` is absent.
+The script changes only `ms-auth` in `backend.auto.tfvars` and keeps the other services at their current tags. Each service can use a different tag. Generate a new plan and review any proposed replacements. Keep every service key in the map. The previous `backend_image_tag` setting still works as a shared default when `backend_image_tags` is absent.
 
-List the instances of the Auto Scaling groups and use each ID in the second command. Cloud-init reports when the local Spring health endpoint responds. Check again after startup if it is still running.
+List the tasks of the backends and read the logs of the one that fails to start (the log group is `/ecs/foraf-date-qa-<service>`):
 
 ```powershell
-aws autoscaling describe-auto-scaling-instances --region us-east-1 --query "AutoScalingInstances[].[AutoScalingGroupName,InstanceId]" --output table
-aws ec2 get-console-output --region us-east-1 --instance-id INSTANCE_ID --latest --query Output --output text
+aws ecs list-tasks --region us-east-1 --cluster foraf-date-qa-fargate --service-name ms-auth
+aws ecs describe-services --region us-east-1 --cluster foraf-date-qa-fargate --services ms-auth --query "services[0].events[:5].message"
+aws logs tail /ecs/foraf-date-qa-ms-auth --region us-east-1 --since 15m
 ```
 
-Each instance pulls its image by digest and reads its RDS master's credentials at startup. For this QA test, the containers use the RDS master accounts for Flyway. Relaunch the containers with fresh credentials after RDS rotates them. Backend instances use the existing `LabInstanceProfile` (backed by `LabRole`). The Learner Lab identity still needs permission to manage VPC endpoints, the internet gateway, load balancer, WAF, and the JWT secret policy. Keep `backend.auto.tfvars` alongside the QA state for future plans. On empty state, `start.sh` ignores its image tags during bootstrap. Update each service with `images.sh <service> <tag> --write-tfvars` after the ECR repositories exist.
+Each task pulls its image by digest and ECS injects its RDS master's credentials at startup. For this QA test, the containers use the RDS master accounts for Flyway. Start new tasks (`--force-new-deployment`) after RDS rotates them. The tasks use `LabRole`. The Learner Lab identity still needs permission to manage VPC endpoints, the internet gateway, load balancer, WAF, and the JWT secret policy. Keep `backend.auto.tfvars` alongside the QA state for future plans. On empty state, `start.sh` ignores its image tags during bootstrap. Update each service with `images.sh <service> <tag> --write-tfvars` after the ECR repositories exist.
 
 ### QA JWT configuration
 
@@ -365,7 +369,7 @@ Desktop sign-in uses staff accounts in QA RDS. The seed settings in the root `.e
 
 All eight keys are required. The deploy workflow builds this secret from the `QA` environment secrets of the same names.
 
-Set the following in the Git-ignored `terraform/environments/qa/staff-seed.auto.tfvars` file. The existing `LabInstanceProfile` must allow `secretsmanager:GetSecretValue` on the secret.
+Set the following in the Git-ignored `terraform/environments/qa/staff-seed.auto.tfvars` file. The existing `LabRole` must allow `secretsmanager:GetSecretValue` on the secret.
 
 ```hcl
 auth_staff_seed_secret_arn = "<full secret ARN>"
@@ -373,24 +377,18 @@ auth_staff_seed_secret_arn = "<full secret ARN>"
 
 For a fresh QA deployment, set the ARN before the backend apply with `bash terraform/environments/qa/scripts/start.sh`, after publishing the backend images. At startup, `ms-auth` reads the secret and creates or updates the accounts in RDS.
 
-For an existing QA deployment, changing the ARN updates the `ms-auth` launch template, and the replacement script then replaces its instance. Desktop and mobile sign-in are temporarily unavailable during the replacement. To limit the operation to staff provisioning, generate a targeted plan from the repository root in Windows PowerShell:
+For an existing QA deployment, changing the ARN updates the `ms-auth` task definition, and ECS replaces its task. Desktop and mobile sign-in are temporarily unavailable during the replacement. To limit the operation to staff provisioning, generate a targeted plan from the repository root in Windows PowerShell:
 
 ```powershell
 $env:AWS_PROFILE = 'default'
 terraform -chdir=terraform/environments/qa validate
-terraform -chdir=terraform/environments/qa plan '-target=module.autoscaling[\"ms-auth\"]' '-out=qa-staff-seed.tfplan'
+terraform -chdir=terraform/environments/qa plan '-target=module.fargate_service[\"ms-auth\"]' '-out=qa-staff-seed.tfplan'
 ```
 
-Review the saved plan. In an otherwise unchanged QA deployment, it should change only the auth launch template and Auto Scaling group. Once the replacement and login interruption are approved, apply the reviewed plan:
+Review the saved plan. In an otherwise unchanged QA deployment, it should change only the `ms-auth` task definition and service. Once the replacement and login interruption are approved, apply the reviewed plan:
 
 ```powershell
 terraform -chdir=terraform/environments/qa apply qa-staff-seed.tfplan
-```
-
-A targeted apply does not include the automatic replacement step, so replace the outdated instance from Git Bash:
-
-```bash
-bash terraform/environments/qa/scripts/replace-outdated-instances.sh
 ```
 
 Wait for the `ms-auth` ALB target to report `healthy`. Test `POST /api/auth/staff/login` with each username and its password from Secrets Manager. Expect HTTP `200` and the matching role. To check CORS for the packaged Electron client, send `Origin: null` and confirm that the response includes `Access-Control-Allow-Origin: null`. Use QA-only credentials over the QA HTTPS endpoint and omit passwords and tokens from test output. An installer that already points to this QA API Gateway URL can use the new accounts immediately.
@@ -431,7 +429,6 @@ The CI workflow calls `.github/workflows/deploy-qa.yml` after all CI jobs pass o
 - The workflow targets the GitHub environment named `QA`. Save the QA secrets and variables there.
 - CORS needs no variable: `auth_cors_allowed_origins` and `patients_cors_allowed_origins` default to the local web, Electron and Android origins, and Terraform adds the API Gateway origin of each deployment.
 - After a full deployment, the workflow stores the QA links in the `QA` environment variables `QA_WEB_URL`, `QA_APK_URL` (mobile) and `QA_DESKTOP_URL`, so the README does not carry URLs that change with each lab. Writing variables needs a fine-grained personal access token with the repository **Variables: read and write** permission, saved as the `GH_VARIABLES_TOKEN` secret of the `QA` environment; without it the step is skipped and the links stay in the run summary.
-- Auto Scaling Groups use `name_prefix`, so a replacement is created before the previous group is removed without an `AlreadyExists` conflict. The first apply after this change replaces the groups once.
 - Deployment and download publication run on GitHub-hosted Ubuntu runners. Set `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` as secrets in the selected GitHub environment. All three values must come from the same AWS Academy session. Refresh them together when the session expires. Restrict the GitHub environment's deployment branch to `QA`.
 - The workflow reads the backend service names from Terraform's port map. Each image tag is derived from the service's tracked files and the shared Docker context configuration and Maven parent POM. Adding a service to the Maven aggregator's module list leaves the existing image tags stable. ECR images with matching tags are reused. The first run with these tags may build every service, and changes to shared dependencies can trigger several builds. When adding a shared Docker build input, include it in the workflow's fingerprint.
 - The workflow applies the QA Terraform root, publishes the web app, and verifies every backend ALB target group. Once QA is healthy, GitHub-hosted jobs build the Android debug APK and unsigned Windows installer with the current HTTPS API Gateway endpoint. A final job manages both S3 objects in the Terraform state at `foraf-date/qa/downloads.tfstate` and verifies the public HTTPS download URLs.

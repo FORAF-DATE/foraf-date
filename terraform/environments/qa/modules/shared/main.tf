@@ -126,7 +126,7 @@ resource "aws_secretsmanager_secret_version" "rabbitmq" {
   secret_string_wo_version = 1
 }
 
-# A fixed private IP keeps the broker address stable for the Auto Scaling instances that use it.
+# A fixed private IP keeps the broker address stable for the Fargate tasks that use it.
 resource "aws_instance" "rabbitmq" {
   ami                         = data.aws_ami.amazon_linux.id
   instance_type               = var.rabbitmq_instance_type
@@ -169,4 +169,10 @@ resource "aws_instance" "rabbitmq" {
   }
 
   depends_on = [aws_secretsmanager_secret_version.rabbitmq]
+}
+
+# Starts the broker again if someone stops it. Terraform reports the drift in the plan.
+resource "aws_ec2_instance_state" "rabbitmq" {
+  instance_id = aws_instance.rabbitmq.id
+  state       = "running"
 }
