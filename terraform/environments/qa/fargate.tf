@@ -44,6 +44,10 @@ locals {
       PATIENTS_CORS_ALLOWED_ORIGINS = join(",", local.fargate_patients_cors)
       PATIENTS_WEBHOOK_ENABLED      = tostring(var.n8n_enabled)
       PATIENTS_WEBHOOK_URL          = var.n8n_enabled ? module.n8n[0].webhook_url : ""
+      # ECS reads the webhook token from Secrets Manager only when a task starts, and the token
+      # is regenerated whenever this version changes. Carrying the version here replaces the tasks
+      # together with n8n so both keep the same token.
+      PATIENTS_WEBHOOK_TOKEN_VERSION = var.n8n_enabled ? tostring(var.n8n_credentials_version) : ""
     })
 
     ms-medical-professionals = merge(local.fargate_java, {
