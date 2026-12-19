@@ -82,5 +82,11 @@ resource "aws_ecs_service" "this" {
     }
   }
 
+  # Application Auto Scaling changes the task count, so Terraform must not set it back. The value
+  # above only applies when the service is created.
+  lifecycle {
+    ignore_changes = [desired_count]
+  }
+
   depends_on = [terraform_data.routing_ready]
 }

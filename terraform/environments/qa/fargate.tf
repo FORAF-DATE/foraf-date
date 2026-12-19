@@ -21,6 +21,16 @@ locals {
 
   fargate_java = { JAVA_TOOL_OPTIONS = "-XX:MaxRAMPercentage=50" }
 
+  # Maximum tasks per service when CPU scaling is on (the minimum is 1). Four services at two tasks
+  # use 8 vCPU, the same as the fixed design. The gRPC clients of ms-service-catalog keep long
+  # connections, so a new catalog task only receives new connections.
+  fargate_max_tasks = {
+    ms-auth                  = 2
+    ms-patients              = 2
+    ms-medical-professionals = 2
+    ms-service-catalog       = 2
+  }
+
 
   fargate_environment = {
     ms-auth = merge(local.fargate_java, {
@@ -141,7 +151,8 @@ module "fargate_service" {
   target_group_arn      = module.ingress[0].target_group_arns[each.key]
   grpc_target_group_arn = each.key == "ms-service-catalog" ? module.ingress[0].grpc_target_group_arn : ""
 
-  routing_ready = module.ingress[0].routing_ready
+  routing_ready            = module.ingress[0].routing_ready
+  autoscaling_max_capacity = lookup(local.fargate_max_tasks, each.key, 0)
 
   alarm_topic_arn          = aws_sns_topic.alerts.arn
   load_balancer_arn_suffix = module.ingress[0].alb_arn_suffix
