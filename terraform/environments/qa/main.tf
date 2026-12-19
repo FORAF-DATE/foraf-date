@@ -225,3 +225,16 @@ module "frontend" {
   android_apk_path         = "${local.repo_root}/clients/android/app/build/outputs/apk/debug/app-debug.apk"
   desktop_installer_path   = "${local.repo_root}/clients/desktop/release/FORAF-DATE-Desktop-Setup-1.0.0-x64.exe"
 }
+
+module "directory" {
+  count  = var.enable_directory ? 1 : 0
+  source = "./modules/directory"
+
+  name       = local.name
+  vpc_id     = module.network.vpc_id
+  subnet_ids = module.network.application_subnet_ids
+
+  ldap_client_security_group_ids = {
+    ms-auth = module.network.application_security_group_ids["ms-auth"]
+  }
+}

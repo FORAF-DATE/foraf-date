@@ -102,6 +102,15 @@ $apkUrl = terraform -chdir=terraform/environments/qa output -raw frontend_androi
 .\scripts\start-mobile.ps1 -ApkUrl $apkUrl -NoOpen
 ```
 
+## Staff directory (Active Directory)
+
+`modules/directory/` creates the AWS Managed Microsoft AD directory `foraf.local` (Standard edition, one domain controller in each application subnet) that will hold the staff accounts. It is controlled by `enable_directory`, which is `false` by default, so a normal deployment neither creates nor bills it.
+
+- **Cost and time:** the Standard edition costs about 0.12 USD per hour (around 3 USD per day) and takes 20 to 40 minutes to reach `Active`. The deploy workflow reads it from the `ENABLE_DIRECTORY` variable of the GitHub `QA` environment (`true` creates it on the next deployment, anything else or no variable keeps it off); a manual apply uses `enable_directory`. Turn it on only when you need it and set it back to `false` to destroy it. Destroying the directory deletes its accounts and groups.
+- **Administrator password:** Terraform generates it and stores it in the secret `foraf-date-qa/directory/admin` (user `Admin`). The `aws_directory_service_directory` resource keeps every argument, password included, in the Terraform state, which lives in the private encrypted state bucket. This is a limitation of the resource.
+- **Network:** AWS creates and owns the controllers security group. Its inbound rules only admit the VPC range and the controllers have no public address, so the directory cannot be reached from the Internet. The module also opens LDAP (389, TCP and UDP) from the `ms-auth` security group; LDAPS is not enabled in QA.
+- **Accounts:** the learner lab denies the Directory Service Data API, so the organizational units, groups and staff accounts are created from a domain-joined Windows instance (a later subtask).
+
 ## Directory structure
 
 ```text
@@ -115,6 +124,7 @@ terraform/
         │   │   ├── downloads/   # Terraform root for the CI-published APK and installer
         │   │   └── frontend/    # Private frontend artifact and public downloads
         │   ├── database/
+        │   ├── directory/       # AWS Managed Microsoft AD for the staff (off by default)
         │   ├── ingress/         # ALB, API Gateway, WAF and the Nginx instance
         │   ├── n8n/
         │   ├── network/
