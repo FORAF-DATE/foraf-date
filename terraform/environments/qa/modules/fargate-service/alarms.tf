@@ -1,5 +1,10 @@
-# The service runs a fixed number of tasks, so there are no scaling policies: every alarm notifies the
-# topic. Container Insights is off, so a task that is down is read from the target groups: a target
+locals {
+  # Tasks that should always be healthy: the scaling minimum, or the fixed count.
+  expected_tasks = var.autoscaling_max_capacity > 0 ? var.autoscaling_min_capacity : var.desired_count
+}
+
+# Scaling changes the number of tasks, so no alarm depends on a task count except `degraded`: every
+# alarm notifies the topic. Container Insights is off, so a task that is down is read from the target groups: a target
 # that is not healthy means the task is stopped, still starting or failing its health check.
 
 resource "aws_cloudwatch_metric_alarm" "cpu_high" {
@@ -58,8 +63,12 @@ resource "aws_cloudwatch_metric_alarm" "no_healthy_task" {
 }
 
 # One task left: the service still answers but has no spare. Five minutes keep a normal rolling
-# deployment, which replaces one task at a time, from raising it.
+# deployment, which replaces one task at a time, from raising it. With scaling on, the threshold is the
+# scaling minimum, so a service that scaled in on purpose does not alarm; with a minimum of 1 it
+# would only repeat the no-healthy-task alarm, so it is not created.
 resource "aws_cloudwatch_metric_alarm" "degraded" {
+  count = local.expected_tasks > 1 ? 1 : 0
+
   alarm_name          = "${var.name}-${var.service_name}-degraded"
   comparison_operator = "LessThanThreshold"
   evaluation_periods  = 5
@@ -67,7 +76,7 @@ resource "aws_cloudwatch_metric_alarm" "degraded" {
   namespace           = "AWS/ApplicationELB"
   period              = 60
   statistic           = "Minimum"
-  threshold           = var.desired_count
+  threshold           = local.expected_tasks
   treat_missing_data  = "breaching"
 
   dimensions = {
