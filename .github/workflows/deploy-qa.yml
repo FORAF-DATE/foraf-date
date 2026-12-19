@@ -298,7 +298,7 @@ jobs:
           trim_env TF_VAR_alarm_email TF_VAR_n8n_enabled TF_VAR_n8n_welcome_email_provider \
             TF_VAR_n8n_outlook_credential_id
           # The n8n runtime secret version follows its inputs, so a changed credential is rewritten
-          # and replaces the n8n and MS-Patients instances without a manual counter.
+          # and replaces the n8n instance and the MS-Patients tasks without a manual counter.
           n8n_inputs_hash=$(printf '%s\n' "$TF_VAR_n8n_welcome_email_provider" \
             "$TF_VAR_n8n_outlook_credential_id" "$TF_VAR_n8n_outlook_bootstrap_credential" \
             "$TF_VAR_n8n_gmail_sender_email" "$TF_VAR_n8n_gmail_app_password" | sha256sum | cut -c1-7)
