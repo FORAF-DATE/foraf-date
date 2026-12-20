@@ -55,7 +55,8 @@ describe('La sesión del personal se cierra en tiempo real (INFRA-DIR-01-06)', (
   it('abre el canal de sesión al entrar y vuelve al ingreso con el aviso cuando el servidor lo cierra', async () => {
     renderPanel()
     await screen.findByRole('button', { name: 'Cerrar sesión' })
-    expect(openStream).toHaveBeenCalledWith(SESSION_STREAM, expect.any(Function))
+    // The effect that opens the stream runs right after the screen appears.
+    await waitFor(() => expect(openStream).toHaveBeenCalledWith(SESSION_STREAM, expect.any(Function)))
 
     sessionValid = false
     act(() => listener({ type: 'update' }))
@@ -68,9 +69,10 @@ describe('La sesión del personal se cierra en tiempo real (INFRA-DIR-01-06)', (
   it('no saca a la persona si el canal se reconecta y la sesión sigue vigente', async () => {
     renderPanel()
     await screen.findByRole('button', { name: 'Cerrar sesión' })
+    await waitFor(() => expect(openStream).toHaveBeenCalled())
 
+    // The stream drops and the connection opens again: the client asks the server whether the session is still valid.
     act(() => listener({ type: 'closed' }))
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1100)) })
     act(() => listener({ type: 'open' }))
 
     await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/staff/me')).length).toBeGreaterThan(1))
