@@ -65,3 +65,27 @@ variable "grpc_port" {
   type        = number
   default     = 9093
 }
+
+variable "throttling_rate_limit" {
+  description = "Requests per second allowed on every method of the API. Requests over the limit receive HTTP 429."
+  type        = number
+  default     = 100
+}
+
+variable "throttling_burst_limit" {
+  description = "Extra requests accepted at once above the rate limit, on every method of the API."
+  type        = number
+  default     = 200
+}
+
+variable "login_throttling_rate_limit" {
+  description = "Requests per second allowed on each sign-in route, lower than the general limit to slow down password guessing."
+  type        = number
+  default     = 5
+}
+
+variable "login_throttling_burst_limit" {
+  description = "Extra requests accepted at once above the rate limit on each sign-in route."
+  type        = number
+  default     = 10
+}
