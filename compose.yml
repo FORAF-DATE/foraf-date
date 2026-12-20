@@ -153,6 +153,27 @@ services:
       retries: 10
       start_period: 30s
 
+  # Test directory that stands in for Active Directory. The accounts come from the AUTH_SEED_* variables.
+  ms-auth-ldap:
+    build:
+      context: services/ms-auth/ldap
+    container_name: ms-auth-ldap
+    restart: unless-stopped
+    environment:
+      LDAP_ADMIN_USERNAME: ${AUTH_SEED_ADMIN_USERNAME:-admin.test}
+      LDAP_ADMIN_USER_PASSWORD: ${AUTH_SEED_ADMIN_PASSWORD:-}
+      LDAP_RECEPTIONIST_USERNAME: ${AUTH_SEED_RECEPTIONIST_USERNAME:-receptionist.test}
+      LDAP_RECEPTIONIST_PASSWORD: ${AUTH_SEED_RECEPTIONIST_PASSWORD:-}
+      LDAP_OPHTHALMOLOGIST_USERNAME: ${AUTH_SEED_OPHTHALMOLOGIST_USERNAME:-ophthalmologist.test}
+      LDAP_OPHTHALMOLOGIST_PASSWORD: ${AUTH_SEED_OPHTHALMOLOGIST_PASSWORD:-}
+      LDAP_OPHTHALMOLOGIST_2_USERNAME: ${AUTH_SEED_OPHTHALMOLOGIST_2_USERNAME:-ophthalmologist2.test}
+      LDAP_OPHTHALMOLOGIST_2_PASSWORD: ${AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD:-}
+    healthcheck:
+      test: ["CMD-SHELL", "ldapsearch -x -H ldap://localhost -b dc=foraf,dc=local -s base dc >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   ms-auth:
     build:
       context: .
@@ -161,6 +182,8 @@ services:
     restart: unless-stopped
     depends_on:
       ms-auth-db:
+        condition: service_healthy
+      ms-auth-ldap:
         condition: service_healthy
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://ms-auth-db:5432/${DB_NAME}
@@ -174,15 +197,10 @@ services:
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
       AUTH_COOKIE_SAME_SITE: ${AUTH_COOKIE_SAME_SITE:-Lax}
       AUTH_CORS_ALLOWED_ORIGINS: ${AUTH_CORS_ALLOWED_ORIGINS:-}
-      AUTH_SEED_ENABLED: ${AUTH_SEED_ENABLED:-false}
-      AUTH_SEED_ADMIN_USERNAME: ${AUTH_SEED_ADMIN_USERNAME:-admin.test}
-      AUTH_SEED_ADMIN_PASSWORD: ${AUTH_SEED_ADMIN_PASSWORD:-}
-      AUTH_SEED_RECEPTIONIST_USERNAME: ${AUTH_SEED_RECEPTIONIST_USERNAME:-receptionist.test}
-      AUTH_SEED_RECEPTIONIST_PASSWORD: ${AUTH_SEED_RECEPTIONIST_PASSWORD:-}
-      AUTH_SEED_OPHTHALMOLOGIST_USERNAME: ${AUTH_SEED_OPHTHALMOLOGIST_USERNAME:-ophthalmologist.test}
-      AUTH_SEED_OPHTHALMOLOGIST_PASSWORD: ${AUTH_SEED_OPHTHALMOLOGIST_PASSWORD:-}
-      AUTH_SEED_OPHTHALMOLOGIST_2_USERNAME: ${AUTH_SEED_OPHTHALMOLOGIST_2_USERNAME:-ophthalmologist2.test}
-      AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD: ${AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD:-}
+      AUTH_LDAP_URLS: ldap://ms-auth-ldap:389
+      AUTH_LDAP_BIND_TEMPLATE: uid={0},ou=Users,dc=foraf,dc=local
+      AUTH_LDAP_SEARCH_BASE: dc=foraf,dc=local
+      AUTH_LDAP_USER_FILTER: (uid={0})
     ports:
       - "8080:8080"
     healthcheck:

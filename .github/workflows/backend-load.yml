@@ -18,7 +18,6 @@ jobs:
       PATIENTS_LOAD_AUTH_PASSWORD: ci-only-load-password
       GMAIL_RECIPIENT_EMAIL: foraf-ci-fixture@gmail.com
       PATIENTS_WEBHOOK_TOKEN: ci-only-webhook-token
-      AUTH_SEED_ENABLED: 'true'
       AUTH_SEED_ADMIN_PASSWORD: ci-only-load-password
       AUTH_SEED_RECEPTIONIST_PASSWORD: ci-only-load-password
       AUTH_SEED_OPHTHALMOLOGIST_PASSWORD: ci-only-load-password

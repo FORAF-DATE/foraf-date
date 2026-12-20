@@ -22,7 +22,7 @@ public class UserEntity {
     @Column(name = "username", nullable = false, length = 30, unique = true)
     private String username;
 
-    @Column(name = "password_hash", nullable = false)
+    @Column(name = "password_hash")
     private String passwordHash;
 
     @Enumerated(EnumType.STRING)
@@ -45,6 +45,14 @@ public class UserEntity {
         this.passwordHash = passwordHash;
         this.role = role;
         this.status = status;
+    }
+
+    /**
+     * Staff authenticate against the directory, so the row keeps the role of their group and no password.
+     */
+    public void linkToDirectory(Role role) {
+        this.role = role;
+        this.passwordHash = null;
     }
 
     public UUID getId() {

@@ -45,6 +45,7 @@ public class GlobalExceptionHandler {
             case INVALID_CREDENTIALS -> HttpStatus.UNPROCESSABLE_ENTITY;
             case ACCOUNT_INACTIVE, ACCOUNT_DISABLED, ACCOUNT_TYPE_FORBIDDEN -> HttpStatus.FORBIDDEN;
             case SESSION_REQUIRED, SESSION_INVALID, SESSION_EXPIRED -> HttpStatus.UNAUTHORIZED;
+            case DIRECTORY_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
             default -> HttpStatus.BAD_REQUEST;
         };
     }
