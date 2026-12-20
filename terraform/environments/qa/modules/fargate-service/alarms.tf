@@ -107,13 +107,13 @@ resource "aws_cloudwatch_metric_alarm" "target_5xx" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "no_healthy_grpc_task" {
-  count = var.grpc_target_group_arn == "" ? 0 : 1
+  count = var.grpc_port > 0 ? 1 : 0
 
   alarm_name          = "${var.name}-${var.service_name}-no-healthy-grpc-task"
   comparison_operator = "LessThanThreshold"
   evaluation_periods  = 3
   metric_name         = "HealthyHostCount"
-  namespace           = "AWS/NetworkELB"
+  namespace           = "AWS/ApplicationELB"
   period              = 60
   statistic           = "Minimum"
   threshold           = 1

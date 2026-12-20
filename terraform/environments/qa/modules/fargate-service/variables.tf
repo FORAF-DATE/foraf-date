@@ -45,7 +45,7 @@ variable "target_group_arn" {
 }
 
 variable "grpc_target_group_arn" {
-  description = "gRPC target group of the network load balancer (type ip); empty when none."
+  description = "gRPC target group of the gRPC application load balancer (type ip, GRPC protocol version)."
   type        = string
   default     = ""
 }

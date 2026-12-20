@@ -160,6 +160,12 @@ The four backends scale on CPU with Application Auto Scaling (`modules/fargate-s
 - Each extra task uses 1 vCPU. The lab does not allow reading the Fargate quota, so a service that cannot place a task shows `unable to place a task` in its ECS events instead of failing the deployment.
 - The lab allows registering the scalable target; AWS created the `AWSServiceRoleForApplicationAutoScaling_ECSService` role on the first registration (checked on 2026-12-19).
 
+### gRPC between MedicalProfessionals and ServiceCatalog (FOR-233)
+
+`modules/ingress/grpc.tf` creates an internal Application Load Balancer on port 9093 with an HTTPS listener and a gRPC target group (`foraf-date-qa-ms-srvc-grpc-h2-tg`). It balances each gRPC call, so a second catalog task receives calls as soon as it is healthy and a task that leaves receives nothing new. A Network Load Balancer balanced per connection and kept every call of MedicalProfessionals on one catalog task.
+
+The listener needs a certificate: Terraform creates a self-signed one for `ms-service-catalog.foraf.internal` (`tls` provider) and imports it into ACM. MedicalProfessionals receives the public certificate in `MEDP_SERVICE_CATALOG_GRPC_CA_B64` and the name in `MEDP_SERVICE_CATALOG_GRPC_AUTHORITY`, connects with TLS to the load balancer address and trusts only that certificate. The private key stays in the Terraform state. Without those variables (local Docker Compose, tests) the channel is plain text and talks to the catalog directly. The target group health check calls `/AWS.ALB/healthcheck`, which the catalog answers with `UNIMPLEMENTED`; any gRPC status counts as healthy.
+
 ### Instances that went down (FOR-218)
 
 - **Cause found.** The Auto Scaling activity history showed repeated `Client.InternalError: Client error on launch` cancellations in every backend group, and the instances kept failing to launch from 2026-12-18. The EC2 root volume encryption could not be used at launch even with a customer-managed key.

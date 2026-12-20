@@ -1,6 +1,48 @@
-# Internal Network Load Balancer for the gRPC port of MS-ServiceCatalog: a stable address while ECS
-# replaces the task. The application load balancer cannot do it without an HTTPS listener. Only
-# MS-MedicalProfessionals may reach it, and it may only reach MS-ServiceCatalog.
+# Internal Application Load Balancer for the gRPC port of MS-ServiceCatalog. gRPC keeps one long HTTP/2
+# connection, and a Network Load Balancer balances per connection, so every call of MS-MedicalProfessionals
+# reached the same catalog task and a task added by the autoscaling never received any. An Application Load
+# Balancer balances each gRPC call, sends nothing to a task that leaves, and gives a stable address while ECS
+# replaces tasks. It needs an HTTPS listener: the certificate is created here, imported into ACM, and its public
+# part is handed to MS-MedicalProfessionals, which connects with TLS and checks it. Only MS-MedicalProfessionals
+# may reach the load balancer, and it may only reach MS-ServiceCatalog.
+
+locals {
+  # The name the client checks in the certificate; it is not resolved through DNS (the client connects to the
+  # load balancer address and states this name as the authority).
+  grpc_authority = "ms-service-catalog.foraf.internal"
+}
+
+resource "tls_private_key" "grpc" {
+  algorithm = "RSA"
+  rsa_bits  = 2048
+}
+
+resource "tls_self_signed_cert" "grpc" {
+  private_key_pem = tls_private_key.grpc.private_key_pem
+
+  subject {
+    common_name  = local.grpc_authority
+    organization = "FORAF-DATE"
+  }
+
+  dns_names             = [local.grpc_authority]
+  validity_period_hours = 87600
+  early_renewal_hours   = 720
+  allowed_uses          = ["digital_signature", "key_encipherment", "server_auth"]
+}
+
+resource "aws_acm_certificate" "grpc" {
+  private_key      = tls_private_key.grpc.private_key_pem
+  certificate_body = tls_self_signed_cert.grpc.cert_pem
+
+  tags = {
+    Name = "${var.name}-grpc"
+  }
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
 
 resource "aws_security_group" "grpc" {
   name        = "${var.name}-grpc"
@@ -63,12 +105,9 @@ resource "aws_vpc_security_group_ingress_rule" "service_catalog_from_grpc" {
 resource "aws_lb" "grpc" {
   name               = "${var.name}-grpc"
   internal           = true
-  load_balancer_type = "network"
+  load_balancer_type = "application"
   security_groups    = [aws_security_group.grpc.id]
   subnets            = var.private_subnet_ids
-
-  # One catalog instance serves callers from both availability zones.
-  enable_cross_zone_load_balancing = true
 
   tags = {
     Name = "${var.name}-grpc"
@@ -76,22 +115,27 @@ resource "aws_lb" "grpc" {
 }
 
 resource "aws_lb_target_group" "grpc" {
-  name                 = "${var.name}-ms-srvc-grpc-ip-tg"
+  name                 = "${var.name}-ms-srvc-grpc-h2-tg"
   port                 = var.grpc_port
-  protocol             = "TCP"
+  protocol             = "HTTP"
+  protocol_version     = "GRPC"
   target_type          = "ip"
   vpc_id               = var.vpc_id
   deregistration_delay = 30
 
+  # The health check is a gRPC call to the path AWS uses by default. The server does not know it and answers
+  # UNIMPLEMENTED (checked against a gRPC server); any gRPC status means the server answered.
   health_check {
-    protocol            = "TCP"
+    protocol            = "HTTP"
+    path                = "/AWS.ALB/healthcheck"
+    matcher             = "0-99"
     interval            = 30
     healthy_threshold   = 2
     unhealthy_threshold = 3
   }
 
   tags = {
-    Name = "${var.name}-ms-srvc-grpc-ip-tg"
+    Name = "${var.name}-ms-srvc-grpc-h2-tg"
   }
 
   lifecycle {
@@ -102,7 +146,9 @@ resource "aws_lb_target_group" "grpc" {
 resource "aws_lb_listener" "grpc" {
   load_balancer_arn = aws_lb.grpc.arn
   port              = var.grpc_port
-  protocol          = "TCP"
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  certificate_arn   = aws_acm_certificate.grpc.arn
 
   default_action {
     type             = "forward"
