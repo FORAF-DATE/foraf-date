@@ -36,7 +36,7 @@ jobs:
         run: |
           export AUTH_JWT_PRIVATE_KEY_B64="$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | base64 -w0)"
           export AUTH_JWT_PUBLIC_KEY_B64="$(printf '%s' "$AUTH_JWT_PRIVATE_KEY_B64" | base64 -d | openssl pkey -pubout | base64 -w0)"
-          compose=(docker compose --env-file .env.ci -f compose.yml -f tests/load/compose.ci.yml --profile patients --profile medp --profile srvc --profile load-test)
+          compose=(docker compose --env-file .env.ci -f compose.yml -f tests/compose.ci.yml --profile patients --profile medp --profile srvc --profile load-test)
           "${compose[@]}" up --build --wait --wait-timeout 180 ms-auth ms-patients ms-medical-professionals ms-service-catalog
           "${compose[@]}" exec -T ms-medp-db sh -c "psql -v ON_ERROR_STOP=1 -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -c \"INSERT INTO specialties (id, name) VALUES ('$MEDP_LOAD_SPECIALTY_ID', 'K6 load specialty') ON CONFLICT DO NOTHING\""
           failed=0
@@ -50,7 +50,7 @@ jobs:
           exit "$failed"
       - name: Show service logs on failure
         if: failure()
-        run: docker compose --env-file .env.ci -f compose.yml -f tests/load/compose.ci.yml --profile patients --profile medp --profile srvc logs --no-color
+        run: docker compose --env-file .env.ci -f compose.yml -f tests/compose.ci.yml --profile patients --profile medp --profile srvc logs --no-color
       - name: Upload k6 report
         if: always()
         uses: actions/upload-artifact@v4

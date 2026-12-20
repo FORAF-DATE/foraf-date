@@ -4,7 +4,9 @@
   "packageManager": "npm@11.19.1",
   "workspaces": [
     "clients/*",
-    "services/*"
+    "services/*",
+    "tests/e2e",
+    "tests/e2e/agent"
   ],
   "devDependencies": {
     "rimraf": "^6.0.1",

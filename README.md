@@ -31,7 +31,7 @@ docker compose up --build -d --wait
 docker compose --profile patients up --build -d --wait
 docker compose --profile medp --profile srvc up --build -d --wait
 
-# Run the optional MS-Auth k6 login test (configure AUTH_LOAD_* in .env)
+# Run the optional MS-Auth k6 login test (configure AUTH_LOAD_* in .env); each k6 service is built from tests/load/Dockerfile
 docker compose --profile load-test run --rm ms-auth-k6
 
 # Optionally run MS-Patients profile load testing (configure PATIENTS_LOAD_* in .env)
@@ -87,8 +87,10 @@ foraf-date/
 │   ├── environments/qa/  # QA configuration, modules, and publication scripts
 │   └── README.md         # Infrastructure and deployment guide
 ├── tests/
-│   ├── load/          # One k6 folder per service
-│   └── smoke/         # Session cookie check run after a QA deployment
+│   ├── e2e/           # Playwright tests of the Web and Desktop clients, with their Dockerfile
+│   ├── load/          # One k6 folder per service, built into an image by load/Dockerfile
+│   ├── smoke/         # Session cookie check run after a QA deployment
+│   └── compose.ci.yml # Compose override used by the CI test runs
 ├── artifacts/         # Generated outputs (QR codes, load reports, backups); ignored by Git
 ├── docs/
 │   ├── README.md      # Test guide
@@ -636,23 +638,10 @@ Sign-in errors use the MS-Auth codes: `INVALID_CREDENTIALS` → `El usuario o la
 | `npm run preview` | Serve the production build |
 | `npm test` | Run Vitest and Testing Library tests |
 | `npm run typecheck` | Run TypeScript without emitting files |
-| `npm run e2e` | Run the Playwright browser flow |
-| `npm run e2e:install` | Install Chromium for Playwright |
 
 ### Browser E2E flow (Playwright)
 
-`e2e/auth-journey.spec.ts` exercises registration, login, cookie attributes, session restoration after reload, authenticated access to Patients, logout, replay rejection by both services and protected navigation. `e2e/patient-profile.spec.ts` covers completing the patient profile, editing the contact data and rejecting a cédula that another patient already registered.
-
-With MS-Auth on port 8080 and MS-Patients on port 8081, run from the repository root:
-
-```bash
-docker compose --profile patients up -d --wait ms-auth ms-patients
-npm ci
-npm run e2e:install --workspace foraf-date-web
-npm run e2e --workspace foraf-date-web
-```
-
-`playwright.config.ts` starts Vite automatically unless one is already listening on `http://localhost:5173`. Set `E2E_BASE_URL` to point the suite at another running client. Each run registers a new local patient account and leaves it in the database; its session is revoked by the test. Traces and screenshots are kept on failure in `test-results/`, and the HTML report can be opened with `npx playwright show-report`.
+The Web and Desktop Playwright tests live in `tests/e2e` (`tests/e2e/web` covers registration, sign-in, cookie attributes, private access, sign-out and the patient profile). See [`tests/e2e/README.md`](tests/e2e/README.md) to run them in the container or on the host.
 
 ### Containerized frontend
 
@@ -678,10 +667,10 @@ docker compose logs web --tail 50
 Both URLs return `200`; `/bienvenida` returns the SPA shell and the browser redirects to sign-in without a session. To run the browser flow through the container instead of the Vite dev server:
 
 ```bash
-E2E_BASE_URL=http://localhost:4173 npm run e2e --workspace foraf-date-web
+E2E_BASE_URL=http://localhost:4173 npm run test:web --workspace foraf-date-e2e
 ```
 
-On PowerShell use `$env:E2E_BASE_URL='http://localhost:4173'; npm run e2e`. Playwright reuses the container because `webServer.url` points at the configured base URL.
+On PowerShell use `$env:E2E_BASE_URL='http://localhost:4173'; npm run test:web --workspace foraf-date-e2e`. With `E2E_BASE_URL` set, Playwright does not start the Vite dev server.
 
 All SPA routes (`/`, `/iniciar-sesion`, `/registro`, `/bienvenida` and unknown paths) return `200` with the same `index.html`; redirects are applied client-side and Chromium reports no console errors.
 

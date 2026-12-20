@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import Notice from '../components/Notice'
 import NativeBackButton from '../components/native/NativeBackButton'
+import NotFoundPage from '../pages/patient/NotFoundPage'
 import RegisterPage from '../pages/patient/RegisterPage'
 import SignInPage from '../pages/patient/SignInPage'
 import WelcomePage from '../pages/patient/WelcomePage'
@@ -32,7 +33,7 @@ export function AppRoutes() {
         <Route path="/registro" element={<RegisterPage onRegistered={handleRegistered} />} />
         <Route path="/iniciar-sesion" element={<SignInPage />} />
         <Route path="/bienvenida" element={<WelcomePage />} />
-        <Route path="*" element={<Navigate to="/iniciar-sesion" replace />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </main>
   )

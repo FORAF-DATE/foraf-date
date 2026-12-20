@@ -4,9 +4,11 @@ import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 
 // The services the build points to; the test also calls them directly to prepare its own data.
-const AUTH_URL = process.env.E2E_AUTH_URL ?? 'http://localhost:8080/api/auth'
-const CATALOG_URL = process.env.E2E_CATALOG_URL ?? 'http://localhost:8083/api/v1'
-const MEDP_URL = process.env.E2E_MEDP_URL ?? 'http://localhost:8082/api/v1/medical-professionals'
+const AUTH_URL = process.env.E2E_AUTH_URL || 'http://localhost:8080/api/auth'
+const CATALOG_URL = process.env.E2E_CATALOG_URL || 'http://localhost:8083/api/v1'
+const MEDP_URL = process.env.E2E_MEDP_URL || 'http://localhost:8082/api/v1/medical-professionals'
+// The built Desktop app (`clients/desktop`), which Electron starts.
+const DESKTOP_APP_DIR = process.env.E2E_DESKTOP_APP_DIR || path.resolve(__dirname, '../../../clients/desktop')
 // Fixed id of the GENERAL specialty, seeded by MS-Service-Catalog.
 const GENERAL_SPECIALTY_ID = '3f6c2a10-7b1e-4c55-9d2a-0a1b2c3d4e01'
 
@@ -67,7 +69,7 @@ test.beforeEach(async () => {
   app = await _electron.launch({
     executablePath: require('electron') as unknown as string,
     // GitHub's Linux runners do not allow Chromium's sandbox.
-    args: [path.resolve(__dirname, '..'), `--user-data-dir=${profile}`, ...(process.env.CI ? ['--no-sandbox'] : [])],
+    args: [DESKTOP_APP_DIR, `--user-data-dir=${profile}`, ...(process.env.CI ? ['--no-sandbox'] : [])],
     env: { ...(process.env as Record<string, string>), NODE_ENV: 'production' },
   })
   page = await app.firstWindow()

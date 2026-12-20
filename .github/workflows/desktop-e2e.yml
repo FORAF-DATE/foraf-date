@@ -42,7 +42,7 @@ jobs:
           fi
 
           if git diff --name-only "$BASE_SHA...$HEAD_SHA" -- clients/desktop/ services/ms-auth/ \
-              services/ms-medical-professionals/ services/ms-service-catalog/ compose.yml \
+              services/ms-medical-professionals/ services/ms-service-catalog/ tests/e2e/ compose.yml \
               .github/workflows/desktop-e2e.yml | grep -q .; then
             echo 'desktop_changed=true' >> "$GITHUB_OUTPUT"
           else
@@ -64,33 +64,20 @@ jobs:
       - uses: actions/checkout@v6
       - name: Create the test environment file
         run: bash scripts/ci-env.sh .env.ci
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - name: Pin npm version
-        run: npm install --global npm@11.19.1
-      - name: Install Desktop dependencies
-        run: npm ci --workspace foraf-date-desktop
       - name: Start isolated Auth, MedicalProfessionals and ServiceCatalog
         shell: bash
         run: |
           export AUTH_JWT_PRIVATE_KEY_B64="$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | base64 -w0)"
           export AUTH_JWT_PUBLIC_KEY_B64="$(printf '%s' "$AUTH_JWT_PRIVATE_KEY_B64" | base64 -d | openssl pkey -pubout | base64 -w0)"
-          docker compose --env-file .env.ci --profile medp --profile srvc up --build --wait --wait-timeout 180 ms-auth ms-medical-professionals ms-service-catalog
-      - name: Build the Desktop
-        run: npm run build --workspace foraf-date-desktop
-      - name: Run Playwright on Electron
-        run: xvfb-run --auto-servernum npm run e2e --workspace foraf-date-desktop
+          docker compose --env-file .env.ci --profile patients --profile medp --profile srvc --profile e2e up --build --wait --wait-timeout 180 ms-auth ms-medical-professionals ms-service-catalog
+      - name: Run Playwright on Electron in the E2E container
+        run: docker compose --env-file .env.ci --profile patients --profile medp --profile srvc --profile e2e run --build --rm --no-deps e2e desktop
       - name: Show service logs on failure
         if: failure()
-        run: docker compose --env-file .env.ci --profile medp --profile srvc logs --no-color
+        run: docker compose --env-file .env.ci --profile patients --profile medp --profile srvc --profile e2e logs --no-color
       - name: Upload Playwright reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: desktop-e2e
-          path: |
-            clients/desktop/playwright-report/
-            clients/desktop/test-results/
+          path: artifacts/e2e/
