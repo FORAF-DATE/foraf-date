@@ -40,6 +40,10 @@ Their target groups check `/actuator/health/liveness`, so a Redis or RabbitMQ ou
 
 The `/api/v1/medical-professionals/{proxy+}` API Gateway route streams responses (`response_transfer_mode = "STREAM"`) so the live availability stream is not buffered.
 
+### Rate limiting
+
+The QA API Gateway limits the requests per second, with a stricter limit on the sign-in routes. See [Rate limit](../docs/rate-limit.md).
+
 With these resources QA runs seven EC2 instances: auth, patients, medical professionals, service catalog, RabbitMQ, web and n8n, one each.
 
 ## Frontend and Downloads
