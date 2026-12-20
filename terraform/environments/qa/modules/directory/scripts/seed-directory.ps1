@@ -70,8 +70,13 @@ if (-not (Get-PSDrive -Name $drive -ErrorAction SilentlyContinue)) {
     New-PSDrive -Name $drive -PSProvider ActiveDirectory -Root '' -Server $server -Credential $credential | Out-Null
 }
 $administratorsGroup = Get-ADGroup -Identity $groups.Administrators @ad
-$accountControlGuid = [Guid]'bf967a68-0de6-11d0-9ccc-00c04fc2d3cf'
-$userClassGuid = [Guid]'bf967aba-0de6-11d0-9ccc-00c04fc2d3cf'
+# The schema holds the identifiers of the attribute and of the user class that the right refers to.
+$schemaDn = (Get-ADRootDSE @ad).schemaNamingContext
+function Get-SchemaGuid($name) {
+    [Guid](Get-ADObject -SearchBase $schemaDn -Filter "lDAPDisplayName -eq '$name'" -Properties schemaIDGUID @ad).schemaIDGUID
+}
+$accountControlGuid = Get-SchemaGuid 'userAccountControl'
+$userClassGuid = Get-SchemaGuid 'user'
 $usersAclPath = "${drive}:\$usersOu"
 $usersAcl = Get-Acl -Path $usersAclPath
 $delegated = $usersAcl.Access | Where-Object {
