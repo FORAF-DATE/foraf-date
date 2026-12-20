@@ -130,7 +130,8 @@ describe('Precio único de los servicios en Electron Desktop (SRVC-FE-01)', () =
 
   it('muestra el precio y la fecha cambiados en otro equipo sin borrar lo que se escribe', async () => {
     let notify: (message: { type: 'update' }) => void = () => {}
-    const open = vi.fn((_target: string | null, listener: typeof notify) => { notify = listener; return () => {} })
+    // The layout also follows the session; this test only drives the price stream.
+    const open = vi.fn((target: string | null, listener: typeof notify) => { if (target === 'price') notify = listener; return () => {} })
     window.staffStream = { open }
     defaultApi('RECEPTIONIST')
     const user = userEvent.setup()

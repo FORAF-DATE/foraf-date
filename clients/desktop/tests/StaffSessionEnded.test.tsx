@@ -1,0 +1,80 @@
+import '@testing-library/jest-dom/vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import { act } from 'react'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AgendaStreamMessage } from '../electron/agendaStream'
+import { SESSION_STREAM } from '../electron/agendaStream'
+import { AppRoutes } from '../src/routes/AppRoutes'
+
+const fetchMock = vi.fn()
+let listener: (message: AgendaStreamMessage) => void
+const closeStream = vi.fn()
+const openStream = vi.fn((target: string | null, onMessage: (message: AgendaStreamMessage) => void) => {
+  listener = onMessage
+  return closeStream
+})
+let sessionValid = true
+
+function apiResponse(status: number, body: unknown): Response {
+  return { ok: status >= 200 && status < 300, status, json: async () => body } as Response
+}
+
+describe('La sesión del personal se cierra en tiempo real (INFRA-DIR-01-06)', () => {
+  beforeEach(() => {
+    sessionValid = true
+    fetchMock.mockReset()
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('/staff/me')) {
+        return sessionValid
+          ? apiResponse(200, { username: 'recepcion.foraf', role: 'RECEPTIONIST' })
+          : apiResponse(401, { code: 'SESSION_INVALID' })
+      }
+      return apiResponse(sessionValid ? 204 : 401, null)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal('staffStream', { open: openStream })
+    closeStream.mockClear()
+    openStream.mockClear()
+    window.staffStream = { open: openStream } as unknown as typeof window.staffStream
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    delete window.staffStream
+  })
+
+  function renderPanel() {
+    return render(
+      <MemoryRouter initialEntries={['/panel']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    )
+  }
+
+  it('abre el canal de sesión al entrar y vuelve al ingreso con el aviso cuando el servidor lo cierra', async () => {
+    renderPanel()
+    await screen.findByRole('button', { name: 'Cerrar sesión' })
+    expect(openStream).toHaveBeenCalledWith(SESSION_STREAM, expect.any(Function))
+
+    sessionValid = false
+    act(() => listener({ type: 'update' }))
+
+    expect(await screen.findByRole('heading', { name: 'Acceso del personal' })).toBeInTheDocument()
+    expect(screen.getByText(/tu acceso fue desactivado o venció/i)).toBeInTheDocument()
+    expect(closeStream).toHaveBeenCalled()
+  })
+
+  it('no saca a la persona si el canal se reconecta y la sesión sigue vigente', async () => {
+    renderPanel()
+    await screen.findByRole('button', { name: 'Cerrar sesión' })
+
+    act(() => listener({ type: 'closed' }))
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1100)) })
+    act(() => listener({ type: 'open' }))
+
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/staff/me')).length).toBeGreaterThan(1))
+    expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Acceso del personal' })).not.toBeInTheDocument()
+  })
+})
