@@ -13,6 +13,7 @@ const API_TIMEOUT_MS = 15000
 
 /** Where each microservice lives: the path under the dev server, and the file the build writes with its base URL. */
 const API_TARGETS = {
+  auth: { devPath: '/api/auth/', configFile: 'auth-api.json' },
   catalog: { devPath: '/api/v1/', configFile: 'catalog-api.json' },
   medp: { devPath: '/api/v1/medical-professionals/', configFile: 'medp-api.json' },
 } as const

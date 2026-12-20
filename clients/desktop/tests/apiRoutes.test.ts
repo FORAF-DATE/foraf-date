@@ -16,6 +16,26 @@ describe('Llamadas permitidas al proceso principal (SRVC-FE-01)', () => {
   })
 
   it.each([
+    ['POST', 'staff/accounts/list'],
+    ['POST', 'staff/accounts/oftalmologia1.foraf/disable'],
+    ['POST', 'staff/accounts/recepcion.foraf/enable'],
+  ])('permite %s %s de MS-Auth', (method, path) => {
+    expect(isAllowedApiRequest({ service: 'auth', method, path })).toBe(true)
+  })
+
+  it.each([
+    ['GET', 'staff/accounts/list'],
+    ['POST', 'staff/accounts/list/extra'],
+    ['POST', 'staff/accounts/oftalmologia1.foraf/delete'],
+    ['POST', 'staff/accounts/../me/disable'],
+    ['POST', 'staff/accounts//disable'],
+    ['POST', 'staff/login'],
+    ['DELETE', 'staff/accounts/oftalmologia1.foraf/disable'],
+  ])('rechaza %s %s de MS-Auth', (method, path) => {
+    expect(isAllowedApiRequest({ service: 'auth', method, path })).toBe(false)
+  })
+
+  it.each([
     ['GET', 'specialists'],
     ['GET', 'specialists/me'],
     ['GET', 'specialty-services?specialtyIds=a0000000-0000-4000-8000-000000000001,a0000000-0000-4000-8000-000000000002'],
