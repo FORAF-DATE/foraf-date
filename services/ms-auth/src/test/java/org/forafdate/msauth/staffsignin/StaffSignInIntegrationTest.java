@@ -2,6 +2,9 @@ package org.forafdate.msauth.staffsignin;
 
 import org.forafdate.msauth.account.AccountStatus;
 import org.forafdate.msauth.account.Role;
+import org.forafdate.msauth.directory.DirectoryAuthenticationException;
+import org.forafdate.msauth.directory.DirectoryClient;
+import org.forafdate.msauth.directory.DirectoryIdentity;
 import org.forafdate.msauth.model.AuthSessionEntity;
 import org.forafdate.msauth.model.UserEntity;
 import org.forafdate.msauth.repository.AuthSessionRepository;
@@ -18,8 +21,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -27,6 +33,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -52,6 +61,61 @@ class StaffSignInIntegrationTest {
     private static final String PASSWORD = "Example password 42";
     private static final String LOGIN_PATH = "/api/auth/staff/login";
     private static final String ME_PATH = "/api/auth/staff/me";
+
+    private static final FakeDirectory DIRECTORY = new FakeDirectory();
+
+    @TestConfiguration
+    static class DirectoryConfig {
+
+        @Bean
+        @Primary
+        DirectoryClient directoryClient() {
+            return DIRECTORY;
+        }
+    }
+
+    /** In-memory stand-in for the staff directory: it accepts the shared test password. */
+    private static final class FakeDirectory implements DirectoryClient {
+
+        private final Map<String, String> groups = new ConcurrentHashMap<>();
+        private final Set<String> disabled = ConcurrentHashMap.newKeySet();
+        private volatile boolean unavailable;
+
+        void add(String username, String group) {
+            groups.put(username, group);
+        }
+
+        void disable(String username) {
+            disabled.add(username);
+        }
+
+        void reset() {
+            groups.clear();
+            disabled.clear();
+            unavailable = false;
+        }
+
+        @Override
+        public DirectoryIdentity authenticate(String username, String password) {
+            if (unavailable) {
+                throw new DirectoryAuthenticationException(DirectoryAuthenticationException.Reason.UNAVAILABLE);
+            }
+            String key = username.toLowerCase();
+            if (!groups.containsKey(key) || !PASSWORD.equals(password)) {
+                throw new DirectoryAuthenticationException(DirectoryAuthenticationException.Reason.INVALID_CREDENTIALS);
+            }
+            if (disabled.contains(key)) {
+                throw new DirectoryAuthenticationException(DirectoryAuthenticationException.Reason.ACCOUNT_DISABLED);
+            }
+            String group = groups.get(key);
+            return new DirectoryIdentity(username, group.isEmpty() ? Set.of() : Set.of(group));
+        }
+    }
+
+    @AfterEach
+    void resetDirectory() {
+        DIRECTORY.reset();
+    }
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
@@ -131,6 +195,7 @@ class StaffSignInIntegrationTest {
     @Test
     void rejectsPatientAccountOnStaffLogin() throws Exception {
         saveUser("staff.login.patient", Role.PATIENT, AccountStatus.ACTIVE);
+        DIRECTORY.add("staff.login.patient", "FORAF-Receptionists");
         assertError(
                 postLogin("staff.login.patient", PASSWORD),
                 403,
@@ -165,6 +230,61 @@ class StaffSignInIntegrationTest {
     void rejectsInactiveAndDisabledAccounts(AccountStatus status, String code, String username) throws Exception {
         saveUser(username, Role.RECEPTIONIST, status);
         assertError(postLogin(username, PASSWORD), 403, code, null);
+    }
+
+    @Test
+    void createsTheLinkRowOnTheFirstSignInWithoutStoringAPassword() throws Exception {
+        DIRECTORY.add("first.signin.staff", "FORAF-Specialists");
+
+        MvcResult result = postLogin("first.signin.staff", PASSWORD).andExpect(status().isOk()).andReturn();
+
+        JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
+        assertEquals(Role.OPHTHALMOLOGIST.name(), body.get("role").asText());
+        UserEntity user = userRepository.findByUsername("first.signin.staff").orElseThrow();
+        assertEquals(user.getId().toString(), body.get("id").asText());
+        assertNull(user.getPasswordHash());
+    }
+
+    @Test
+    void keepsTheAccountIdAndDropsTheOldHashWhenAnExistingStaffMemberSignsIn() throws Exception {
+        UserEntity existing = userRepository.saveAndFlush(new UserEntity(
+                UUID.randomUUID(), "linked.staff", passwordEncoder.encode(PASSWORD),
+                Role.RECEPTIONIST, AccountStatus.ACTIVE));
+        DIRECTORY.add("linked.staff", "FORAF-Administrators");
+
+        MvcResult result = postLogin("linked.staff", PASSWORD).andExpect(status().isOk()).andReturn();
+
+        JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
+        assertEquals(existing.getId().toString(), body.get("id").asText());
+        assertEquals(Role.ADMINISTRATOR.name(), body.get("role").asText());
+        UserEntity linked = userRepository.findById(existing.getId()).orElseThrow();
+        assertNull(linked.getPasswordHash());
+        assertEquals(Role.ADMINISTRATOR, linked.getRole());
+    }
+
+    @Test
+    void rejectsADirectoryAccountOutsideTheStaffGroups() throws Exception {
+        DIRECTORY.add("outside.groups", "");
+        assertError(postLogin("outside.groups", PASSWORD), 403, "ACCOUNT_TYPE_FORBIDDEN", null);
+    }
+
+    @Test
+    void rejectsAccountsThatTheDirectoryHasDisabled() throws Exception {
+        DIRECTORY.add("directory.disabled", "FORAF-Receptionists");
+        DIRECTORY.disable("directory.disabled");
+        assertError(postLogin("directory.disabled", PASSWORD), 403, "ACCOUNT_DISABLED", null);
+    }
+
+    @Test
+    void reportsTheDirectoryAsUnavailable() throws Exception {
+        DIRECTORY.add("directory.down", "FORAF-Receptionists");
+        DIRECTORY.unavailable = true;
+        mockMvc.perform(post(LOGIN_PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Session-Request", "1")
+                        .content("{\"username\":\"directory.down\",\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("DIRECTORY_UNAVAILABLE"));
     }
 
     @Test
@@ -249,13 +369,25 @@ class StaffSignInIntegrationTest {
     }
 
     private void saveUser(String username, Role role, AccountStatus status) {
+        if (role != Role.PATIENT) {
+            DIRECTORY.add(username, groupOf(role));
+        }
         userRepository.saveAndFlush(new UserEntity(
                 UUID.randomUUID(),
                 username,
-                passwordEncoder.encode(PASSWORD),
+                role == Role.PATIENT ? passwordEncoder.encode(PASSWORD) : null,
                 role,
                 status
         ));
+    }
+
+    private static String groupOf(Role role) {
+        return switch (role) {
+            case ADMINISTRATOR -> "FORAF-Administrators";
+            case RECEPTIONIST -> "FORAF-Receptionists";
+            case OPHTHALMOLOGIST -> "FORAF-Specialists";
+            case PATIENT -> throw new IllegalArgumentException("Patients are not in the directory");
+        };
     }
 
     private String extractTokenFromCookie(String cookie) {

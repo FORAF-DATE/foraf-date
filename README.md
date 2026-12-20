@@ -1189,12 +1189,13 @@ Supported roles are `ADMINISTRATOR`, `RECEPTIONIST` and `OPHTHALMOLOGIST`. A pat
 | 403 | `ACCOUNT_DISABLED` | omitted |
 | 403 | `ACCOUNT_TYPE_FORBIDDEN` | omitted |
 
-### Internal Staff Seed
+### Staff Directory
 
-Local development can seed four active internal staff accounts after Flyway migrations. The seed is disabled by default (`auth.seed.enabled=false`) and only runs when `AUTH_SEED_ENABLED=true` is present in `.env`:
+Internal staff sign in with their Active Directory account. `ms-auth` binds to the directory as the person who signs in, reads their groups (`FORAF-Administrators`, `FORAF-Receptionists` or `FORAF-Specialists`) and maps them to the role. It stores no staff password: the `users` row only links the username to a stable account id. Terraform passes the directory addresses in `AUTH_LDAP_URLS`; without them (directory turned off) staff sign-in answers `503 DIRECTORY_UNAVAILABLE`.
+
+`docker compose` starts `ms-auth-ldap`, a small OpenLDAP server (`services/ms-auth/ldap/`) that stands in for the directory, so local development and the CI test the real LDAP path. It creates the four accounts from the same variables that deployed environments read from GitHub secrets:
 
 ```properties
-AUTH_SEED_ENABLED=true
 AUTH_SEED_ADMIN_USERNAME=admin.test
 AUTH_SEED_ADMIN_PASSWORD=<local-password>
 AUTH_SEED_RECEPTIONIST_USERNAME=receptionist.test
@@ -1205,7 +1206,7 @@ AUTH_SEED_OPHTHALMOLOGIST_2_USERNAME=ophthalmologist2.test
 AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD=<local-password>
 ```
 
-`docker compose up --build -d` passes these variables to `ms-auth`. The `ApplicationRunner` is idempotent: it creates a missing account by username, updates an existing one in place, preserves its `id`, and hashes the configured password with the same `PasswordEncoder` used by registration. Every enabled startup rotates the password hash and restores `ACTIVE` status and `role`.
+An account without a password is not created. The default usernames and their roles:
 
 | Default username | role |
 |---|---|
@@ -1213,22 +1214,6 @@ AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD=<local-password>
 | `receptionist.test` | `RECEPTIONIST` |
 | `ophthalmologist.test` | `OPHTHALMOLOGIST` |
 | `ophthalmologist2.test` | `OPHTHALMOLOGIST` |
-
-The `AUTH_SEED_*_USERNAME` variables change the usernames per environment. An account that still has its default name is renamed, keeping its id.
-
-No password is hardcoded in the seed source, `.env.example`, Spring properties or logs. Local Compose reads the actual values from `.env`; GitHub Actions reads QA values from GitHub variables and secrets. A missing or blank required seed password fails startup with `Missing required seed password: <VARIABLE_NAME>` before any account is saved.
-
-To verify, start with a clean volume and sign in as `receptionist.test` using the configured password:
-
-```bash
-docker compose down -v
-docker compose up --build -d
-curl -i -X POST http://localhost:8080/api/auth/staff/login -c foraf.cookies -H "X-Session-Request: 1" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"receptionist.test","password":"<local-password>"}'
-```
-
-Expected: `200 OK` with a `Set-Cookie` header and `id`, `username` and `role` in the body.
 
 ### Sign-Out
 
