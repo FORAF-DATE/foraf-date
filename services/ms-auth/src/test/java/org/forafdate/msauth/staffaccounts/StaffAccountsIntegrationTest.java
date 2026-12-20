@@ -1,13 +1,16 @@
 package org.forafdate.msauth.staffaccounts;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import jakarta.servlet.http.Cookie;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -33,6 +36,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -118,6 +122,8 @@ class StaffAccountsIntegrationTest {
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
+        // Short, so the stream tests do not wait for the production interval.
+        registry.add("auth.session.stream.check-interval", () -> "100ms");
         TestJwtKeys.register(registry);
     }
 
@@ -228,6 +234,45 @@ class StaffAccountsIntegrationTest {
         mockMvc.perform(post("/api/auth/staff/accounts/list").cookie(administrator)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"" + PASSWORD + "\"}"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void theSessionStreamIsOnlyForAValidStaffSession() throws Exception {
+        mockMvc.perform(get("/api/auth/staff/session/stream").accept(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(status().isUnauthorized());
+        Cookie specialist = signIn("accounts.specialist");
+        change(signIn("accounts.admin"), "accounts.specialist", "disable", PASSWORD).andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/auth/staff/session/stream").cookie(specialist).accept(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void aValidSessionKeepsItsStreamOpenWithoutAnyEvent() throws Exception {
+        MvcResult stream = mockMvc.perform(get("/api/auth/staff/session/stream").cookie(signIn("accounts.specialist"))
+                .accept(MediaType.TEXT_EVENT_STREAM)).andExpect(request().asyncStarted()).andReturn();
+
+        Thread.sleep(Duration.ofSeconds(1));
+
+        assertFalse(stream.getResponse().getContentAsString().contains("session-ended"));
+    }
+
+    @Test
+    void disablingAnAccountEndsItsOpenStreamWithTheSessionEndedEvent() throws Exception {
+        Cookie specialist = signIn("accounts.specialist");
+        MvcResult stream = mockMvc.perform(get("/api/auth/staff/session/stream").cookie(specialist)
+                .accept(MediaType.TEXT_EVENT_STREAM)).andExpect(request().asyncStarted()).andReturn();
+
+        change(signIn("accounts.admin"), "accounts.specialist", "disable", PASSWORD).andExpect(status().isOk());
+
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (!stream.getResponse().getContentAsString().contains("event:session-ended")
+                && System.nanoTime() < deadline) {
+            Thread.sleep(50);
+        }
+        String body = stream.getResponse().getContentAsString();
+        assertTrue(body.contains("event:session-ended"), body);
+        assertFalse(body.contains(specialist.getValue()), "the stream must not carry the session");
     }
 
     private Cookie signIn(String username) throws Exception {

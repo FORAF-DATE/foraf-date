@@ -184,7 +184,8 @@ describe('Directorio de especialistas en Electron Desktop (MEDP-FE-01)', () => {
 
   it('actualiza la lista en vivo sin perder la búsqueda', async () => {
     let notify: (message: { type: 'update' }) => void = () => {}
-    const open = vi.fn((_id: string | null, listener: typeof notify) => { notify = listener; return () => {} })
+    // The layout also follows the session; this test only drives the agenda stream.
+    const open = vi.fn((id: string | null, listener: typeof notify) => { if (id !== 'session') notify = listener; return () => {} })
     window.staffStream = { open }
     defaultApi()
     await openDirectory()

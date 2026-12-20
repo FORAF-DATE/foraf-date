@@ -1,4 +1,4 @@
-import { PRICE_STREAM, type AgendaStreamMessage } from '../../electron/agendaStream'
+import { PRICE_STREAM, SESSION_STREAM, type AgendaStreamMessage } from '../../electron/agendaStream'
 
 declare global {
   interface Window {
@@ -63,4 +63,12 @@ export function followAgenda(specialistId: string | null, onChange: () => void, 
 /** Follows the standard price, which administration and reception share; same behaviour as `followAgenda`. */
 export function followPrice(onChange: () => void): () => void {
   return followAgenda(PRICE_STREAM, onChange)
+}
+
+/**
+ * Follows the signed-in session: `onChange` runs when the server says it ended and after every reconnection, so it
+ * must check the session again before acting. Same behaviour as `followAgenda`.
+ */
+export function followSession(onChange: () => void): () => void {
+  return followAgenda(SESSION_STREAM, onChange)
 }
