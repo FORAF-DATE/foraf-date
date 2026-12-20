@@ -5,6 +5,7 @@ public class DirectoryAuthenticationException extends RuntimeException {
     public enum Reason {
         INVALID_CREDENTIALS,
         ACCOUNT_DISABLED,
+        PERMISSION_DENIED,
         UNAVAILABLE
     }
 

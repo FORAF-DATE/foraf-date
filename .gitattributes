@@ -1,2 +1,5 @@
 scripts/*.sh text eol=lf
 tests/load/**/run-k6.sh text eol=lf
+
+# The test directory is built into a Linux image, so its scripts must keep LF line endings on Windows too.
+services/ms-auth/ldap/* text eol=lf

@@ -141,11 +141,21 @@ from Secrets Manager.
 |---|---|
 | Add a staff account | Today the code knows four fixed accounts. A fifth one needs an entry in `staff_accounts` of the directory module (username key, password key and group), the two new GitHub secrets, and the new keys in `terraform/environments/qa/scripts/configure-qa-staff.sh` and in the secrets passed by `deploy-qa.yml` and `promotion.yml`; the script then creates it. For a one-off account, `New-ADUser` on the administration instance also works, but nothing keeps its password in sync. |
 | Change a password | Change the GitHub secret and deploy. |
-| Disable an account | `Disable-ADAccount -Identity <username>` (the script does not re-enable it). The person gets `403 ACCOUNT_DISABLED`. |
-| Enable it again | `Enable-ADAccount -Identity <username>` |
+| Disable an account | The administrator uses the `Personal` screen of the desktop application (or `POST /api/auth/staff/accounts/{username}/disable`). The person gets `403 ACCOUNT_DISABLED` and the open sessions are closed. In the directory: `Disable-ADAccount -Identity <username>`. The seed script never re-enables it. |
+| Enable it again | The same screen, or `Enable-ADAccount -Identity <username>`. |
 | Change the role | Move the account to another `FORAF-*` group. The role changes at the next sign-in. |
 
-Disabling in the directory does not close a session that is already open; it stops the next sign-in.
+Disabling from the application also closes the sessions that `ms-auth` holds for that person. Disabling directly in the
+directory does not: it only stops the next sign-in. A token that was already issued stays valid for the other
+microservices until it expires (24 hours), because they validate it with the public key only.
+
+### Who may change an account
+
+The administrator changes the state of an account from the application. `ms-auth` binds to the directory as that
+administrator for the one operation (it asks for their password each time and never keeps it), so no service account
+exists and the directory decides what is allowed. The seed script gives the group `FORAF-Administrators` one right:
+writing the `userAccountControl` flag of the user objects below `OU=Users,OU=FORAF`. Nobody else can change it, and the
+administrator is never listed or disabled from the application.
 
 ## Limitations of QA
 
@@ -159,7 +169,8 @@ Disabling in the directory does not close a session that is already open; it sto
 - **No directory, no staff sign-in.** With the switch off, staff sign-in answers 503. Patients are not affected.
 - **Learner Lab.** Creating users through the AWS directory data API is denied, which is why the accounts are created
   from the administration instance.
-- **Staff list.** There is no screen to enable or disable staff; it is done in the directory as shown above.
+- **Passwords in the application.** Enabling and disabling asks the administrator for their password on every call, because
+  `ms-auth` has no other credential for the directory.
 
 ## Local development and CI
 

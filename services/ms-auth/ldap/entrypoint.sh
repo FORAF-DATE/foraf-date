@@ -38,6 +38,8 @@ add_user() {
   cat >> "$LDIF" <<LDIF_END
 dn: uid=$username,ou=Users,$BASE
 objectClass: inetOrgPerson
+objectClass: forafAccount
+userAccountControl: 512
 uid: $username
 cn: $username
 sn: $username
