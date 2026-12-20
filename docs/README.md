@@ -5,6 +5,7 @@
 - [Desktop E2E](#desktop-e2e)
 - [MS-Auth and MS-Patients tests](#ms-auth-and-ms-patients-tests)
 - [Manual endpoint testing with Postman](./ENDPOINT_TESTING_GUIDE.md)
+- [Staff identity and the directory (Active Directory)](./directory.md)
 
 # MS-MedicalProfessionals tests
 
