@@ -42,3 +42,7 @@ output "endpoints_security_group_id" {
 output "s3_prefix_list_id" {
   value = aws_vpc_endpoint.s3.prefix_list_id
 }
+
+output "vpc_cidr" {
+  value = aws_vpc.qa.cidr_block
+}
