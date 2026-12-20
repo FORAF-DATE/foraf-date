@@ -1206,7 +1206,7 @@ AUTH_SEED_OPHTHALMOLOGIST_2_USERNAME=ophthalmologist2.test
 AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD=<local-password>
 ```
 
-An account without a password is not created. The default usernames and their roles:
+An account without a password is not created. How the directory is built in QA, how staff accounts are managed and what to do when sign-in fails is in [docs/directory/README.md](docs/directory/README.md). The default usernames and their roles:
 
 | Default username | role |
 |---|---|
