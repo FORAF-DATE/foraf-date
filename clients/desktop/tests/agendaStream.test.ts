@@ -30,6 +30,12 @@ describe('readAgendaStream', () => {
     expect(messages).toEqual([{ type: 'open' }, { type: 'update' }, { type: 'closed' }])
   })
 
+  it('reports the end of the session announced by MS-Auth', async () => {
+    const messages = await read(streamOf(':connected\n\nevent:session-ended\ndata:{}\n\n'))
+
+    expect(messages).toEqual([{ type: 'open' }, { type: 'update' }, { type: 'closed' }])
+  })
+
   it('reports the status of a refused stream', async () => {
     expect(await read(new Response(null, { status: 403 }))).toEqual([{ type: 'closed', status: 403 }])
   })

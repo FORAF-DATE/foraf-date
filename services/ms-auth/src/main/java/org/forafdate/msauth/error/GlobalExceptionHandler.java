@@ -2,6 +2,7 @@ package org.forafdate.msauth.error;
 
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
@@ -30,7 +31,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiError> handleApiException(ApiException exception) {
-        return ResponseEntity.status(statusFor(exception.code()))
+        // Always JSON, even when the caller asked for something else, such as the event stream.
+        return ResponseEntity.status(statusFor(exception.code())).contentType(MediaType.APPLICATION_JSON)
                 .body(new ApiError(exception.code(), exception.field()));
     }
 

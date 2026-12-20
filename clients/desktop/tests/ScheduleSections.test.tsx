@@ -96,7 +96,7 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
     beforeEach(() => {
       close.mockReset()
       // The profile also follows the catalog stream; these tests drive the specialist's one.
-      window.staffStream = { open: (id, listener) => { if (id !== 'price') notify = listener; return close } }
+      window.staffStream = { open: (id, listener) => { if (id !== 'price' && id !== 'session') notify = listener; return close } }
     })
 
     afterEach(() => {

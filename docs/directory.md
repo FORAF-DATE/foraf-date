@@ -157,6 +157,14 @@ exists and the directory decides what is allowed. The seed script gives the grou
 writing the `userAccountControl` flag of the user objects below `OU=Users,OU=FORAF`. Nobody else can change it, and the
 administrator is never listed or disabled from the application.
 
+### What happens to a person who is already inside
+
+Disabling an account closes its sessions in `ms-auth`, and the desktop of that person learns it through a session
+stream (`GET /api/auth/staff/session/stream`, server-sent events). `ms-auth` checks the open sessions against the
+database every few seconds and sends one `session-ended` event, so the application returns to the sign-in screen
+within seconds with a notice, without reloading. If the connection drops, the desktop reconnects and checks the
+session again.
+
 ## Limitations of QA
 
 - **LDAP without TLS.** The bind travels in plain text on port 389 inside the private network. LDAPS needs a
