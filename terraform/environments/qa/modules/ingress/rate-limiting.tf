@@ -6,11 +6,17 @@
 #
 # The sign-in routes need their own resources because the throttling of a method is set by its path, and the
 # shared /api/{proxy+} route has a single path for every service. They use the same ALB and integration as that
-# route, and every HTTP method is kept (ANY) so the browser preflight (OPTIONS) still reaches the service.
+# route. Only POST (the sign-in itself) and OPTIONS (the browser preflight) are defined; the limit is set on POST
+# because API Gateway needs a concrete HTTP method in the path of a method setting. The preflight uses the general limit.
 locals {
   sign_in_routes = {
     patients = ["auth", "patients", "login"]
     staff    = ["auth", "staff", "login"]
+  }
+
+  sign_in_methods = {
+    for pair in setproduct(keys(local.sign_in_routes), ["POST", "OPTIONS"]) :
+    "${pair[0]}-${pair[1]}" => { route = pair[0], http_method = pair[1] }
   }
 }
 
@@ -44,26 +50,26 @@ resource "aws_api_gateway_resource" "login" {
 }
 
 resource "aws_api_gateway_method" "login" {
-  for_each = aws_api_gateway_resource.login
+  for_each = local.sign_in_methods
 
   rest_api_id   = aws_api_gateway_rest_api.qa.id
-  resource_id   = each.value.id
-  http_method   = "ANY"
+  resource_id   = aws_api_gateway_resource.login[each.value.route].id
+  http_method   = each.value.http_method
   authorization = "NONE"
 }
 
 resource "aws_api_gateway_integration" "login" {
-  for_each = aws_api_gateway_resource.login
+  for_each = local.sign_in_methods
 
   rest_api_id             = aws_api_gateway_rest_api.qa.id
-  resource_id             = each.value.id
+  resource_id             = aws_api_gateway_resource.login[each.value.route].id
   http_method             = aws_api_gateway_method.login[each.key].http_method
-  integration_http_method = "ANY"
+  integration_http_method = each.value.http_method
   type                    = "HTTP_PROXY"
   connection_type         = "VPC_LINK"
   connection_id           = aws_apigatewayv2_vpc_link.qa.id
   integration_target      = aws_lb.alb.arn
-  uri                     = "http://${aws_lb.alb.dns_name}/api/${join("/", local.sign_in_routes[each.key])}"
+  uri                     = "http://${aws_lb.alb.dns_name}/api/${join("/", local.sign_in_routes[each.value.route])}"
 
   depends_on = [aws_lb_listener_rule.auth]
 }
@@ -84,12 +90,12 @@ resource "aws_api_gateway_method_settings" "login" {
 
   rest_api_id = aws_api_gateway_rest_api.qa.id
   stage_name  = aws_api_gateway_stage.qa.stage_name
-  method_path = "${trimprefix(each.value.path, "/")}/*"
+  method_path = "${trimprefix(each.value.path, "/")}/POST"
 
   settings {
     throttling_rate_limit  = var.login_throttling_rate_limit
     throttling_burst_limit = var.login_throttling_burst_limit
   }
 
-  depends_on = [aws_api_gateway_method_settings.default]
+  depends_on = [aws_api_gateway_method_settings.default, aws_api_gateway_method.login]
 }
