@@ -22,6 +22,15 @@ output "grpc_address" {
   value = "${aws_lb.grpc.dns_name}:${var.grpc_port}"
 }
 
+# Public certificate the gRPC client trusts, Base64 encoded, and the name it checks in it.
+output "grpc_ca_certificate_b64" {
+  value = base64encode(tls_self_signed_cert.grpc.cert_pem)
+}
+
+output "grpc_authority" {
+  value = local.grpc_authority
+}
+
 output "grpc_target_group_arn" {
   value = aws_lb_target_group.grpc.arn
 }
