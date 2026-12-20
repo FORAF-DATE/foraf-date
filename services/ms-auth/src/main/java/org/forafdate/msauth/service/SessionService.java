@@ -66,6 +66,15 @@ public class SessionService {
     }
 
     @Transactional(readOnly = true)
+    public UserEntity requireActiveStaff(String authorizationHeader) {
+        UserEntity user = requireActiveAccount(authorizationHeader);
+        if (user.getRole() == Role.PATIENT) {
+            throw new ApiException(ErrorCode.SESSION_INVALID, null);
+        }
+        return user;
+    }
+
+    @Transactional(readOnly = true)
     public UserEntity requireActivePatient(String authorizationHeader) {
         UserEntity user = requireActiveAccount(authorizationHeader);
         if (user.getRole() != Role.PATIENT) {

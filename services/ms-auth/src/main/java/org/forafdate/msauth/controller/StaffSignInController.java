@@ -16,8 +16,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.forafdate.msauth.service.SessionService;
 import org.forafdate.msauth.account.Role;
 import org.forafdate.msauth.model.UserEntity;
-import org.forafdate.msauth.error.ApiException;
-import org.forafdate.msauth.error.ErrorCode;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -52,10 +50,7 @@ public class StaffSignInController {
     public ResponseEntity<StaffIdentity> currentStaff(
             @CookieValue(value = SessionCookie.NAME, required = false) String session,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        UserEntity user = sessionService.requireActiveAccount(SessionCookie.credential(session, authorization));
-        if (user.getRole() == Role.PATIENT) {
-            throw new ApiException(ErrorCode.SESSION_INVALID, null);
-        }
+        UserEntity user = sessionService.requireActiveStaff(SessionCookie.credential(session, authorization));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(new StaffIdentity(user.getId(), user.getUsername(), user.getRole()));
     }
