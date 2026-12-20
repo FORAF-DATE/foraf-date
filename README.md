@@ -52,7 +52,6 @@ docker compose --profile patients --profile load-test run --rm ms-patients-k6
 - [Electron Desktop Client](#electron-desktop-client)
 - [Root Maven build](#root-pomxml)
 - [MS-Auth and load testing](#ms-auth-docker-compose-postgresql-flyway-and-health-check)
-- [Test guide](docs/README.md)
 - [Terraform and QA deployment](terraform/README.md)
 
 ## Repository structure
@@ -294,7 +293,7 @@ The foundation charges one estimated price for every service, so it is not store
 
 Compatibility reads need a session from an `ADMIN` or `PATIENT` user (anonymous callers get `401`, other roles `403`, including ophthalmologists, who only see their own profile): `GET /api/v1/services/{serviceId}/specialists` lists the active specialists able to perform a service (those holding its primary or any compatible specialty), and `GET /api/v1/specialists/{specialistId}/services` lists the active services a specialist can perform (an inactive specialist yields `[]`, an unknown or hidden one `404`). Service responses now include `compatibleSpecialtyIds`. Specialists are read from MS-Medical-Professionals with the caller's own token; if it cannot answer and nothing is cached, the response is `503`, and a `403` from it is returned as `403`. Results are cached in Redis (`catalog:service:{id}:specialists` and `catalog:specialist:{id}:services`) for `srvc.cache.compatibility-ttl` (10 minutes). The catalog consumes the `medp.events` exchange through the `catalog.medp-events` queue: `medp.specialist.status.changed` and `medp.specialist.specialties.changed` evict the specialist's service list and every service's specialist list, and any change to a service evicts its own entries and every specialist's service list.
 
-The catalog's unit tests live in `services/ms-service-catalog/src/test/java/org/foraf/srvc/unit` and run with `./mvnw -Dtest='*UnitTest' test` (no infrastructure needed) and in the `Backend UT` workflow; see `docs/README.md`.
+The catalog's unit tests live in `services/ms-service-catalog/src/test/java/org/foraf/srvc/unit` and run with `./mvnw -Dtest='*UnitTest' test` (no infrastructure needed) and in the `Backend UT` workflow.
 
 Flyway applies the migration on startup. The service listens on `SRVC_PORT` (default `8083`). `http://localhost:8083/actuator/health` reports health with `liveness` and `readiness` probes, and `http://localhost:8083/actuator/prometheus` exposes the Micrometer metrics. The readiness probe includes the `db`, `redis`, and `rabbit` components. The gRPC server listens on `SRVC_GRPC_PORT` (default `9093`); gRPC calls need a valid MS-Auth JWT in the `authorization: Bearer` metadata (`UNAUTHENTICATED` otherwise) from a role allowed for the called operation (`PERMISSION_DENIED` otherwise); validation accepts `ADMINISTRATOR`, `RECEPTIONIST`, `PATIENT`, or `INTERNAL_SERVICE`. The same token is relayed to MS-Medical-Professionals for its read-only specialist lookup.
 
@@ -1206,7 +1205,7 @@ AUTH_SEED_OPHTHALMOLOGIST_2_USERNAME=ophthalmologist2.test
 AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD=<local-password>
 ```
 
-An account without a password is not created. The default usernames and their roles:
+An account without a password is not created. How the directory is built in QA, how staff accounts are managed and what to do when sign-in fails is in [docs/directory.md](docs/directory.md). The default usernames and their roles:
 
 | Default username | role |
 |---|---|
