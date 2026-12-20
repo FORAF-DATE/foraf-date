@@ -4,6 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
+import java.util.Set;
+import javax.naming.NamingEnumeration;
+import javax.naming.NamingException;
+import javax.naming.PartialResultException;
+import javax.naming.directory.BasicAttributes;
+import javax.naming.directory.SearchResult;
 import org.forafdate.msauth.directory.DirectoryAuthenticationException.Reason;
 import org.junit.jupiter.api.Test;
 
@@ -39,6 +45,46 @@ class LdapDirectoryClientUnitTest {
                 () -> client(List.of()).authenticate("staff.user", "Correct Horse 27"));
 
         assertEquals(Reason.UNAVAILABLE, exception.reason());
+    }
+
+    @Test
+    void keepsTheGroupsReadWhenActiveDirectoryEndsTheResultsWithContinuationReferences() throws Exception {
+        SearchResult group = new SearchResult("CN=FORAF-Administrators", null,
+                new BasicAttributes("cn", "FORAF-Administrators"));
+        NamingEnumeration<SearchResult> results = new NamingEnumeration<>() {
+            private boolean delivered;
+
+            @Override
+            public boolean hasMore() throws NamingException {
+                if (delivered) {
+                    throw new PartialResultException("Unprocessed Continuation Reference(s)");
+                }
+                return true;
+            }
+
+            @Override
+            public SearchResult next() {
+                delivered = true;
+                return group;
+            }
+
+            @Override
+            public boolean hasMoreElements() {
+                return !delivered;
+            }
+
+            @Override
+            public SearchResult nextElement() {
+                return next();
+            }
+
+            @Override
+            public void close() {
+                // Nothing to release.
+            }
+        };
+
+        assertEquals(Set.of("FORAF-Administrators"), LdapDirectoryClient.commonNames(results));
     }
 
     @Test

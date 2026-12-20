@@ -9,10 +9,13 @@ import javax.naming.AuthenticationException;
 import javax.naming.Context;
 import javax.naming.NamingEnumeration;
 import javax.naming.NamingException;
+import javax.naming.PartialResultException;
 import javax.naming.directory.DirContext;
 import javax.naming.directory.InitialDirContext;
 import javax.naming.directory.SearchControls;
 import javax.naming.directory.SearchResult;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -24,6 +27,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class LdapDirectoryClient implements DirectoryClient {
 
+    private static final Logger log = LoggerFactory.getLogger(LdapDirectoryClient.class);
     private static final Pattern SAFE_USERNAME = Pattern.compile("[A-Za-z0-9._-]{1,64}");
     // Sub-codes that Active Directory reports in the bind error message.
     private static final String AD_ACCOUNT_DISABLED = "data 533";
@@ -83,6 +87,8 @@ public class LdapDirectoryClient implements DirectoryClient {
                             : DirectoryAuthenticationException.Reason.INVALID_CREDENTIALS,
                     exception);
         } catch (NamingException exception) {
+            log.warn("The directory request to {} failed: {}: {}", url,
+                    exception.getClass().getSimpleName(), exception.getMessage());
             throw new DirectoryAuthenticationException(
                     DirectoryAuthenticationException.Reason.UNAVAILABLE, exception);
         } finally {
@@ -101,25 +107,36 @@ public class LdapDirectoryClient implements DirectoryClient {
             return Set.of();
         }
         controls.setCountLimit(0);
-        Set<String> groups = new HashSet<>();
-        NamingEnumeration<SearchResult> results =
-                context.search(searchBase, groupFilter, new Object[] {userDn}, controls);
+        return commonNames(context.search(searchBase, groupFilter, new Object[] {userDn}, controls));
+    }
+
+    /**
+     * Active Directory ends a search that starts at the domain root with continuation references to other
+     * partitions, and JNDI reports them as a PartialResultException once the entries are read. The entries
+     * read before it are complete, so it only marks the end of the results.
+     */
+    static Set<String> commonNames(NamingEnumeration<SearchResult> results) throws NamingException {
+        Set<String> names = new HashSet<>();
         try {
             while (results.hasMore()) {
                 var cn = results.next().getAttributes().get("cn");
                 if (cn != null && cn.get() != null) {
-                    groups.add(cn.get().toString());
+                    names.add(cn.get().toString());
                 }
             }
+        } catch (PartialResultException endOfEntries) {
+            // Only continuation references are left.
         } finally {
             results.close();
         }
-        return groups;
+        return names;
     }
 
     private static String firstDn(NamingEnumeration<SearchResult> results) throws NamingException {
         try {
             return results.hasMore() ? results.next().getNameInNamespace() : null;
+        } catch (PartialResultException onlyReferences) {
+            return null;
         } finally {
             results.close();
         }
