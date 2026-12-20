@@ -55,11 +55,10 @@ resource "aws_ecs_service" "this" {
   desired_count                     = var.desired_count
   launch_type                       = "FARGATE"
   health_check_grace_period_seconds = var.health_check_grace_period
-  # Rolling update: the new task starts and becomes healthy before the old one stops, so the service keeps
-  # answering. With a single task the old limits (50 and 150) left no room for a second one and the
-  # deployment never progressed, because ECS rounds the minimum up and the maximum down.
-  deployment_minimum_healthy_percent = 100
-  deployment_maximum_percent         = 200
+  # Rolling update: one task is replaced at a time, so the service keeps answering. The maximum stays
+  # low because the lab limits the Fargate vCPUs.
+  deployment_minimum_healthy_percent = 50
+  deployment_maximum_percent         = 150
 
   network_configuration {
     subnets          = var.subnet_ids
