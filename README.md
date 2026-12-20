@@ -1226,6 +1226,12 @@ An administrator enables and disables the accounts of the receptionist and the s
 
 All three take `{ "password": "<administrator password>" }`, need the session cookie and the `X-Session-Request: 1` header, and answer `403 ROLE_FORBIDDEN` to anyone who is not an administrator, `422 INVALID_CREDENTIALS` (field `password`) for a wrong password, `404 STAFF_NOT_FOUND` for an account outside the receptionist and specialist groups, `403 STAFF_PROTECTED` for the administrator, `403 DIRECTORY_PERMISSION_DENIED` when the directory refuses the change and `503 DIRECTORY_UNAVAILABLE`. A token that was already issued stays valid for the other microservices until it expires, because they validate it with the public key only.
 
+#### Signing out a disabled staff member in real time
+
+`GET /api/auth/staff/session/stream` is a server-sent events stream for the signed-in staff member (session cookie or Bearer token; `401` without a valid staff session). `ms-auth` re-reads that session from the database every `auth.session.stream.check-interval` (5 seconds by default, env `AUTH_SESSION_STREAM_CHECK_INTERVAL`), so it works with several tasks and keeps nothing in shared memory. When the session stops being valid (an administrator disabled the account, it was revoked or it expired) it sends one `session-ended` event with no data and closes. A connection lives at most `auth.session.stream.timeout-seconds` (600) and sends a heartbeat every 25 seconds; it carries no credentials, only the session state.
+
+The desktop application opens the stream after the layout loads the session and closes it on sign-out. On the event, and again after every reconnection, it checks `GET /api/auth/staff/me`; if the session is gone it signs out locally and returns to the sign-in screen with a Spanish notice. A disabled person is therefore taken out within a few seconds, without reloading. Other microservices still accept an issued token until it expires.
+
 ### Sign-Out
 
 Revoke the active session using the cookie jar:
