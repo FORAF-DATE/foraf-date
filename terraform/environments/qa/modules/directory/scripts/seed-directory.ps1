@@ -70,20 +70,20 @@ if ($adminUser.MemberOf -notcontains $policyAdminsGroup.DistinguishedName) {
 }
 
 # Password complexity and account lockout for every staff account.
-$policyName = 'FORAF-StaffPasswordPolicy'
-if (-not (Get-ADFineGrainedPasswordPolicy -Filter "Name -eq '$policyName'" @ad)) {
-    # A membership added a moment ago can take a few minutes to apply, so the first attempts may be denied.
-    for ($attempt = 1; $attempt -le 10; $attempt++) {
-        try {
-            New-ADFineGrainedPasswordPolicy -Name $policyName -Precedence 10 -ComplexityEnabled $true `
-                -MinPasswordLength 14 -PasswordHistoryCount 12 -MaxPasswordAge '90.00:00:00' `
-                -MinPasswordAge '0.00:00:00' -ReversibleEncryptionEnabled $false -LockoutThreshold 5 `
-                -LockoutObservationWindow '0.00:30:00' -LockoutDuration '0.00:30:00' @ad
-            break
-        } catch [System.UnauthorizedAccessException] {
-            if ($attempt -eq 10) { throw }
-            Start-Sleep -Seconds 30
-        }
+# AWS Managed Microsoft AD does not let new policies be created: it ships five (CustomerPSO-01 to 05) whose
+# settings can be edited but whose precedence cannot. The first one is edited and applied to the staff groups.
+$policyName = 'CustomerPSO-01'
+# A membership added a moment ago can take a few minutes to apply, so the first attempts may be denied.
+for ($attempt = 1; $attempt -le 10; $attempt++) {
+    try {
+        Set-ADFineGrainedPasswordPolicy -Identity $policyName -ComplexityEnabled $true `
+            -MinPasswordLength 14 -PasswordHistoryCount 12 -MaxPasswordAge '90.00:00:00' `
+            -MinPasswordAge '0.00:00:00' -ReversibleEncryptionEnabled $false -LockoutThreshold 5 `
+            -LockoutObservationWindow '0.00:30:00' -LockoutDuration '0.00:30:00' @ad
+        break
+    } catch [System.UnauthorizedAccessException] {
+        if ($attempt -eq 10) { throw }
+        Start-Sleep -Seconds 30
     }
 }
 Add-ADFineGrainedPasswordPolicySubject -Identity $policyName `
