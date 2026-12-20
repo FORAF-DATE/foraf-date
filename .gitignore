@@ -44,6 +44,7 @@ clients/android/app/src/main/res/xml/config.xml
 .claude/
 CLAUDE.md
 docs/CONTEXT.md
+docs/README.md
 docs/migracion.md
 docs/MEDP_TASKS.md
 docs/SRVC_TASKS.md
