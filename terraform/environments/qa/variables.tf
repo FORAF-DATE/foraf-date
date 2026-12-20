@@ -206,3 +206,9 @@ variable "alarm_email" {
   type        = string
   default     = ""
 }
+
+variable "enable_directory" {
+  type        = bool
+  description = "Create the AWS Managed Microsoft AD directory for the staff. It is billed per hour and takes 20 to 40 minutes to create, so it stays off unless it is needed."
+  default     = false
+}
