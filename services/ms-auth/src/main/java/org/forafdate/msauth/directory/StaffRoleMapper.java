@@ -1,5 +1,6 @@
 package org.forafdate.msauth.directory;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.forafdate.msauth.account.Role;
@@ -37,6 +38,11 @@ public class StaffRoleMapper {
             return Optional.of(Role.OPHTHALMOLOGIST);
         }
         return Optional.empty();
+    }
+
+    /** The groups whose accounts an administrator may enable or disable. */
+    public List<String> managedGroups() {
+        return List.of(receptionistsGroup, specialistsGroup);
     }
 
     private static boolean containsIgnoreCase(Set<String> groups, String name) {

@@ -42,8 +42,10 @@ public class GlobalExceptionHandler {
     private HttpStatus statusFor(ErrorCode code) {
         return switch (code) {
             case USERNAME_TAKEN -> HttpStatus.CONFLICT;
+            case STAFF_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case INVALID_CREDENTIALS -> HttpStatus.UNPROCESSABLE_ENTITY;
-            case ACCOUNT_INACTIVE, ACCOUNT_DISABLED, ACCOUNT_TYPE_FORBIDDEN -> HttpStatus.FORBIDDEN;
+            case ACCOUNT_INACTIVE, ACCOUNT_DISABLED, ACCOUNT_TYPE_FORBIDDEN, ROLE_FORBIDDEN, STAFF_PROTECTED,
+                    DIRECTORY_PERMISSION_DENIED -> HttpStatus.FORBIDDEN;
             case SESSION_REQUIRED, SESSION_INVALID, SESSION_EXPIRED -> HttpStatus.UNAUTHORIZED;
             case DIRECTORY_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
             default -> HttpStatus.BAD_REQUEST;

@@ -17,7 +17,7 @@ class LdapDirectoryClientUnitTest {
 
     private static LdapDirectoryClient client(List<String> urls) {
         return new LdapDirectoryClient(urls, "{0}@foraf.local", "DC=foraf,DC=local",
-                "(sAMAccountName={0})", "(member={0})");
+                "(sAMAccountName={0})", "(member={0})", "sAMAccountName");
     }
 
     @Test
