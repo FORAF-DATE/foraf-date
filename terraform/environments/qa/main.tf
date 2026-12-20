@@ -40,6 +40,8 @@ module "network" {
   vpc_cidr             = "10.42.0.0/16"
   application_services = toset(concat(keys(local.databases), ["rabbitmq"]))
 
+  # The directory administration instance reaches SSM through these endpoints.
+  extra_interface_endpoints = var.enable_directory ? ["ssm", "ssmmessages", "ec2messages"] : []
 }
 
 module "database" {
@@ -237,4 +239,9 @@ module "directory" {
   ldap_client_security_group_ids = {
     ms-auth = module.network.application_security_group_ids["ms-auth"]
   }
+
+  staff_seed_secret_arn       = var.auth_staff_seed_secret_arn
+  vpc_cidr                    = module.network.vpc_cidr
+  endpoints_security_group_id = module.network.endpoints_security_group_id
+  instance_profile_name       = var.backend_instance_profile_name
 }
