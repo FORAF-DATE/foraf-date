@@ -82,7 +82,8 @@ resource "aws_ssm_document" "seed" {
       DomainName    = { type = "String", description = "Directory domain name" }
       DnsAddresses  = { type = "String", description = "Comma separated DNS addresses of the controllers" }
       AdminSecretId = { type = "String", description = "Secret with the directory administrator" }
-      StaffSecretId = { type = "String", description = "Secret with the staff accounts" }
+      StaffSecretId = { type = "String", description = "Secret with the staff usernames and passwords" }
+      StaffAccounts = { type = "String", description = "JSON list of the staff accounts and the secret keys they use" }
       Region        = { type = "String", description = "AWS region of the secrets" }
     }
     mainSteps = [{

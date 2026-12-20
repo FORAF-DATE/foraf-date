@@ -14,10 +14,7 @@ locals {
     service => "jdbc:postgresql://${database.host}:5432/${local.databases[service]}?sslmode=require"
   }
 
-  fargate_staff_seed_keys = [
-    for pair in setproduct(["ADMIN", "RECEPTIONIST", "OPHTHALMOLOGIST", "OPHTHALMOLOGIST_2"], ["USERNAME", "PASSWORD"]) :
-    "AUTH_SEED_${pair[0]}_${pair[1]}"
-  ]
+  directory_dns_addresses = var.enable_directory ? one(module.directory[*].dns_ip_addresses) : []
 
   fargate_java = { JAVA_TOOL_OPTIONS = "-XX:MaxRAMPercentage=50" }
 
@@ -41,7 +38,9 @@ locals {
       AUTH_JWT_KEY_ID           = try(var.jwt.key_id, "")
       AUTH_COOKIE_SECURE        = "true"
       AUTH_CORS_ALLOWED_ORIGINS = join(",", local.fargate_auth_cors)
-    }, var.auth_staff_seed_secret_arn != "" ? { AUTH_SEED_ENABLED = "true" } : {})
+      # Staff sign in against the directory; without it staff cannot sign in.
+      AUTH_LDAP_URLS = join(",", [for address in local.directory_dns_addresses : "ldap://${address}:389"])
+    })
 
     ms-patients = merge(local.fargate_java, {
       SPRING_DATASOURCE_URL         = local.fargate_database_url["ms-patients"]
@@ -93,14 +92,11 @@ locals {
   }
 
   fargate_secrets = {
-    ms-auth = merge({
+    ms-auth = {
       SPRING_DATASOURCE_USERNAME = "${module.database.databases["ms-auth"].master_secret_arn}:username::"
       SPRING_DATASOURCE_PASSWORD = "${module.database.databases["ms-auth"].master_secret_arn}:password::"
       AUTH_JWT_PRIVATE_KEY_B64   = try(var.jwt.private_key_secret_arn, "")
-      },
-      var.auth_staff_seed_secret_arn != "" ? {
-        for key in local.fargate_staff_seed_keys : key => "${var.auth_staff_seed_secret_arn}:${key}::"
-    } : {})
+    }
 
     ms-patients = merge({
       SPRING_DATASOURCE_USERNAME = "${module.database.databases["ms-patients"].master_secret_arn}:username::"

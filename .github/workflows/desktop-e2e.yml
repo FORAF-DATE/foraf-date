@@ -56,7 +56,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      AUTH_SEED_ENABLED: 'true'
       AUTH_SEED_ADMIN_PASSWORD: ci-only-e2e-password
       AUTH_SEED_RECEPTIONIST_PASSWORD: ci-only-e2e-password
       AUTH_SEED_OPHTHALMOLOGIST_PASSWORD: ci-only-e2e-password

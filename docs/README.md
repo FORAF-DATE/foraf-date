@@ -38,7 +38,7 @@ A specialty must already exist, because the service has no endpoint to create th
 
 ### Local run
 
-1. In the repository-root `.env`, enable the MS-Auth seed (`AUTH_SEED_ENABLED=true` plus the `AUTH_SEED_*_PASSWORD` values, and the JWT keys described in the root `README.md`), then set `MEDP_LOAD_ADMIN_PASSWORD` and `MEDP_LOAD_OPHTHALMOLOGIST_PASSWORD` to the same passwords as the admin and ophthalmologist seed values.
+1. In the repository-root `.env`, set the staff accounts of the local test directory (the `AUTH_SEED_*_PASSWORD` values, and the JWT keys described in the root `README.md`), then set `MEDP_LOAD_ADMIN_PASSWORD` and `MEDP_LOAD_OPHTHALMOLOGIST_PASSWORD` to the same passwords as the admin and ophthalmologist seed values.
 2. Start the services and create the specialty (add `ms-service-catalog` and the `srvc` profile, and set `MEDP_LOAD_CATALOG_BASE_URL=http://ms-service-catalog:8083` in `.env`, to include the slot queries):
 
 ```powershell
@@ -90,7 +90,7 @@ Tokens are not forged: `setup()` signs in the seeded `admin.test` account throug
 
 ### Local run
 
-1. In the repository-root `.env`, enable the MS-Auth seed (`AUTH_SEED_ENABLED=true` plus the `AUTH_SEED_*_PASSWORD` values, and the JWT keys described in the root `README.md`), then set `SRVC_LOAD_ADMIN_PASSWORD` to the same password as the admin seed value.
+1. In the repository-root `.env`, set the staff accounts of the local test directory (the `AUTH_SEED_*_PASSWORD` values, and the JWT keys described in the root `README.md`), then set `SRVC_LOAD_ADMIN_PASSWORD` to the same password as the admin seed value.
 2. Start the services (MS-MedicalProfessionals is needed for the cold compatibility reads) and run k6. The `patients` profile is only there because Compose validates every `load-test` service; MS-Patients is not started:
 
 ```powershell
