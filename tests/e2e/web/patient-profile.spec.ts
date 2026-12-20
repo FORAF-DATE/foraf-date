@@ -66,6 +66,11 @@ test('completar el perfil, conservarlo y editar los datos de contacto', async ({
 
   await page.getByRole('button', { name: 'Editar mis datos' }).click()
   await expect(form.getByLabel('Cédula')).toHaveCount(0)
+  // Clearing only the mobile number changes nothing: the form says so instead of closing in silence.
+  await form.getByLabel('Celular / WhatsApp').fill('')
+  await form.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(form.getByText('Ingresa tu número de celular.')).toBeVisible()
+  await form.getByLabel('Celular / WhatsApp').fill('0991234567')
   await form.getByLabel('Dirección domiciliaria').fill('Cotacachi, calle Bolívar')
   await form.getByRole('button', { name: 'Guardar cambios' }).click()
   await expect(page.getByText('Tus datos se actualizaron correctamente.')).toBeVisible()

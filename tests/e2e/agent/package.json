@@ -1,0 +1,16 @@
+{
+  "name": "foraf-date-e2e-agent",
+  "private": true,
+  "version": "1.0.0",
+  "description": "MCP server that lets an agent inspect the local FORAF-DATE stack and run the E2E tests",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3"
+  },
+  "devDependencies": {
+    "@playwright/mcp": "^0.0.88"
+  }
+}

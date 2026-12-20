@@ -1,0 +1,30 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [
+    "opencode/AGENT.md"
+  ],
+  "mcp": {
+    "foraf-e2e": {
+      "type": "local",
+      "command": [
+        "node",
+        "tests/e2e/agent/server.mjs"
+      ],
+      "enabled": true
+    },
+    "playwright": {
+      "type": "local",
+      "command": [
+        "node",
+        "node_modules/@playwright/mcp/cli.js"
+      ],
+      "enabled": true
+    }
+  },
+  "command": {
+    "e2e": {
+      "description": "Run the E2E tests and check every view of the Web and Desktop clients",
+      "template": "Follow opencode/AGENT.md and do the whole job without asking me anything: 1) stack_status and service_health; if a service is not healthy, stop and tell me which one. 2) run_e2e with suite all. 3) Check every Web view with the playwright tools and every Desktop section of every role with inspect_desktop (role all), as described in the section 'Test the views'. If a test fails, use e2e_report, service_logs and db_query. 4) Cover everything (also the Personal section and the not-found page), and close the browser with browser_close when you are done. 5) Write only the problems you found to opencode/results.md (how to reproduce, expected, actual, where seen), or 'No problems found' with the date. Do not change anything else."
+    }
+  }
+}
