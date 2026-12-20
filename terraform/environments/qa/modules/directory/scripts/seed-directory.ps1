@@ -62,6 +62,31 @@ foreach ($label in $groups.Keys) {
     }
 }
 
+# The administrators group may enable and disable the staff accounts, and nothing else about them: ms-auth binds
+# as the administrator who asks for it, so this permission is what decides who can change an account.
+# The right is only the account flags (userAccountControl) on the user objects below the Users OU.
+$drive = 'DIRSEED'
+if (-not (Get-PSDrive -Name $drive -ErrorAction SilentlyContinue)) {
+    New-PSDrive -Name $drive -PSProvider ActiveDirectory -Root '' -Server $server -Credential $credential | Out-Null
+}
+$administratorsGroup = Get-ADGroup -Identity $groups.Administrators @ad
+$accountControlGuid = [Guid]'bf967a68-0de6-11d0-9ccc-00c04fc2d3cf'
+$userClassGuid = [Guid]'bf967aba-0de6-11d0-9ccc-00c04fc2d3cf'
+$usersAclPath = "${drive}:\$usersOu"
+$usersAcl = Get-Acl -Path $usersAclPath
+$delegated = $usersAcl.Access | Where-Object {
+    $_.IdentityReference.Value -eq "$netbios\$($groups.Administrators)" -and $_.ObjectType -eq $accountControlGuid -and
+    $_.AccessControlType -eq 'Allow' -and ($_.ActiveDirectoryRights -band [System.DirectoryServices.ActiveDirectoryRights]::WriteProperty)
+}
+if (-not $delegated) {
+    $rule = New-Object System.DirectoryServices.ActiveDirectoryAccessRule(
+        $administratorsGroup.SID, [System.DirectoryServices.ActiveDirectoryRights]::WriteProperty,
+        [System.Security.AccessControl.AccessControlType]::Allow, $accountControlGuid,
+        [System.DirectoryServices.ActiveDirectorySecurityInheritance]::Descendents, $userClassGuid)
+    $usersAcl.AddAccessRule($rule)
+    Set-Acl -Path $usersAclPath -AclObject $usersAcl
+}
+
 # Only the members of this delegated group can manage password policies, and Admin is not one by default.
 $policyAdminsGroup = Get-ADGroup -Identity 'AWS Delegated Fine Grained Password Policy Administrators' @ad
 $adminUser = Get-ADUser -Identity $admin.username -Properties MemberOf @ad
