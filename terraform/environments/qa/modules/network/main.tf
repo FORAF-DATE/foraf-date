@@ -140,7 +140,7 @@ resource "aws_security_group" "endpoints" {
 }
 
 resource "aws_vpc_endpoint" "interface" {
-  for_each = toset(["ecr.api", "ecr.dkr", "secretsmanager", "logs"])
+  for_each = setunion(["ecr.api", "ecr.dkr", "secretsmanager", "logs"], var.extra_interface_endpoints)
 
   vpc_id              = aws_vpc.qa.id
   service_name        = "com.amazonaws.${data.aws_region.current.region}.${each.key}"
