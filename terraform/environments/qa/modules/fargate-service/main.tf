@@ -74,10 +74,11 @@ resource "aws_ecs_service" "this" {
   }
 
   dynamic "load_balancer" {
-    for_each = var.grpc_target_group_arn == "" ? [] : [var.grpc_target_group_arn]
+    # Decided by the port, which is known when planning, because the target group may be replaced.
+    for_each = var.grpc_port > 0 ? [1] : []
 
     content {
-      target_group_arn = load_balancer.value
+      target_group_arn = var.grpc_target_group_arn
       container_name   = var.service_name
       container_port   = var.grpc_port
     }

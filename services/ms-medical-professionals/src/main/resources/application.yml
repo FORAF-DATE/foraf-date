@@ -71,6 +71,8 @@ medp:
   service-catalog:
     base-url: ${MEDP_SERVICE_CATALOG_BASE_URL}
     grpc-address: ${MEDP_SERVICE_CATALOG_GRPC_ADDRESS:localhost:9093}
+    grpc-ca-certificate-b64: ${MEDP_SERVICE_CATALOG_GRPC_CA_B64:}
+    grpc-authority: ${MEDP_SERVICE_CATALOG_GRPC_AUTHORITY:}
     connect-timeout: 1s
     read-timeout: 1500ms
     fallback-ttl: 10m

@@ -19,8 +19,8 @@ locals {
   fargate_java = { JAVA_TOOL_OPTIONS = "-XX:MaxRAMPercentage=50" }
 
   # Maximum tasks per service when CPU scaling is on (the minimum is 1). Four services at two tasks
-  # use 8 vCPU, the same as the fixed design. The gRPC clients of ms-service-catalog keep long
-  # connections, so a new catalog task only receives new connections.
+  # use 8 vCPU, the same as the fixed design. The catalog gRPC calls go through an Application Load
+  # Balancer, which balances each call, so a new catalog task receives calls as soon as it is healthy.
   fargate_max_tasks = {
     ms-auth                  = 2
     ms-patients              = 2
@@ -73,6 +73,9 @@ locals {
       MEDP_JWT_AUDIENCE                 = try(var.jwt.audience, "")
       MEDP_SERVICE_CATALOG_BASE_URL     = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
       MEDP_SERVICE_CATALOG_GRPC_ADDRESS = local.fargate_enabled ? module.ingress[0].grpc_address : ""
+      # The gRPC load balancer uses a certificate created in Terraform; the client trusts it and checks this name.
+      MEDP_SERVICE_CATALOG_GRPC_CA_B64    = local.fargate_enabled ? module.ingress[0].grpc_ca_certificate_b64 : ""
+      MEDP_SERVICE_CATALOG_GRPC_AUTHORITY = local.fargate_enabled ? module.ingress[0].grpc_authority : ""
     })
 
     ms-service-catalog = merge(local.fargate_java, {
