@@ -15,4 +15,9 @@ module "ingress" {
   frontend_artifact_bucket    = module.frontend.artifact_bucket_name
   frontend_artifact_prefix    = module.frontend.artifact_prefix
   health_check_path           = "/actuator/health"
+
+  throttling_rate_limit        = var.throttling_rate_limit
+  throttling_burst_limit       = var.throttling_burst_limit
+  login_throttling_rate_limit  = var.login_throttling_rate_limit
+  login_throttling_burst_limit = var.login_throttling_burst_limit
 }

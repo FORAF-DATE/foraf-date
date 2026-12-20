@@ -244,6 +244,8 @@ resource "aws_api_gateway_deployment" "qa" {
       aws_api_gateway_resource.catalog_proxy.path,
       aws_api_gateway_method.catalog_proxy,
       aws_api_gateway_integration.catalog_proxy,
+      aws_api_gateway_method.login,
+      aws_api_gateway_integration.login,
     ]))
   }
 

@@ -212,3 +212,27 @@ variable "enable_directory" {
   description = "Create the AWS Managed Microsoft AD directory for the staff. It is billed per hour and takes 20 to 40 minutes to create, so it stays off unless it is needed."
   default     = false
 }
+
+variable "throttling_rate_limit" {
+  description = "Requests per second allowed on every method of the QA API. Requests over the limit receive HTTP 429."
+  type        = number
+  default     = 100
+}
+
+variable "throttling_burst_limit" {
+  description = "Extra requests accepted at once above the rate limit on every method of the QA API."
+  type        = number
+  default     = 200
+}
+
+variable "login_throttling_rate_limit" {
+  description = "Requests per second allowed on each sign-in route. Lower than the general limit to slow down password guessing."
+  type        = number
+  default     = 5
+}
+
+variable "login_throttling_burst_limit" {
+  description = "Extra requests accepted at once above the rate limit on each sign-in route."
+  type        = number
+  default     = 10
+}
