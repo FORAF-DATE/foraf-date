@@ -306,6 +306,22 @@ jobs:
           export TF_VAR_n8n_credentials_version=$((16#$n8n_inputs_hash + 1))
           terraform apply -input=false -auto-approve -lock-timeout=5m
 
+      - name: Run the directory seed now
+        if: ${{ vars.ENABLE_DIRECTORY == 'true' }}
+        run: |
+          set -euo pipefail
+          # The staff passwords were just published to Secrets Manager. The association would pick them up on its
+          # next scheduled run, so it is started now. A failure here must not fail the deployment.
+          association_id=$(aws ssm list-associations --region "$AWS_REGION" \
+            --association-filter-list key=AssociationName,value=foraf-date-qa-directory-seed \
+            --query 'Associations[0].AssociationId' --output text) || association_id=''
+          if [ -n "$association_id" ] && [ "$association_id" != "None" ]; then
+            aws ssm start-associations-once --association-ids "$association_id" --region "$AWS_REGION" \
+              || echo "::warning::The directory seed could not be started now; it runs on its next schedule."
+          else
+            echo "The directory seed association does not exist yet; it starts when it is created."
+          fi
+
       - name: Verify services and frontend
         id: verify
         working-directory: terraform/environments/qa
