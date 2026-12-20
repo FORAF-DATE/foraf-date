@@ -62,13 +62,29 @@ foreach ($label in $groups.Keys) {
     }
 }
 
+# Only the members of this delegated group can manage password policies, and Admin is not one by default.
+$policyAdminsGroup = Get-ADGroup -Identity 'AWS Delegated Fine Grained Password Policy Administrators' @ad
+$adminUser = Get-ADUser -Identity $admin.username -Properties MemberOf @ad
+if ($adminUser.MemberOf -notcontains $policyAdminsGroup.DistinguishedName) {
+    Add-ADGroupMember -Identity $policyAdminsGroup -Members $adminUser @ad
+}
+
 # Password complexity and account lockout for every staff account.
 $policyName = 'FORAF-StaffPasswordPolicy'
 if (-not (Get-ADFineGrainedPasswordPolicy -Filter "Name -eq '$policyName'" @ad)) {
-    New-ADFineGrainedPasswordPolicy -Name $policyName -Precedence 10 -ComplexityEnabled $true `
-        -MinPasswordLength 14 -PasswordHistoryCount 12 -MaxPasswordAge '90.00:00:00' `
-        -MinPasswordAge '0.00:00:00' -ReversibleEncryptionEnabled $false -LockoutThreshold 5 `
-        -LockoutObservationWindow '0.00:30:00' -LockoutDuration '0.00:30:00' @ad
+    # A membership added a moment ago can take a few minutes to apply, so the first attempts may be denied.
+    for ($attempt = 1; $attempt -le 10; $attempt++) {
+        try {
+            New-ADFineGrainedPasswordPolicy -Name $policyName -Precedence 10 -ComplexityEnabled $true `
+                -MinPasswordLength 14 -PasswordHistoryCount 12 -MaxPasswordAge '90.00:00:00' `
+                -MinPasswordAge '0.00:00:00' -ReversibleEncryptionEnabled $false -LockoutThreshold 5 `
+                -LockoutObservationWindow '0.00:30:00' -LockoutDuration '0.00:30:00' @ad
+            break
+        } catch [System.UnauthorizedAccessException] {
+            if ($attempt -eq 10) { throw }
+            Start-Sleep -Seconds 30
+        }
+    }
 }
 Add-ADFineGrainedPasswordPolicySubject -Identity $policyName `
     -Subjects ($groups.Values | ForEach-Object { "CN=$_,$groupsOu" }) @ad
