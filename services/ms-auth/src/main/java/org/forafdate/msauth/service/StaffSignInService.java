@@ -69,7 +69,7 @@ public class StaffSignInService {
         } catch (DirectoryAuthenticationException exception) {
             throw switch (exception.reason()) {
                 case ACCOUNT_DISABLED -> new ApiException(ErrorCode.ACCOUNT_DISABLED, null);
-                case UNAVAILABLE -> new ApiException(ErrorCode.DIRECTORY_UNAVAILABLE, null);
+                case UNAVAILABLE, PERMISSION_DENIED -> new ApiException(ErrorCode.DIRECTORY_UNAVAILABLE, null);
                 case INVALID_CREDENTIALS -> new ApiException(ErrorCode.INVALID_CREDENTIALS, null);
             };
         }

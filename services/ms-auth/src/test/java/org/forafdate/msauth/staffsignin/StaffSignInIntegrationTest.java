@@ -96,6 +96,17 @@ class StaffSignInIntegrationTest {
         }
 
         @Override
+        public java.util.List<org.forafdate.msauth.directory.StaffAccount> listStaff(
+                String administrator, String password, java.util.Collection<String> groups) {
+            throw new UnsupportedOperationException("Not used by the staff sign-in tests");
+        }
+
+        @Override
+        public void setEnabled(String administrator, String password, String username, boolean enabled) {
+            throw new UnsupportedOperationException("Not used by the staff sign-in tests");
+        }
+
+        @Override
         public DirectoryIdentity authenticate(String username, String password) {
             if (unavailable) {
                 throw new DirectoryAuthenticationException(DirectoryAuthenticationException.Reason.UNAVAILABLE);

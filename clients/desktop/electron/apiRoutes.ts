@@ -1,5 +1,5 @@
 /** Microservices the renderer may reach through the main process, and the only calls it may make to each. */
-export type ApiService = 'catalog' | 'medp'
+export type ApiService = 'auth' | 'catalog' | 'medp'
 
 export type ApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
@@ -17,8 +17,12 @@ interface Rule {
   pattern: RegExp
 }
 
-/** Paths are relative to the API base of each service (`/api/v1/` for the catalog, `/api/v1/medical-professionals/` for medp). */
+/** Paths are relative to the API base of each service (`/api/auth/` for MS-Auth, `/api/v1/` for the catalog, `/api/v1/medical-professionals/` for medp). */
 const RULES: Record<ApiService, Rule[]> = {
+  auth: [
+    { method: 'POST', pattern: /^staff\/accounts\/list$/ },
+    { method: 'POST', pattern: /^staff\/accounts\/[A-Za-z0-9._-]{1,64}\/(disable|enable)$/ },
+  ],
   catalog: [
     { method: 'GET', pattern: /^services$/ },
     { method: 'PATCH', pattern: new RegExp(`^services/${UUID}/status$`) },

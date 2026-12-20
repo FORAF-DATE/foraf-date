@@ -201,6 +201,7 @@ services:
       AUTH_LDAP_BIND_TEMPLATE: uid={0},ou=Users,dc=foraf,dc=local
       AUTH_LDAP_SEARCH_BASE: dc=foraf,dc=local
       AUTH_LDAP_USER_FILTER: (uid={0})
+      AUTH_LDAP_USERNAME_ATTRIBUTE: uid
     ports:
       - "8080:8080"
     healthcheck:

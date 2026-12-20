@@ -21,6 +21,7 @@ export function getNavigation(role: string): NavigationItem[] {
     items.push({ to: '/precio', label: 'Precio de los servicios' })
   }
   if (role === ADMINISTRATOR_ROLE) items.push({ to: '/especialistas', label: 'Especialistas' })
+  if (role === ADMINISTRATOR_ROLE) items.push({ to: '/personal', label: 'Personal' })
   if (role === OPHTHALMOLOGIST_ROLE) items.push({ to: '/perfil', label: 'Perfil' })
   return items
 }

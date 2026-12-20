@@ -790,7 +790,7 @@ The client reads environment configuration through `VITE_API_BASE_URL`.
 
 ### Signed-in shell and API access
 
-Every signed-in page (`/panel`, `/catalogo`, `/precio`, `/especialistas`, `/perfil`) renders inside `AppShell`: a full-width layout with a sidebar whose entries depend on the role (`src/utils/navigation.ts`), a top bar with the account and `Cerrar sesión`, and the page content. `StaffLayout` loads the session once (`GET /api/auth/staff/me`) and shares it with the pages through `useStaffSession()`; without a session it redirects to `/iniciar-sesion`.
+Every signed-in page (`/panel`, `/catalogo`, `/precio`, `/especialistas`, `/personal`, `/perfil`) renders inside `AppShell`: a full-width layout with a sidebar whose entries depend on the role (`src/utils/navigation.ts`), a top bar with the account and `Cerrar sesión`, and the page content. `StaffLayout` loads the session once (`GET /api/auth/staff/me`) and shares it with the pages through `useStaffSession()`; without a session it redirects to `/iniciar-sesion`.
 
 Calls to other microservices go through the Electron main process, like the staff sign-in, so the session cookie never reaches the renderer. `electron/apiRoutes.ts` lists the only calls the renderer may make (`catalog`: `GET /services`, `PATCH /services/{id}/status`, `GET /services/{id}/specialists`, `GET /specialties`, `GET`/`PUT /catalog/price`); the main process also checks the sender, requires HTTPS outside `localhost`, and times out after 15 seconds. In the browser (Vite dev server) the same client falls back to `fetch` with the cookie. `src/services/apiClient.ts` turns the `ProblemDetail` error bodies of the services into `ApiProblemError`, and `src/utils/apiErrors.ts` maps `400`, `401`, `403`, `404`, `409`, `503`, and connection failures to Spanish messages (a `401` sends the user back to sign in). To expose another microservice, add it to `ApiService`, its allow-list, and its base URL in `main.ts` and `vite.config.ts`.
 
@@ -1213,6 +1213,18 @@ An account without a password is not created. How the directory is built in QA, 
 | `receptionist.test` | `RECEPTIONIST` |
 | `ophthalmologist.test` | `OPHTHALMOLOGIST` |
 | `ophthalmologist2.test` | `OPHTHALMOLOGIST` |
+
+#### Enabling and disabling staff accounts
+
+An administrator enables and disables the accounts of the receptionist and the specialists from the `Personal` screen of the desktop application. The state lives only in the directory (the `userAccountControl` flag of the account): `ms-auth` keeps no copy and no service account. Each call carries the administrator's own password, which `ms-auth` uses to bind to the directory for that single operation, so the directory permission of `FORAF-Administrators` decides who may change an account. The administrator is never listed and cannot be disabled.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/auth/staff/accounts/list` | Lists the receptionist and specialist accounts with their role and state. |
+| `POST /api/auth/staff/accounts/{username}/disable` | Disables the account and closes all its open sessions. |
+| `POST /api/auth/staff/accounts/{username}/enable` | Enables the account again. |
+
+All three take `{ "password": "<administrator password>" }`, need the session cookie and the `X-Session-Request: 1` header, and answer `403 ROLE_FORBIDDEN` to anyone who is not an administrator, `422 INVALID_CREDENTIALS` (field `password`) for a wrong password, `404 STAFF_NOT_FOUND` for an account outside the receptionist and specialist groups, `403 STAFF_PROTECTED` for the administrator, `403 DIRECTORY_PERMISSION_DENIED` when the directory refuses the change and `503 DIRECTORY_UNAVAILABLE`. A token that was already issued stays valid for the other microservices until it expires, because they validate it with the public key only.
 
 ### Sign-Out
 
