@@ -6,7 +6,7 @@ export const REQUIRED_MESSAGES: Record<ApiField, string> = {
   passwordConfirmation: 'Repite tu contraseña.',
 }
 
-export const GENERIC_FORM_MESSAGE = 'Revisa los datos e inténtalo de nuevo.'
+const GENERIC_FORM_MESSAGE = 'Revisa los datos e inténtalo de nuevo.'
 
 /** Message and field for a `REQUIRED` server error, shared by the sign-in and registration forms. */
 export function describeRequired<F extends ApiField>(

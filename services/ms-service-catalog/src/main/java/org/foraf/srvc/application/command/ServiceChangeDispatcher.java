@@ -44,7 +44,6 @@ public class ServiceChangeDispatcher {
     /** Every service shows the standard price, so a price change drops all cached services. */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onPriceChanged(PriceChangedEvent event) {
-        cache.evictPrices();
         priceUpdates.notifyUpdate(new PriceUpdate(event.price().updatedAt()));
     }
 }

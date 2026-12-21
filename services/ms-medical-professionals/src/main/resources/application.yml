@@ -64,6 +64,9 @@ medp:
     audience: ${MEDP_JWT_AUDIENCE:foraf-date}
     public-key-b64: ${MEDP_JWT_PUBLIC_KEY_B64:}
     cookie-name: ${MEDP_JWT_COOKIE_NAME:foraf_session}
+  auth:
+    base-url: ${MEDP_AUTH_BASE_URL:http://localhost:8080}
+    session-cache-ttl: ${MEDP_AUTH_SESSION_CACHE_TTL:3s}
   messaging:
     exchange: medp.events
     catalog-exchange: ophthalmology.catalog.events

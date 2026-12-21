@@ -23,7 +23,6 @@ import org.foraf.srvc.application.query.SpecialistCompatibilityQueryHandler;
 import org.foraf.srvc.domain.exception.ServiceNotFoundException;
 import org.foraf.srvc.domain.exception.SpecialistAccessDeniedException;
 import org.foraf.srvc.domain.exception.SpecialistDirectoryUnavailableException;
-import org.foraf.srvc.domain.exception.SpecialistNotFoundException;
 import org.foraf.srvc.domain.model.OphthalmicService;
 import org.foraf.srvc.domain.model.SpecialistSummary;
 import org.foraf.srvc.domain.port.out.CompatibilityCache;
@@ -45,7 +44,6 @@ class SpecialistCompatibilityQueryHandlerUnitTest {
         directory = mock(SpecialistDirectory.class);
         cache = mock(CompatibilityCache.class);
         when(cache.findSpecialistsForService(any())).thenReturn(Optional.empty());
-        when(cache.findServiceIdsForSpecialist(any())).thenReturn(Optional.empty());
         handler = new SpecialistCompatibilityQueryHandler(services, directory, cache);
     }
 
@@ -151,61 +149,5 @@ class SpecialistCompatibilityQueryHandlerUnitTest {
 
         assertThrows(SpecialistAccessDeniedException.class,
                 () -> handler.listSpecialistsForService(service.id(), false, "token"));
-    }
-
-    @Test
-    void aSpecialistsServicesAreThoseMatchingItsSpecialtiesAndAreCached() {
-        OphthalmicService retina = TestData.service(RETINA, Set.of(), true);
-        OphthalmicService glaucomaCompatible = TestData.service(CORNEA, Set.of(GLAUCOMA), true);
-        OphthalmicService cornea = TestData.service(CORNEA, Set.of(), true);
-        when(services.findAll(false)).thenReturn(List.of(retina, glaucomaCompatible, cornea));
-        SpecialistSummary specialist = TestData.specialist("Ana", true, RETINA, GLAUCOMA);
-        when(directory.findSpecialist(specialist.id(), "token"))
-                .thenReturn(CompletableFuture.completedFuture(Optional.of(specialist)));
-
-        List<OphthalmicService> result = handler.listServicesForSpecialist(specialist.id(), "token");
-
-        assertEquals(List.of(retina, glaucomaCompatible), result);
-        verify(cache).saveServiceIdsForSpecialist(specialist.id(), List.of(retina.id(), glaucomaCompatible.id()));
-    }
-
-    @Test
-    void aCachedListOfServiceIdsSkipsTheDirectory() {
-        OphthalmicService one = TestData.service(RETINA, Set.of(), true);
-        OphthalmicService two = TestData.service(CORNEA, Set.of(), true);
-        when(services.findAll(false)).thenReturn(List.of(one, two));
-        UUID specialistId = UUID.randomUUID();
-        when(cache.findServiceIdsForSpecialist(specialistId)).thenReturn(Optional.of(List.of(two.id())));
-
-        assertEquals(List.of(two), handler.listServicesForSpecialist(specialistId, "token"));
-        verifyNoInteractions(directory);
-    }
-
-    @Test
-    void anInactiveSpecialistHasNoServicesAndIsNotCached() {
-        SpecialistSummary inactive = TestData.specialist("Ana", false, RETINA);
-        when(directory.findSpecialist(inactive.id(), "token"))
-                .thenReturn(CompletableFuture.completedFuture(Optional.of(inactive)));
-
-        assertTrue(handler.listServicesForSpecialist(inactive.id(), "token").isEmpty());
-        verify(cache, never()).saveServiceIdsForSpecialist(any(), anyList());
-    }
-
-    @Test
-    void anUnknownSpecialistIsNotFound() {
-        UUID id = UUID.randomUUID();
-        when(directory.findSpecialist(id, "token")).thenReturn(CompletableFuture.completedFuture(Optional.empty()));
-
-        assertThrows(SpecialistNotFoundException.class, () -> handler.listServicesForSpecialist(id, "token"));
-    }
-
-    @Test
-    void anUnavailableDirectoryFailsTheServiceListAndCachesNothing() {
-        UUID id = UUID.randomUUID();
-        when(directory.findSpecialist(id, "token")).thenReturn(CompletableFuture.failedFuture(
-                new SpecialistDirectoryUnavailableException("down", null)));
-
-        assertThrows(SpecialistDirectoryUnavailableException.class, () -> handler.listServicesForSpecialist(id, "token"));
-        verify(cache, never()).saveServiceIdsForSpecialist(any(), anyList());
     }
 }

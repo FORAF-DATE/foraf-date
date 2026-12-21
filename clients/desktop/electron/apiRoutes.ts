@@ -1,7 +1,7 @@
 /** Microservices the renderer may reach through the main process, and the only calls it may make to each. */
-export type ApiService = 'auth' | 'catalog' | 'medp'
+type ApiService = 'auth' | 'catalog' | 'medp'
 
-export type ApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+type ApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export interface ApiRequest {
   service: ApiService
@@ -46,7 +46,7 @@ const RULES: Record<ApiService, Rule[]> = {
   ],
 }
 
-export function isApiService(value: unknown): value is ApiService {
+function isApiService(value: unknown): value is ApiService {
   return typeof value === 'string' && Object.hasOwn(RULES, value)
 }
 

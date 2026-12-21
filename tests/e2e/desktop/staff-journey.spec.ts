@@ -23,7 +23,7 @@ const ophthalmologist = () => account('OPHTHALMOLOGIST', 'ophthalmologist.test')
 const receptionist = () => account('RECEPTIONIST', 'receptionist.test')
 
 const run = Date.now()
-const reason = { code: `E2E-${run}`, name: `E2E motivo ${run}` }
+let reason = { code: '', name: '' }
 let adminCookie = ''
 let originalPrice = 0
 let serviceId = ''
@@ -46,11 +46,13 @@ async function cookieOf(user: { username: string; password: string }) {
 test.beforeAll(async () => {
   adminCookie = await cookieOf(admin())
   originalPrice = ((await (await api(`${CATALOG_URL}/catalog/price`, 'GET')).json()) as { price: number }).price
-  // The Desktop cannot create services, so the test brings its own.
-  const created = await api(`${CATALOG_URL}/services`, 'POST', {
-    specialtyId: GENERAL_SPECIALTY_ID, ...reason, durationMinutes: 30, requiresPreparation: false,
-  })
-  serviceId = ((await created.json()) as { id: string }).id
+  // The catalog has no endpoint to create services: the test uses an active seeded service of the general specialty.
+  const listed = (await (await api(`${CATALOG_URL}/services`, 'GET')).json()) as
+    { id: string; code: string; name: string; active: boolean; specialtyId: string }[]
+  const seeded = listed.find((service) => service.active && service.specialtyId === GENERAL_SPECIALTY_ID)
+  if (!seeded) throw new Error('No active seeded service of the general specialty')
+  serviceId = seeded.id
+  reason = { code: seeded.code, name: seeded.name }
 })
 
 const setServiceActive = (active: boolean) => api(`${CATALOG_URL}/services/${serviceId}/status`, 'PATCH', { active })

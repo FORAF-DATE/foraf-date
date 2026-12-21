@@ -1,7 +1,7 @@
 import { check, sleep } from 'k6';
 import grpc from 'k6/net/grpc';
 import { Rate, Trend } from 'k6/metrics';
-import { config, deactivateServices, prepareServices } from './common.js';
+import { config, deactivateSpecialist, prepareServices } from './common.js';
 
 const validationDuration = new Trend('srvc_grpc_validation_duration', true);
 const validationFailures = new Rate('srvc_grpc_validation_failures');
@@ -53,7 +53,7 @@ export default function (data) {
 }
 
 export function teardown(data) {
-    deactivateServices(data);
+    deactivateSpecialist(data);
 }
 
 export function handleSummary(data) {

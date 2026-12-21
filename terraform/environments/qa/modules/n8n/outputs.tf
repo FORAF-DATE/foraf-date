@@ -2,10 +2,6 @@ output "instance_id" {
   value = aws_instance.n8n.id
 }
 
-output "private_ip" {
-  value = aws_instance.n8n.private_ip
-}
-
 output "security_group_id" {
   value = aws_security_group.n8n.id
 }

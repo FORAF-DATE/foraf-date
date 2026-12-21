@@ -73,6 +73,9 @@ srvc:
     audience: ${SRVC_JWT_AUDIENCE:foraf-date}
     public-key-b64: ${SRVC_JWT_PUBLIC_KEY_B64:}
     cookie-name: ${SRVC_JWT_COOKIE_NAME:foraf_session}
+  auth:
+    base-url: ${SRVC_AUTH_BASE_URL:http://localhost:8080}
+    session-cache-ttl: ${SRVC_AUTH_SESSION_CACHE_TTL:3s}
   messaging:
     exchange: ophthalmology.catalog.events
     medp-exchange: ${SRVC_MEDP_EXCHANGE:medp.events}

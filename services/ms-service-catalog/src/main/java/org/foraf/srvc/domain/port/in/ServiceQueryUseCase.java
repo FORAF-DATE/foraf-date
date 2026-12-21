@@ -7,7 +7,6 @@ import org.foraf.srvc.domain.model.Specialty;
 
 public interface ServiceQueryUseCase {
 
-    /** Returns the service, or fails with not-found when it is inactive and {@code includeInactive} is false. */
     OphthalmicService getService(UUID serviceId, boolean includeInactive);
 
     List<OphthalmicService> listServices(boolean includeInactive);

@@ -1,6 +1,6 @@
 import type { CatalogService } from '../../types/catalog'
 
-export const PRICE_MAX = 99999999.99
+const PRICE_MAX = 99999999.99
 
 export type StatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE'
 

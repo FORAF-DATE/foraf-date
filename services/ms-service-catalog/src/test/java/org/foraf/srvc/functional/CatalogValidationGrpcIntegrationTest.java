@@ -25,6 +25,7 @@ import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.SpecialtyServicesRequ
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.SpecialtyServicesResponse;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ValidationRequest;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ValidationResponse;
+import org.foraf.srvc.testsupport.AuthStub;
 import org.foraf.srvc.testsupport.MedpStub;
 import org.foraf.srvc.testsupport.TestJwtKeys;
 import org.junit.jupiter.api.AfterAll;
@@ -81,6 +82,19 @@ class CatalogValidationGrpcIntegrationTest extends AbstractApiIntegrationTest {
         assertEquals(Status.Code.UNAUTHENTICATED,
                 failureOf(TestJwtKeys.tokenSignedWithAnotherKey("ADMINISTRATOR"), serviceId, specialist.id()));
         assertTrue(MEDP.requests().isEmpty());
+    }
+
+    @Test
+    void aSessionSignedOutOfMsAuthIsUnauthenticated() throws Exception {
+        String serviceId = createService(RETINA, null).get("id").asText();
+        MedpStub.Specialist specialist = MEDP.register("Ana", true, RETINA);
+        String signedOut = TestJwtKeys.token("ADMINISTRATOR");
+        assertTrue(validate(signedOut, serviceId, specialist.id()).getValid());
+
+        AuthStub.INSTANCE.revoke(signedOut);
+
+        assertEquals(Status.Code.UNAUTHENTICATED, failureOf(signedOut, serviceId, specialist.id()));
+        assertTrue(validate(adminToken, serviceId, specialist.id()).getValid());
     }
 
     @Test

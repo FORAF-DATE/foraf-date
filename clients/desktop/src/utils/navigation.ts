@@ -1,11 +1,11 @@
-export interface NavigationItem {
+interface NavigationItem {
   to: string
   label: string
 }
 
 /** Roles as MS-Auth reports them for staff accounts. */
 export const ADMINISTRATOR_ROLE = 'ADMINISTRATOR'
-export const RECEPTIONIST_ROLE = 'RECEPTIONIST'
+const RECEPTIONIST_ROLE = 'RECEPTIONIST'
 export const OPHTHALMOLOGIST_ROLE = 'OPHTHALMOLOGIST'
 
 /** Administration manages the catalog; reception reads it and keeps the standard price. */

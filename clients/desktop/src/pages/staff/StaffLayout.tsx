@@ -7,7 +7,7 @@ import { ApiRequestError, getCurrentStaff, signOut } from '../../services/staffA
 import type { StaffSignInResponse } from '../../types/staff'
 
 /** Shown on the sign-in screen when the server closed the session while the person was inside. */
-export const SESSION_ENDED_MESSAGE =
+const SESSION_ENDED_MESSAGE =
   'Tu sesión se cerró porque tu acceso fue desactivado o venció. Si no lo esperabas, comunícate con el administrador.'
 
 /** Loads the staff session once and frames every signed-in page; without a session it sends the user to sign in. */

@@ -2,7 +2,6 @@ package org.foraf.medp.unit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -21,7 +20,6 @@ import java.util.Optional;
 import java.util.UUID;
 import org.foraf.medp.application.port.AgendaUpdateNotifier;
 import org.foraf.medp.application.port.AvailabilityCache;
-import org.foraf.medp.application.port.AvailabilityEventPublisher;
 import org.foraf.medp.application.port.ScheduleBlockRepository;
 import org.foraf.medp.application.port.SpecialistRepository;
 import org.foraf.medp.application.port.WeeklyScheduleRepository;
@@ -30,8 +28,6 @@ import org.foraf.medp.application.usecase.ReleaseScheduleBlockCommand;
 import org.foraf.medp.application.usecase.ReplaceWeeklyScheduleCommand;
 import org.foraf.medp.application.usecase.ScheduleCommandHandler;
 import org.foraf.medp.domain.AgendaAccessDeniedException;
-import org.foraf.medp.domain.AvailabilityBlockedEvent;
-import org.foraf.medp.domain.AvailabilityUpdatedEvent;
 import org.foraf.medp.domain.BlockStatus;
 import org.foraf.medp.domain.BlockType;
 import org.foraf.medp.domain.Caller;
@@ -48,7 +44,6 @@ import org.foraf.medp.domain.WeeklySchedule;
 import org.foraf.medp.domain.WeeklySchedule.SlotDefinition;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.support.TransactionOperations;
 
 class ScheduleCommandHandlerUnitTest {
@@ -60,7 +55,6 @@ class ScheduleCommandHandlerUnitTest {
     private WeeklyScheduleRepository schedules;
     private ScheduleBlockRepository blocks;
     private AvailabilityCache cache;
-    private AvailabilityEventPublisher events;
     private AgendaUpdateNotifier agendaNotifier;
     private ScheduleCommandHandler handler;
 
@@ -75,9 +69,8 @@ class ScheduleCommandHandlerUnitTest {
         schedules = mock(WeeklyScheduleRepository.class);
         blocks = mock(ScheduleBlockRepository.class);
         cache = mock(AvailabilityCache.class);
-        events = mock(AvailabilityEventPublisher.class);
         agendaNotifier = mock(AgendaUpdateNotifier.class);
-        handler = new ScheduleCommandHandler(specialists, schedules, blocks, cache, events, agendaNotifier,
+        handler = new ScheduleCommandHandler(specialists, schedules, blocks, cache, agendaNotifier,
                 TransactionOperations.withoutTransaction());
         ownerUserId = UUID.randomUUID();
         specialist = TestData.specialist(ownerUserId, SpecialistStatus.ACTIVE);
@@ -114,10 +107,6 @@ class ScheduleCommandHandlerUnitTest {
 
         verify(schedules).replace(saved);
         verify(cache).evictSpecialist(specialist.id());
-        ArgumentCaptor<AvailabilityUpdatedEvent> event = ArgumentCaptor.forClass(AvailabilityUpdatedEvent.class);
-        verify(events).publishUpdated(event.capture());
-        assertEquals(specialist.id(), event.getValue().specialistId());
-        assertNull(event.getValue().affectedFrom());
     }
 
     @Test
@@ -132,7 +121,7 @@ class ScheduleCommandHandlerUnitTest {
                 deactivatedOwner, inactive.id(), BlockType.SURGERY, START, END, "Cataract")));
         assertThrows(AgendaAccessDeniedException.class, () -> handler.releaseBlock(
                 new ReleaseScheduleBlockCommand(deactivatedOwner, inactive.id(), UUID.randomUUID())));
-        verifyNoInteractions(schedules, blocks, events, cache, agendaNotifier);
+        verifyNoInteractions(schedules, blocks, cache, agendaNotifier);
 
         handler.replaceWeeklySchedule(new ReplaceWeeklyScheduleCommand(admin, inactive.id(), mondayMorning()));
         verify(schedules).replace(any());
@@ -155,7 +144,7 @@ class ScheduleCommandHandlerUnitTest {
         assertThrows(AgendaAccessDeniedException.class,
                 () -> handler.replaceWeeklySchedule(replace(patient, mondayMorning())));
 
-        verifyNoInteractions(schedules, cache, events);
+        verifyNoInteractions(schedules, cache);
     }
 
     @Test
@@ -169,7 +158,7 @@ class ScheduleCommandHandlerUnitTest {
         assertThrows(InvalidScheduleException.class,
                 () -> handler.replaceWeeklySchedule(replace(admin, invalidDay())));
 
-        verifyNoInteractions(schedules, cache, events);
+        verifyNoInteractions(schedules, cache);
     }
 
     @Test
@@ -184,19 +173,13 @@ class ScheduleCommandHandlerUnitTest {
     // --- block creation
 
     @Test
-    void createsABlockRecordedUnderTheCallerEvictsTheCacheAndPublishesTheEvent() {
+    void createsABlockRecordedUnderTheCallerAndEvictsTheCache() {
         ScheduleBlock block = handler.createBlock(create(owner, START, END));
 
         assertEquals(ownerUserId, block.createdBy());
         assertEquals(BlockStatus.ACTIVE, block.status());
         verify(blocks).create(block);
         verify(cache).evictSpecialist(specialist.id());
-        ArgumentCaptor<AvailabilityBlockedEvent> event = ArgumentCaptor.forClass(AvailabilityBlockedEvent.class);
-        verify(events).publishBlocked(event.capture());
-        assertEquals(block.id(), event.getValue().blockId());
-        assertEquals(START, event.getValue().startAt());
-        assertEquals(END, event.getValue().endAt());
-        assertEquals("Cataract", event.getValue().reason());
     }
 
     @Test
@@ -204,23 +187,23 @@ class ScheduleCommandHandlerUnitTest {
         assertThrows(InvalidBlockException.class, () -> handler.createBlock(create(admin, END, START)));
         assertThrows(InvalidBlockException.class, () -> handler.createBlock(create(admin, START, START)));
 
-        verifyNoInteractions(blocks, cache, events);
+        verifyNoInteractions(blocks, cache);
     }
 
     @Test
-    void anOverlapReportedByTheRepositoryLeavesNoCacheEvictionNorEvent() {
+    void anOverlapReportedByTheRepositoryLeavesNoCacheEviction() {
         doThrow(new OverlappingBlockException(specialist.id())).when(blocks).create(any());
 
         assertThrows(OverlappingBlockException.class, () -> handler.createBlock(create(admin, START, END)));
 
-        verifyNoInteractions(cache, events);
+        verifyNoInteractions(cache);
     }
 
     @Test
     void aStrangerCannotCreateABlock() {
         assertThrows(AgendaAccessDeniedException.class, () -> handler.createBlock(create(stranger(), START, END)));
 
-        verifyNoInteractions(blocks, cache, events);
+        verifyNoInteractions(blocks, cache);
     }
 
     // --- block release
@@ -231,7 +214,7 @@ class ScheduleCommandHandlerUnitTest {
     }
 
     @Test
-    void releasesAnActiveBlockEvictsTheCacheAndPublishesTheAffectedRange() {
+    void releasesAnActiveBlockAndEvictsTheCache() {
         ScheduleBlock active = activeBlock();
         when(blocks.findById(active.id())).thenReturn(Optional.of(active));
 
@@ -242,10 +225,6 @@ class ScheduleCommandHandlerUnitTest {
         assertNotNull(released.releasedAt());
         verify(blocks).update(released);
         verify(cache).evictSpecialist(specialist.id());
-        ArgumentCaptor<AvailabilityUpdatedEvent> event = ArgumentCaptor.forClass(AvailabilityUpdatedEvent.class);
-        verify(events).publishUpdated(event.capture());
-        assertEquals(START, event.getValue().affectedFrom());
-        assertEquals(END, event.getValue().affectedTo());
     }
 
     @Test
@@ -258,7 +237,7 @@ class ScheduleCommandHandlerUnitTest {
 
         assertSame(released, result);
         verify(blocks, never()).update(any());
-        verifyNoInteractions(cache, events);
+        verifyNoInteractions(cache);
     }
 
     @Test
@@ -275,7 +254,7 @@ class ScheduleCommandHandlerUnitTest {
                 () -> handler.releaseBlock(new ReleaseScheduleBlockCommand(admin, specialist.id(), unknown)));
 
         verify(blocks, never()).update(any());
-        verifyNoInteractions(cache, events);
+        verifyNoInteractions(cache);
     }
 
     @Test
@@ -284,6 +263,6 @@ class ScheduleCommandHandlerUnitTest {
                 new ReleaseScheduleBlockCommand(stranger(), specialist.id(), UUID.randomUUID())));
 
         verify(blocks, never()).update(any());
-        verifyNoInteractions(cache, events);
+        verifyNoInteractions(cache);
     }
 }

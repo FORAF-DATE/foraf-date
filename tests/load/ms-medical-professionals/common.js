@@ -127,7 +127,7 @@ export function prepareSpecialists(count) {
     const runSuffix = config.runId.replace(/[^A-Za-z0-9]/g, '').slice(-12).toUpperCase();
 
     // Slot queries need a catalog service that the specialists' specialties can perform.
-    const service = slotsEnabled ? createCatalogService(adminToken, runSuffix) : null;
+    const service = slotsEnabled ? pickCatalogService(adminToken) : null;
     const specialtyIds = slotsEnabled && config.catalogSpecialtyId !== config.specialtyId
         ? [config.specialtyId, config.catalogSpecialtyId]
         : [config.specialtyId];
@@ -176,35 +176,21 @@ function ensureOwnProfile(token, specialtyIds, runSuffix) {
     }
 }
 
-function createCatalogService(adminToken, runSuffix) {
-    const response = http.post(
-        `${config.catalogBaseUrl}/api/v1/services`,
-        JSON.stringify({
-            specialtyId: config.catalogSpecialtyId,
-            code: `K6-MEDP-${runSuffix}`,
-            name: `K6 Medp Load Service ${runSuffix}`,
-            description: 'k6 load test service',
-            durationMinutes: 30,
-            requiresPreparation: false,
-        }),
-        authorized(adminToken),
-    );
-    const created = response.status === 201 ? responseJson(response) : null;
-    if (!created || !created.id) {
-        throw new Error(`Catalog service setup failed with HTTP ${response.status}`);
+/** Picks a seeded active service of the catalog specialty (the catalog has no endpoint to create services). */
+function pickCatalogService(adminToken) {
+    const response = http.get(`${config.catalogBaseUrl}/api/v1/services`, authorized(adminToken));
+    const services = response.status === 200 ? responseJson(response) : null;
+    const service = (Array.isArray(services) ? services : []).find((candidate) => candidate.active
+        && (candidate.specialtyId === config.catalogSpecialtyId
+            || (candidate.compatibleSpecialtyIds || []).includes(config.catalogSpecialtyId)));
+    if (!service) {
+        throw new Error(`No active seeded catalog service matches the specialty (HTTP ${response.status})`);
     }
-    return { id: created.id };
+    return { id: service.id };
 }
 
-/** Deactivates the specialists and the catalog service created by the run so they stay out of public lists. */
+/** Deactivates the specialists created by the run so they stay out of public lists. */
 export function deactivateSpecialists(data) {
-    if (data.service) {
-        http.patch(
-            `${config.catalogBaseUrl}/api/v1/services/${data.service.id}/status`,
-            JSON.stringify({ active: false }),
-            authorized(data.adminToken),
-        );
-    }
     for (const specialist of data.specialists) {
         http.patch(
             specialistsUrl(`/${specialist.id}/status`),

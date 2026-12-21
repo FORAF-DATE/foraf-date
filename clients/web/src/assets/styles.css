@@ -719,14 +719,6 @@ a.footer-note:hover {
   text-decoration: underline;
 }
 
-.user-panel {
-  margin-top: 18px;
-  padding: 24px 28px;
-  background: #edf4f6;
-  border: 1px solid #d1dfe4;
-  border-radius: 12px;
-}
-
 .btn-outline {
   margin-top: 24px;
   background: transparent;
