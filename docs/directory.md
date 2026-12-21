@@ -196,7 +196,9 @@ directory security log -> CloudWatch Logs -> subscription filter -> function in 
 - **Safety net.** If a notice never arrives, `ms-auth` corrects it on its own: 30 seconds after it starts, and then
   every 6 hours (`AUTH_DIRECTORY_AUDIT_INTERVAL`), it asks the directory about every staff account that holds an open
   session and closes the sessions of the ones that are disabled, gone or no longer in any `FORAF-*` role group. When
-  the directory cannot answer it closes nothing.
+  the directory cannot answer (for example the read-only account does not exist yet because the seed script has not
+  run, or the directory is being recreated) it closes nothing and tries again every 5 minutes
+  (`AUTH_DIRECTORY_AUDIT_RETRY_INTERVAL`) until a run finishes; then the regular interval applies again.
 - **Alarms.** Two CloudWatch alarms notify the alerts topic: a message waiting in the undelivered queue
   (`<name>-directory-notice-undelivered`) and an error of the function (`<name>-directory-notice-errors`). Read the
   undelivered messages in SQS, fix the cause (usually `ms-auth` being down or a wrong secret) and send them again with

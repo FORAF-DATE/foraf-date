@@ -24,6 +24,7 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       globals: true,
       include: ['tests/**/*.test.tsx'],
+      setupFiles: ['tests/setup.ts'],
       testTimeout: 15000,
     },
   }
