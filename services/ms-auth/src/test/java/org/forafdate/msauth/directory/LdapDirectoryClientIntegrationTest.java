@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.forafdate.msauth.directory.DirectoryAuthenticationException.Reason;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -44,7 +45,8 @@ class LdapDirectoryClientIntegrationTest {
     static void createClient() {
         client = new LdapDirectoryClient(
                 List.of("ldap://" + DIRECTORY.getHost() + ":" + DIRECTORY.getMappedPort(389)),
-                "uid={0},ou=Users,dc=foraf,dc=local", "dc=foraf,dc=local", "(uid={0})", "(member={0})", "uid");
+                "uid={0},ou=Users,dc=foraf,dc=local", "dc=foraf,dc=local", "(uid={0})", "(member={0})", "uid",
+                "admin.test", ADMIN_PASSWORD);
     }
 
     @AfterEach
@@ -62,6 +64,27 @@ class LdapDirectoryClientIntegrationTest {
         assertTrue(staff.stream().allMatch(StaffAccount::enabled));
         assertEquals(java.util.Set.of("FORAF-Receptionists"), staff.stream()
                 .filter(account -> account.username().equals("receptionist.test")).findFirst().orElseThrow().groups());
+    }
+
+    @Test
+    void theServiceAccountReadsAnAccountWithItsGroupsAndStateOrFindsItGone() {
+        StaffAccount account = client.findStaff("receptionist.test").orElseThrow();
+        assertEquals("receptionist.test", account.username());
+        assertTrue(account.enabled());
+        assertEquals(java.util.Set.of("FORAF-Receptionists"), account.groups());
+
+        client.setEnabled("admin.test", ADMIN_PASSWORD, "receptionist.test", false);
+
+        assertEquals(false, client.findStaff("receptionist.test").orElseThrow().enabled());
+        assertEquals(Optional.empty(), client.findStaff("nobody.test"));
+    }
+
+    @Test
+    void resolvesAGroupMemberToItsUsernameAndIgnoresWhatIsNotAnAccount() {
+        assertEquals(Optional.of("receptionist.test"),
+                client.usernameOfMember("uid=receptionist.test,ou=Users,dc=foraf,dc=local"));
+        assertEquals(Optional.empty(), client.usernameOfMember("uid=nobody.test,ou=Users,dc=foraf,dc=local"));
+        assertEquals(Optional.empty(), client.usernameOfMember("not a distinguished name"));
     }
 
     @Test

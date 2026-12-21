@@ -45,6 +45,12 @@ public class StaffRoleMapper {
         return List.of(receptionistsGroup, specialistsGroup);
     }
 
+    /** Whether the group is one of the three that give a staff member their role. */
+    public boolean isRoleGroup(String group) {
+        return group != null && (administratorsGroup.equalsIgnoreCase(group)
+                || receptionistsGroup.equalsIgnoreCase(group) || specialistsGroup.equalsIgnoreCase(group));
+    }
+
     private static boolean containsIgnoreCase(Set<String> groups, String name) {
         return groups.stream().anyMatch(group -> group.equalsIgnoreCase(name));
     }

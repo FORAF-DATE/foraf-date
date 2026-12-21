@@ -66,3 +66,11 @@ output "routing_ready" {
     aws_lb_listener.grpc.arn,
   ]
 }
+
+output "internal_notices_url" {
+  value = "http://${aws_lb.alb.dns_name}:${var.internal_notices_port}/internal/directory-notices"
+}
+
+output "internal_notices_port" {
+  value = var.internal_notices_port
+}

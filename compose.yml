@@ -168,6 +168,8 @@ services:
       LDAP_OPHTHALMOLOGIST_PASSWORD: ${AUTH_SEED_OPHTHALMOLOGIST_PASSWORD:-}
       LDAP_OPHTHALMOLOGIST_2_USERNAME: ${AUTH_SEED_OPHTHALMOLOGIST_2_USERNAME:-ophthalmologist2.test}
       LDAP_OPHTHALMOLOGIST_2_PASSWORD: ${AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD:-}
+      LDAP_SERVICE_USERNAME: ${AUTH_LDAP_SERVICE_USERNAME:-}
+      LDAP_SERVICE_PASSWORD: ${AUTH_LDAP_SERVICE_PASSWORD:-}
     healthcheck:
       test: ["CMD-SHELL", "ldapsearch -x -H ldap://localhost -b dc=foraf,dc=local -s base dc >/dev/null || exit 1"]
       interval: 5s
@@ -202,6 +204,9 @@ services:
       AUTH_LDAP_SEARCH_BASE: dc=foraf,dc=local
       AUTH_LDAP_USER_FILTER: (uid={0})
       AUTH_LDAP_USERNAME_ATTRIBUTE: uid
+      AUTH_LDAP_SERVICE_USERNAME: ${AUTH_LDAP_SERVICE_USERNAME:-}
+      AUTH_LDAP_SERVICE_PASSWORD: ${AUTH_LDAP_SERVICE_PASSWORD:-}
+      AUTH_INTERNAL_SHARED_SECRET: ${AUTH_INTERNAL_SHARED_SECRET:-}
     ports:
       - "8080:8080"
     healthcheck:
@@ -470,6 +475,8 @@ services:
       CI: "true"
       E2E_BASE_URL: ${E2E_BASE_URL:-http://web}
       E2E_AUTH_URL: ${E2E_AUTH_URL:-http://ms-auth:8080/api/auth}
+      E2E_AUTH_NOTICE_URL: ${E2E_AUTH_NOTICE_URL:-http://ms-auth:8080/internal/directory-notices}
+      AUTH_INTERNAL_SHARED_SECRET: ${AUTH_INTERNAL_SHARED_SECRET:-}
       E2E_CATALOG_URL: ${E2E_CATALOG_URL:-http://ms-service-catalog:8083/api/v1}
       E2E_MEDP_URL: ${E2E_MEDP_URL:-http://ms-medical-professionals:8082/api/v1/medical-professionals}
       AUTH_SEED_ADMIN_USERNAME: ${AUTH_SEED_ADMIN_USERNAME:-admin.test}

@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.forafdate.msauth.directory.DirectoryAuthenticationException;
@@ -48,6 +49,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class StaffAccountsIntegrationTest {
 
     private static final String PASSWORD = "Example password 42";
+    private static final String NOTICE_SECRET = "Internal notice secret 42";
     private static final FakeDirectory DIRECTORY = new FakeDirectory();
 
     @TestConfiguration
@@ -106,6 +108,19 @@ class StaffAccountsIntegrationTest {
             }
         }
 
+        @Override
+        public Optional<StaffAccount> findStaff(String username) {
+            String group = groups.get(username);
+            return group == null ? Optional.empty()
+                    : Optional.of(new StaffAccount(username, username, Set.of(group), !disabled.contains(username)));
+        }
+
+        @Override
+        public Optional<String> usernameOfMember(String memberDn) {
+            String username = memberDn.replaceFirst("^uid=([^,]+),.*$", "$1");
+            return groups.containsKey(username) ? Optional.of(username) : Optional.empty();
+        }
+
         private void check(String username, String password) {
             if (!groups.containsKey(username) || !PASSWORD.equals(password)) {
                 throw new DirectoryAuthenticationException(Reason.INVALID_CREDENTIALS);
@@ -124,6 +139,7 @@ class StaffAccountsIntegrationTest {
         registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
         // Short, so the stream tests do not wait for the production interval.
         registry.add("auth.session.stream.check-interval", () -> "100ms");
+        registry.add("auth.internal.shared-secret", () -> NOTICE_SECRET);
         TestJwtKeys.register(registry);
     }
 
@@ -273,6 +289,87 @@ class StaffAccountsIntegrationTest {
         String body = stream.getResponse().getContentAsString();
         assertTrue(body.contains("event:session-ended"), body);
         assertFalse(body.contains(specialist.getValue()), "the stream must not carry the session");
+    }
+
+    @Test
+    void aDisabledAccountNoticeClosesOnlyThatAccountsSessionsAndItsStream() throws Exception {
+        Cookie specialist = signIn("accounts.specialist");
+        Cookie receptionist = signIn("accounts.receptionist");
+        MvcResult stream = mockMvc.perform(get("/api/auth/staff/session/stream").cookie(specialist)
+                .accept(MediaType.TEXT_EVENT_STREAM)).andExpect(request().asyncStarted()).andReturn();
+
+        notice(NOTICE_SECRET, "{\"event\":\"ACCOUNT_DISABLED\",\"account\":\"Accounts.Specialist\"}")
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/auth/staff/me").cookie(specialist)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/auth/staff/me").cookie(receptionist)).andExpect(status().isOk());
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (!stream.getResponse().getContentAsString().contains("event:session-ended")
+                && System.nanoTime() < deadline) {
+            Thread.sleep(50);
+        }
+        assertTrue(stream.getResponse().getContentAsString().contains("event:session-ended"));
+    }
+
+    @Test
+    void aDeletedAccountNoticeClosesItsSessions() throws Exception {
+        Cookie receptionist = signIn("accounts.receptionist");
+
+        notice(NOTICE_SECRET, "{\"event\":\"ACCOUNT_DELETED\",\"account\":\"accounts.receptionist\"}")
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/auth/staff/me").cookie(receptionist)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void aMemberRemovedFromARoleGroupLosesTheSessionsButAnyOtherGroupIsIgnored() throws Exception {
+        Cookie receptionist = signIn("accounts.receptionist");
+        String member = "\"memberDn\":\"uid=accounts.receptionist,ou=Users,dc=foraf,dc=local\"";
+
+        notice(NOTICE_SECRET, "{\"event\":\"GROUP_MEMBER_REMOVED\",\"group\":\"Some-Other-Group\"," + member + "}")
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/auth/staff/me").cookie(receptionist)).andExpect(status().isOk());
+
+        notice(NOTICE_SECRET, "{\"event\":\"GROUP_MEMBER_REMOVED\",\"group\":\"FORAF-Receptionists\"," + member + "}")
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/auth/staff/me").cookie(receptionist)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void aNoticeOnlyClosesTheSessionsOpenedBeforeTheEventSoALateOneNeverEndsANewSession() throws Exception {
+        Cookie specialist = signIn("accounts.specialist");
+        String before = java.time.Instant.now().minusSeconds(3600).toString();
+        String after = java.time.Instant.now().plusSeconds(3600).toString();
+
+        notice(NOTICE_SECRET, "{\"event\":\"ACCOUNT_DISABLED\",\"account\":\"accounts.specialist\","
+                + "\"occurredAt\":\"" + before + "\"}").andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/auth/staff/me").cookie(specialist)).andExpect(status().isOk());
+
+        notice(NOTICE_SECRET, "{\"event\":\"ACCOUNT_DISABLED\",\"account\":\"accounts.specialist\","
+                + "\"occurredAt\":\"" + after + "\"}").andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/auth/staff/me").cookie(specialist)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void theNoticeEndpointRefusesAMissingOrWrongSecretAndMalformedNotices() throws Exception {
+        Cookie specialist = signIn("accounts.specialist");
+        String body = "{\"event\":\"ACCOUNT_DISABLED\",\"account\":\"accounts.specialist\"}";
+
+        notice(null, body).andExpect(status().isUnauthorized());
+        notice("Wrong secret", body).andExpect(status().isUnauthorized());
+        notice(NOTICE_SECRET, "{\"event\":\"ACCOUNT_DISABLED\"}").andExpect(status().isBadRequest());
+        notice(NOTICE_SECRET, "{\"event\":\"UNKNOWN\",\"account\":\"accounts.specialist\"}")
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/auth/staff/me").cookie(specialist)).andExpect(status().isOk());
+    }
+
+    private ResultActions notice(String secret, String body) throws Exception {
+        var request = post("/internal/directory-notices").contentType(MediaType.APPLICATION_JSON).content(body);
+        if (secret != null) {
+            request.header("X-Internal-Secret", secret);
+        }
+        return mockMvc.perform(request);
     }
 
     private Cookie signIn(String username) throws Exception {
