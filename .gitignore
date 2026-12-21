@@ -60,3 +60,7 @@ docs/pase QA a main.md
 /terraform/**/*.tfplan
 /terraform/**/*.tfvars
 /terraform/**/*.tfvars.json
+.playwright-mcp/
+
+# Output of the E2E agent, rewritten on every run
+opencode/results.md

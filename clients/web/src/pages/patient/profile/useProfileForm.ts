@@ -95,6 +95,13 @@ export function useProfileForm(options: ProfileFormOptions) {
       return
     }
     if (isEditing && Object.keys(changes).length === 0) {
+      // A blank mobile number alone changes nothing; say so instead of closing the form without a word.
+      if (!clean.mobileNumber) {
+        const mobile = formFields.find(({ name }) => name === 'mobileNumber')
+        setErrors({ mobileNumber: mobile?.requiredMessage })
+        ;(form.elements.namedItem('mobileNumber') as HTMLInputElement | null)?.focus()
+        return
+      }
       onOpenChange(false)
       return
     }

@@ -2,7 +2,7 @@ import { ApiConnectionError, ApiRequestError, apiRequest, parseErrorResponse, re
 
 const baseUrl = resolveBaseUrl(import.meta.env.VITE_PATIENTS_API_BASE_URL, '/api/patients')
 
-export interface CreatePatientProfile {
+interface CreatePatientProfile {
   fullName: string
   identificationNumber: string
   birthDate: string

@@ -253,6 +253,8 @@ services:
       dockerfile: services/ms-medical-professionals/Dockerfile
     restart: unless-stopped
     depends_on:
+      ms-auth:
+        condition: service_healthy
       ms-medp-db:
         condition: service_healthy
       ms-medp-redis:
@@ -276,6 +278,7 @@ services:
       MEDP_JWT_ISSUER: ${AUTH_JWT_ISSUER:-ms-auth}
       MEDP_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-foraf-date}
       MEDP_JWT_PUBLIC_KEY_B64: ${MEDP_JWT_PUBLIC_KEY_B64:-${AUTH_JWT_PUBLIC_KEY_B64:-}}
+      MEDP_AUTH_BASE_URL: http://ms-auth:8080
       MEDP_SERVICE_CATALOG_BASE_URL: http://ms-service-catalog:8083
       MEDP_SERVICE_CATALOG_GRPC_ADDRESS: ms-service-catalog:9093
     ports:
@@ -293,6 +296,8 @@ services:
       dockerfile: services/ms-service-catalog/Dockerfile
     restart: unless-stopped
     depends_on:
+      ms-auth:
+        condition: service_healthy
       ms-srvc-db:
         condition: service_healthy
       ms-srvc-redis:
@@ -317,6 +322,7 @@ services:
       SRVC_JWT_ISSUER: ${AUTH_JWT_ISSUER:-ms-auth}
       SRVC_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-foraf-date}
       SRVC_JWT_PUBLIC_KEY_B64: ${SRVC_JWT_PUBLIC_KEY_B64:-${AUTH_JWT_PUBLIC_KEY_B64:-}}
+      SRVC_AUTH_BASE_URL: http://ms-auth:8080
       SRVC_MEDP_BASE_URL: http://ms-medical-professionals:8082
     ports:
       - "127.0.0.1:${SRVC_PORT:-8083}:8083"
@@ -329,13 +335,15 @@ services:
 
   ms-auth-k6:
     profiles: [load-test]
-    image: grafana/k6:0.54.0
-    user: "0:0"
+    build:
+      context: .
+      dockerfile: tests/load/Dockerfile
+      args:
+        SERVICE: ms-auth
     depends_on:
       ms-auth:
         condition: service_healthy
     volumes:
-      - ./tests/load/ms-auth:/scripts:ro
       - ./artifacts/load-tests/ms-auth:/results
     environment:
       AUTH_LOAD_BASE_URL: ${AUTH_LOAD_BASE_URL:-http://ms-auth:8080}
@@ -351,17 +359,18 @@ services:
       AUTH_LOAD_P95_THRESHOLD_MS: ${AUTH_LOAD_P95_THRESHOLD_MS:-1000}
       AUTH_LOAD_ERROR_RATE_THRESHOLD: ${AUTH_LOAD_ERROR_RATE_THRESHOLD:-0.01}
       TEST_CANDIDATE_SHA: ${TEST_CANDIDATE_SHA:-local}
-    entrypoint: ["/bin/sh", "/scripts/run-k6.sh"]
 
   ms-patients-k6:
     profiles: [load-test]
-    image: grafana/k6:0.54.0
-    user: "0:0"
+    build:
+      context: .
+      dockerfile: tests/load/Dockerfile
+      args:
+        SERVICE: ms-patients
     depends_on:
       ms-patients:
         condition: service_healthy
     volumes:
-      - ./tests/load/ms-patients:/scripts:ro
       - ./artifacts/load-tests/ms-patients:/results
     environment:
       PATIENTS_LOAD_MODE: ${PATIENTS_LOAD_MODE:-load}
@@ -378,17 +387,18 @@ services:
       PATIENTS_LOAD_RUN_ID: ${PATIENTS_LOAD_RUN_ID:-}
       PATIENTS_LOAD_WEBHOOK_MODE: ${PATIENTS_LOAD_WEBHOOK_MODE:-n8n}
       TEST_CANDIDATE_SHA: ${TEST_CANDIDATE_SHA:-local}
-    entrypoint: ["/bin/sh", "/scripts/run-k6.sh"]
 
   ms-medp-k6:
     profiles: [load-test]
-    image: grafana/k6:0.54.0
-    user: "0:0"
+    build:
+      context: .
+      dockerfile: tests/load/Dockerfile
+      args:
+        SERVICE: ms-medical-professionals
     depends_on:
       ms-medical-professionals:
         condition: service_healthy
     volumes:
-      - ./tests/load/ms-medical-professionals:/scripts:ro
       - ./artifacts/load-tests/ms-medical-professionals:/results
     environment:
       MEDP_LOAD_BASE_URL: ${MEDP_LOAD_BASE_URL:-http://ms-medical-professionals:8082}
@@ -407,17 +417,18 @@ services:
       MEDP_LOAD_ERROR_RATE_THRESHOLD: ${MEDP_LOAD_ERROR_RATE_THRESHOLD:-0.01}
       MEDP_LOAD_RUN_ID: ${MEDP_LOAD_RUN_ID:-}
       TEST_CANDIDATE_SHA: ${TEST_CANDIDATE_SHA:-local}
-    entrypoint: ["/bin/sh", "/scripts/run-k6.sh"]
 
   ms-srvc-k6:
     profiles: [load-test]
-    image: grafana/k6:0.54.0
-    user: "0:0"
+    build:
+      context: .
+      dockerfile: tests/load/Dockerfile
+      args:
+        SERVICE: ms-service-catalog
     depends_on:
       ms-service-catalog:
         condition: service_healthy
     volumes:
-      - ./tests/load/ms-service-catalog:/scripts:ro
       - ./artifacts/load-tests/ms-service-catalog:/results
       - ./services/ms-service-catalog/src/main/proto:/protos:ro
     environment:
@@ -435,7 +446,40 @@ services:
       SRVC_LOAD_ERROR_RATE_THRESHOLD: ${SRVC_LOAD_ERROR_RATE_THRESHOLD:-0.01}
       SRVC_LOAD_RUN_ID: ${SRVC_LOAD_RUN_ID:-}
       TEST_CANDIDATE_SHA: ${TEST_CANDIDATE_SHA:-local}
-    entrypoint: ["/bin/sh", "/scripts/run-k6.sh"]
+
+  # Playwright tests of the Web and Desktop clients, run with: docker compose --profile patients --profile medp
+  # --profile srvc --profile e2e run --rm e2e [web|desktop|all]. The reports are written to artifacts/e2e.
+  e2e:
+    profiles: [e2e]
+    build:
+      context: .
+      dockerfile: tests/e2e/Dockerfile
+    depends_on:
+      web:
+        condition: service_healthy
+      ms-patients:
+        condition: service_healthy
+      ms-medical-professionals:
+        condition: service_healthy
+      ms-service-catalog:
+        condition: service_healthy
+    volumes:
+      - ./artifacts/e2e/playwright-report:/app/tests/e2e/playwright-report
+      - ./artifacts/e2e/test-results:/app/tests/e2e/test-results
+    environment:
+      CI: "true"
+      E2E_BASE_URL: ${E2E_BASE_URL:-http://web}
+      E2E_AUTH_URL: ${E2E_AUTH_URL:-http://ms-auth:8080/api/auth}
+      E2E_CATALOG_URL: ${E2E_CATALOG_URL:-http://ms-service-catalog:8083/api/v1}
+      E2E_MEDP_URL: ${E2E_MEDP_URL:-http://ms-medical-professionals:8082/api/v1/medical-professionals}
+      AUTH_SEED_ADMIN_USERNAME: ${AUTH_SEED_ADMIN_USERNAME:-admin.test}
+      AUTH_SEED_ADMIN_PASSWORD: ${AUTH_SEED_ADMIN_PASSWORD:-}
+      AUTH_SEED_RECEPTIONIST_USERNAME: ${AUTH_SEED_RECEPTIONIST_USERNAME:-receptionist.test}
+      AUTH_SEED_RECEPTIONIST_PASSWORD: ${AUTH_SEED_RECEPTIONIST_PASSWORD:-}
+      AUTH_SEED_OPHTHALMOLOGIST_USERNAME: ${AUTH_SEED_OPHTHALMOLOGIST_USERNAME:-ophthalmologist.test}
+      AUTH_SEED_OPHTHALMOLOGIST_PASSWORD: ${AUTH_SEED_OPHTHALMOLOGIST_PASSWORD:-}
+      AUTH_SEED_OPHTHALMOLOGIST_2_USERNAME: ${AUTH_SEED_OPHTHALMOLOGIST_2_USERNAME:-ophthalmologist2.test}
+      AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD: ${AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD:-}
 
   web:
     build:

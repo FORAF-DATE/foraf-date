@@ -12,7 +12,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import org.foraf.srvc.domain.exception.ServiceNotFoundException;
-import org.foraf.srvc.domain.exception.SpecialistNotFoundException;
 import org.foraf.srvc.domain.model.OphthalmicService;
 import org.foraf.srvc.domain.model.SpecialistSummary;
 import org.foraf.srvc.domain.policy.ServiceCompatibilityPolicy;
@@ -71,29 +70,6 @@ public class SpecialistCompatibilityQueryHandler implements SpecialistCompatibil
             cache.saveSpecialistsForService(serviceId, result);
         }
         return result;
-    }
-
-    @Override
-    public List<OphthalmicService> listServicesForSpecialist(UUID specialistId, String bearerToken) {
-        List<UUID> cachedIds = cache.findServiceIdsForSpecialist(specialistId).orElse(null);
-        if (cachedIds != null) {
-            return activeServices().stream().filter(service -> cachedIds.contains(service.id())).toList();
-        }
-        SpecialistSummary specialist = await(specialists.findSpecialist(specialistId, bearerToken))
-                .orElseThrow(() -> new SpecialistNotFoundException(specialistId));
-        if (!specialist.active()) {
-            return List.of();
-        }
-        List<OphthalmicService> compatible = activeServices().stream()
-                .filter(service -> ServiceCompatibilityPolicy.matches(service, specialist.specialtyIds())
-                        && ServiceCompatibilityPolicy.isSelected(service, specialist))
-                .toList();
-        cache.saveServiceIdsForSpecialist(specialistId, compatible.stream().map(OphthalmicService::id).toList());
-        return compatible;
-    }
-
-    private List<OphthalmicService> activeServices() {
-        return services.findAll(false);
     }
 
     /** Waits for a lookup that is already bounded by the client's time limit, surfacing its real failure. */

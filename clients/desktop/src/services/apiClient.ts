@@ -2,7 +2,7 @@ import type { ApiRequest } from '../../electron/apiRoutes'
 import { ApiConnectionError } from './staffApi'
 
 /** A call to a microservice; `path` is relative to the API base, for example `services/{id}/status`. */
-export type ApiCall = ApiRequest
+type ApiCall = ApiRequest
 
 type NativeApiResponse = { status: number; body: string }
 

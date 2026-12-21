@@ -1,7 +1,6 @@
 package org.foraf.srvc.infrastructure.adapter.out.persistence;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.foraf.srvc.domain.model.Specialty;
 import org.foraf.srvc.domain.port.out.SpecialtyRepository;
@@ -17,14 +16,6 @@ public class JdbcSpecialtyRepository implements SpecialtyRepository {
 
     public JdbcSpecialtyRepository(JdbcClient jdbc) {
         this.jdbc = jdbc;
-    }
-
-    @Override
-    public Optional<Specialty> findById(UUID id) {
-        return jdbc.sql("SELECT " + COLUMNS + " FROM specialties WHERE id = :id")
-                .param("id", id)
-                .query(JdbcSpecialtyRepository::map)
-                .optional();
     }
 
     @Override

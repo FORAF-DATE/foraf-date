@@ -30,8 +30,13 @@ final class TestData {
 
     static OphthalmicService create(UUID specialtyId, Set<UUID> compatible, String code, String name, int duration,
                                     BigDecimal price) {
-        return OphthalmicService.create(specialtyId, compatible, code, name, "d", duration, price, false, "admin-1",
-                NOW);
+        return built(specialtyId, compatible, code, name, "d", duration, price, false, "admin-1");
+    }
+
+    static OphthalmicService built(UUID specialtyId, Set<UUID> compatible, String code, String name, String description,
+                                   int duration, BigDecimal price, boolean requiresPreparation, String createdBy) {
+        return new OphthalmicService(UUID.randomUUID(), specialtyId, compatible, code, name, description, duration, price,
+                requiresPreparation, true, createdBy, NOW, NOW);
     }
 
     static Specialty specialty(UUID id, boolean active) {

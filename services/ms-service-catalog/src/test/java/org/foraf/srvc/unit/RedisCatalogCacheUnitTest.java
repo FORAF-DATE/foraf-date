@@ -34,11 +34,8 @@ class RedisCatalogCacheUnitTest {
         when(redis.scan(any(ScanOptions.class))).thenThrow(down);
 
         assertTrue(cache.findSpecialistsForService(id).isEmpty());
-        assertTrue(cache.findServiceIdsForSpecialist(id).isEmpty());
         assertDoesNotThrow(() -> cache.saveSpecialistsForService(id, List.of()));
-        assertDoesNotThrow(() -> cache.saveServiceIdsForSpecialist(id, List.of()));
         assertDoesNotThrow(() -> cache.evictService(id));
-        assertDoesNotThrow(cache::evictPrices);
         assertDoesNotThrow(() -> cache.evictSpecialist(id));
     }
 
@@ -50,6 +47,5 @@ class RedisCatalogCacheUnitTest {
         when(values.get(anyString())).thenReturn("not json");
 
         assertTrue(cache.findSpecialistsForService(id).isEmpty());
-        assertTrue(cache.findServiceIdsForSpecialist(id).isEmpty());
     }
 }

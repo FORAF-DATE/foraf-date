@@ -6,6 +6,8 @@ import java.security.interfaces.RSAPublicKey;
 import java.security.spec.X509EncodedKeySpec;
 import java.time.Instant;
 import java.util.Base64;
+import org.foraf.medp.infrastructure.security.AuthSessionStatus;
+import org.foraf.medp.infrastructure.security.SessionCheckingJwtDecoder;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -37,12 +39,12 @@ public class JwtConfig {
     }
 
     @Bean
-    public JwtDecoder jwtDecoder() {
+    public JwtDecoder jwtDecoder(AuthSessionStatus sessions) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withPublicKey(publicKey())
                 .signatureAlgorithm(SignatureAlgorithm.RS256)
                 .build();
         decoder.setJwtValidator(jwtValidator());
-        return decoder;
+        return new SessionCheckingJwtDecoder(decoder, sessions);
     }
 
     private OAuth2TokenValidator<Jwt> jwtValidator() {

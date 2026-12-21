@@ -22,7 +22,6 @@ import org.springframework.stereotype.Component;
 public class CatalogServiceEventConsumer {
 
     private static final Logger log = LoggerFactory.getLogger(CatalogServiceEventConsumer.class);
-    private static final String UPDATED = "catalog.service.updated";
     private static final String STATUS_CHANGED = "catalog.service.status-changed";
 
     private final AvailabilityCache availabilityCache;
@@ -36,7 +35,7 @@ public class CatalogServiceEventConsumer {
     @RabbitListener(bindings = @QueueBinding(
             value = @Queue(name = "${medp.messaging.catalog-events-queue}", durable = "true"),
             exchange = @Exchange(name = "${medp.messaging.catalog-exchange}", type = ExchangeTypes.TOPIC, durable = "true"),
-            key = {UPDATED, STATUS_CHANGED}), messageConverter = "catalogEventConverter")
+            key = STATUS_CHANGED), messageConverter = "catalogEventConverter")
     void evictSharedSlots(ServiceEvent event) {
         UUID serviceId = serviceIdOf(event);
         if (serviceId != null) {
@@ -49,7 +48,7 @@ public class CatalogServiceEventConsumer {
     @RabbitListener(bindings = @QueueBinding(
             value = @Queue,
             exchange = @Exchange(name = "${medp.messaging.catalog-exchange}", type = ExchangeTypes.TOPIC, durable = "true"),
-            key = {UPDATED, STATUS_CHANGED}), messageConverter = "catalogEventConverter")
+            key = STATUS_CHANGED), messageConverter = "catalogEventConverter")
     void forgetLocalData(ServiceEvent event) {
         UUID serviceId = serviceIdOf(event);
         if (serviceId != null) {

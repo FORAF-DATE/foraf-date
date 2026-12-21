@@ -7,6 +7,7 @@ import java.util.UUID;
 import java.nio.charset.StandardCharsets;
 import org.springframework.amqp.core.MessageBuilder;
 import org.foraf.medp.testsupport.CatalogStub;
+import org.foraf.medp.testsupport.AuthStub;
 import org.foraf.medp.testsupport.TestJwtKeys;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.amqp.core.AmqpAdmin;
@@ -97,6 +98,7 @@ abstract class AbstractApiIntegrationTest {
 
     @BeforeEach
     void resetCatalog() {
+        AuthStub.INSTANCE.reset();
         CATALOG.reset();
         CATALOG_GRPC.reset();
         circuitBreakers.circuitBreaker("serviceCatalogGrpc").reset();

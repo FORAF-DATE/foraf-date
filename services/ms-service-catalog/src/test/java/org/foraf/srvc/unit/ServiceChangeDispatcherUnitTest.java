@@ -2,6 +2,7 @@ package org.foraf.srvc.unit;
 
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import java.math.BigDecimal;
 import org.foraf.srvc.application.command.ServiceChangeDispatcher;
@@ -23,7 +24,7 @@ class ServiceChangeDispatcherUnitTest {
         CatalogCache cache = mock(CatalogCache.class);
         CatalogEventPublisher publisher = mock(CatalogEventPublisher.class);
         OphthalmicService service = TestData.service();
-        ServiceChangeEvent event = ServiceChangeEvent.of(ServiceChangeType.UPDATED, service, TestData.NOW);
+        ServiceChangeEvent event = ServiceChangeEvent.of(ServiceChangeType.STATUS_CHANGED, service, TestData.NOW);
 
         ServiceChangeDispatcher dispatcher =
                 new ServiceChangeDispatcher(cache, publisher, mock(PriceUpdateNotifier.class));
@@ -37,7 +38,7 @@ class ServiceChangeDispatcherUnitTest {
     }
 
     @Test
-    void evictsTheCacheBeforeAnnouncingANewPriceSoThatReadersSeeIt() {
+    void announcesANewPriceToTheOpenStreams() {
         CatalogCache cache = mock(CatalogCache.class);
         PriceUpdateNotifier notifier = mock(PriceUpdateNotifier.class);
         StandardPrice price = new StandardPrice(BigDecimal.TEN, "rosa", TestData.NOW);
@@ -45,8 +46,6 @@ class ServiceChangeDispatcherUnitTest {
         new ServiceChangeDispatcher(cache, mock(CatalogEventPublisher.class), notifier)
                 .onPriceChanged(new PriceChangedEvent(price));
 
-        var order = inOrder(cache, notifier);
-        order.verify(cache).evictPrices();
-        order.verify(notifier).notifyUpdate(new PriceUpdate(TestData.NOW));
+        verify(notifier).notifyUpdate(new PriceUpdate(TestData.NOW));
     }
 }

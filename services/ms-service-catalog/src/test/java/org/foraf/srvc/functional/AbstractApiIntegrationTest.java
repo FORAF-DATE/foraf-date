@@ -2,7 +2,6 @@ package org.foraf.srvc.functional;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import java.math.BigDecimal;
@@ -11,6 +10,7 @@ import java.net.ServerSocket;
 import java.util.Collection;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import org.foraf.srvc.testsupport.AuthStub;
 import org.foraf.srvc.testsupport.MedpStub;
 import org.foraf.srvc.testsupport.TestJwtKeys;
 import org.junit.jupiter.api.BeforeEach;
@@ -119,6 +119,7 @@ abstract class AbstractApiIntegrationTest {
     @BeforeEach
     void resetSharedState() {
         MEDP.reset();
+        AuthStub.INSTANCE.reset();
         circuitBreakers.circuitBreaker("specialistClient").reset();
         redis.execute((RedisCallback<Object>) connection -> {
             connection.serverCommands().flushAll();
@@ -169,34 +170,28 @@ abstract class AbstractApiIntegrationTest {
         return "FT-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
     }
 
-    protected String serviceBody(UUID specialtyId, Collection<UUID> compatible, String code, String name, Object duration) {
-        ObjectNode body = objectMapper.createObjectNode();
-        if (specialtyId != null) {
-            body.put("specialtyId", specialtyId.toString());
-        }
-        if (compatible != null) {
-            ArrayNode ids = body.putArray("compatibleSpecialtyIds");
-            compatible.forEach(id -> ids.add(id.toString()));
-        }
-        if (code != null) {
-            body.put("code", code);
-        }
-        if (name != null) {
-            body.put("name", name);
-        }
-        body.put("description", "Functional test service");
-        body.set("durationMinutes", objectMapper.valueToTree(duration));
-        body.put("requiresPreparation", false);
-        return body.toString();
-    }
-
-    protected String serviceBody(UUID specialtyId, Collection<UUID> compatible) {
-        return serviceBody(specialtyId, compatible, uniqueCode(), "Service " + UUID.randomUUID(), 30);
-    }
-
-    /** Creates an active service through the API as an administrator and returns its JSON. */
+    /** Inserts an active service as the seed migration would, and returns the fields the tests read from it. */
     protected JsonNode createService(UUID specialtyId, Collection<UUID> compatible) throws Exception {
-        return read(call(HttpMethod.POST, SERVICES, adminToken, serviceBody(specialtyId, compatible)));
+        UUID id = UUID.randomUUID();
+        String code = uniqueCode();
+        String name = "Service " + id;
+        jdbc.update("""
+                INSERT INTO ophthalmic_services (id, specialty_id, code, name, description, duration_minutes,
+                    requires_preparation, active, created_by, created_at, updated_at)
+                VALUES (?, ?, ?, ?, 'Functional test service', 30, false, true, 'functional-test', now(), now())
+                """, id, specialtyId, code, name);
+        if (compatible != null) {
+            for (UUID other : compatible) {
+                if (!other.equals(specialtyId)) {
+                    jdbc.update("INSERT INTO service_compatible_specialties (service_id, specialty_id) VALUES (?, ?)", id, other);
+                }
+            }
+        }
+        ObjectNode service = objectMapper.createObjectNode();
+        service.put("id", id.toString());
+        service.put("code", code);
+        service.put("name", name);
+        return service;
     }
 
     /** The standard price every service currently shows. */

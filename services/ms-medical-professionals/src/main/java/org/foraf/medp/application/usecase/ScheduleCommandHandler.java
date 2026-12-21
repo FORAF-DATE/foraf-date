@@ -4,14 +4,11 @@ import java.time.Instant;
 import java.util.UUID;
 import org.foraf.medp.application.port.AgendaUpdateNotifier;
 import org.foraf.medp.application.port.AvailabilityCache;
-import org.foraf.medp.application.port.AvailabilityEventPublisher;
 import org.foraf.medp.application.port.ScheduleBlockRepository;
 import org.foraf.medp.application.port.SpecialistRepository;
 import org.foraf.medp.application.port.WeeklyScheduleRepository;
 import org.foraf.medp.domain.AgendaUpdate;
 import org.foraf.medp.domain.AgendaUpdateType;
-import org.foraf.medp.domain.AvailabilityBlockedEvent;
-import org.foraf.medp.domain.AvailabilityUpdatedEvent;
 import org.foraf.medp.domain.Caller;
 import org.foraf.medp.domain.ScheduleBlock;
 import org.foraf.medp.domain.ScheduleBlockNotFoundException;
@@ -33,19 +30,16 @@ public class ScheduleCommandHandler {
     private final WeeklyScheduleRepository schedules;
     private final ScheduleBlockRepository blocks;
     private final AvailabilityCache availabilityCache;
-    private final AvailabilityEventPublisher eventPublisher;
     private final AgendaUpdateNotifier agendaNotifier;
     private final TransactionOperations transaction;
 
     public ScheduleCommandHandler(SpecialistRepository specialists, WeeklyScheduleRepository schedules,
                                   ScheduleBlockRepository blocks, AvailabilityCache availabilityCache,
-                                  AvailabilityEventPublisher eventPublisher, AgendaUpdateNotifier agendaNotifier,
-                                  TransactionOperations transaction) {
+                                  AgendaUpdateNotifier agendaNotifier, TransactionOperations transaction) {
         this.specialists = specialists;
         this.schedules = schedules;
         this.blocks = blocks;
         this.availabilityCache = availabilityCache;
-        this.eventPublisher = eventPublisher;
         this.agendaNotifier = agendaNotifier;
         this.transaction = transaction;
     }
@@ -54,10 +48,7 @@ public class ScheduleCommandHandler {
     public WeeklySchedule replaceWeeklySchedule(ReplaceWeeklyScheduleCommand command) {
         authorize(command.caller(), command.specialistId());
         WeeklySchedule schedule = WeeklySchedule.of(command.specialistId(), command.slots());
-        transaction.executeWithoutResult(status -> {
-            schedules.replace(schedule);
-            eventPublisher.publishUpdated(AvailabilityUpdatedEvent.allDates(schedule.specialistId()));
-        });
+        transaction.executeWithoutResult(status -> schedules.replace(schedule));
         availabilityCache.evictSpecialist(schedule.specialistId());
         notifyClients(AgendaUpdateType.SCHEDULE_REPLACED, schedule.specialistId());
         return schedule;
@@ -67,11 +58,7 @@ public class ScheduleCommandHandler {
         authorize(command.caller(), command.specialistId());
         ScheduleBlock block = ScheduleBlock.create(command.specialistId(), command.type(), command.startAt(),
                 command.endAt(), command.reason(), command.caller().userId(), Instant.now());
-        transaction.executeWithoutResult(status -> {
-            blocks.create(block);
-            eventPublisher.publishBlocked(new AvailabilityBlockedEvent(block.specialistId(), block.id(),
-                    block.startAt(), block.endAt(), block.reason()));
-        });
+        transaction.executeWithoutResult(status -> blocks.create(block));
         availabilityCache.evictSpecialist(block.specialistId());
         notifyClients(AgendaUpdateType.BLOCK_CREATED, block.specialistId());
         return block;
@@ -87,11 +74,7 @@ public class ScheduleCommandHandler {
             return block;
         }
         ScheduleBlock released = block.release(Instant.now());
-        transaction.executeWithoutResult(status -> {
-            blocks.update(released);
-            eventPublisher.publishUpdated(AvailabilityUpdatedEvent.range(released.specialistId(),
-                    released.startAt(), released.endAt()));
-        });
+        transaction.executeWithoutResult(status -> blocks.update(released));
         availabilityCache.evictSpecialist(released.specialistId());
         notifyClients(AgendaUpdateType.BLOCK_RELEASED, released.specialistId());
         return released;

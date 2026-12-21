@@ -51,7 +51,7 @@ const applicationMenu: Electron.MenuItemConstructorOptions[] = [
   },
 ]
 
-export function createWindow(): BrowserWindow {
+function createWindow(): BrowserWindow {
   mainWindow = new BrowserWindow({
     width: 1024,
     height: 768,

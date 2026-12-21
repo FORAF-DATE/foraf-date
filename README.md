@@ -31,7 +31,7 @@ docker compose up --build -d --wait
 docker compose --profile patients up --build -d --wait
 docker compose --profile medp --profile srvc up --build -d --wait
 
-# Run the optional MS-Auth k6 login test (configure AUTH_LOAD_* in .env)
+# Run the optional MS-Auth k6 login test (configure AUTH_LOAD_* in .env); each k6 service is built from tests/load/Dockerfile
 docker compose --profile load-test run --rm ms-auth-k6
 
 # Optionally run MS-Patients profile load testing (configure PATIENTS_LOAD_* in .env)
@@ -87,8 +87,10 @@ foraf-date/
 │   ├── environments/qa/  # QA configuration, modules, and publication scripts
 │   └── README.md         # Infrastructure and deployment guide
 ├── tests/
-│   ├── load/          # One k6 folder per service
-│   └── smoke/         # Session cookie check run after a QA deployment
+│   ├── e2e/           # Playwright tests of the Web and Desktop clients, with their Dockerfile
+│   ├── load/          # One k6 folder per service, built into an image by load/Dockerfile
+│   ├── smoke/         # Session cookie check run after a QA deployment
+│   └── compose.ci.yml # Compose override used by the CI test runs
 ├── artifacts/         # Generated outputs (QR codes, load reports, backups); ignored by Git
 ├── docs/
 │   ├── README.md      # Test guide
@@ -225,6 +227,8 @@ The QA workflow stores the web build in a private S3 artifact bucket and serves 
 
 MS-MedicalProfessionals (`services/ms-medical-professionals`, package `org.foraf.medp`) uses Java 21, Spring MVC, and PostgreSQL 16. Flyway creates `specialties`, `specialists`, `specialist_specialties`, `weekly_schedules`, and `schedule_blocks` in the `ms_medp_db` database:
 
+Its security validates MS-Auth RS256 JWTs locally and then asks MS-Auth at `MEDP_AUTH_BASE_URL` (`GET /api/auth/session`, remembered for `MEDP_AUTH_SESSION_CACHE_TTL`, 3 seconds by default) whether the session is still active: a signed-out token gets `401` on REST endpoints and on the live stream, and while MS-Auth cannot answer REST calls get `503`.
+
 - `V1__init_schema.sql` defines the tables, foreign keys, unique `professional_license_number` and `auth_user_id`, and check constraints for statuses, block types, and time ordering.
 - `V2__gist_exclusion.sql` enables `btree_gist` and adds `no_overlapping_active_blocks`, which rejects overlapping `ACTIVE` blocks for the same specialist. `RELEASED` blocks may overlap.
 - `V4__translate_specialty_names.sql` (and `V5` in the catalog) stores their names in Spanish. `V3__seed_catalog_specialties.sql` seeds the five specialties owned by MS-Service-Catalog (General Ophthalmology, Retina, Glaucoma, Cornea and External Disease, and Pediatric Ophthalmology) with the same ids and names, so both services reference them by id. A specialist can only be registered with a seeded specialty id.
@@ -263,17 +267,16 @@ Flyway applies the migrations on startup. Check `http://localhost:8082/actuator/
 
 MS-Service-Catalog (`services/ms-service-catalog`, package `org.foraf.srvc`) owns the ophthalmic service catalog and specialty master data. It uses Java 21, Spring MVC, and the Maven Wrapper, with a hexagonal layout: `domain` stays free of framework annotations, `application` holds the command and query handlers, and `infrastructure` holds the REST, gRPC, messaging, persistence, cache, and client adapters. It uses PostgreSQL 16 (`ms_service_catalog`) with Flyway, Redis, RabbitMQ (`ophthalmology.catalog.events` topic exchange), an internal gRPC server (`CatalogValidationService`), and Resilience4j (`specialistClient`: 1.5 s timeout, up to 2 retries with exponential backoff, circuit breaker at 50% failures with a 20 s open state) for calls to MS-Medical-Professionals.
 
-`V1__init_schema.sql` creates `specialties`, `ophthalmic_services`, `service_compatible_specialties`, and `service_audit_log`, and `V3__single_standard_price.sql` adds the single standard price (see below). `V4__seed_initial_services.sql` loads the eleven initial services and leaves existing rows with the same code or name untouched:
+`V1__init_schema.sql` creates `specialties`, `ophthalmic_services`, and `service_compatible_specialties` (plus `service_audit_log`, dropped later), and `V3__single_standard_price.sql` adds the single standard price (see below). `V7__drop_unused_audit_and_price_history.sql` drops `service_audit_log` and `catalog_price_history`, which nothing read. `V4__seed_initial_services.sql` loads the eleven initial services and leaves existing rows with the same code or name untouched:
 
 - `code` and `name` are unique and must be non-empty and trimmed on both `specialties` and `ophthalmic_services`.
 - `ophthalmic_services` enforces `duration_minutes > 0`, and references its primary specialty with `ON DELETE RESTRICT`.
 - `service_compatible_specialties` has the composite key `(service_id, specialty_id)`; its rows are removed with the service.
-- `service_audit_log` only accepts the actions `CREATED`, `UPDATED`, `ACTIVATED`, `DEACTIVATED`, and `PRICE_CHANGED` (the last one only appears in rows written before `V3`), and it keeps its history because a service with audit entries cannot be deleted.
 - There are no foreign keys or other coupling to the MS-MedicalProfessionals database.
 
 `V2__seed_base_specialties.sql` seeds five specialties (`GENERAL`, `RETINA`, `GLAUCOMA`, `CORNEA`, `PEDIATRIC`) with fixed ids, so other microservices can reference them by id. The domain layer (`OphthalmicService`, `ServiceAuditPolicy`) rejects invalid data before it reaches the database: codes are stored trimmed and uppercase, and each effective create, update, and status change writes its `service_audit_log` entries in the same transaction as the change. Repeating an unchanged update or status is a no-op and creates no audit entry.
 
-Security validates MS-Auth RS256 JWTs locally from the header or the session cookie. The `ADMINISTRATOR` role is exposed as `ROLE_ADMIN`; `RECEPTIONIST` and `PATIENT` are read-only for services (a receptionist only manages the standard price, see below); requests without a token are `PUBLIC` and can only read `GET /api/v1/**`; any other `/api/v1/**` call needs `ADMIN`, and `/internal/v1/**` needs `INTERNAL_SERVICE` (MS-Auth does not issue that role yet). `X-Correlation-Id` is propagated to the logs and echoed in the response.
+Security validates MS-Auth RS256 JWTs locally from the header or the session cookie, and then asks MS-Auth at `SRVC_AUTH_BASE_URL` (`GET /api/auth/session`, answers are remembered for `SRVC_AUTH_SESSION_CACHE_TTL`, 3 seconds by default) whether the session is still active, so a signed-out token gets `401` on REST endpoints, streams and gRPC calls; if MS-Auth cannot answer, REST calls get `503` and no token is accepted (internal service tokens belong to no session and are not checked). The `ADMINISTRATOR` role is exposed as `ROLE_ADMIN`; `RECEPTIONIST` and `PATIENT` are read-only for services (a receptionist only manages the standard price, see below); requests without a token are `PUBLIC` and can only read `GET /api/v1/**`; any other `/api/v1/**` call needs `ADMIN`, and `/internal/v1/**` needs `INTERNAL_SERVICE` (MS-Auth does not issue that role yet). `X-Correlation-Id` is propagated to the logs and echoed in the response.
 
 Copy the `SRVC_*` names from `.env.example` to your local `.env` and fill in the values (set `SRVC_JWT_PUBLIC_KEY_B64` to the same value as `AUTH_JWT_PUBLIC_KEY_B64`), then start the dependencies and the service from the repository root with the same values exported in the launch terminal:
 
@@ -287,11 +290,11 @@ cd services/ms-service-catalog
 java -jar target/ms-service-catalog-1.0.0-SNAPSHOT.jar
 ```
 
-The catalog API lives under `/api/v1`: `GET /services`, `GET /services/{id}` and `GET /specialties` are public, while `POST /services`, `PUT /services/{id}` and `PATCH /services/{id}/status` (`{"active": true|false}`) require `ADMIN`. Create and update requests may include `compatibleSpecialtyIds` to associate additional active specialties; omitting it on create means none, and omitting it on update preserves the existing set. Only `ADMIN` sees inactive services and specialties; everyone else receives `404` for an inactive service by id. Errors are RFC 7807 responses: `400` (invalid input), `401`/`403` (security), `404` (unknown service or specialty), and `409` (duplicate `code` or `name`). After a change commits, the service evicts the Redis keys `catalog:services:active:all` and `catalog:service:{id}` and publishes `catalog.service.created`, `catalog.service.updated`, or `catalog.service.status-changed` on `ophthalmology.catalog.events`; each message carries the full service state, and a Redis outage is logged without failing the request.
+The catalog API lives under `/api/v1`: `GET /services` and `GET /specialties` are public, while `PATCH /services/{id}/status` (`{"active": true|false}`) requires `ADMIN`. Services and their compatible specialties come from the seed migrations. Only `ADMIN` sees inactive services and specialties. Errors are RFC 7807 responses: `400` (invalid input), `401`/`403` (security), and `404` (unknown service). After a status change commits, the service evicts the Redis key `catalog:service:{id}:specialists` and publishes `catalog.service.status-changed` on `ophthalmology.catalog.events`; the message carries the full service state, and a Redis outage is logged without failing the request.
 
-The foundation charges one estimated price for every service, so it is not stored per service. `V3__single_standard_price.sql` creates `catalog_standard_price` (a single row, seeded with the most frequent price already in the catalog or `0.00`) and `catalog_price_history` (previous price, new price, actor, and date of every change), and drops `ophthalmic_services.price`. `GET /api/v1/catalog/price` returns `{ price, updatedBy, updatedAt }` and `PUT /api/v1/catalog/price` with `{ "price": 25.00 }` changes it (`0` to `99999999.99` with at most two decimals, `400` otherwise); both need `ADMIN` or `RECEPTIONIST` (`401` without a session, `403` for other roles) and repeating the current price is a no-op. Every service response, the `catalog.service.*` events, and the gRPC validation response keep a `price` field that always carries the current standard price; `POST /services` and `PUT /services/{id}` no longer take a price and ignore one sent in the body. A price change drops the cached services after commit and is announced to the open staff screens: `GET /api/v1/catalog/price/stream` is a Server-Sent Events stream (`ADMIN`, `RECEPTIONIST`, or `OPHTHALMOLOGIST`) that emits `price-update` events without the price, and `service-update` events when a service is created, edited, activated, or deactivated, so clients read again what they may see; the Desktop service list, profile, and specialist directory follow it. Instances share them through the `srvc:price-updates` and `srvc:service-updates` Redis channels, and `SRVC_STREAM_TIMEOUT` / `SRVC_STREAM_HEARTBEAT_INTERVAL` default to `30m` / `25s`.
+The foundation charges one estimated price for every service, so it is not stored per service. `V3__single_standard_price.sql` creates `catalog_standard_price` (a single row, seeded with the most frequent price already in the catalog or `0.00`) and `catalog_price_history` (dropped by `V7`), and drops `ophthalmic_services.price`. `GET /api/v1/catalog/price` returns `{ price, updatedBy, updatedAt }` and `PUT /api/v1/catalog/price` with `{ "price": 25.00 }` changes it (`0` to `99999999.99` with at most two decimals, `400` otherwise); both need `ADMIN` or `RECEPTIONIST` (`401` without a session, `403` for other roles) and repeating the current price is a no-op. Every service response, the `catalog.service.status-changed` events, and the gRPC validation response keep a `price` field that always carries the current standard price; `PATCH /services/{id}/status` takes no price. A price change is announced to the open staff screens: `GET /api/v1/catalog/price/stream` is a Server-Sent Events stream (`ADMIN`, `RECEPTIONIST`, or `OPHTHALMOLOGIST`) that emits `price-update` events without the price, and `service-update` events when a service is activated or deactivated, so clients read again what they may see; the Desktop service list, profile, and specialist directory follow it. Instances share them through the `srvc:price-updates` and `srvc:service-updates` Redis channels, and `SRVC_STREAM_TIMEOUT` / `SRVC_STREAM_HEARTBEAT_INTERVAL` default to `30m` / `25s`.
 
-Compatibility reads need a session from an `ADMIN` or `PATIENT` user (anonymous callers get `401`, other roles `403`, including ophthalmologists, who only see their own profile): `GET /api/v1/services/{serviceId}/specialists` lists the active specialists able to perform a service (those holding its primary or any compatible specialty), and `GET /api/v1/specialists/{specialistId}/services` lists the active services a specialist can perform (an inactive specialist yields `[]`, an unknown or hidden one `404`). Service responses now include `compatibleSpecialtyIds`. Specialists are read from MS-Medical-Professionals with the caller's own token; if it cannot answer and nothing is cached, the response is `503`, and a `403` from it is returned as `403`. Results are cached in Redis (`catalog:service:{id}:specialists` and `catalog:specialist:{id}:services`) for `srvc.cache.compatibility-ttl` (10 minutes). The catalog consumes the `medp.events` exchange through the `catalog.medp-events` queue: `medp.specialist.status.changed` and `medp.specialist.specialties.changed` evict the specialist's service list and every service's specialist list, and any change to a service evicts its own entries and every specialist's service list.
+Compatibility reads need a session from an `ADMIN` or `PATIENT` user (anonymous callers get `401`, other roles `403`, including ophthalmologists, who only see their own profile): `GET /api/v1/services/{serviceId}/specialists` lists the active specialists able to perform a service (those holding its primary or any compatible specialty). Service responses now include `compatibleSpecialtyIds`. Specialists are read from MS-Medical-Professionals with the caller's own token; if it cannot answer and nothing is cached, the response is `503`, and a `403` from it is returned as `403`. Results are cached in Redis (`catalog:service:{id}:specialists`) for `srvc.cache.compatibility-ttl` (10 minutes). The catalog consumes the `medp.events` exchange through the `catalog.medp-events` queue: `medp.specialist.status.changed` and `medp.specialist.specialties.changed` evict every service's specialist list, and a status change of a service evicts its own entry.
 
 The catalog's unit tests live in `services/ms-service-catalog/src/test/java/org/foraf/srvc/unit` and run with `./mvnw -Dtest='*UnitTest' test` (no infrastructure needed) and in the `Backend UT` workflow.
 
@@ -303,7 +306,7 @@ Flyway applies the migration on startup. The service listens on `SRVC_PORT` (def
 
 A specialist may narrow what they attend: profile create and update accept an optional `serviceIds` (each an active service of the selected specialties, otherwise `400`), stored in `specialist_services` (`V6__create_specialist_services.sql`). Omitting it keeps the current selection, except for services the new specialties no longer cover; an empty list, the default, means every service of their specialties, including ones added later. Specialist responses carry `services` (`id`, `name`; the name is null when the catalog cannot provide it). The selection decides catalog compatibility, gRPC validation, and available slots, and changing it publishes `medp.specialist.specialties.changed` and evicts the cached slots. Desktop offers the checkboxes in the profile and shows a "Servicios" column in the specialist directory.
 
-Available slots are cached for ten minutes. MS-MedicalProfessionals consumes `catalog.service.updated` and `catalog.service.status-changed` from `ophthalmology.catalog.events`, so a changed service drops its cached slots for every specialist, and the service data kept for catalog outages, without waiting for that expiry. The slots go through the durable queue `medp.catalog-events` (`MEDP_CATALOG_EVENTS_QUEUE`), which keeps the events while the service is down; each instance also has a temporary queue of its own for the data it holds in memory. A RabbitMQ outage does not fail the slots endpoint, it only delays the refresh.
+Available slots are cached for ten minutes. MS-MedicalProfessionals consumes `catalog.service.status-changed` from `ophthalmology.catalog.events`, so a changed service drops its cached slots for every specialist, and the service data kept for catalog outages, without waiting for that expiry. The slots go through the durable queue `medp.catalog-events` (`MEDP_CATALOG_EVENTS_QUEUE`), which keeps the events while the service is down; each instance also has a temporary queue of its own for the data it holds in memory. A RabbitMQ outage does not fail the slots endpoint, it only delays the refresh.
 
 ## MS-Patients
 
@@ -636,23 +639,10 @@ Sign-in errors use the MS-Auth codes: `INVALID_CREDENTIALS` → `El usuario o la
 | `npm run preview` | Serve the production build |
 | `npm test` | Run Vitest and Testing Library tests |
 | `npm run typecheck` | Run TypeScript without emitting files |
-| `npm run e2e` | Run the Playwright browser flow |
-| `npm run e2e:install` | Install Chromium for Playwright |
 
 ### Browser E2E flow (Playwright)
 
-`e2e/auth-journey.spec.ts` exercises registration, login, cookie attributes, session restoration after reload, authenticated access to Patients, logout, replay rejection by both services and protected navigation. `e2e/patient-profile.spec.ts` covers completing the patient profile, editing the contact data and rejecting a cédula that another patient already registered.
-
-With MS-Auth on port 8080 and MS-Patients on port 8081, run from the repository root:
-
-```bash
-docker compose --profile patients up -d --wait ms-auth ms-patients
-npm ci
-npm run e2e:install --workspace foraf-date-web
-npm run e2e --workspace foraf-date-web
-```
-
-`playwright.config.ts` starts Vite automatically unless one is already listening on `http://localhost:5173`. Set `E2E_BASE_URL` to point the suite at another running client. Each run registers a new local patient account and leaves it in the database; its session is revoked by the test. Traces and screenshots are kept on failure in `test-results/`, and the HTML report can be opened with `npx playwright show-report`.
+The Web and Desktop Playwright tests live in `tests/e2e` (`tests/e2e/web` covers registration, sign-in, cookie attributes, private access, sign-out and the patient profile). See [`tests/e2e/README.md`](tests/e2e/README.md) to run them in the container or on the host.
 
 ### Containerized frontend
 
@@ -678,10 +668,10 @@ docker compose logs web --tail 50
 Both URLs return `200`; `/bienvenida` returns the SPA shell and the browser redirects to sign-in without a session. To run the browser flow through the container instead of the Vite dev server:
 
 ```bash
-E2E_BASE_URL=http://localhost:4173 npm run e2e --workspace foraf-date-web
+E2E_BASE_URL=http://localhost:4173 npm run test:web --workspace foraf-date-e2e
 ```
 
-On PowerShell use `$env:E2E_BASE_URL='http://localhost:4173'; npm run e2e`. Playwright reuses the container because `webServer.url` points at the configured base URL.
+On PowerShell use `$env:E2E_BASE_URL='http://localhost:4173'; npm run test:web --workspace foraf-date-e2e`. With `E2E_BASE_URL` set, Playwright does not start the Vite dev server.
 
 All SPA routes (`/`, `/iniciar-sesion`, `/registro`, `/bienvenida` and unknown paths) return `200` with the same `index.html`; redirects are applied client-side and Chromium reports no console errors.
 

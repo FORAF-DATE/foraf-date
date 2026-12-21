@@ -1,7 +1,7 @@
 import { check, sleep } from 'k6';
 import http from 'k6/http';
 import { Rate } from 'k6/metrics';
-import { authorized, catalogUrl, config, deactivateServices, prepareServices, responseJson } from './common.js';
+import { authorized, catalogUrl, config, deactivateSpecialist, prepareServices, responseJson } from './common.js';
 
 // k6 has no streaming client: MS-Service-Catalog must close the stream soon (SRVC_STREAM_TIMEOUT=3s in the load
 // environment) so that each connection returns everything it received while it was open.
@@ -58,7 +58,7 @@ export function publish(data) {
 
 export function teardown(data) {
     changePrice(data, data.originalPrice);
-    deactivateServices(data);
+    deactivateSpecialist(data);
 }
 
 export function handleSummary(data) {

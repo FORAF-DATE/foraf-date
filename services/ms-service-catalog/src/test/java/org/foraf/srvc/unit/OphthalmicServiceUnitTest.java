@@ -29,8 +29,8 @@ class OphthalmicServiceUnitTest {
 
     @Test
     void createsAnActiveServiceWithNormalizedFields() {
-        OphthalmicService service = OphthalmicService.create(RETINA, null, "  oct-retina ", "  OCT Retina ", "  Scan  ", 30,
-                new BigDecimal("45.5"), true, " admin-1 ", NOW);
+        OphthalmicService service = TestData.built(RETINA, null, "  oct-retina ", "  OCT Retina ", "  Scan  ", 30,
+                new BigDecimal("45.5"), true, " admin-1 ");
 
         assertEquals("OCT-RETINA", service.code());
         assertEquals("OCT Retina", service.name());
@@ -126,13 +126,13 @@ class OphthalmicServiceUnitTest {
 
     @Test
     void rejectsABlankCreator() {
-        assertThrows(InvalidServiceException.class, () -> OphthalmicService.create(RETINA, null, "CODE", "Name", null, 10,
-                BigDecimal.ONE, false, " ", NOW));
+        assertThrows(InvalidServiceException.class, () -> TestData.built(RETINA, null, "CODE", "Name", null, 10,
+                BigDecimal.ONE, false, " "));
     }
 
     @Test
     void storesABlankDescriptionAsNull() {
-        assertNull(OphthalmicService.create(RETINA, null, "CODE", "Name", "   ", 10, BigDecimal.ONE, false, "a", NOW)
+        assertNull(TestData.built(RETINA, null, "CODE", "Name", "   ", 10, BigDecimal.ONE, false, "a")
                 .description());
     }
 
@@ -167,31 +167,6 @@ class OphthalmicServiceUnitTest {
 
         assertEquals(Set.of(GLAUCOMA), service.compatibleSpecialtyIds());
         assertThrows(UnsupportedOperationException.class, () -> service.compatibleSpecialtyIds().add(CORNEA));
-    }
-
-    @Test
-    void withDetailsKeepsIdentityStatusAndCreationData() {
-        OphthalmicService inactive = TestData.service(RETINA, Set.of(), false);
-        Instant later = NOW.plusSeconds(60);
-
-        OphthalmicService updated = inactive.withDetails(GLAUCOMA, Set.of(CORNEA), "new", "New name", null, 15,
-                false, later);
-
-        assertEquals(inactive.id(), updated.id());
-        assertFalse(updated.active());
-        assertEquals(inactive.createdBy(), updated.createdBy());
-        assertEquals(inactive.createdAt(), updated.createdAt());
-        assertEquals(later, updated.updatedAt());
-        assertEquals("NEW", updated.code());
-        assertEquals(Set.of(CORNEA), updated.compatibleSpecialtyIds());
-    }
-
-    @Test
-    void withDetailsRevalidatesTheNewValues() {
-        OphthalmicService service = TestData.service();
-
-        assertThrows(InvalidServiceException.class, () -> service.withDetails(RETINA, null, "C", "N", null, 0,
-                false, NOW));
     }
 
     @Test

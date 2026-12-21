@@ -104,6 +104,22 @@ class SignOutIntegrationTest {
     }
 
     @Test
+    void theSessionStatusAnswersForAnyRoleAndRejectsRevokedSessions() throws Exception {
+        String username = "logout.status";
+        registerPatient(username);
+        String token = signInAndGetToken(username);
+
+        mockMvc.perform(get("/api/auth/session").header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/auth/session")).andExpect(status().isUnauthorized());
+
+        postLogout("Bearer " + token).andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/auth/session").header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void rejectsTamperedTokenWithoutRevokingTheSession() throws Exception {
         String username = "logout.tampered";
         registerPatient(username);

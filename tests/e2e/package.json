@@ -1,0 +1,19 @@
+{
+  "name": "foraf-date-e2e",
+  "private": true,
+  "version": "1.0.0",
+  "description": "FORAF-DATE end-to-end tests: Desktop (Electron) and Web, which also covers mobile",
+  "scripts": {
+    "install:browsers": "playwright install chromium",
+    "build:desktop": "npm run build --workspace foraf-date-desktop",
+    "test": "npm run test:web && npm run test:desktop",
+    "test:web": "playwright test --config web/playwright.config.ts",
+    "test:desktop": "playwright test --config desktop/playwright.config.ts",
+    "clean": "rimraf playwright-report test-results"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^24.3.0",
+    "electron": "35.7.5"
+  }
+}

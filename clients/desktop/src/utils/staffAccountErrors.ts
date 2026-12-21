@@ -2,7 +2,7 @@ import { ApiProblemError } from '../services/apiClient'
 import { ApiConnectionError } from '../services/staffApi'
 import { GENERIC_ERROR_MESSAGE } from './apiErrors'
 
-export interface StaffAccountError {
+interface StaffAccountError {
   message: string
   /** The password was wrong, so the administrator must type it again. */
   wrongPassword?: boolean

@@ -97,37 +97,26 @@ function staffLogin(username, password) {
     return token;
 }
 
-/** The body of a service create or update; the duration is the only value the load run changes. */
-export function serviceBody(code, name, durationMinutes = 30) {
-    return JSON.stringify({
-        specialtyId: config.specialtyId,
-        code,
-        name,
-        description: 'k6 load test service',
-        durationMinutes,
-        requiresPreparation: false,
-    });
-}
-
 /**
- * Signs in the seeded staff accounts through MS-Auth and creates one isolated service per virtual user, so that
- * a virtual user's service change only evicts the compatibility cache entries of its own service.
+ * Signs in the seeded staff accounts through MS-Auth, registers a specialist and picks the seeded active services the
+ * specialist can perform (the catalog has no endpoint to create services), one per virtual user.
  */
 export function prepareServices(count) {
     validateConfiguration();
     const adminToken = staffLogin(config.adminUsername, config.adminPassword);
     const runSuffix = config.runId.replace(/[^A-Za-z0-9]/g, '').slice(-12).toUpperCase();
 
+    const listed = http.get(catalogUrl('/api/v1/services'), authorized(adminToken));
+    const seeded = listed.status === 200 ? responseJson(listed) : null;
+    const matching = (Array.isArray(seeded) ? seeded : []).filter((service) => service.active
+        && (service.specialtyId === config.specialtyId
+            || (service.compatibleSpecialtyIds || []).includes(config.specialtyId)));
+    if (matching.length === 0) {
+        throw new Error(`No active seeded service matches the specialty (HTTP ${listed.status})`);
+    }
     const services = [];
-    for (let index = 1; index <= count; index += 1) {
-        const code = `K6-${runSuffix}-${String(index).padStart(3, '0')}`;
-        const name = `K6 Load Service ${runSuffix} ${index}`;
-        const response = http.post(catalogUrl('/api/v1/services'), serviceBody(code, name), authorized(adminToken));
-        const created = response.status === 201 ? responseJson(response) : null;
-        if (!created || !created.id) {
-            throw new Error(`Service setup failed with HTTP ${response.status}`);
-        }
-        services.push({ id: created.id, code, name });
+    for (let index = 0; index < count; index += 1) {
+        services.push({ id: matching[index % matching.length].id });
     }
     return { adminToken, services, specialistId: createSpecialist(adminToken, runSuffix), runId: config.runId };
 }
@@ -136,7 +125,7 @@ function specialistsUrl(suffix = '') {
     return `${config.medpBaseUrl}/api/v1/medical-professionals/specialists${suffix}`;
 }
 
-/** Registers a specialist in MS-MedicalProfessionals, so the catalog has one whose services it can list. */
+/** Registers a specialist in MS-MedicalProfessionals, so the catalog has a specialist to validate against. */
 function createSpecialist(adminToken, runSuffix) {
     const authUserId = 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'
         .replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
@@ -157,15 +146,8 @@ function createSpecialist(adminToken, runSuffix) {
     return created.id;
 }
 
-/** Deactivates what the run created so it stays out of the public catalog and directory. */
-export function deactivateServices(data) {
-    for (const service of data.services) {
-        http.patch(
-            catalogUrl(`/api/v1/services/${service.id}/status`),
-            JSON.stringify({ active: false }),
-            authorized(data.adminToken),
-        );
-    }
+/** Deactivates the specialist the run created so it stays out of the public directory. */
+export function deactivateSpecialist(data) {
     http.patch(
         specialistsUrl(`/${data.specialistId}/status`),
         JSON.stringify({ status: 'INACTIVE' }),

@@ -1,7 +1,7 @@
 import { ApiProblemError } from '../services/apiClient'
 import { ApiConnectionError } from '../services/staffApi'
 
-export type ErrorField = 'price' | 'fullName' | 'professionalLicenseNumber' | 'specialtyIds'
+type ErrorField = 'price' | 'fullName' | 'professionalLicenseNumber' | 'specialtyIds'
 
 const ERROR_FIELDS: readonly string[] = ['price', 'fullName', 'professionalLicenseNumber', 'specialtyIds']
 

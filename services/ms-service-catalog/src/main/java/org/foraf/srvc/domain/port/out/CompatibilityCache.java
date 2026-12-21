@@ -15,10 +15,6 @@ public interface CompatibilityCache {
 
     void saveSpecialistsForService(UUID serviceId, List<SpecialistSummary> specialists);
 
-    Optional<List<UUID>> findServiceIdsForSpecialist(UUID specialistId);
-
-    void saveServiceIdsForSpecialist(UUID specialistId, List<UUID> serviceIds);
-
     /** Evicts what depends on a specialist: its own service list and every service's specialist list. */
     void evictSpecialist(UUID specialistId);
 }

@@ -9,7 +9,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 
@@ -19,10 +18,6 @@ class PriceApiIntegrationTest extends AbstractApiIntegrationTest {
 
     private static String priceBody(Object price) {
         return "{\"price\":" + price + "}";
-    }
-
-    private int historyRows() {
-        return jdbc.queryForObject("SELECT count(*) FROM catalog_price_history", Integer.class);
     }
 
     // --- authentication and authorization
@@ -72,35 +67,18 @@ class PriceApiIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
-    void anAdminChangesThePriceAndTheChangeIsKeptInTheHistory() throws Exception {
-        BigDecimal previous = standardPrice();
-        BigDecimal next = previous.add(new BigDecimal("2.25"));
-        int before = historyRows();
+    void anAdminChangesThePriceAndTheNewPriceIsRead() throws Exception {
+        BigDecimal next = standardPrice().add(new BigDecimal("2.25"));
 
         call(HttpMethod.PUT, PRICE, adminToken, priceBody(next)).andExpect(status().isOk());
 
-        assertEquals(before + 1, historyRows());
-        Map<String, Object> last = jdbc.queryForMap(
-                "SELECT previous_price, new_price, performed_by FROM catalog_price_history ORDER BY occurred_at DESC LIMIT 1");
-        assertEquals(0, previous.compareTo((BigDecimal) last.get("previous_price")));
-        assertEquals(0, next.compareTo((BigDecimal) last.get("new_price")));
-        assertFalse(String.valueOf(last.get("performed_by")).isBlank());
-    }
-
-    @Test
-    void repeatingTheCurrentPriceWritesNoHistory() throws Exception {
-        BigDecimal current = standardPrice();
-        int before = historyRows();
-
-        call(HttpMethod.PUT, PRICE, receptionistToken, priceBody(current)).andExpect(status().isOk());
-
-        assertEquals(before, historyRows());
+        assertEquals(0, next.compareTo(standardPrice()));
+        assertFalse(jdbc.queryForObject("SELECT updated_by FROM catalog_standard_price WHERE id = 1", String.class).isBlank());
     }
 
     @Test
     void invalidPricesAreRejectedAndNothingChanges() throws Exception {
         BigDecimal current = standardPrice();
-        int before = historyRows();
 
         for (String body : List.of(priceBody(-1), priceBody("99999999.995"), priceBody("100000000"),
                 priceBody("10.005"), "{}", "{\"price\":null}", "{\"price\":\"abc\"}", "{ not json")) {
@@ -108,7 +86,6 @@ class PriceApiIntegrationTest extends AbstractApiIntegrationTest {
         }
 
         assertEquals(0, current.compareTo(standardPrice()));
-        assertEquals(before, historyRows());
     }
 
     @Test
@@ -126,33 +103,11 @@ class PriceApiIntegrationTest extends AbstractApiIntegrationTest {
         JsonNode service = createService(RETINA, null);
         String id = service.get("id").asText();
 
-        call(HttpMethod.POST, SERVICES, receptionistToken, serviceBody(RETINA, null)).andExpect(status().isForbidden());
-        call(HttpMethod.PUT, SERVICES + "/" + id, receptionistToken, serviceBody(RETINA, null))
-                .andExpect(status().isForbidden());
         call(HttpMethod.PATCH, SERVICES + "/" + id + "/status", receptionistToken, "{\"active\":false}")
                 .andExpect(status().isForbidden());
     }
 
     // --- cache
-
-    @Test
-    void aPriceChangeEvictsTheCachedServices() throws Exception {
-        JsonNode service = createService(RETINA, null);
-        String id = service.get("id").asText();
-        for (String key : List.of("catalog:services:active:all", "catalog:service:" + id)) {
-            redis.opsForValue().set(key, "[]");
-        }
-        redis.opsForValue().set("catalog:service:" + id + ":specialists", "[]");
-        redis.opsForValue().set("catalog:unrelated", "keep");
-
-        call(HttpMethod.PUT, PRICE, adminToken, priceBody(standardPrice().add(BigDecimal.TEN)))
-                .andExpect(status().isOk());
-
-        assertTrue(eventually(() -> !hasKey("catalog:services:active:all")));
-        assertFalse(hasKey("catalog:service:" + id));
-        assertTrue(hasKey("catalog:service:" + id + ":specialists"));
-        assertTrue(hasKey("catalog:unrelated"));
-    }
 
     @Test
     void aRejectedPriceChangeEvictsNothing() throws Exception {

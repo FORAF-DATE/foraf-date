@@ -19,7 +19,7 @@ export interface ScheduleSlotInput {
 }
 
 export type BlockType = 'SURGERY' | 'ABSENCE' | 'TRAINING' | 'OTHER'
-export type BlockStatus = 'ACTIVE' | 'RELEASED'
+type BlockStatus = 'ACTIVE' | 'RELEASED'
 
 export interface ScheduleBlock {
   id: string
