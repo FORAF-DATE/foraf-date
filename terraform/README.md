@@ -87,6 +87,7 @@ terraform -chdir=terraform/environments/qa output -raw api_base_url
 - `frontend_site_url` is the HTTPS API Gateway stage URL, not an S3 website endpoint.
 - `frontend_site_url` contains an AWS-generated API ID and is not stable across a full destroy/recreate. Use an API Gateway custom domain for a stable public URL.
 - Do not upload secrets or private files to the artifact bucket.
+- The `Deploy QA` workflow strips spaces and line breaks around `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` before any AWS call (`scripts/trim-aws-credentials.sh`), and stops with a clear message when the key or the secret is empty. A line break pasted with a secret no longer breaks a deployment.
 - CORS origins for native clients are configured in `backend.auto.tfvars`.
 
 ### Manual publish
