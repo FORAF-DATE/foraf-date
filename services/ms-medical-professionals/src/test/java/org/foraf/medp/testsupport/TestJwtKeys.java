@@ -30,6 +30,8 @@ public final class TestJwtKeys {
 
     /** Points the service JWT validation at the test public key. */
     public static void register(DynamicPropertyRegistry registry) {
+        registry.add("medp.auth.base-url", AuthStub.INSTANCE::baseUrl);
+        registry.add("medp.auth.session-cache-ttl", () -> "0s");
         registry.add("medp.jwt.issuer", () -> ISSUER);
         registry.add("medp.jwt.audience", () -> AUDIENCE);
         registry.add("medp.jwt.public-key-b64",
@@ -62,6 +64,7 @@ public final class TestJwtKeys {
                 .issuer(issuer)
                 .audience(audience)
                 .subject(subject)
+                .jwtID(UUID.randomUUID().toString())
                 .claim("role", role)
                 .issueTime(new Date())
                 .expirationTime(Date.from(expiresAt))

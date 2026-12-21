@@ -253,6 +253,8 @@ services:
       dockerfile: services/ms-medical-professionals/Dockerfile
     restart: unless-stopped
     depends_on:
+      ms-auth:
+        condition: service_healthy
       ms-medp-db:
         condition: service_healthy
       ms-medp-redis:
@@ -276,6 +278,7 @@ services:
       MEDP_JWT_ISSUER: ${AUTH_JWT_ISSUER:-ms-auth}
       MEDP_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-foraf-date}
       MEDP_JWT_PUBLIC_KEY_B64: ${MEDP_JWT_PUBLIC_KEY_B64:-${AUTH_JWT_PUBLIC_KEY_B64:-}}
+      MEDP_AUTH_BASE_URL: http://ms-auth:8080
       MEDP_SERVICE_CATALOG_BASE_URL: http://ms-service-catalog:8083
       MEDP_SERVICE_CATALOG_GRPC_ADDRESS: ms-service-catalog:9093
     ports:
@@ -293,6 +296,8 @@ services:
       dockerfile: services/ms-service-catalog/Dockerfile
     restart: unless-stopped
     depends_on:
+      ms-auth:
+        condition: service_healthy
       ms-srvc-db:
         condition: service_healthy
       ms-srvc-redis:
@@ -317,6 +322,7 @@ services:
       SRVC_JWT_ISSUER: ${AUTH_JWT_ISSUER:-ms-auth}
       SRVC_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-foraf-date}
       SRVC_JWT_PUBLIC_KEY_B64: ${SRVC_JWT_PUBLIC_KEY_B64:-${AUTH_JWT_PUBLIC_KEY_B64:-}}
+      SRVC_AUTH_BASE_URL: http://ms-auth:8080
       SRVC_MEDP_BASE_URL: http://ms-medical-professionals:8082
     ports:
       - "127.0.0.1:${SRVC_PORT:-8083}:8083"

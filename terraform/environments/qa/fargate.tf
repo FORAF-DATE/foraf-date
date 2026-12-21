@@ -71,6 +71,7 @@ locals {
       MEDP_JWT_PUBLIC_KEY_B64           = try(var.jwt.public_key_b64, "")
       MEDP_JWT_ISSUER                   = try(var.jwt.issuer, "")
       MEDP_JWT_AUDIENCE                 = try(var.jwt.audience, "")
+      MEDP_AUTH_BASE_URL                = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
       MEDP_SERVICE_CATALOG_BASE_URL     = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
       MEDP_SERVICE_CATALOG_GRPC_ADDRESS = local.fargate_enabled ? module.ingress[0].grpc_address : ""
       # The gRPC load balancer uses a certificate created in Terraform; the client trusts it and checks this name.
@@ -90,6 +91,7 @@ locals {
       SRVC_JWT_PUBLIC_KEY_B64 = try(var.jwt.public_key_b64, "")
       SRVC_JWT_ISSUER         = try(var.jwt.issuer, "")
       SRVC_JWT_AUDIENCE       = try(var.jwt.audience, "")
+      SRVC_AUTH_BASE_URL      = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
       SRVC_MEDP_BASE_URL      = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
     })
   }

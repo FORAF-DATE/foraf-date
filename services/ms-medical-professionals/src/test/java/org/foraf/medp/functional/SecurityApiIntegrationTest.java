@@ -3,6 +3,7 @@ package org.foraf.medp.functional;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.Cookie;
 import java.util.UUID;
+import org.foraf.medp.testsupport.AuthStub;
 import org.foraf.medp.testsupport.TestJwtKeys;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
@@ -47,6 +48,32 @@ class SecurityApiIntegrationTest extends AbstractApiIntegrationTest {
                 .andExpect(status().isUnauthorized());
         call(HttpMethod.GET, SPECIALISTS, TestJwtKeys.tokenSignedWithAnotherKey(UUID.randomUUID(), "ADMIN"), null)
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void refusesASessionSignedOutOfMsAuthOnEveryEntryPoint() throws Exception {
+        String signedOut = token("ADMINISTRATOR");
+        String other = token("ADMINISTRATOR");
+        call(HttpMethod.GET, SPECIALISTS, signedOut, null).andExpect(status().isOk());
+
+        AuthStub.INSTANCE.revoke(signedOut);
+
+        call(HttpMethod.GET, SPECIALISTS, signedOut, null).andExpect(status().isUnauthorized());
+        call(HttpMethod.GET, SPECIALISTS + "/availability-stream", signedOut, null).andExpect(status().isUnauthorized());
+        mockMvc.perform(MockMvcRequestBuilders.get(SPECIALISTS).cookie(new Cookie("foraf_session", signedOut)))
+                .andExpect(status().isUnauthorized());
+        call(HttpMethod.GET, SPECIALISTS, other, null).andExpect(status().isOk());
+    }
+
+    @Test
+    void refusesEveryTokenWhileMsAuthCannotAnswer() throws Exception {
+        String token = token("ADMINISTRATOR");
+        AuthStub.INSTANCE.failWith(503);
+
+        call(HttpMethod.GET, SPECIALISTS, token, null).andExpect(status().isServiceUnavailable());
+
+        AuthStub.INSTANCE.reset();
+        call(HttpMethod.GET, SPECIALISTS, token, null).andExpect(status().isOk());
     }
 
     @Test

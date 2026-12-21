@@ -10,6 +10,7 @@ import java.net.ServerSocket;
 import java.util.Collection;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import org.foraf.srvc.testsupport.AuthStub;
 import org.foraf.srvc.testsupport.MedpStub;
 import org.foraf.srvc.testsupport.TestJwtKeys;
 import org.junit.jupiter.api.BeforeEach;
@@ -118,6 +119,7 @@ abstract class AbstractApiIntegrationTest {
     @BeforeEach
     void resetSharedState() {
         MEDP.reset();
+        AuthStub.INSTANCE.reset();
         circuitBreakers.circuitBreaker("specialistClient").reset();
         redis.execute((RedisCallback<Object>) connection -> {
             connection.serverCommands().flushAll();

@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.foraf.srvc.testsupport.AuthStub;
 import org.foraf.srvc.testsupport.TestJwtKeys;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
@@ -53,6 +54,30 @@ class ServiceApiIntegrationTest extends AbstractApiIntegrationTest {
                         .cookie(new jakarta.servlet.http.Cookie("foraf_session", adminToken))
                         .contentType("application/json").content("{\"active\":false}"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void aSessionSignedOutOfMsAuthIsRefusedEvenOnPublicReadsAndTheStream() throws Exception {
+        String signedOut = TestJwtKeys.token("ADMINISTRATOR");
+        call(HttpMethod.GET, SERVICES, signedOut, null).andExpect(status().isOk());
+
+        AuthStub.INSTANCE.revoke(signedOut);
+
+        call(HttpMethod.GET, SERVICES, signedOut, null).andExpect(status().isUnauthorized());
+        call(HttpMethod.GET, "/api/v1/catalog/price", signedOut, null).andExpect(status().isUnauthorized());
+        call(HttpMethod.GET, "/api/v1/catalog/price/stream", signedOut, null).andExpect(status().isUnauthorized());
+        call(HttpMethod.GET, SERVICES, adminToken, null).andExpect(status().isOk());
+    }
+
+    @Test
+    void everyTokenIsRefusedWhileMsAuthCannotAnswerAndNothingIsCached() throws Exception {
+        AuthStub.INSTANCE.failWith(503);
+
+        call(HttpMethod.GET, SERVICES, adminToken, null).andExpect(status().isServiceUnavailable());
+
+        AuthStub.INSTANCE.reset();
+        call(HttpMethod.GET, SERVICES, adminToken, null).andExpect(status().isOk());
+        call(HttpMethod.GET, SERVICES, null, null).andExpect(status().isOk());
     }
 
     // --- reading
