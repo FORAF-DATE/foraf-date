@@ -62,21 +62,6 @@ public record OphthalmicService(
         createdBy = requireText(createdBy, "Creator is required", ACTOR_MAX_LENGTH, "Creator");
     }
 
-    /** Creates a new service, active by default; {@code price} is the current standard price, which is never stored per service. */
-    public static OphthalmicService create(UUID specialtyId, Set<UUID> compatibleSpecialtyIds, String code,
-                                           String name, String description, int durationMinutes, BigDecimal price, boolean requiresPreparation,
-                                           String createdBy, Instant now) {
-        return new OphthalmicService(UUID.randomUUID(), specialtyId, compatibleSpecialtyIds, code, name,
-                description, durationMinutes, price, requiresPreparation, true, createdBy, now, now);
-    }
-
-    public OphthalmicService withDetails(UUID newSpecialtyId, Set<UUID> newCompatibleSpecialtyIds, String newCode,
-                                         String newName, String newDescription, int newDurationMinutes,
-                                         boolean newRequiresPreparation, Instant now) {
-        return new OphthalmicService(id, newSpecialtyId, newCompatibleSpecialtyIds, newCode, newName,
-                newDescription, newDurationMinutes, price, newRequiresPreparation, active, createdBy, createdAt, now);
-    }
-
     public OphthalmicService withActive(boolean newActive, Instant now) {
         return new OphthalmicService(id, specialtyId, compatibleSpecialtyIds, code, name, description,
                 durationMinutes, price, requiresPreparation, newActive, createdBy, createdAt, now);

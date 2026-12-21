@@ -5,22 +5,19 @@ import {
     authorized,
     catalogUrl,
     config,
-    deactivateServices,
+    deactivateSpecialist,
     prepareServices,
     responseJson,
-    serviceBody,
 } from './common.js';
 
 const readDuration = new Trend('srvc_catalog_read_duration', true);
 const priceDuration = new Trend('srvc_price_read_duration', true);
 const priceFailures = new Rate('srvc_price_read_failures');
-const specialistServicesDuration = new Trend('srvc_specialist_services_duration', true);
-const specialistServicesFailures = new Rate('srvc_specialist_services_failures');
-const updateDuration = new Trend('srvc_service_update_duration', true);
+const statusDuration = new Trend('srvc_service_status_duration', true);
 const coldDuration = new Trend('srvc_compatibility_cold_duration', true);
 const hotDuration = new Trend('srvc_compatibility_hot_duration', true);
 const readFailures = new Rate('srvc_catalog_read_failures');
-const updateFailures = new Rate('srvc_service_update_failures');
+const statusFailures = new Rate('srvc_service_status_failures');
 const coldFailures = new Rate('srvc_compatibility_cold_failures');
 const hotFailures = new Rate('srvc_compatibility_hot_failures');
 
@@ -40,13 +37,11 @@ export const options = {
         srvc_catalog_read_duration: [`p(95)<${config.p95ThresholdMs}`],
         srvc_price_read_duration: [`p(95)<${config.p95ThresholdMs}`],
         srvc_price_read_failures: [`rate<=${config.errorRateThreshold}`],
-        srvc_specialist_services_duration: [`p(95)<${config.p95ThresholdMs}`],
-        srvc_specialist_services_failures: [`rate<=${config.errorRateThreshold}`],
-        srvc_service_update_duration: [`p(95)<${config.p95ThresholdMs}`],
+        srvc_service_status_duration: [`p(95)<${config.p95ThresholdMs}`],
         srvc_compatibility_cold_duration: [`p(95)<${config.p95ThresholdMs}`],
         srvc_compatibility_hot_duration: [`p(95)<${config.p95ThresholdMs}`],
         srvc_catalog_read_failures: [`rate<=${config.errorRateThreshold}`],
-        srvc_service_update_failures: [`rate<=${config.errorRateThreshold}`],
+        srvc_service_status_failures: [`rate<=${config.errorRateThreshold}`],
         srvc_compatibility_cold_failures: [`rate<=${config.errorRateThreshold}`],
         srvc_compatibility_hot_failures: [`rate<=${config.errorRateThreshold}`],
     },
@@ -82,7 +77,6 @@ export default function (data) {
 
     // Public catalog reads, as an anonymous patient browsing the catalog.
     publicRead('/api/v1/services', 'services listed', true);
-    publicRead(`/api/v1/services/${service.id}`, 'service retrieved', false);
     publicRead('/api/v1/specialties', 'specialties listed', true);
 
     // The standard consultation price, as reception reads it.
@@ -92,27 +86,19 @@ export default function (data) {
     priceFailures.add(!priceOk);
     check(price, { 'price retrieved': () => priceOk });
 
-    const offered = http.get(
-        catalogUrl(`/api/v1/specialists/${data.specialistId}/services`),
-        authorized(data.adminToken),
-    );
-    const offeredOk = offered.status === 200 && Array.isArray(responseJson(offered));
-    specialistServicesDuration.add(offered.timings.duration);
-    specialistServicesFailures.add(!offeredOk);
-    check(offered, { 'services of the specialist listed': () => offeredOk });
-
-    // A real change (the service is not rewritten when nothing differs): it evicts the compatibility cache entries of this virtual user's service.
-    const duration = 30 + (__ITER % 2) + 1;
-    const update = http.put(
-        catalogUrl(`/api/v1/services/${service.id}`),
-        serviceBody(service.code, service.name, duration),
-        authorized(data.adminToken),
-    );
-    const updateBody = responseJson(update);
-    const updateOk = update.status === 200 && updateBody && Number(updateBody.durationMinutes) === duration;
-    updateDuration.add(update.timings.duration);
-    updateFailures.add(!updateOk);
-    check(update, { 'service updated': () => updateOk });
+    // A real change of state (deactivate, then activate again): it evicts the compatibility cache entry of this virtual user's service.
+    for (const active of [false, true]) {
+        const change = http.patch(
+            catalogUrl(`/api/v1/services/${service.id}/status`),
+            JSON.stringify({ active }),
+            authorized(data.adminToken),
+        );
+        const changeBody = responseJson(change);
+        const changeOk = change.status === 200 && changeBody && changeBody.active === active;
+        statusDuration.add(change.timings.duration);
+        statusFailures.add(!changeOk);
+        check(change, { 'service status changed': () => changeOk });
+    }
 
     // The first read after the eviction goes to MS-MedicalProfessionals (cold); the second is served from Redis (hot).
     compatibilityRead(service, data.adminToken, coldDuration, coldFailures, 'compatible specialists (cold)');
@@ -122,7 +108,7 @@ export default function (data) {
 }
 
 export function teardown(data) {
-    deactivateServices(data);
+    deactivateSpecialist(data);
 }
 
 export function handleSummary(data) {
@@ -135,10 +121,8 @@ export function handleSummary(data) {
             catalogReadFailures: data.metrics.srvc_catalog_read_failures.values,
             priceReadDuration: data.metrics.srvc_price_read_duration.values,
             priceReadFailures: data.metrics.srvc_price_read_failures.values,
-            specialistServicesDuration: data.metrics.srvc_specialist_services_duration.values,
-            specialistServicesFailures: data.metrics.srvc_specialist_services_failures.values,
-            serviceUpdateDuration: data.metrics.srvc_service_update_duration.values,
-            serviceUpdateFailures: data.metrics.srvc_service_update_failures.values,
+            serviceStatusDuration: data.metrics.srvc_service_status_duration.values,
+            serviceStatusFailures: data.metrics.srvc_service_status_failures.values,
             compatibilityColdDuration: data.metrics.srvc_compatibility_cold_duration.values,
             compatibilityColdFailures: data.metrics.srvc_compatibility_cold_failures.values,
             compatibilityHotDuration: data.metrics.srvc_compatibility_hot_duration.values,

@@ -10,7 +10,7 @@ export const DAYS: ReadonlyArray<{ day: number; label: string }> = [
   { day: 7, label: 'Domingo' },
 ]
 
-export interface TimeRange {
+interface TimeRange {
   start: string
   end: string
 }

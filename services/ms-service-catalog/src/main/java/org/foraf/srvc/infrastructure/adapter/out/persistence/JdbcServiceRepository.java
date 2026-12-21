@@ -10,10 +10,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.foraf.srvc.domain.exception.DuplicateServiceException;
 import org.foraf.srvc.domain.model.OphthalmicService;
 import org.foraf.srvc.domain.port.out.ServiceRepository;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -32,59 +30,12 @@ public class JdbcServiceRepository implements ServiceRepository {
     }
 
     @Override
-    public void create(OphthalmicService service) {
-        try {
-            jdbc.sql("""
-                    INSERT INTO ophthalmic_services (id, specialty_id, code, name, description, duration_minutes,
-                        requires_preparation, active, created_by, created_at, updated_at)
-                    VALUES (:id, :specialtyId, :code, :name, :description, :durationMinutes,
-                        :requiresPreparation, :active, :createdBy, :createdAt, :updatedAt)
-                    """)
-                    .param("id", service.id())
-                    .param("specialtyId", service.specialtyId())
-                    .param("code", service.code())
-                    .param("name", service.name())
-                    .param("description", service.description())
-                    .param("durationMinutes", service.durationMinutes())
-                    .param("requiresPreparation", service.requiresPreparation())
-                    .param("active", service.active())
-                    .param("createdBy", service.createdBy())
-                    .param("createdAt", timestamp(service.createdAt()))
-                    .param("updatedAt", timestamp(service.updatedAt()))
-                    .update();
-        } catch (DuplicateKeyException exception) {
-            throw duplicate(service, exception);
-        }
-        insertCompatible(service);
-    }
-
-    @Override
-    public void update(OphthalmicService service) {
-        try {
-            jdbc.sql("""
-                    UPDATE ophthalmic_services
-                    SET specialty_id = :specialtyId, code = :code, name = :name, description = :description,
-                        duration_minutes = :durationMinutes,
-                        requires_preparation = :requiresPreparation, active = :active, updated_at = :updatedAt
-                    WHERE id = :id
-                    """)
-                    .param("id", service.id())
-                    .param("specialtyId", service.specialtyId())
-                    .param("code", service.code())
-                    .param("name", service.name())
-                    .param("description", service.description())
-                    .param("durationMinutes", service.durationMinutes())
-                    .param("requiresPreparation", service.requiresPreparation())
-                    .param("active", service.active())
-                    .param("updatedAt", timestamp(service.updatedAt()))
-                    .update();
-        } catch (DuplicateKeyException exception) {
-            throw duplicate(service, exception);
-        }
-        jdbc.sql("DELETE FROM service_compatible_specialties WHERE service_id = :serviceId")
-                .param("serviceId", service.id())
+    public void updateStatus(UUID id, boolean active, Instant updatedAt) {
+        jdbc.sql("UPDATE ophthalmic_services SET active = :active, updated_at = :updatedAt WHERE id = :id")
+                .param("id", id)
+                .param("active", active)
+                .param("updatedAt", timestamp(updatedAt))
                 .update();
-        insertCompatible(service);
     }
 
     @Override
@@ -105,25 +56,6 @@ public class JdbcServiceRepository implements ServiceRepository {
                 .list();
     }
 
-    @Override
-    public boolean existsByCode(String code, UUID excludedId) {
-        return exists("code", code, excludedId);
-    }
-
-    @Override
-    public boolean existsByName(String name, UUID excludedId) {
-        return exists("name", name, excludedId);
-    }
-
-    private void insertCompatible(OphthalmicService service) {
-        for (UUID specialtyId : service.compatibleSpecialtyIds()) {
-            jdbc.sql("INSERT INTO service_compatible_specialties (service_id, specialty_id) VALUES (:serviceId, :specialtyId)")
-                    .param("serviceId", service.id())
-                    .param("specialtyId", specialtyId)
-                    .update();
-        }
-    }
-
     /** Reads the compatible specialties grouped by service; {@code serviceId} is only bound when the filter uses it. */
     private Map<UUID, Set<UUID>> loadCompatible(String where, UUID serviceId) {
         JdbcClient.StatementSpec statement = jdbc.sql(
@@ -138,23 +70,6 @@ public class JdbcServiceRepository implements ServiceRepository {
             return null;
         }).list();
         return result;
-    }
-
-    private boolean exists(String column, String value, UUID excludedId) {
-        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM ophthalmic_services WHERE " + column
-                        + " = :value AND (CAST(:excludedId AS uuid) IS NULL OR id <> :excludedId))")
-                .param("value", value)
-                .param("excludedId", excludedId, java.sql.Types.OTHER)
-                .query(Boolean.class)
-                .single();
-    }
-
-    /** The unique constraints are the last line of defense against concurrent duplicate writes. */
-    private static DuplicateServiceException duplicate(OphthalmicService service, DuplicateKeyException exception) {
-        String message = String.valueOf(exception.getMessage());
-        return message.contains("uq_ophthalmic_services_code")
-                ? new DuplicateServiceException("code", service.code())
-                : new DuplicateServiceException("name", service.name());
     }
 
     private static java.sql.Timestamp timestamp(Instant instant) {

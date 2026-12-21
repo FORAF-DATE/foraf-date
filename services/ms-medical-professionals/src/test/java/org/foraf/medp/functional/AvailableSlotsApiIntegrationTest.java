@@ -241,7 +241,7 @@ class AvailableSlotsApiIntegrationTest extends AbstractApiIntegrationTest {
         String otherService = UUID.randomUUID().toString();
         putSlotsCacheKey(specialistId, otherService + ":" + FROM + ":" + TO);
 
-        for (String routingKey : List.of("catalog.service.updated", "catalog.service.status-changed")) {
+        for (String routingKey : List.of("catalog.service.status-changed")) {
             CATALOG.register(serviceId, 30, retina, List.of());
             redis.delete(key(specialistId, serviceId));
             assertEquals(4, slots(adminToken, specialistId, serviceId).size());

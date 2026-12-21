@@ -30,8 +30,7 @@ import org.springframework.security.web.SecurityFilterChain;
 public class SecurityConfig {
 
     private static final String API_PATH = "/api/v1/**";
-    private static final String[] COMPATIBILITY_PATHS = {
-            "/api/v1/services/*/specialists", "/api/v1/specialists/*/services"};
+    private static final String COMPATIBILITY_PATH = "/api/v1/services/*/specialists";
     private static final String PRICE_PATH = "/api/v1/catalog/price";
     private static final String PRICE_STREAM_PATH = "/api/v1/catalog/price/stream";
     private static final String INTERNAL_PATH = "/internal/v1/**";
@@ -54,7 +53,7 @@ public class SecurityConfig {
                         .requestMatchers(PRICE_PATH).hasAnyRole("ADMIN", "RECEPTIONIST")
                         // The stream also announces service changes, which the ophthalmologist profile follows.
                         .requestMatchers(PRICE_STREAM_PATH).hasAnyRole("ADMIN", "RECEPTIONIST", "OPHTHALMOLOGIST")
-                        .requestMatchers(HttpMethod.GET, COMPATIBILITY_PATHS)
+                        .requestMatchers(HttpMethod.GET, COMPATIBILITY_PATH)
                         .hasAnyRole("ADMIN", "PATIENT")
                         .requestMatchers(HttpMethod.GET, API_PATH).permitAll()
                         .requestMatchers(INTERNAL_PATH).hasRole("INTERNAL_SERVICE")

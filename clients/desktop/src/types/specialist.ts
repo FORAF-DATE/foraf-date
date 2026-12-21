@@ -1,12 +1,12 @@
 export type SpecialistStatus = 'ACTIVE' | 'INACTIVE'
 
-export interface SpecialistSpecialty {
+interface SpecialistSpecialty {
   id: string
   name: string
 }
 
 /** {@code name} is null when the catalog no longer offers the service or could not be asked. */
-export interface SpecialistService {
+interface SpecialistService {
   id: string
   name: string | null
 }

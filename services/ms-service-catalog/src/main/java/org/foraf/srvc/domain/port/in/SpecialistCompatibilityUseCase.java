@@ -2,7 +2,6 @@ package org.foraf.srvc.domain.port.in;
 
 import java.util.List;
 import java.util.UUID;
-import org.foraf.srvc.domain.model.OphthalmicService;
 import org.foraf.srvc.domain.model.SpecialistSummary;
 
 public interface SpecialistCompatibilityUseCase {
@@ -13,7 +12,4 @@ public interface SpecialistCompatibilityUseCase {
      */
     List<SpecialistSummary> listSpecialistsForService(UUID serviceId, boolean includeInactiveService,
                                                       String bearerToken);
-
-    /** The active services a specialist can perform; empty when the specialist is inactive. */
-    List<OphthalmicService> listServicesForSpecialist(UUID specialistId, String bearerToken);
 }

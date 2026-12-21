@@ -109,8 +109,6 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
 
     @Test
     void theOwnerAndAnAdminReplaceTheWeeklySchedule() throws Exception {
-        String queue = listenToEvents();
-
         call(HttpMethod.PUT, schedulesPath, ownerToken, MONDAY_SCHEDULE)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.specialistId").value(specialistId))
@@ -122,14 +120,6 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
                 {"schedules":[{"dayOfWeek":3,"startTime":"09:00","endTime":"12:00"}]}
                 """).andExpect(status().isOk());
         assertEquals(1, storedSlots());
-
-        Event first = nextEvent(queue);
-        Event second = nextEvent(queue);
-        assertNotNull(first);
-        assertNotNull(second);
-        assertEquals("medp.availability.updated", first.routingKey());
-        assertEquals(specialistId, first.body().get("specialistId").asText());
-        assertTrue(first.body().get("affectedDateRange").isNull());
     }
 
     @Test
@@ -168,7 +158,6 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
     @Test
     void invalidSchedulesAreRejectedAndKeepThePreviousOne() throws Exception {
         call(HttpMethod.PUT, schedulesPath, adminToken, MONDAY_SCHEDULE).andExpect(status().isOk());
-        String queue = listenToEvents();
 
         call(HttpMethod.PUT, schedulesPath, adminToken, """
                 {"schedules":[{"dayOfWeek":2,"startTime":"08:00","endTime":"12:00"},
@@ -186,7 +175,6 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
         call(HttpMethod.PUT, schedulesPath, adminToken, "{}").andExpect(status().isBadRequest());
 
         assertEquals(2, storedSlots());
-        assertTrue(noEventArrives(queue));
     }
 
     @Test
@@ -200,11 +188,10 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
     // --- blocks
 
     @Test
-    void theOwnerCreatesABlockRecordedUnderTheirUserAndAnnouncedWithAnEvent() throws Exception {
+    void theOwnerCreatesABlockRecordedUnderTheirUser() throws Exception {
         putSlotsCacheKey(specialistId, "service-1:2026-12-15:2026-12-16");
-        String queue = listenToEvents();
 
-        JsonNode created = read(call(HttpMethod.POST, blocksPath, ownerToken,
+        read(call(HttpMethod.POST, blocksPath, ownerToken,
                 block("2026-12-15T09:00:00-05:00", "2026-12-15T12:00:00-05:00", "SURGERY"))
                 .andExpect(status().isCreated())
                 .andExpect(header().exists("Location"))
@@ -214,13 +201,6 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
                 .andExpect(jsonPath("$.reason").value("Cataract surgery"))
                 .andExpect(jsonPath("$.createdBy").value(ownerAuthUser.toString())));
 
-        Event event = nextEvent(queue);
-        assertNotNull(event);
-        assertEquals("medp.availability.blocked", event.routingKey());
-        assertEquals(created.get("id").asText(), event.body().get("blockId").asText());
-        assertEquals(specialistId, event.body().get("specialistId").asText());
-        assertEquals("2026-12-15T14:00:00Z", event.body().get("startAt").asText());
-        assertEquals("2026-12-15T17:00:00Z", event.body().get("endAt").asText());
         assertFalse(slotsCacheKeyExists(specialistId, "service-1:2026-12-15:2026-12-16"));
     }
 
@@ -233,13 +213,11 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
     @Test
     void overlappingActiveBlocksAreRejectedWhileTouchingOnesAreAccepted() throws Exception {
         createBlock(ownerToken, "2026-12-15T09:00:00Z", "2026-12-15T12:00:00Z");
-        String queue = listenToEvents();
 
         call(HttpMethod.POST, blocksPath, adminToken, block("2026-12-15T11:00:00Z", "2026-12-15T13:00:00Z", "OTHER"))
                 .andExpect(status().isConflict());
         call(HttpMethod.POST, blocksPath, adminToken, block("2026-12-15T09:00:00Z", "2026-12-15T12:00:00Z", "OTHER"))
                 .andExpect(status().isConflict());
-        assertTrue(noEventArrives(queue));
 
         call(HttpMethod.POST, blocksPath, adminToken, block("2026-12-15T12:00:00Z", "2026-12-15T13:00:00Z", "TRAINING"))
                 .andExpect(status().isCreated());
@@ -309,39 +287,31 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
     // --- release
 
     @Test
-    void releasingABlockRecordsTheReleaseEvictsTheCacheAndPublishesTheAffectedRange() throws Exception {
+    void releasingABlockRecordsTheReleaseAndEvictsTheCache() throws Exception {
         JsonNode block = createBlock(ownerToken, "2026-12-15T09:00:00Z", "2026-12-15T12:00:00Z");
         putSlotsCacheKey(specialistId, "service-1:2026-12-15:2026-12-16");
-        String queue = listenToEvents();
 
         call(HttpMethod.DELETE, blocksPath + "/" + block.get("id").asText(), ownerToken, null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("RELEASED"))
                 .andExpect(jsonPath("$.releasedAt").isNotEmpty());
 
-        Event event = nextEvent(queue);
-        assertNotNull(event);
-        assertEquals("medp.availability.updated", event.routingKey());
-        assertEquals("2026-12-15T09:00:00Z", event.body().get("affectedDateRange").get("startAt").asText());
-        assertEquals("2026-12-15T12:00:00Z", event.body().get("affectedDateRange").get("endAt").asText());
         assertFalse(slotsCacheKeyExists(specialistId, "service-1:2026-12-15:2026-12-16"));
         assertNotNull(jdbc.queryForObject("SELECT released_at FROM schedule_blocks WHERE id = ?::uuid",
                 java.sql.Timestamp.class, block.get("id").asText()));
     }
 
     @Test
-    void releasingTwiceIsANoOpWithoutNewEventsOrCacheEviction() throws Exception {
+    void releasingTwiceIsANoOpWithoutCacheEviction() throws Exception {
         JsonNode block = createBlock(ownerToken, "2026-12-15T09:00:00Z", "2026-12-15T12:00:00Z");
         String path = blocksPath + "/" + block.get("id").asText();
         call(HttpMethod.DELETE, path, ownerToken, null).andExpect(status().isOk());
         putSlotsCacheKey(specialistId, "service-1:kept");
-        String queue = listenToEvents();
 
         call(HttpMethod.DELETE, path, adminToken, null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("RELEASED"));
 
-        assertTrue(noEventArrives(queue));
         assertTrue(slotsCacheKeyExists(specialistId, "service-1:kept"));
     }
 

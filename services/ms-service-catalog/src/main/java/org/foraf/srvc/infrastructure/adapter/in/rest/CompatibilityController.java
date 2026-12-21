@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Service and specialist compatibility reads. Role access is enforced per URL in {@code SecurityConfig}
+ * Compatibility read of a service. Role access is enforced per URL in {@code SecurityConfig}
  * (ADMIN, PATIENT: an ophthalmologist only sees their own profile); the caller's token is relayed to
  * MS-Medical-Professionals.
  */
@@ -29,12 +29,5 @@ public class CompatibilityController {
                                                                    Authentication authentication) {
         return compatibility.listSpecialistsForService(serviceId, CallerContext.seesInactive(authentication),
                 CallerContext.bearerToken(authentication)).stream().map(CompatibleSpecialistResponse::from).toList();
-    }
-
-    @GetMapping("/specialists/{specialistId}/services")
-    public List<ServiceResponse> servicesOfSpecialist(@PathVariable UUID specialistId,
-                                                      Authentication authentication) {
-        return compatibility.listServicesForSpecialist(specialistId, CallerContext.bearerToken(authentication))
-                .stream().map(ServiceResponse::from).toList();
     }
 }
