@@ -74,3 +74,30 @@ resource "aws_vpc_security_group_egress_rule" "ldap_udp" {
   to_port                      = 389
   description                  = "LDAP to the staff directory"
 }
+
+# Read-only account that MS-Auth uses to check, without a person signing in, whether a staff account is still
+# enabled. It belongs to no group. The seed script creates it from this secret.
+data "aws_secretsmanager_random_password" "reader" {
+  password_length            = 32
+  exclude_characters         = "\"'`\\$@/:;%&|<>(){}[],. "
+  require_each_included_type = true
+}
+
+resource "aws_secretsmanager_secret" "reader" {
+  name                    = "${var.name}/directory/reader"
+  description             = "Read-only account of the ${var.domain_name} directory for MS-Auth"
+  recovery_window_in_days = 0
+
+  tags = {
+    Name = "${var.name}-directory-reader"
+  }
+}
+
+resource "aws_secretsmanager_secret_version" "reader" {
+  secret_id = aws_secretsmanager_secret.reader.id
+  secret_string_wo = jsonencode({
+    username = "svc.msauth"
+    password = data.aws_secretsmanager_random_password.reader.random_password
+  })
+  secret_string_wo_version = 1
+}

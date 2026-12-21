@@ -64,3 +64,6 @@ docs/pase QA a main.md
 
 # Output of the E2E agent, rewritten on every run
 opencode/results.md
+
+# Built by Terraform from the notice function source
+terraform/environments/qa/modules/directory-events/lambda/function.zip

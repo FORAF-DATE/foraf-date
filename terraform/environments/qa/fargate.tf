@@ -97,11 +97,18 @@ locals {
   }
 
   fargate_secrets = {
-    ms-auth = {
+    ms-auth = merge({
       SPRING_DATASOURCE_USERNAME = "${module.database.databases["ms-auth"].master_secret_arn}:username::"
       SPRING_DATASOURCE_PASSWORD = "${module.database.databases["ms-auth"].master_secret_arn}:password::"
       AUTH_JWT_PRIVATE_KEY_B64   = try(var.jwt.private_key_secret_arn, "")
-    }
+      },
+      # The read-only directory account and the secret of the directory notices; without them MS-Auth neither
+      # audits the directory nor accepts notices.
+      var.enable_directory && local.fargate_enabled ? {
+        AUTH_LDAP_SERVICE_USERNAME  = "${module.directory[0].reader_secret_arn}:username::"
+        AUTH_LDAP_SERVICE_PASSWORD  = "${module.directory[0].reader_secret_arn}:password::"
+        AUTH_INTERNAL_SHARED_SECRET = "${module.directory_events[0].notice_secret_arn}:secret::"
+    } : {})
 
     ms-patients = merge({
       SPRING_DATASOURCE_USERNAME = "${module.database.databases["ms-patients"].master_secret_arn}:username::"

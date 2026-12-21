@@ -8,9 +8,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import javax.naming.AuthenticationException;
+import javax.naming.InvalidNameException;
 import javax.naming.Context;
 import javax.naming.NamingEnumeration;
 import javax.naming.NameNotFoundException;
@@ -56,6 +58,8 @@ public class LdapDirectoryClient implements DirectoryClient {
     private final String userFilter;
     private final String usernameAttribute;
     private final String groupFilter;
+    private final String serviceUsername;
+    private final String servicePassword;
 
     public LdapDirectoryClient(
             @Value("${auth.ldap.urls:}") List<String> urls,
@@ -63,13 +67,17 @@ public class LdapDirectoryClient implements DirectoryClient {
             @Value("${auth.ldap.search-base:DC=foraf,DC=local}") String searchBase,
             @Value("${auth.ldap.user-filter:(sAMAccountName={0})}") String userFilter,
             @Value("${auth.ldap.group-filter:(member={0})}") String groupFilter,
-            @Value("${auth.ldap.username-attribute:sAMAccountName}") String usernameAttribute) {
+            @Value("${auth.ldap.username-attribute:sAMAccountName}") String usernameAttribute,
+            @Value("${auth.ldap.service-username:}") String serviceUsername,
+            @Value("${auth.ldap.service-password:}") String servicePassword) {
         this.urls = urls.stream().map(String::trim).filter(url -> !url.isEmpty()).toList();
         this.bindTemplate = bindTemplate;
         this.searchBase = searchBase;
         this.userFilter = userFilter;
         this.groupFilter = groupFilter;
         this.usernameAttribute = usernameAttribute;
+        this.serviceUsername = serviceUsername;
+        this.servicePassword = servicePassword;
     }
 
     @Override
@@ -127,6 +135,30 @@ public class LdapDirectoryClient implements DirectoryClient {
                         new BasicAttributes(ACCOUNT_CONTROL, Integer.toString(wanted)));
             }
             return null;
+        });
+    }
+
+    @Override
+    public Optional<StaffAccount> findStaff(String username) {
+        return withDirectory(serviceUsername, servicePassword, context -> {
+            String userDn = userDn(context, username);
+            StaffAccount account = userDn == null ? null : readAccount(context, userDn);
+            if (account == null) {
+                return Optional.<StaffAccount>empty();
+            }
+            return Optional.of(new StaffAccount(account.username(), account.displayName(),
+                    groupsOf(context, userDn), account.enabled()));
+        });
+    }
+
+    @Override
+    public Optional<String> usernameOfMember(String memberDn) {
+        return withDirectory(serviceUsername, servicePassword, context -> {
+            try {
+                return Optional.ofNullable(readAccount(context, memberDn)).map(StaffAccount::username);
+            } catch (InvalidNameException malformed) {
+                return Optional.<String>empty();
+            }
         });
     }
 

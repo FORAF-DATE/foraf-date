@@ -5,6 +5,7 @@ $domainName = '{{ DomainName }}'
 $dnsAddresses = '{{ DnsAddresses }}'.Split(',')
 $adminSecretId = '{{ AdminSecretId }}'
 $staffSecretId = '{{ StaffSecretId }}'
+$readerSecretId = '{{ ReaderSecretId }}'
 $staffAccounts = '{{ StaffAccounts }}' | ConvertFrom-Json
 $region = '{{ Region }}'
 
@@ -141,6 +142,20 @@ foreach ($account in $staffAccounts) {
         Unlock-ADAccount -Identity $user @ad
     }
     Add-ADGroupMember -Identity $groupName -Members $username @ad
+}
+
+# Read-only account of MS-Auth. It belongs to no group, so it cannot sign in as staff or change anything, and its
+# password does not expire because the safety net would stop working. The secret is the source of truth.
+$reader = Get-SecretJson $readerSecretId
+$readerPassword = ConvertTo-SecureString $reader.password -AsPlainText -Force
+$readerUser = Get-ADUser -Filter "SamAccountName -eq '$($reader.username)'" @ad
+if (-not $readerUser) {
+    New-ADUser -Name $reader.username -SamAccountName $reader.username `
+        -UserPrincipalName "$($reader.username)@$domainName" -Path $usersOu -Enabled $true `
+        -AccountPassword $readerPassword -PasswordNeverExpires $true @ad
+} elseif (-not $context.ValidateCredentials($reader.username, $reader.password)) {
+    Set-ADAccountPassword -Identity $readerUser -Reset -NewPassword $readerPassword @ad
+    Unlock-ADAccount -Identity $readerUser @ad
 }
 
 # Join the domain last. The restart ends this run; the next run finds nothing left to change.
