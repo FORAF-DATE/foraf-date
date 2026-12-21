@@ -89,3 +89,9 @@ variable "login_throttling_burst_limit" {
   type        = number
   default     = 10
 }
+
+variable "internal_notices_port" {
+  type        = number
+  default     = 8081
+  description = "Port of the internal listener that only the directory notice function may reach."
+}

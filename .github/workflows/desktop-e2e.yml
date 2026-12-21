@@ -60,6 +60,7 @@ jobs:
       AUTH_SEED_RECEPTIONIST_PASSWORD: ci-only-e2e-password
       AUTH_SEED_OPHTHALMOLOGIST_PASSWORD: ci-only-e2e-password
       AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD: ci-only-e2e-password
+      AUTH_INTERNAL_SHARED_SECRET: ci-only-e2e-notice-secret
     steps:
       - uses: actions/checkout@v6
       - name: Create the test environment file

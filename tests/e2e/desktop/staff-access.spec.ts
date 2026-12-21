@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 
 const AUTH_URL = process.env.E2E_AUTH_URL || 'http://localhost:8080/api/auth'
+const NOTICE_URL = process.env.E2E_AUTH_NOTICE_URL || 'http://localhost:8080/internal/directory-notices'
+const NOTICE_SECRET = process.env.AUTH_INTERNAL_SHARED_SECRET
 const DESKTOP_APP_DIR = process.env.E2E_DESKTOP_APP_DIR || path.resolve(__dirname, '../../../clients/desktop')
 
 type Role = 'ADMIN' | 'RECEPTIONIST' | 'OPHTHALMOLOGIST'
@@ -117,4 +119,20 @@ test('an open session ends at once when the administrator disables the account, 
     await setEnabled(receptionist().username, true)
   }
   await signIn(receptionist())
+})
+
+test('an open session ends when the directory reports the account disabled, even if nobody used the application', async () => {
+  test.skip(!NOTICE_SECRET, 'Set AUTH_INTERNAL_SHARED_SECRET to the secret MS-Auth was started with')
+  await signIn(receptionist())
+
+  // What the function that reads the directory log sends; the account itself stays enabled in the directory.
+  const notice = await fetch(NOTICE_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Internal-Secret': NOTICE_SECRET as string },
+    body: JSON.stringify({ event: 'ACCOUNT_DISABLED', account: receptionist().username }),
+  })
+  expect(notice.status).toBe(204)
+
+  await expect(page.getByText('Tu sesión se cerró porque tu acceso fue desactivado o venció.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toHaveCount(0)
 })

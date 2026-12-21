@@ -245,3 +245,21 @@ module "directory" {
   endpoints_security_group_id = module.network.endpoints_security_group_id
   instance_profile_name       = var.backend_instance_profile_name
 }
+
+# Ends the sessions of staff whose account the directory disables or deletes, or whose role group it removes them
+# from. Without Fargate there is no MS-Auth to tell.
+module "directory_events" {
+  count  = var.enable_directory && local.fargate_enabled ? 1 : 0
+  source = "./modules/directory-events"
+
+  name                        = local.name
+  directory_id                = module.directory[0].id
+  vpc_id                      = module.network.vpc_id
+  subnet_ids                  = module.network.application_subnet_ids
+  alb_security_group_id       = module.ingress[0].alb_security_group_id
+  endpoints_security_group_id = module.network.endpoints_security_group_id
+  notice_url                  = module.ingress[0].internal_notices_url
+  notice_port                 = module.ingress[0].internal_notices_port
+  role_arn                    = local.frontend_artifact_reader_arn
+  alarm_topic_arn             = aws_sns_topic.alerts.arn
+}

@@ -79,12 +79,13 @@ resource "aws_ssm_document" "seed" {
     schemaVersion = "2.2"
     description   = "Create the organizational units, groups and staff accounts of the directory and join the domain"
     parameters = {
-      DomainName    = { type = "String", description = "Directory domain name" }
-      DnsAddresses  = { type = "String", description = "Comma separated DNS addresses of the controllers" }
-      AdminSecretId = { type = "String", description = "Secret with the directory administrator" }
-      StaffSecretId = { type = "String", description = "Secret with the staff usernames and passwords" }
-      StaffAccounts = { type = "String", description = "JSON list of the staff accounts and the secret keys they use" }
-      Region        = { type = "String", description = "AWS region of the secrets" }
+      DomainName     = { type = "String", description = "Directory domain name" }
+      DnsAddresses   = { type = "String", description = "Comma separated DNS addresses of the controllers" }
+      AdminSecretId  = { type = "String", description = "Secret with the directory administrator" }
+      StaffSecretId  = { type = "String", description = "Secret with the staff usernames and passwords" }
+      StaffAccounts  = { type = "String", description = "JSON list of the staff accounts and the secret keys they use" }
+      ReaderSecretId = { type = "String", description = "Secret with the read-only account that MS-Auth uses" }
+      Region         = { type = "String", description = "AWS region of the secrets" }
     }
     mainSteps = [{
       action = "aws:runPowerShellScript"
@@ -111,10 +112,11 @@ resource "aws_ssm_association" "seed" {
   }
 
   parameters = {
-    DomainName    = var.domain_name
-    DnsAddresses  = join(",", aws_directory_service_directory.this.dns_ip_addresses)
-    AdminSecretId = aws_secretsmanager_secret.admin.arn
-    StaffSecretId = var.staff_seed_secret_arn
+    DomainName     = var.domain_name
+    DnsAddresses   = join(",", aws_directory_service_directory.this.dns_ip_addresses)
+    AdminSecretId  = aws_secretsmanager_secret.admin.arn
+    StaffSecretId  = var.staff_seed_secret_arn
+    ReaderSecretId = aws_secretsmanager_secret.reader.arn
     StaffAccounts = jsonencode([
       for account in values(var.staff_accounts) : {
         usernameKey = account.username_key
@@ -125,5 +127,5 @@ resource "aws_ssm_association" "seed" {
     Region = data.aws_region.current.region
   }
 
-  depends_on = [aws_secretsmanager_secret_version.admin]
+  depends_on = [aws_secretsmanager_secret_version.admin, aws_secretsmanager_secret_version.reader]
 }

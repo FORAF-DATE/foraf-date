@@ -28,7 +28,7 @@ npm run build:desktop --workspace foraf-date-e2e
 npm run test:desktop --workspace foraf-date-e2e
 ```
 
-The services must be running and the `AUTH_SEED_*` values of `.env` must be exported in the shell. `E2E_AUTH_URL`, `E2E_CATALOG_URL`, `E2E_MEDP_URL` and `E2E_DESKTOP_APP_DIR` override the defaults used by the Desktop tests.
+The services must be running and the `AUTH_SEED_*` values of `.env` must be exported in the shell. The Desktop case that sends a directory notice is skipped unless `AUTH_INTERNAL_SHARED_SECRET` (the secret `ms-auth` was started with) is exported too; `E2E_AUTH_NOTICE_URL` overrides its address. `E2E_AUTH_URL`, `E2E_CATALOG_URL`, `E2E_MEDP_URL` and `E2E_DESKTOP_APP_DIR` override the defaults used by the Desktop tests.
 
 ## Notes
 

@@ -1222,6 +1222,10 @@ All three take `{ "password": "<administrator password>" }`, need the session co
 
 The desktop application opens the stream after the layout loads the session and closes it on sign-out. On the event, and again after every reconnection, it checks `GET /api/auth/staff/me`; if the session is gone it signs out locally and returns to the sign-in screen with a Spanish notice. A disabled person is therefore taken out within a few seconds, without reloading. Other microservices still accept an issued token until it expires.
 
+#### Closing sessions when the directory changes
+
+A change made directly in the directory (an account disabled or deleted, or a member removed from a role group) closes the staff member's sessions too. In QA the directory security log reaches `ms-auth` through a notice function (`POST /internal/directory-notices`, not exposed through the API Gateway and protected by `AUTH_INTERNAL_SHARED_SECRET`), and `ms-auth` also checks the directory (disabled, deleted or out of every role group) with the read-only account (`AUTH_LDAP_SERVICE_USERNAME`, `AUTH_LDAP_SERVICE_PASSWORD`) 30 seconds after it starts and then every `AUTH_DIRECTORY_AUDIT_INTERVAL` (default `6h`). Locally set the three variables in `.env` (empty turns the endpoint and the check off) and send the same notice by hand. The design and the events are in [docs/directory.md](docs/directory.md#changes-made-directly-in-the-directory).
+
 ### Sign-Out
 
 Revoke the active session using the cookie jar:

@@ -352,6 +352,49 @@ resource "aws_lb_listener" "http" {
   }
 }
 
+# The directory notices reach MS-Auth through this listener. The API Gateway only reaches port 80 and no rule
+# admits another source, so only the function that reads the directory log can call it (MS-Auth also demands a
+# shared secret).
+resource "aws_lb_listener" "internal_notices" {
+  load_balancer_arn = aws_lb.alb.arn
+  port              = var.internal_notices_port
+  protocol          = "HTTP"
+
+  default_action {
+    type = "fixed-response"
+
+    fixed_response {
+      content_type = "text/plain"
+      message_body = "Not Found"
+      status_code  = "404"
+    }
+  }
+
+  tags = {
+    Name = "${var.name}-alb-internal-notices"
+  }
+}
+
+resource "aws_lb_listener_rule" "directory_notices" {
+  listener_arn = aws_lb_listener.internal_notices.arn
+  priority     = 10
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.backend["ms-auth"].arn
+  }
+
+  condition {
+    path_pattern {
+      values = ["/internal/directory-notices"]
+    }
+  }
+
+  tags = {
+    Name = "${var.name}-directory-notices-route"
+  }
+}
+
 resource "aws_lb_listener_rule" "patients" {
   listener_arn = aws_lb_listener.http.arn
   priority     = 10

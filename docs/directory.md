@@ -145,9 +145,8 @@ from Secrets Manager.
 | Enable it again | The same screen, or `Enable-ADAccount -Identity <username>`. |
 | Change the role | Move the account to another `FORAF-*` group. The role changes at the next sign-in. |
 
-Disabling from the application also closes the sessions that `ms-auth` holds for that person. Disabling directly in the
-directory does not: it only stops the next sign-in. A token that was already issued stays valid for the other
-microservices until it expires (24 hours), because they validate it with the public key only.
+Disabling from the application also closes the sessions that `ms-auth` holds for that person. A change made directly
+in the directory does the same within seconds, as described in [Changes made directly in the directory](#changes-made-directly-in-the-directory).
 
 ### Who may change an account
 
@@ -165,6 +164,59 @@ database every few seconds and sends one `session-ended` event, so the applicati
 within seconds with a notice, without reloading. If the connection drops, the desktop reconnects and checks the
 session again.
 
+### Changes made directly in the directory
+
+When IT disables or deletes an account in the directory, or removes a person from the group that gives them their role,
+`ms-auth` closes that person's sessions without anyone asking it to. The other microservices, which ask `ms-auth`
+whether a session is still active, reject the token at once (after the 3 second cache), and the desktop signs the
+person out through the session stream.
+
+```text
+directory security log -> CloudWatch Logs -> subscription filter -> function in the VPC -> ms-auth
+```
+
+- **Events.** The directory writes its domain controllers' security log to the CloudWatch log group
+  `/aws/directoryservice/<directory id>`. The filter keeps three events: `4725` (account disabled), `4726` (account
+  deleted) and `4729` (member removed from a security group). Enabling an account (`4722`) or adding it to a group
+  (`4728`) needs no action: a closed session is never reopened and the person signs in again.
+- **Function.** `<name>-directory-notice` (Node.js, `modules/directory-events/lambda/index.mjs`) runs in the VPC,
+  turns each event into a notice (`ACCOUNT_DISABLED`, `ACCOUNT_DELETED` or `GROUP_MEMBER_REMOVED`) and posts it to
+  `POST /internal/directory-notices` with the header `X-Internal-Secret`. CloudWatch Logs invokes it asynchronously:
+  Lambda retries twice and then keeps the notice in the SQS queue `<name>-directory-notice-undelivered`.
+- **The internal endpoint is not public.** It is served by a separate listener of the internal load balancer
+  (port `8081`) that only the function's security group may reach; the API Gateway only reaches port `80`. `ms-auth`
+  also demands the shared secret (secret `<name>/directory/notice-secret`, compared in constant time) and answers
+  `404` when no secret is configured. It only closes staff sessions; patients are never affected.
+- **Role group.** A removal from `FORAF-Administrators`, `FORAF-Receptionists` or `FORAF-Specialists` closes the
+  sessions of that person; their next sign-in reads the groups again. `ms-auth` finds who the member is with the
+  read-only account, and ignores any other group.
+- **Late notices are harmless.** Each notice carries the time the directory logged the event (`occurredAt`), and
+  `ms-auth` only closes the sessions opened before it. A notice that is retried, or replayed from the undelivered
+  queue, after the account was enabled again and the person signed in, does not end the new session.
+- **Safety net.** If a notice never arrives, `ms-auth` corrects it on its own: 30 seconds after it starts, and then
+  every 6 hours (`AUTH_DIRECTORY_AUDIT_INTERVAL`), it asks the directory about every staff account that holds an open
+  session and closes the sessions of the ones that are disabled, gone or no longer in any `FORAF-*` role group. When
+  the directory cannot answer it closes nothing.
+- **Alarms.** Two CloudWatch alarms notify the alerts topic: a message waiting in the undelivered queue
+  (`<name>-directory-notice-undelivered`) and an error of the function (`<name>-directory-notice-errors`). Read the
+  undelivered messages in SQS, fix the cause (usually `ms-auth` being down or a wrong secret) and send them again with
+  `POST /internal/directory-notices`.
+- **Rotating the secret.** Raise `secret_string_wo_version` of `aws_secretsmanager_secret_version.notice` in
+  `modules/directory-events/main.tf` and deploy: Terraform writes a new value and the function reads it on its next
+  invocation. The `ms-auth` tasks read the secret only when they start and the task definition does not change, so
+  force a new deployment right after (`aws ecs update-service --cluster <name>-fargate --service ms-auth
+  --force-new-deployment`). Until both have changed, notices answer `401` and go to the retries and the undelivered
+  queue. The same applies to the read-only account (`secret_string_wo_version` of
+  `aws_secretsmanager_secret_version.reader` in `modules/directory/main.tf`; the seed script resets its password
+  within 30 minutes, and `ms-auth` needs the same new deployment).
+- **Read-only account.** The check uses `svc.msauth`, created by the seed script from the secret
+  `<name>/directory/reader`. It belongs to no group, so it cannot sign in as staff or change anything, and its password
+  does not expire. Without it (`AUTH_LDAP_SERVICE_USERNAME` empty) the safety net is off and a group removal cannot be
+  resolved, but disabled and deleted accounts still work.
+- **Local.** There is no CloudWatch locally. `docker compose` creates a read-only account in the test directory from
+  `AUTH_LDAP_SERVICE_USERNAME` and `AUTH_LDAP_SERVICE_PASSWORD`, and `AUTH_INTERNAL_SHARED_SECRET` turns the endpoint on,
+  so the same notice can be sent with `POST http://localhost:8080/internal/directory-notices`.
+
 ## Limitations of QA
 
 - **LDAP without TLS.** The bind travels in plain text on port 389 inside the private network. LDAPS needs a
@@ -177,8 +229,11 @@ session again.
 - **No directory, no staff sign-in.** With the switch off, staff sign-in answers 503. Patients are not affected.
 - **Learner Lab.** Creating users through the AWS directory data API is denied, which is why the accounts are created
   from the administration instance.
-- **Passwords in the application.** Enabling and disabling asks the administrator for their password on every call, because
-  `ms-auth` has no other credential for the directory.
+- **Passwords in the application.** Enabling and disabling asks the administrator for their password on every call: the
+  read-only account used by the safety net cannot change accounts.
+- **Audit of the directory events.** The notices rely on the directory auditing account and group changes, which the
+  AWS Managed Microsoft AD does by default. After QA is recreated, check it with a test account (disable it and see
+  the event `4725` in the log group) and see the safety net above for any event that does not arrive.
 
 ## Local development and CI
 

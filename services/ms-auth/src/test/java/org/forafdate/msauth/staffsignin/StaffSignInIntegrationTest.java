@@ -96,6 +96,19 @@ class StaffSignInIntegrationTest {
         }
 
         @Override
+        public java.util.Optional<org.forafdate.msauth.directory.StaffAccount> findStaff(String username) {
+            String group = groups.get(username);
+            return group == null ? java.util.Optional.empty()
+                    : java.util.Optional.of(new org.forafdate.msauth.directory.StaffAccount(
+                            username, username, Set.of(group), !disabled.contains(username)));
+        }
+
+        @Override
+        public java.util.Optional<String> usernameOfMember(String memberDn) {
+            return java.util.Optional.empty();
+        }
+
+        @Override
         public java.util.List<org.forafdate.msauth.directory.StaffAccount> listStaff(
                 String administrator, String password, java.util.Collection<String> groups) {
             throw new UnsupportedOperationException("Not used by the staff sign-in tests");
