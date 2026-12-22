@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import com.fasterxml.jackson.databind.JsonNode;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
@@ -12,6 +13,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** The live agenda stream: a change in an agenda reaches the clients that follow that specialist, through Redis. */
 class AgendaStreamApiIntegrationTest extends AbstractApiIntegrationTest {
@@ -38,9 +40,25 @@ class AgendaStreamApiIntegrationTest extends AbstractApiIntegrationTest {
         assertFalse(unrelated.getContentAsString().contains("event:agenda-update"));
     }
 
+    @Test
+    void anOphthalmologistOnlyFollowsTheirOwnAgenda() throws Exception {
+        JsonNode own = createSpecialist(UUID.randomUUID());
+        String ownId = own.get("id").asText();
+        String owner = ownerToken(UUID.fromString(own.get("authUserId").asText()));
+        String otherId = createSpecialist(UUID.randomUUID()).get("id").asText();
+
+        open(STREAM + "?specialistId=" + ownId, owner);
+        call(HttpMethod.GET, STREAM + "?specialistId=" + otherId, owner, null).andExpect(status().isForbidden());
+        call(HttpMethod.GET, STREAM, owner, null).andExpect(status().isForbidden());
+    }
+
     private MockHttpServletResponse open(String path) throws Exception {
+        return open(path, adminToken);
+    }
+
+    private MockHttpServletResponse open(String path, String token) throws Exception {
         return mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path)
-                        .header("Authorization", "Bearer " + adminToken))
+                        .header("Authorization", "Bearer " + token))
                 .andExpect(request().asyncStarted())
                 .andReturn().getResponse();
     }

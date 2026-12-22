@@ -82,7 +82,7 @@ class AvailableSlotsApiIntegrationTest extends AbstractApiIntegrationTest {
     void listsTheExactSlotsOfTheRequestedRangeInUtc() throws Exception {
         String specialistId = workingSpecialist();
 
-        JsonNode body = read(call(HttpMethod.GET, url(specialistId, serviceId, FROM, TO), patientToken, null)
+        JsonNode body = read(call(HttpMethod.GET, url(specialistId, serviceId, FROM, TO), adminToken, null)
                 .andExpect(status().isOk()));
 
         assertEquals(specialistId, body.get("specialistId").asText());
@@ -161,9 +161,7 @@ class AvailableSlotsApiIntegrationTest extends AbstractApiIntegrationTest {
         CATALOG.reset();
         CATALOG.register(serviceId, 30, retina, List.of());
 
-        for (String token : List.of(adminToken, patientToken, ownerToken(UUID.randomUUID()))) {
-            assertEquals(0, slots(token, specialistId, serviceId).size());
-        }
+        assertEquals(0, slots(adminToken, specialistId, serviceId).size());
         assertEquals(0, CATALOG.requestCount());
     }
 
@@ -205,7 +203,7 @@ class AvailableSlotsApiIntegrationTest extends AbstractApiIntegrationTest {
         JsonNode first = slots(adminToken, specialistId, serviceId);
         int catalogCalls = CATALOG.requestCount();
         Long ttl = redis.getExpire(key(specialistId, serviceId));
-        JsonNode second = slots(patientToken, specialistId, serviceId);
+        JsonNode second = slots(adminToken, specialistId, serviceId);
 
         assertEquals(first, second);
         assertEquals(catalogCalls, CATALOG.requestCount());
@@ -336,7 +334,7 @@ class AvailableSlotsApiIntegrationTest extends AbstractApiIntegrationTest {
     // --- access and validation
 
     @Test
-    void onlyAdministratorsOphthalmologistsAndPatientsMayQuery() throws Exception {
+    void onlyAdministratorsAndTheOwnerMayQuery() throws Exception {
         String specialistId = workingSpecialist();
         String url = url(specialistId, serviceId, FROM, TO);
 
@@ -347,9 +345,20 @@ class AvailableSlotsApiIntegrationTest extends AbstractApiIntegrationTest {
                 .andExpect(status().isUnauthorized());
         call(HttpMethod.GET, url, TestJwtKeys.token(UUID.randomUUID(), "RECEPTIONIST"), null)
                 .andExpect(status().isForbidden());
-        for (String token : List.of(adminToken, patientToken, ownerToken(UUID.randomUUID()))) {
-            call(HttpMethod.GET, url, token, null).andExpect(status().isOk());
-        }
+        call(HttpMethod.GET, url, patientToken, null).andExpect(status().isForbidden());
+        call(HttpMethod.GET, url, adminToken, null).andExpect(status().isOk());
+    }
+
+    @Test
+    void anOphthalmologistOnlyQueriesTheirOwnSlots() throws Exception {
+        JsonNode own = createSpecialistOf(retina);
+        String ownId = own.get("id").asText();
+        String owner = ownerToken(UUID.fromString(own.get("authUserId").asText()));
+        String otherId = workingSpecialist();
+
+        call(HttpMethod.GET, url(ownId, serviceId, FROM, TO), owner, null).andExpect(status().isOk());
+        call(HttpMethod.GET, url(otherId, serviceId, FROM, TO), owner, null).andExpect(status().isForbidden());
+        call(HttpMethod.GET, url(otherId, serviceId, FROM, TO), adminToken, null).andExpect(status().isOk());
     }
 
     @Test

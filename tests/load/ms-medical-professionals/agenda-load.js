@@ -77,11 +77,14 @@ export const options = {
     },
 };
 
-/** Queries the slots of the virtual user's specialist and records the latency in the given metrics. */
+/**
+ * Queries the slots of the virtual user's specialist as an administrator, because an ophthalmologist only reads their
+ * own agenda, and records the latency in the given metrics.
+ */
 function queryAvailableSlots(data, specialist, duration, failures, name) {
     const response = http.get(
         specialistsUrl(`/${specialist.id}/available-slots?serviceId=${data.service.id}&from=${SLOTS_FROM}&to=${SLOTS_TO}`),
-        authorized(data.ophthalmologistToken),
+        authorized(data.adminToken),
     );
     const body = responseJson(response);
     const ok = response.status === 200 && body && Array.isArray(body.slots);

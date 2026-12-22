@@ -309,6 +309,29 @@ jobs:
           export TF_VAR_n8n_credentials_version=$((16#$n8n_inputs_hash + 1))
           terraform apply -input=false -auto-approve -lock-timeout=5m
 
+      - name: Wait for the backend services to be stable
+        working-directory: terraform/environments/qa
+        run: |
+          set -euo pipefail
+          # A rollout that never stabilizes (for example, a task that keeps failing its health check while the old
+          # one still answers) must fail the deployment instead of finishing green.
+          cluster=$(terraform output -json ecs_cluster_name | jq -r '. // empty')
+          if [[ -z "$cluster" ]]; then
+            echo "The QA backend does not run on ECS in this deployment; nothing to wait for."
+            exit 0
+          fi
+          services=$(aws ecs list-services --cluster "$cluster" --region "$AWS_REGION" \
+            --query 'serviceArns' --output text)
+          echo "Waiting for the ECS services of $cluster to become stable."
+          if ! aws ecs wait services-stable --cluster "$cluster" --services $services --region "$AWS_REGION"; then
+            echo "::error::The ECS services of $cluster did not become stable. Recent service events:"
+            aws ecs describe-services --cluster "$cluster" --services $services --region "$AWS_REGION" \
+              --query 'services[].{Service:serviceName,Running:runningCount,Desired:desiredCount,Events:events[:5].message}' \
+              --output json || true
+            exit 1
+          fi
+          echo "The ECS services of $cluster are stable."
+
       - name: Run the directory seed now
         if: ${{ vars.ENABLE_DIRECTORY == 'true' }}
         run: |
