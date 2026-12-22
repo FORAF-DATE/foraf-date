@@ -122,6 +122,11 @@ jobs:
           # (for example, a destroy that ran against the wrong state).
           bash scripts/check-qa-vpc.sh
 
+      # The apply needs the container images to exist in ECR (it reads their digests), and an image can only be
+      # pushed to a repository that already exists. So the repositories are created first with a targeted
+      # apply. This is needed in a new account and after a destroy; in an incremental deploy the repositories
+      # exist and nothing is applied here. The repositories use force_delete, so a destroy removes them even
+      # when they hold images.
       - name: Prepare ECR repositories
         working-directory: terraform/environments/qa
         run: |
@@ -152,27 +157,18 @@ jobs:
           fi
           printf 'QA_BACKEND_SERVICES=%s\n' "$services" >> "$GITHUB_ENV"
 
+      # The frontend module creates these two buckets with the AWS CLI (the lab does not allow Terraform to read
+      # a normal aws_s3_bucket), and only when Terraform creates or replaces them. If the state remembers a
+      # bucket that no longer exists, the apply would fail with NoSuchBucket, so they are recreated here first.
       - name: Prepare QA S3 buckets
         run: |
           set -euo pipefail
-          # The frontend module creates these buckets through local-exec provisioners, which
-          # only run when Terraform creates or replaces them. Recreate them here so a wiped
-          # environment does not break the following apply with NoSuchBucket errors.
-          artifact_bucket="foraf-date-qa-web-artifacts-$TF_VAR_aws_account_id"
-          for bucket in "$TF_VAR_frontend_bucket_name" "$artifact_bucket"; do
-            if aws s3api head-bucket --bucket "$bucket" 2>/dev/null; then
-              printf 'S3 bucket exists: %s\n' "$bucket"
-              continue
-            fi
-            printf 'Creating S3 bucket: %s\n' "$bucket"
-            if [[ "$AWS_REGION" == "us-east-1" ]]; then
-              aws s3api create-bucket --bucket "$bucket" --region "$AWS_REGION"
-            else
-              aws s3api create-bucket --bucket "$bucket" --region "$AWS_REGION" \
-                --create-bucket-configuration LocationConstraint="$AWS_REGION"
-            fi
-          done
+          bash terraform/environments/qa/scripts/ensure-bucket.sh "$TF_VAR_frontend_bucket_name"
+          bash terraform/environments/qa/scripts/ensure-bucket.sh "foraf-date-qa-web-artifacts-$TF_VAR_aws_account_id"
 
+      # Each microservice image is tagged with a sha256 fingerprint of its own source (plus the parent pom).
+      # If the image with that tag already exists in ECR it is reused, so a change in one microservice builds and
+      # rolls out only that microservice and the other three keep running untouched.
       - name: Resolve and publish backend images
         run: |
           set -euo pipefail
@@ -231,6 +227,9 @@ jobs:
           AUTH_SEED_RECEPTIONIST_PASSWORD: ${{ secrets.AUTH_SEED_RECEPTIONIST_PASSWORD }}
         run: bash terraform/environments/qa/scripts/configure-qa-staff.sh
 
+      # Safeguard for an interrupted run or a lab reset: Terraform may have forgotten that the n8n data volume
+      # is attached while AWS still has it attached. The steps below detach it so the next apply can attach it
+      # again. In a new account, after a clean destroy and in a normal deploy it finds nothing to fix.
       - name: Reconcile n8n data volume attachment
         working-directory: terraform/environments/qa
         run: |
@@ -330,75 +329,11 @@ jobs:
             echo "The directory seed association does not exist yet; it starts when it is created."
           fi
 
+      # Fails the deployment if a service or the website does not really answer. See the header of the script.
       - name: Verify services and frontend
         id: verify
         working-directory: terraform/environments/qa
-        run: |
-          set -euo pipefail
-          wait_for_target_group() {
-            local name="$1"
-            local group_arn="$2"
-
-            echo "Waiting for $name target group to become healthy."
-            if aws elbv2 wait target-in-service --target-group-arn "$group_arn"; then
-              echo "$name target group is healthy."
-              return 0
-            fi
-
-            echo "::error::$name target group did not become healthy. Current target health:"
-            if ! aws elbv2 describe-target-health \
-              --target-group-arn "$group_arn" \
-              --query 'TargetHealthDescriptions[].{TargetId:Target.Id,Port:Target.Port,State:TargetHealth.State,Reason:TargetHealth.Reason,Description:TargetHealth.Description}' \
-              --output table; then
-              echo "::error::Unable to retrieve target health details for $name."
-            fi
-            # Fargate targets are IP addresses; only EC2 targets (i-...) have a console output.
-            for instance_id in $(aws elbv2 describe-target-health \
-              --target-group-arn "$group_arn" \
-              --query 'TargetHealthDescriptions[?starts_with(Target.Id, `i-`)].Target.Id' \
-              --output text 2>/dev/null || true); do
-              echo "=== EC2 console output for $instance_id ==="
-              aws ec2 get-console-output --instance-id "$instance_id" --latest --query 'Output' --output text 2>/dev/null || \
-                aws ec2 get-console-output --instance-id "$instance_id" --query 'Output' --output text || true
-            done
-            return 1
-          }
-
-          groups=$(terraform output -json backend_target_groups)
-          while IFS= read -r service; do
-            group_arn=$(jq -er --arg service "$service" '.[$service]' <<< "$groups")
-            wait_for_target_group "$service" "$group_arn"
-          done <<< "$(jq -er '.[]' <<< "$QA_BACKEND_SERVICES")"
-          frontend_group=$(terraform output -json frontend_target_group_arn | jq -r '. // empty')
-          if [[ -n "$frontend_group" ]]; then
-            wait_for_target_group frontend "$frontend_group"
-          fi
-          site=$(terraform output -raw frontend_site_url)
-          api_base_url=$(terraform output -raw api_base_url)
-          if [[ "$site" != https://* || "$api_base_url" != https://* ]]; then
-            echo "::error::QA website and native client API URLs must use HTTPS."
-            exit 1
-          fi
-          curl --fail --silent --show-error --location --proto-redir '=https' --retry 5 "${site%/}/" -o /dev/null
-          for asset in manifest.webmanifest sw.js; do
-            curl --fail --silent --show-error --location --proto-redir '=https' --retry 5 "${site%/}/$asset" -o /dev/null
-          done
-          for path in /api/auth/patients/me /api/patients/me /api/v1/medical-professionals/specialists /api/v1/catalog/price; do
-            status=$(curl --silent --show-error --retry 5 --output /dev/null --write-out '%{http_code}' "$api_base_url$path")
-            if [[ "$status" != 401 ]]; then
-              printf '::error::Expected HTTP 401 from API Gateway for %s, got %s\n' "$path" "$status"
-              exit 1
-            fi
-          done
-          # Reading the catalog is public, so a 200 proves the route reaches MS-Service-Catalog.
-          curl --fail --silent --show-error --retry 5 --output /dev/null "$api_base_url/api/v1/specialties"
-          python3 ../../../tests/smoke/session_cookies.py "$site"
-          printf 'QA website: %s\nQA API: %s\n' "$site" "$api_base_url" >> "$GITHUB_STEP_SUMMARY"
-          {
-            printf 'api_base_url=%s\n' "$api_base_url"
-            printf 'aws_account_id=%s\n' "$TF_VAR_aws_account_id"
-            printf 'aws_region=%s\n' "$AWS_REGION"
-          } >> "$GITHUB_OUTPUT"
+        run: bash scripts/verify-qa.sh
 
   package-android:
     needs: deploy

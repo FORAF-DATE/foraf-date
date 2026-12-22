@@ -38,22 +38,8 @@ if [[ -z "${TF_STATE_BUCKET:-}" ]]; then
     source scripts/lab-env.sh
 fi
 
-if aws s3api head-bucket --bucket "$TF_STATE_BUCKET" --region "$region" 2>/dev/null; then
-    echo "State bucket exists: $TF_STATE_BUCKET"
-else
-    echo "Creating state bucket: $TF_STATE_BUCKET"
-    # us-east-1 is the only region that rejects an explicit LocationConstraint.
-    if [[ "$region" == "us-east-1" ]]; then
-        aws s3api create-bucket --bucket "$TF_STATE_BUCKET" --region "$region"
-    else
-        aws s3api create-bucket --bucket "$TF_STATE_BUCKET" --region "$region" \
-            --create-bucket-configuration LocationConstraint="$region"
-    fi
-    aws s3api put-public-access-block --bucket "$TF_STATE_BUCKET" \
-        --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
-    aws s3api put-bucket-encryption --bucket "$TF_STATE_BUCKET" \
-        --server-side-encryption-configuration '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
-fi
+# Created private and encrypted the first time; left as it is if it already exists.
+bash scripts/ensure-bucket.sh "$TF_STATE_BUCKET" --private
 
 # Checked on every run, not only on creation, so a bucket created by hand
 # without versioning is fixed too.
