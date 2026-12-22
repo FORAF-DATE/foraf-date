@@ -194,11 +194,12 @@ bash terraform/environments/qa/scripts/start.sh
 
 Before generating or applying the plan, `start.sh` looks for a VPC named `foraf-date-qa` in `us-east-1`. If it finds one, the script proceeds only if the VPC ID is recorded in the QA state. The script stops if multiple VPCs match or AWS rejects the lookup. Use this script to enable the check and use shared state before deploying from another machine or from CI.
 
-To run the same steps without the script:
+To run the same steps without the script (`init-backend.sh` connects Terraform to the S3 state of your account, the same one the deploy workflow uses; `lab-env.sh` exports the account-scoped names):
 
 ```bash
 cd terraform/environments/qa
-terraform init
+source scripts/lab-env.sh
+bash scripts/init-backend.sh
 terraform validate
 terraform plan "-out=qa.tfplan"
 terraform apply "qa.tfplan"
@@ -211,13 +212,14 @@ To delete the environment:
 bash terraform/environments/qa/scripts/destroy.sh
 ```
 
-`destroy.sh` runs `terraform init` and `terraform destroy`. Terraform shows which resources it will delete and asks for confirmation.
+`destroy.sh` connects Terraform to the remote state of the current AWS account (the same one the deploy workflow writes) and runs `terraform destroy`. If that state is empty it says so and stops. Terraform shows which resources it will delete and asks for confirmation. The state bucket, the JWT signing secret and its public-key parameter, and the staff seed secret are not managed by Terraform and survive the destroy.
 
 To run the same steps without the script:
 
 ```bash
 cd terraform/environments/qa
-terraform init
+source scripts/lab-env.sh
+bash scripts/init-backend.sh
 terraform destroy -var="backend_image_tags=null" -var="backend_image_tag=null" -var="n8n_enabled=false"
 ```
 
