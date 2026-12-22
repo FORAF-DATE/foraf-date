@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.foraf.medp.domain.CatalogService;
-import org.foraf.medp.domain.Specialty;
 import org.junit.jupiter.api.Test;
 
 class CatalogServiceUnitTest {
@@ -18,19 +17,15 @@ class CatalogServiceUnitTest {
     private final CatalogService service = new CatalogService(UUID.randomUUID(), 30, true, primary,
             Set.of(compatible));
 
-    private static Specialty specialty(UUID id) {
-        return new Specialty(id, "Specialty", true);
-    }
-
     @Test
     void thePrimaryOrACompatibleSpecialtyMayPerformTheService() {
-        assertTrue(service.isPerformedBy(List.of(specialty(primary))));
-        assertTrue(service.isPerformedBy(List.of(specialty(UUID.randomUUID()), specialty(compatible))));
+        assertTrue(service.isPerformedBy(List.of(primary)));
+        assertTrue(service.isPerformedBy(List.of(UUID.randomUUID(), compatible)));
     }
 
     @Test
     void anyOtherSpecialtyMayNot() {
-        assertFalse(service.isPerformedBy(List.of(specialty(UUID.randomUUID()))));
+        assertFalse(service.isPerformedBy(List.of(UUID.randomUUID())));
         assertFalse(service.isPerformedBy(List.of()));
     }
 
@@ -38,8 +33,8 @@ class CatalogServiceUnitTest {
     void aServiceWithoutCompatibleSpecialtiesIsPerformedByThePrimaryOnly() {
         CatalogService only = new CatalogService(UUID.randomUUID(), 30, true, primary, null);
 
-        assertTrue(only.isPerformedBy(List.of(specialty(primary))));
-        assertFalse(only.isPerformedBy(List.of(specialty(compatible))));
+        assertTrue(only.isPerformedBy(List.of(primary)));
+        assertFalse(only.isPerformedBy(List.of(compatible)));
     }
 
     @Test

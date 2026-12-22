@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.UUID;
 import org.foraf.medp.domain.Specialist;
 import org.foraf.medp.domain.SpecialistStatus;
-import org.foraf.medp.domain.Specialty;
 
 /** Fixtures shared by the unit tests. */
 final class TestData {
@@ -16,13 +15,13 @@ final class TestData {
     private TestData() {
     }
 
-    static Specialty specialty() {
-        return new Specialty(UUID.randomUUID(), "Retina", true);
+    static UUID specialtyId() {
+        return UUID.randomUUID();
     }
 
     static Specialist specialist(UUID authUserId, SpecialistStatus status) {
         return new Specialist(UUID.randomUUID(), authUserId, "Valeria Mendoza", "MSP-OFT-0891",
-                "vmendoza@foraf.org", status, List.of(specialty()), Set.of(), NOW, NOW);
+                "vmendoza@foraf.org", status, List.of(specialtyId()), Set.of(), NOW, NOW);
     }
 
     static Specialist activeSpecialist() {

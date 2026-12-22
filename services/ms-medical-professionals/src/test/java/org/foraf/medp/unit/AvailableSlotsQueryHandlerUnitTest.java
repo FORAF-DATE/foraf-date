@@ -37,7 +37,6 @@ import org.foraf.medp.domain.SlotCalculatorDomainService;
 import org.foraf.medp.domain.Specialist;
 import org.foraf.medp.domain.SpecialistNotFoundException;
 import org.foraf.medp.domain.SpecialistStatus;
-import org.foraf.medp.domain.Specialty;
 import org.foraf.medp.domain.WeeklySchedule;
 import org.foraf.medp.domain.WeeklySchedule.SlotDefinition;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,7 +56,7 @@ class AvailableSlotsQueryHandlerUnitTest {
     private AvailabilityCache cache;
     private AvailableSlotsQueryHandler handler;
 
-    private final Specialty retina = new Specialty(UUID.randomUUID(), "Retina", true);
+    private final UUID retina = UUID.randomUUID();
     private final UUID serviceId = UUID.randomUUID();
     private Specialist specialist;
     private AvailableSlotsQuery query;
@@ -80,7 +79,7 @@ class AvailableSlotsQueryHandlerUnitTest {
                 List.of(new SlotDefinition(1, LocalTime.of(8, 0), LocalTime.of(10, 0)))));
         when(blocks.findActiveOverlapping(any(), any(), any())).thenReturn(List.of());
         when(catalog.findService(serviceId)).thenReturn(CompletableFuture.completedFuture(Optional.of(
-                new CatalogService(serviceId, 30, true, retina.id(), Set.of()))));
+                new CatalogService(serviceId, 30, true, retina, Set.of()))));
     }
 
     // --- range validation

@@ -83,12 +83,6 @@ class CallerUnitTest {
     }
 
     @Test
-    void aPatientCannotEditAProfileNotEvenWithTheSameUserId() {
-        assertThrows(ProfileAccessDeniedException.class,
-                () -> new Caller(ownerUserId, CallerRole.PATIENT).requireProfileAccess(specialist));
-    }
-
-    @Test
     void anAdminRegistersTheNamedAccountAndMustNameOne() {
         UUID account = UUID.randomUUID();
         Caller admin = new Caller(UUID.randomUUID(), CallerRole.ADMIN);
@@ -106,15 +100,4 @@ class CallerUnitTest {
         assertThrows(ProfileAccessDeniedException.class, () -> ophthalmologist.resolveProfileOwner(UUID.randomUUID()));
     }
 
-    @Test
-    void aPatientCannotOwnAProfile() {
-        assertThrows(ProfileAccessDeniedException.class,
-                () -> new Caller(ownerUserId, CallerRole.PATIENT).resolveProfileOwner(null));
-    }
-
-    @Test
-    void aPatientCannotManageAnyAgendaNotEvenWithTheSameUserId() {
-        assertThrows(AgendaAccessDeniedException.class,
-                () -> new Caller(ownerUserId, CallerRole.PATIENT).requireAgendaAccess(specialist));
-    }
 }

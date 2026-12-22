@@ -18,7 +18,6 @@ import org.foraf.medp.domain.ScheduleBlock;
 import org.foraf.medp.domain.SlotCalculatorDomainService;
 import org.foraf.medp.domain.Specialist;
 import org.foraf.medp.domain.SpecialistStatus;
-import org.foraf.medp.domain.Specialty;
 import org.foraf.medp.domain.WeeklySchedule;
 import org.foraf.medp.domain.WeeklySchedule.SlotDefinition;
 import org.junit.jupiter.api.Test;
@@ -31,18 +30,18 @@ class SlotCalculatorDomainServiceUnitTest {
     private static final LocalDate MONDAY = LocalDate.of(2030, 1, 7);
 
     private final SlotCalculatorDomainService calculator = new SlotCalculatorDomainService();
-    private final Specialty retina = new Specialty(UUID.randomUUID(), "Retina", true);
-    private final Specialty glaucoma = new Specialty(UUID.randomUUID(), "Glaucoma", true);
-    private final Specialty cornea = new Specialty(UUID.randomUUID(), "Cornea", true);
+    private final UUID retina = UUID.randomUUID();
+    private final UUID glaucoma = UUID.randomUUID();
+    private final UUID cornea = UUID.randomUUID();
     private final Specialist specialist = specialist(SpecialistStatus.ACTIVE, retina);
 
-    private Specialist specialist(SpecialistStatus status, Specialty... specialties) {
+    private Specialist specialist(SpecialistStatus status, UUID... specialtyIds) {
         return new Specialist(UUID.randomUUID(), UUID.randomUUID(), "Valeria Mendoza", "MSP-OFT-0891", null, status,
-                List.of(specialties), Set.of(), NOW, NOW);
+                List.of(specialtyIds), Set.of(), NOW, NOW);
     }
 
     private CatalogService service(int minutes, boolean active) {
-        return new CatalogService(UUID.randomUUID(), minutes, active, retina.id(), Set.of(glaucoma.id()));
+        return new CatalogService(UUID.randomUUID(), minutes, active, retina, Set.of(glaucoma));
     }
 
     private WeeklySchedule schedule(Specialist owner, SlotDefinition... windows) {
