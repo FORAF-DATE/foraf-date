@@ -55,9 +55,11 @@ jobs:
         run: terraform fmt -check -recursive terraform
       # ShellCheck is preinstalled on the GitHub Ubuntu runners. It reads the deployment scripts without running them,
       # so a typo or an unquoted variable fails the pull request instead of a 30-minute deployment.
-      # Only warnings and errors fail the check; -x follows the files the scripts "source".
+      # Only warnings and errors fail the check. -x follows the files the scripts "source", and -P SCRIPTDIR looks for
+      # them next to each script: without it ShellCheck cannot find lab-env.sh when it runs from the repository root
+      # and reports the variables that file exports as unassigned.
       - name: Check the deployment scripts
-        run: shellcheck -x --severity=warning terraform/environments/qa/scripts/*.sh
+        run: shellcheck -x -P SCRIPTDIR --severity=warning terraform/environments/qa/scripts/*.sh
       - name: Validate the QA configuration
         working-directory: terraform/environments/qa
         run: |
