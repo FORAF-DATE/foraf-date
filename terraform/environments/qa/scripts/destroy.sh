@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env bash
+#!/usr/bin/env bash
 # Destroys the QA environment of the AWS account you are logged in to.
 #
 #   bash terraform/environments/qa/scripts/destroy.sh
