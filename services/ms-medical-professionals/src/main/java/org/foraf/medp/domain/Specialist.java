@@ -9,7 +9,8 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * A medical specialist in the directory. A specialist always has a valid profile and at least one specialty.
+ * A medical specialist in the directory. A specialist always has a valid profile and at least one specialty. Specialties belong to
+ * MS-Service-Catalog, so only their ids are kept here.
  */
 public record Specialist(
         UUID id,
@@ -18,7 +19,7 @@ public record Specialist(
         String professionalLicenseNumber,
         String contactEmail,
         SpecialistStatus status,
-        List<Specialty> specialties,
+        List<UUID> specialtyIds,
         Set<UUID> serviceIds,
         Instant createdAt,
         Instant updatedAt) {
@@ -34,8 +35,8 @@ public record Specialist(
         fullName = requireText(fullName, "Full name is required");
         professionalLicenseNumber = normalizeLicenseNumber(professionalLicenseNumber);
         contactEmail = normalizeEmail(contactEmail);
-        specialties = specialties == null ? List.of() : specialties.stream().distinct().toList();
-        if (specialties.isEmpty()) {
+        specialtyIds = specialtyIds == null ? List.of() : specialtyIds.stream().distinct().toList();
+        if (specialtyIds.isEmpty()) {
             throw new InvalidSpecialistException("At least one specialty is required");
         }
         serviceIds = serviceIds == null ? Set.of() : Set.copyOf(serviceIds);
@@ -43,25 +44,25 @@ public record Specialist(
 
     /** Registers a new specialist, active by default. */
     public static Specialist register(UUID authUserId, String fullName, String professionalLicenseNumber,
-                                      String contactEmail, List<Specialty> specialties, Instant now) {
+                                      String contactEmail, List<UUID> specialtyIds, Instant now) {
         return new Specialist(UUID.randomUUID(), authUserId, fullName, professionalLicenseNumber, contactEmail,
-                SpecialistStatus.ACTIVE, specialties, Set.of(), now, now);
+                SpecialistStatus.ACTIVE, specialtyIds, Set.of(), now, now);
     }
 
     public Specialist withProfile(String newFullName, String newLicenseNumber, String newContactEmail,
-                                  List<Specialty> newSpecialties, Instant now) {
+                                  List<UUID> newSpecialtyIds, Instant now) {
         return new Specialist(id, authUserId, newFullName, newLicenseNumber, newContactEmail, status,
-                newSpecialties, serviceIds, createdAt, now);
+                newSpecialtyIds, serviceIds, createdAt, now);
     }
 
     public Specialist withStatus(SpecialistStatus newStatus, Instant now) {
         return new Specialist(id, authUserId, fullName, professionalLicenseNumber, contactEmail, newStatus,
-                specialties, serviceIds, createdAt, now);
+                specialtyIds, serviceIds, createdAt, now);
     }
 
     public Specialist withServices(Set<UUID> newServiceIds) {
         return new Specialist(id, authUserId, fullName, professionalLicenseNumber, contactEmail, status,
-                specialties, newServiceIds, createdAt, updatedAt);
+                specialtyIds, newServiceIds, createdAt, updatedAt);
     }
 
     /** A specialist who selected no service attends every service of their specialties. */
