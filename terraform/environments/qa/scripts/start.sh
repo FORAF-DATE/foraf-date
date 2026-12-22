@@ -11,7 +11,13 @@ if ! aws ec2 describe-availability-zones --profile "$AWS_PROFILE" --region us-ea
     exit 1
 fi
 
-terraform init
+# Account-scoped names, same as the CI. Without them the account allowed by the
+# AWS provider (TF_VAR_aws_account_id) would be empty.
+# shellcheck source=lab-env.sh
+source scripts/lab-env.sh
+
+# Use the remote state the deploy workflow also uses, not a local state file.
+bash scripts/init-backend.sh
 terraform validate
 
 AWS_REGION=us-east-1 bash scripts/check-qa-vpc.sh
