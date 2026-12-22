@@ -109,9 +109,9 @@ variable "n8n_enabled" {
 }
 
 variable "n8n_instance_type" {
-  description = "EC2 instance type for the QA n8n service."
+  description = "EC2 instance type for the QA n8n service. n8n 2.x runs out of memory on a t3.micro (about 1 GiB), so the default has 2 GiB."
   type        = string
-  default     = "t3.micro"
+  default     = "t3.small"
 }
 
 variable "n8n_gmail_sender_email" {
