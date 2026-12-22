@@ -12,7 +12,6 @@ import java.util.UUID;
 import org.foraf.medp.domain.InvalidSpecialistException;
 import org.foraf.medp.domain.Specialist;
 import org.foraf.medp.domain.SpecialistStatus;
-import org.foraf.medp.domain.Specialty;
 import org.junit.jupiter.api.Test;
 
 class SpecialistUnitTest {
@@ -22,7 +21,7 @@ class SpecialistUnitTest {
     @Test
     void registersAnActiveSpecialistWithATrimmedProfile() {
         Specialist specialist = Specialist.register(UUID.randomUUID(), "  Valeria Mendoza ", " msp-oft-0891 ",
-                " vmendoza@foraf.org ", List.of(TestData.specialty()), TestData.NOW);
+                " vmendoza@foraf.org ", List.of(TestData.specialtyId()), TestData.NOW);
 
         assertEquals(SpecialistStatus.ACTIVE, specialist.status());
         assertTrue(specialist.isActive());
@@ -39,17 +38,17 @@ class SpecialistUnitTest {
     void rejectsABlankLicenseNumberOrFullName() {
         assertThrows(InvalidSpecialistException.class, () -> Specialist.normalizeLicenseNumber("   "));
         assertThrows(InvalidSpecialistException.class, () -> Specialist.register(UUID.randomUUID(), " ",
-                "MSP-1", null, List.of(TestData.specialty()), TestData.NOW));
+                "MSP-1", null, List.of(TestData.specialtyId()), TestData.NOW));
         assertThrows(InvalidSpecialistException.class, () -> Specialist.register(UUID.randomUUID(), "Name",
-                null, null, List.of(TestData.specialty()), TestData.NOW));
+                null, null, List.of(TestData.specialtyId()), TestData.NOW));
     }
 
     @Test
     void treatsABlankContactEmailAsAbsentAndRejectsAMalformedOne() {
         assertNull(Specialist.register(UUID.randomUUID(), "Name", "MSP-1", "  ",
-                List.of(TestData.specialty()), TestData.NOW).contactEmail());
+                List.of(TestData.specialtyId()), TestData.NOW).contactEmail());
         assertThrows(InvalidSpecialistException.class, () -> Specialist.register(UUID.randomUUID(), "Name",
-                "MSP-1", "not-an-email", List.of(TestData.specialty()), TestData.NOW));
+                "MSP-1", "not-an-email", List.of(TestData.specialtyId()), TestData.NOW));
     }
 
     @Test
@@ -62,12 +61,12 @@ class SpecialistUnitTest {
 
     @Test
     void removesDuplicatedSpecialties() {
-        Specialty retina = TestData.specialty();
+        UUID retina = TestData.specialtyId();
 
         Specialist specialist = Specialist.register(UUID.randomUUID(), "Name", "MSP-1", null,
                 List.of(retina, retina), TestData.NOW);
 
-        assertEquals(1, specialist.specialties().size());
+        assertEquals(1, specialist.specialtyIds().size());
     }
 
     @Test
@@ -88,7 +87,7 @@ class SpecialistUnitTest {
         Specialist inactive = TestData.specialist(UUID.randomUUID(), SpecialistStatus.INACTIVE);
 
         Specialist updated = inactive.withProfile("New Name", "msp-9", "new@foraf.org",
-                List.of(TestData.specialty()), LATER);
+                List.of(TestData.specialtyId()), LATER);
 
         assertEquals(inactive.id(), updated.id());
         assertEquals(inactive.authUserId(), updated.authUserId());

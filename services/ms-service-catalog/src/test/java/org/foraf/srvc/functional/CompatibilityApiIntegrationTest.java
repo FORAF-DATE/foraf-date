@@ -28,17 +28,15 @@ class CompatibilityApiIntegrationTest extends AbstractApiIntegrationTest {
     // --- access
 
     @Test
-    void onlyAdministratorsOphthalmologistsAndPatientsMayReadCompatibility() throws Exception {
+    void onlyAdministratorsMayReadCompatibility() throws Exception {
         String serviceId = createService(RETINA, null).get("id").asText();
         MEDP.register("Ana", true, RETINA);
 
         call(HttpMethod.GET, specialistsOf(serviceId), null, null).andExpect(status().isUnauthorized());
-        for (String token : List.of(receptionistToken, internalToken, ophthalmologistToken)) {
+        for (String token : List.of(receptionistToken, internalToken, ophthalmologistToken, patientToken)) {
             call(HttpMethod.GET, specialistsOf(serviceId), token, null).andExpect(status().isForbidden());
         }
-        for (String token : List.of(adminToken, patientToken)) {
-            call(HttpMethod.GET, specialistsOf(serviceId), token, null).andExpect(status().isOk());
-        }
+        call(HttpMethod.GET, specialistsOf(serviceId), adminToken, null).andExpect(status().isOk());
         for (String token : List.of(TestJwtKeys.expiredToken("ADMINISTRATOR"),
                 TestJwtKeys.tokenSignedWithAnotherKey("PATIENT"))) {
             call(HttpMethod.GET, specialistsOf(serviceId), token, null).andExpect(status().isUnauthorized());
@@ -56,7 +54,7 @@ class CompatibilityApiIntegrationTest extends AbstractApiIntegrationTest {
         MEDP.register("Carla Cornea", true, CORNEA);
         MEDP.register("Dario Inactive Retina", false, RETINA);
 
-        JsonNode list = read(call(HttpMethod.GET, specialistsOf(serviceId), patientToken, null).andExpect(status().isOk()));
+        JsonNode list = read(call(HttpMethod.GET, specialistsOf(serviceId), adminToken, null).andExpect(status().isOk()));
 
         assertEquals(List.of(ana.id().toString(), beto.id().toString(), zoe.id().toString()), ids(list));
         assertEquals("ana Retina", list.get(0).get("fullName").asText());
@@ -80,12 +78,11 @@ class CompatibilityApiIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
-    void anInactiveServiceIsHiddenFromNonAdministratorsAndNeverCached() throws Exception {
+    void anAdministratorStillReadsAnInactiveServiceButItIsNeverCached() throws Exception {
         String serviceId = createService(RETINA, null).get("id").asText();
         MEDP.register("Ana", true, RETINA);
         setServiceActive(serviceId, false);
 
-        call(HttpMethod.GET, specialistsOf(serviceId), patientToken, null).andExpect(status().isNotFound());
         assertEquals(1, read(call(HttpMethod.GET, specialistsOf(serviceId), adminToken, null)).size());
         assertFalse(hasKey(serviceKey(serviceId)));
     }
@@ -100,11 +97,11 @@ class CompatibilityApiIntegrationTest extends AbstractApiIntegrationTest {
         MEDP.register("Ana", true, RETINA);
 
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(specialistsOf(serviceId))
-                .header("Authorization", "Bearer " + patientToken).header("X-Correlation-Id", "ft-relay-1"))
+                .header("Authorization", "Bearer " + adminToken).header("X-Correlation-Id", "ft-relay-1"))
                 .andExpect(status().isOk());
 
         MedpStub.Request request = MEDP.requests().get(0);
-        assertEquals("Bearer " + patientToken, request.authorization());
+        assertEquals("Bearer " + adminToken, request.authorization());
         assertEquals("ft-relay-1", request.correlationId());
         assertTrue(request.query().contains("specialtyId=" + RETINA));
         assertTrue(request.query().contains("status=ACTIVE"));
@@ -120,7 +117,7 @@ class CompatibilityApiIntegrationTest extends AbstractApiIntegrationTest {
         JsonNode first = read(call(HttpMethod.GET, specialistsOf(serviceId), adminToken, null));
         int callsAfterMiss = MEDP.requests().size();
         Long ttl = redis.getExpire(serviceKey(serviceId));
-        JsonNode second = read(call(HttpMethod.GET, specialistsOf(serviceId), patientToken, null));
+        JsonNode second = read(call(HttpMethod.GET, specialistsOf(serviceId), adminToken, null));
 
         assertEquals(first, second);
         assertEquals(callsAfterMiss, MEDP.requests().size());
@@ -135,7 +132,7 @@ class CompatibilityApiIntegrationTest extends AbstractApiIntegrationTest {
 
         MEDP.failWith(500);
 
-        assertEquals(1, read(call(HttpMethod.GET, specialistsOf(serviceId), patientToken, null)).size());
+        assertEquals(1, read(call(HttpMethod.GET, specialistsOf(serviceId), adminToken, null)).size());
     }
 
     // --- directory failures

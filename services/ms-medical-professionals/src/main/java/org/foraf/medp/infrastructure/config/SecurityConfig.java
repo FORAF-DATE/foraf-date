@@ -23,7 +23,7 @@ import org.springframework.security.web.SecurityFilterChain;
 
 /**
  * Stateless JWT resource-server security. Roles come from the MS-Auth {@code role} claim and are exposed
- * as {@code ROLE_ADMIN}, {@code ROLE_OPHTHALMOLOGIST}, and {@code ROLE_PATIENT} authorities. MS-Auth issues the
+ * as {@code ROLE_ADMIN} and {@code ROLE_OPHTHALMOLOGIST} authorities. MS-Auth issues the
  * administrator role as {@code ADMINISTRATOR}, which is exposed as {@code ROLE_ADMIN}.
  */
 @Configuration
@@ -33,7 +33,7 @@ public class SecurityConfig {
     private static final String SPECIALISTS_BASE = "/api/v1/medical-professionals/specialists";
     private static final String SPECIALISTS_PATH = SPECIALISTS_BASE + "/**";
     private static final String AUTH_ADMINISTRATOR_ROLE = "ADMINISTRATOR";
-    private static final Set<String> ROLES = Set.of("ADMIN", "OPHTHALMOLOGIST", "PATIENT");
+    private static final Set<String> ROLES = Set.of("ADMIN", "OPHTHALMOLOGIST");
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, BearerTokenResolver bearerTokenResolver,
@@ -48,11 +48,11 @@ public class SecurityConfig {
                         // The re-dispatch that completes an SSE connection belongs to a request already authorized.
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()
-                        // The raw agenda is not for patients (they use available-slots); ownership is checked in the handler.
+                        // Ownership (an ophthalmologist only reads their own agenda) is checked in the handlers.
                         .requestMatchers(HttpMethod.GET, SPECIALISTS_BASE + "/*/schedules", SPECIALISTS_BASE + "/*/blocks")
                                 .hasAnyRole("ADMIN", "OPHTHALMOLOGIST")
                         .requestMatchers(HttpMethod.GET, SPECIALISTS_PATH)
-                                .hasAnyRole("ADMIN", "OPHTHALMOLOGIST", "PATIENT")
+                                .hasAnyRole("ADMIN", "OPHTHALMOLOGIST")
                         .requestMatchers(HttpMethod.PUT, SPECIALISTS_BASE + "/*/schedules")
                                 .hasAnyRole("ADMIN", "OPHTHALMOLOGIST")
                         .requestMatchers(HttpMethod.POST, SPECIALISTS_BASE + "/*/blocks")

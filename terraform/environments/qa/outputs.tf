@@ -18,6 +18,10 @@ output "api_base_url" {
   value = try(module.ingress[0].api_base_url, null)
 }
 
+output "ecs_cluster_name" {
+  value = try(aws_ecs_cluster.backend[0].name, null)
+}
+
 output "backend_target_groups" {
   value = try(module.ingress[0].target_group_arns, {})
 }

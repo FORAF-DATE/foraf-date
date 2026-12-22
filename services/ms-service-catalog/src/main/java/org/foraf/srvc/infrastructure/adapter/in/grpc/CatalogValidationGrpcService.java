@@ -13,8 +13,11 @@ import org.foraf.srvc.domain.model.OphthalmicService;
 import org.foraf.srvc.domain.port.in.ServiceCompatibilityUseCase;
 import org.foraf.srvc.domain.port.in.ServiceQueryUseCase;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.CatalogValidationServiceGrpc;
+import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ListSpecialtiesRequest;
+import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ListSpecialtiesResponse;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.RejectionReason;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ServiceSummary;
+import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.SpecialtySummary;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.SpecialtyServicesRequest;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.SpecialtyServicesResponse;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ValidationRequest;
@@ -58,6 +61,26 @@ public class CatalogValidationGrpcService extends CatalogValidationServiceGrpc.C
                         .setCode(service.code())
                         .setName(service.name())
                         .setDurationMinutes(service.durationMinutes())));
+        observer.onNext(response.build());
+        observer.onCompleted();
+    }
+
+    @Override
+    public void listSpecialties(ListSpecialtiesRequest request, StreamObserver<ListSpecialtiesResponse> observer) {
+        Set<UUID> wanted;
+        try {
+            wanted = request.getSpecialtyIdsList().stream().map(UUID::fromString).collect(Collectors.toSet());
+        } catch (IllegalArgumentException exception) {
+            observer.onError(Status.INVALID_ARGUMENT.withDescription("specialty_ids must be UUIDs").asException());
+            return;
+        }
+        ListSpecialtiesResponse.Builder response = ListSpecialtiesResponse.newBuilder();
+        services.listSpecialties(true).stream()
+                .filter(specialty -> wanted.isEmpty() || wanted.contains(specialty.id()))
+                .forEach(specialty -> response.addSpecialties(SpecialtySummary.newBuilder()
+                        .setId(specialty.id().toString())
+                        .setName(specialty.name())
+                        .setActive(specialty.active())));
         observer.onNext(response.build());
         observer.onCompleted();
     }

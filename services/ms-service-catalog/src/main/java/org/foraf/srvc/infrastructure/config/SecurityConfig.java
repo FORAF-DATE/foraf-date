@@ -22,8 +22,8 @@ import org.springframework.security.web.SecurityFilterChain;
 
 /**
  * Stateless JWT resource-server security. Roles come from the MS-Auth {@code role} claim and are exposed as
- * {@code ROLE_ADMIN}, {@code ROLE_RECEPTIONIST}, {@code ROLE_PATIENT}, and {@code ROLE_INTERNAL_SERVICE}
- * authorities. MS-Auth issues the administrator role as {@code ADMINISTRATOR}, which is exposed as
+ * {@code ROLE_ADMIN}, {@code ROLE_OPHTHALMOLOGIST}, {@code ROLE_RECEPTIONIST}, and
+ * {@code ROLE_INTERNAL_SERVICE} authorities. MS-Auth issues the administrator role as {@code ADMINISTRATOR}, which is exposed as
  * {@code ROLE_ADMIN}. Requests without a token are {@code PUBLIC}: they may read the catalog but never mutate it.
  */
 @Configuration
@@ -35,7 +35,7 @@ public class SecurityConfig {
     private static final String PRICE_STREAM_PATH = "/api/v1/catalog/price/stream";
     private static final String INTERNAL_PATH = "/internal/v1/**";
     private static final String AUTH_ADMINISTRATOR_ROLE = "ADMINISTRATOR";
-    private static final Set<String> ROLES = Set.of("ADMIN", "OPHTHALMOLOGIST", "RECEPTIONIST", "PATIENT", "INTERNAL_SERVICE");
+    private static final Set<String> ROLES = Set.of("ADMIN", "OPHTHALMOLOGIST", "RECEPTIONIST", "INTERNAL_SERVICE");
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, BearerTokenResolver bearerTokenResolver,
@@ -54,7 +54,7 @@ public class SecurityConfig {
                         // The stream also announces service changes, which the ophthalmologist profile follows.
                         .requestMatchers(PRICE_STREAM_PATH).hasAnyRole("ADMIN", "RECEPTIONIST", "OPHTHALMOLOGIST")
                         .requestMatchers(HttpMethod.GET, COMPATIBILITY_PATH)
-                        .hasAnyRole("ADMIN", "PATIENT")
+                        .hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, API_PATH).permitAll()
                         .requestMatchers(INTERNAL_PATH).hasRole("INTERNAL_SERVICE")
                         .requestMatchers(API_PATH).hasRole("ADMIN")

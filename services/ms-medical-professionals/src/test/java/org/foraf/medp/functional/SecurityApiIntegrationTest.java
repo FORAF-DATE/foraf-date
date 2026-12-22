@@ -34,7 +34,7 @@ class SecurityApiIntegrationTest extends AbstractApiIntegrationTest {
 
     @Test
     void refusesRolesThatDoNotBelongToThisService() throws Exception {
-        for (String role : new String[] {"RECEPTIONIST", "SOMETHING_ELSE"}) {
+        for (String role : new String[] {"RECEPTIONIST", "PATIENT", "SOMETHING_ELSE"}) {
             call(HttpMethod.GET, SPECIALISTS, token(role), null).andExpect(status().isForbidden());
             call(HttpMethod.GET, SPECIALISTS + "/availability-stream", token(role), null)
                     .andExpect(status().isForbidden());

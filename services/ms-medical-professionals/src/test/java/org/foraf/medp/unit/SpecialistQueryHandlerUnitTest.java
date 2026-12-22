@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -44,19 +43,10 @@ class SpecialistQueryHandlerUnitTest {
     }
 
     @Test
-    void returnsAnActiveSpecialistToAnAdminAndAPatient() {
+    void returnsAnActiveSpecialistToAnAdmin() {
         Specialist active = stored(TestData.activeSpecialist());
 
         assertSame(active, handler.get(caller(CallerRole.ADMIN), active.id()));
-        assertSame(active, handler.get(caller(CallerRole.PATIENT), active.id()));
-    }
-
-    @Test
-    void hidesAnInactiveSpecialistFromAPatientButNotFromAnAdmin() {
-        Specialist inactive = stored(TestData.specialist(UUID.randomUUID(), SpecialistStatus.INACTIVE));
-
-        assertThrows(SpecialistNotFoundException.class, () -> handler.get(caller(CallerRole.PATIENT), inactive.id()));
-        assertSame(inactive, handler.get(caller(CallerRole.ADMIN), inactive.id()));
     }
 
     @Test
@@ -102,7 +92,6 @@ class SpecialistQueryHandlerUnitTest {
     @Test
     void onlyAnOphthalmologistHasAnOwnProfile() {
         assertThrows(ProfileAccessDeniedException.class, () -> handler.own(caller(CallerRole.ADMIN)));
-        assertThrows(ProfileAccessDeniedException.class, () -> handler.own(caller(CallerRole.PATIENT)));
         verifyNoInteractions(specialists);
     }
 
@@ -114,17 +103,6 @@ class SpecialistQueryHandlerUnitTest {
 
         assertEquals(found, handler.list(caller(CallerRole.ADMIN),
                 new ListSpecialistsQuery(specialtyId, SpecialistStatus.INACTIVE)));
-    }
-
-    @Test
-    void aPatientAlwaysListsActiveSpecialistsWhateverStatusIsRequested() {
-        UUID specialtyId = UUID.randomUUID();
-        List<Specialist> found = List.of(TestData.activeSpecialist());
-        when(specialists.search(specialtyId, SpecialistStatus.ACTIVE)).thenReturn(found);
-
-        assertEquals(found, handler.list(caller(CallerRole.PATIENT),
-                new ListSpecialistsQuery(specialtyId, SpecialistStatus.INACTIVE)));
-        verify(specialists).search(specialtyId, SpecialistStatus.ACTIVE);
     }
 
     @Test

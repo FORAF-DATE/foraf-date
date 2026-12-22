@@ -71,13 +71,11 @@ class ScheduleQueryHandlerUnitTest {
     }
 
     @Test
-    void anotherOphthalmologistOrAPatientCannotReadTheAgenda() {
+    void anotherOphthalmologistCannotReadTheAgenda() {
         Caller stranger = caller(UUID.randomUUID(), CallerRole.OPHTHALMOLOGIST);
-        Caller patient = caller(UUID.randomUUID(), CallerRole.PATIENT);
 
         assertThrows(AgendaAccessDeniedException.class, () -> handler.weeklySchedule(stranger, specialist.id()));
         assertThrows(AgendaAccessDeniedException.class, () -> handler.blocks(stranger, specialist.id(), null));
-        assertThrows(AgendaAccessDeniedException.class, () -> handler.weeklySchedule(patient, specialist.id()));
         verifyNoInteractions(schedules, blocks);
     }
 

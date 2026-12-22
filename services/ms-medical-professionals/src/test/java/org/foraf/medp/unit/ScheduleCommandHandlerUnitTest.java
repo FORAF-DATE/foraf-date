@@ -136,13 +136,9 @@ class ScheduleCommandHandlerUnitTest {
     }
 
     @Test
-    void aStrangerOrAPatientCannotReplaceTheScheduleAndNothingIsPersisted() {
-        Caller patient = new Caller(ownerUserId, CallerRole.PATIENT);
-
+    void aStrangerCannotReplaceTheScheduleAndNothingIsPersisted() {
         assertThrows(AgendaAccessDeniedException.class,
                 () -> handler.replaceWeeklySchedule(replace(stranger(), mondayMorning())));
-        assertThrows(AgendaAccessDeniedException.class,
-                () -> handler.replaceWeeklySchedule(replace(patient, mondayMorning())));
 
         verifyNoInteractions(schedules, cache);
     }
