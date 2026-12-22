@@ -12,6 +12,7 @@ import org.foraf.medp.application.usecase.ListSpecialistsQuery;
 import org.foraf.medp.application.usecase.RegisterSpecialistCommand;
 import org.foraf.medp.application.usecase.SpecialistCommandHandler;
 import org.foraf.medp.application.usecase.SpecialistQueryHandler;
+import org.foraf.medp.application.usecase.SpecialtyQueryHandler;
 import org.foraf.medp.application.usecase.SpecialtyServiceQueryHandler;
 import org.foraf.medp.application.usecase.UpdateSpecialistCommand;
 import org.foraf.medp.domain.OfferedService;
@@ -37,8 +38,8 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Specialist directory API. Role access is enforced per URL in {@code SecurityConfig}: registering and editing a
  * profile is open to ADMIN and OPHTHALMOLOGIST (an ophthalmologist only for their own profile, checked in the
- * command handler), status changes are ADMIN-only. Reads depend on the caller: an administrator sees everyone, a
- * patient only ACTIVE specialists, and an ophthalmologist only their own profile (checked in the query handler).
+ * command handler), status changes are ADMIN-only. Reads depend on the caller: an administrator sees everyone and an
+ * ophthalmologist only their own profile (checked in the query handler).
  */
 @RestController
 @RequestMapping("/api/v1/medical-professionals/specialists")
@@ -49,12 +50,14 @@ public class SpecialistController {
     private final SpecialistCommandHandler commands;
     private final SpecialistQueryHandler queries;
     private final SpecialtyServiceQueryHandler offeredServices;
+    private final SpecialtyQueryHandler specialties;
 
     public SpecialistController(SpecialistCommandHandler commands, SpecialistQueryHandler queries,
-                                SpecialtyServiceQueryHandler offeredServices) {
+                                SpecialtyServiceQueryHandler offeredServices, SpecialtyQueryHandler specialties) {
         this.commands = commands;
         this.queries = queries;
         this.offeredServices = offeredServices;
+        this.specialties = specialties;
     }
 
     @PostMapping
@@ -109,22 +112,38 @@ public class SpecialistController {
         return respond(List.of(specialist), authentication).get(0);
     }
 
-    /** Names the selected services with one catalog call; the profiles are still returned when it cannot answer. */
+    /**
+     * Names the specialties and the selected services with one catalog call each; the profiles are still returned,
+     * with a null name, when the catalog cannot answer.
+     */
     private List<SpecialistResponse> respond(List<Specialist> specialists, Authentication authentication) {
+        String token = token(authentication);
         Set<UUID> specialtyIds = specialists.stream()
-                .filter(specialist -> !specialist.serviceIds().isEmpty())
-                .flatMap(specialist -> specialist.specialties().stream())
-                .map(Specialty::id)
+                .flatMap(specialist -> specialist.specialtyIds().stream())
                 .collect(Collectors.toSet());
-        Map<UUID, String> names = Map.of();
+        Map<UUID, String> specialtyNames = Map.of();
         try {
-            names = offeredServices.find(specialtyIds, token(authentication)).stream()
+            specialtyNames = specialties.find(specialtyIds, token).stream()
+                    .collect(Collectors.toMap(Specialty::id, Specialty::name));
+        } catch (ServiceCatalogUnavailableException exception) {
+            log.warn("The names of the specialties could not be read", exception);
+        }
+        Set<UUID> idsWithServices = specialists.stream()
+                .filter(specialist -> !specialist.serviceIds().isEmpty())
+                .flatMap(specialist -> specialist.specialtyIds().stream())
+                .collect(Collectors.toSet());
+        Map<UUID, String> serviceNames = Map.of();
+        try {
+            serviceNames = offeredServices.find(idsWithServices, token).stream()
                     .collect(Collectors.toMap(OfferedService::id, OfferedService::name));
         } catch (ServiceCatalogUnavailableException exception) {
             log.warn("The names of the selected services could not be read", exception);
         }
-        Map<UUID, String> serviceNames = names;
-        return specialists.stream().map(specialist -> SpecialistResponse.from(specialist, serviceNames)).toList();
+        Map<UUID, String> finalServiceNames = serviceNames;
+        Map<UUID, String> finalSpecialtyNames = specialtyNames;
+        return specialists.stream()
+                .map(specialist -> SpecialistResponse.from(specialist, finalServiceNames, finalSpecialtyNames))
+                .toList();
     }
 
     private static String token(Authentication authentication) {

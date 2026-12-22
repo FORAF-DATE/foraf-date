@@ -20,6 +20,7 @@ public record SpecialistResponse(
         Instant createdAt,
         Instant updatedAt) {
 
+    /** {@code name} is null when the catalog could not be asked. */
     public record SpecialtyResponse(UUID id, String name) {
     }
 
@@ -27,11 +28,15 @@ public record SpecialistResponse(
     public record ServiceResponse(UUID id, String name) {
     }
 
-    static SpecialistResponse from(Specialist specialist, Map<UUID, String> serviceNames) {
+    static SpecialistResponse from(Specialist specialist, Map<UUID, String> serviceNames,
+                                   Map<UUID, String> specialtyNames) {
         return new SpecialistResponse(specialist.id(), specialist.authUserId(), specialist.fullName(),
                 specialist.professionalLicenseNumber(), specialist.contactEmail(), specialist.status(),
-                specialist.specialties().stream()
-                        .map(specialty -> new SpecialtyResponse(specialty.id(), specialty.name())).toList(),
+                specialist.specialtyIds().stream()
+                        .map(id -> new SpecialtyResponse(id, specialtyNames.get(id)))
+                        .sorted(Comparator.comparing(SpecialtyResponse::name,
+                                Comparator.nullsLast(Comparator.<String>naturalOrder())))
+                        .toList(),
                 specialist.serviceIds().stream()
                         .map(id -> new ServiceResponse(id, serviceNames.get(id)))
                         .sorted(Comparator.comparing(ServiceResponse::name,

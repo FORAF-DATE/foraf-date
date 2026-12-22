@@ -14,7 +14,6 @@ import java.util.stream.Collectors;
 import org.foraf.medp.application.port.AvailabilityCache;
 import org.foraf.medp.application.port.SpecialistEventPublisher;
 import org.foraf.medp.application.port.SpecialistRepository;
-import org.foraf.medp.application.port.SpecialtyRepository;
 import org.foraf.medp.domain.Specialist;
 import org.foraf.medp.domain.SpecialistNotFoundException;
 import org.foraf.medp.domain.SpecialistSpecialtiesChangedEvent;
@@ -34,7 +33,7 @@ import org.springframework.transaction.support.TransactionOperations;
 public class SpecialistCommandHandler {
 
     private final SpecialistRepository specialists;
-    private final SpecialtyRepository specialties;
+    private final SpecialtyQueryHandler specialties;
     private final AvailabilityCache availabilityCache;
     private final SpecialistEventPublisher eventPublisher;
 
@@ -42,7 +41,7 @@ public class SpecialistCommandHandler {
     private final TransactionOperations transaction;
     private final SpecialtyServiceQueryHandler offeredServices;
 
-    public SpecialistCommandHandler(SpecialistRepository specialists, SpecialtyRepository specialties,
+    public SpecialistCommandHandler(SpecialistRepository specialists, SpecialtyQueryHandler specialties,
                                     AvailabilityCache availabilityCache, SpecialistEventPublisher eventPublisher,
                                     AgendaUpdateNotifier agendaNotifier, TransactionOperations transaction,
                                     SpecialtyServiceQueryHandler offeredServices) {
@@ -59,7 +58,7 @@ public class SpecialistCommandHandler {
         Specialist profile = Specialist.register(command.caller().resolveProfileOwner(command.authUserId()),
                 command.fullName(),
                 command.professionalLicenseNumber(), command.contactEmail(),
-                resolveSpecialties(command.specialtyIds()), Instant.now());
+                resolveSpecialties(command.specialtyIds(), command.bearerToken()), Instant.now());
         Specialist specialist = profile.withServices(resolveServices(command.serviceIds(), Set.of(),
                 specialtyIds(profile), true, command.bearerToken()));
         transaction.executeWithoutResult(status -> {
@@ -76,7 +75,8 @@ public class SpecialistCommandHandler {
         Specialist current = find(command.specialistId());
         command.caller().requireProfileAccess(current);
         Specialist updated = current.withProfile(command.fullName(), command.professionalLicenseNumber(),
-                command.contactEmail(), resolveSpecialties(command.specialtyIds()), Instant.now());
+                command.contactEmail(), resolveSpecialties(command.specialtyIds(), command.bearerToken()),
+                Instant.now());
         Set<UUID> currentSpecialtyIds = specialtyIds(updated);
         boolean specialtiesChanged = !specialtyIds(current).equals(currentSpecialtyIds);
         Specialist saved = updated.withServices(resolveServices(command.serviceIds(), current.serviceIds(),
@@ -146,25 +146,26 @@ public class SpecialistCommandHandler {
     }
 
     private static Set<UUID> specialtyIds(Specialist specialist) {
-        return specialist.specialties().stream().map(Specialty::id).collect(Collectors.toSet());
+        return Set.copyOf(specialist.specialtyIds());
     }
 
     private Specialist find(UUID specialistId) {
         return specialists.findById(specialistId).orElseThrow(() -> new SpecialistNotFoundException(specialistId));
     }
 
-    /** Every requested specialty must exist and be active. */
-    private List<Specialty> resolveSpecialties(Set<UUID> specialtyIds) {
+    /** Every requested specialty must exist in the catalog and be active. */
+    private List<UUID> resolveSpecialties(Set<UUID> specialtyIds, String bearerToken) {
         if (specialtyIds == null || specialtyIds.isEmpty()) {
             return List.of();
         }
-        List<Specialty> found = specialties.findByIds(specialtyIds).stream().filter(Specialty::active).toList();
-        Collection<UUID> missing = specialtyIds.stream()
-                .filter(id -> found.stream().noneMatch(specialty -> specialty.id().equals(id)))
-                .toList();
+        Set<UUID> active = specialties.find(specialtyIds, bearerToken).stream()
+                .filter(Specialty::active)
+                .map(Specialty::id)
+                .collect(Collectors.toSet());
+        Collection<UUID> missing = specialtyIds.stream().filter(id -> !active.contains(id)).toList();
         if (!missing.isEmpty()) {
             throw new SpecialtyNotFoundException(missing);
         }
-        return found;
+        return specialtyIds.stream().sorted().toList();
     }
 }

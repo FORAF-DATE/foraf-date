@@ -20,7 +20,6 @@ import org.foraf.medp.domain.Specialist;
 import org.foraf.medp.domain.SpecialistAlreadyRegisteredException;
 import org.foraf.medp.domain.SpecialistNotFoundException;
 import org.foraf.medp.domain.SpecialistStatus;
-import org.foraf.medp.domain.Specialty;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -142,10 +141,10 @@ public class JdbcSpecialistRepository implements SpecialistRepository {
     }
 
     private void insertSpecialties(Specialist specialist) {
-        for (Specialty specialty : specialist.specialties()) {
+        for (UUID specialtyId : specialist.specialtyIds()) {
             jdbc.sql("INSERT INTO specialist_specialties (specialist_id, specialty_id) VALUES (:specialistId, :specialtyId)")
                     .param("specialistId", specialist.id())
-                    .param("specialtyId", specialty.id())
+                    .param("specialtyId", specialtyId)
                     .update();
         }
     }
@@ -177,7 +176,7 @@ public class JdbcSpecialistRepository implements SpecialistRepository {
             return List.of();
         }
         List<UUID> ids = rows.stream().map(SpecialistRow::id).toList();
-        Map<UUID, List<Specialty>> specialtiesBySpecialist = loadSpecialties(ids);
+        Map<UUID, List<UUID>> specialtiesBySpecialist = loadSpecialtyIds(ids);
         Map<UUID, Set<UUID>> servicesBySpecialist = loadServices(ids);
         return rows.stream()
                 .map(row -> new Specialist(row.id(), row.authUserId(), row.fullName(), row.licenseNumber(),
@@ -186,20 +185,18 @@ public class JdbcSpecialistRepository implements SpecialistRepository {
                 .toList();
     }
 
-    private Map<UUID, List<Specialty>> loadSpecialties(Collection<UUID> specialistIds) {
-        Map<UUID, List<Specialty>> result = new HashMap<>();
+    private Map<UUID, List<UUID>> loadSpecialtyIds(Collection<UUID> specialistIds) {
+        Map<UUID, List<UUID>> result = new HashMap<>();
         jdbc.sql("""
-                        SELECT ss.specialist_id, sp.id, sp.name, sp.active
-                        FROM specialist_specialties ss
-                        JOIN specialties sp ON sp.id = ss.specialty_id
-                        WHERE ss.specialist_id IN (:ids)
-                        ORDER BY sp.name
+                        SELECT specialist_id, specialty_id
+                        FROM specialist_specialties
+                        WHERE specialist_id IN (:ids)
+                        ORDER BY specialty_id
                         """)
                 .param("ids", specialistIds)
                 .query((rs, rowNum) -> {
                     result.computeIfAbsent(rs.getObject("specialist_id", UUID.class), key -> new ArrayList<>())
-                            .add(new Specialty(rs.getObject("id", UUID.class), rs.getString("name"),
-                                    rs.getBoolean("active")));
+                            .add(rs.getObject("specialty_id", UUID.class));
                     return null;
                 })
                 .list();
