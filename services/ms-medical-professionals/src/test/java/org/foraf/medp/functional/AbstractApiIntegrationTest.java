@@ -124,10 +124,9 @@ abstract class AbstractApiIntegrationTest {
 
     // --- fixtures
 
+    /** A specialty of the catalog stand-in; this service stores only its id. */
     protected UUID createSpecialty() {
-        UUID id = UUID.randomUUID();
-        jdbc.update("INSERT INTO specialties (id, name) VALUES (?, ?)", id, "Specialty " + id);
-        return id;
+        return CATALOG_GRPC.addSpecialty(true);
     }
 
     protected static String uniqueLicense() {

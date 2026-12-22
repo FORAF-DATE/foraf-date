@@ -1,6 +1,6 @@
 package org.foraf.medp.domain;
 
-import java.util.List;
+import java.util.Collection;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -22,8 +22,8 @@ public record CatalogService(UUID id, int durationMinutes, boolean active, UUID 
     }
 
     /** A specialist may perform the service when one of their specialties is the primary or a compatible one. */
-    public boolean isPerformedBy(List<Specialty> specialistSpecialties) {
-        return specialistSpecialties.stream().map(Specialty::id)
+    public boolean isPerformedBy(Collection<UUID> specialistSpecialtyIds) {
+        return specialistSpecialtyIds.stream()
                 .anyMatch(id -> id.equals(specialtyId) || compatibleSpecialtyIds.contains(id));
     }
 }

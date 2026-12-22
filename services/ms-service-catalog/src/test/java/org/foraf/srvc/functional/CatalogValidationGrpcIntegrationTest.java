@@ -19,6 +19,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.CatalogValidationServiceGrpc;
+import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ListSpecialtiesRequest;
+import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ListSpecialtiesResponse;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.RejectionReason;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ServiceSummary;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.SpecialtyServicesRequest;
@@ -98,14 +100,16 @@ class CatalogValidationGrpcIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
-    void administratorsReceptionistsPatientsAndServicesMayCallAndOphthalmologistsMayNot() throws Exception {
+    void administratorsReceptionistsAndServicesMayCallAndOphthalmologistsAndPatientsMayNot() throws Exception {
         String serviceId = createService(RETINA, null).get("id").asText();
         MedpStub.Specialist specialist = MEDP.register("Ana", true, RETINA);
 
-        for (String token : new String[] {adminToken, receptionistToken, patientToken, internalToken}) {
+        for (String token : new String[] {adminToken, receptionistToken, internalToken}) {
             assertTrue(validate(token, serviceId, specialist.id()).getValid());
         }
-        assertEquals(Status.Code.PERMISSION_DENIED, failureOf(ophthalmologistToken, serviceId, specialist.id()));
+        for (String token : new String[] {ophthalmologistToken, patientToken}) {
+            assertEquals(Status.Code.PERMISSION_DENIED, failureOf(token, serviceId, specialist.id()));
+        }
     }
 
     @Test
@@ -129,6 +133,36 @@ class CatalogValidationGrpcIntegrationTest extends AbstractApiIntegrationTest {
                 .listServicesBySpecialties(request.build());
     }
 
+    // --- specialties
+
+    private ListSpecialtiesResponse specialtiesOf(String token, Object... specialtyIds) {
+        Metadata headers = new Metadata();
+        headers.put(Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER), "Bearer " + token);
+        ListSpecialtiesRequest.Builder request = ListSpecialtiesRequest.newBuilder();
+        for (Object specialtyId : specialtyIds) {
+            request.addSpecialtyIds(specialtyId.toString());
+        }
+        return CatalogValidationServiceGrpc.newBlockingStub(channel).withDeadlineAfter(30, TimeUnit.SECONDS)
+                .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers))
+                .listSpecialties(request.build());
+    }
+
+    @Test
+    void staffAndServicesListTheSpecialtiesAndEveryoneElseIsDenied() {
+        for (String token : new String[] {adminToken, ophthalmologistToken, receptionistToken, internalToken}) {
+            assertTrue(specialtiesOf(token).getSpecialtiesCount() >= 5);
+        }
+        ListSpecialtiesResponse retina = specialtiesOf(adminToken, RETINA);
+        assertEquals(1, retina.getSpecialtiesCount());
+        assertEquals(RETINA.toString(), retina.getSpecialties(0).getId());
+        assertTrue(retina.getSpecialties(0).getActive());
+        assertFalse(retina.getSpecialties(0).getName().isEmpty());
+        assertEquals(Status.Code.PERMISSION_DENIED,
+                assertThrows(StatusRuntimeException.class, () -> specialtiesOf(patientToken)).getStatus().getCode());
+        assertEquals(Status.Code.INVALID_ARGUMENT,
+                assertThrows(StatusRuntimeException.class, () -> specialtiesOf(adminToken, "retina")).getStatus().getCode());
+    }
+
     @Test
     void listsTheActiveServicesWhosePrimaryOrCompatibleSpecialtyIsRequested() throws Exception {
         String primary = createService(RETINA, null).get("id").asText();
@@ -148,9 +182,11 @@ class CatalogValidationGrpcIntegrationTest extends AbstractApiIntegrationTest {
 
     @Test
     void everyKnownRoleMayListServicesBySpecialtyButTheIdsMustBeValid() {
-        for (String token : new String[] {receptionistToken, patientToken, internalToken}) {
+        for (String token : new String[] {receptionistToken, internalToken}) {
             servicesOf(token, RETINA);
         }
+        assertEquals(Status.Code.PERMISSION_DENIED,
+                assertThrows(StatusRuntimeException.class, () -> servicesOf(patientToken, RETINA)).getStatus().getCode());
         assertEquals(Status.Code.INVALID_ARGUMENT,
                 assertThrows(StatusRuntimeException.class, () -> servicesOf(adminToken, "retina")).getStatus().getCode());
     }
@@ -222,9 +258,9 @@ class CatalogValidationGrpcIntegrationTest extends AbstractApiIntegrationTest {
         String serviceId = createService(RETINA, null).get("id").asText();
         MedpStub.Specialist specialist = MEDP.register("Ana", true, RETINA);
 
-        validate(patientToken, serviceId, specialist.id());
+        validate(adminToken, serviceId, specialist.id());
 
-        assertEquals("Bearer " + patientToken, MEDP.requests().get(0).authorization());
+        assertEquals("Bearer " + adminToken, MEDP.requests().get(0).authorization());
         assertTrue(MEDP.requests().get(0).path().endsWith(specialist.id().toString()));
     }
 

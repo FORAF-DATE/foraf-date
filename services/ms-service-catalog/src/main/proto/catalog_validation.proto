@@ -14,6 +14,25 @@ service CatalogValidationService {
   // Lists the active services whose primary or compatible specialty is one of the given ones, sorted by name.
   // Only administrators and ophthalmologists may call it; INVALID_ARGUMENT means a malformed id.
   rpc ListServicesBySpecialties (SpecialtyServicesRequest) returns (SpecialtyServicesResponse);
+
+  // Lists the specialties with the given ids, or every specialty when none is given, active or not. Callers read
+  // the names and the active flag from here because MS-Service-Catalog owns the specialties.
+  // INVALID_ARGUMENT means a malformed id.
+  rpc ListSpecialties (ListSpecialtiesRequest) returns (ListSpecialtiesResponse);
+}
+
+message ListSpecialtiesRequest {
+  repeated string specialty_ids = 1;
+}
+
+message ListSpecialtiesResponse {
+  repeated SpecialtySummary specialties = 1;
+}
+
+message SpecialtySummary {
+  string id = 1;
+  string name = 2;
+  bool active = 3;
 }
 
 message SpecialtyServicesRequest {

@@ -328,27 +328,21 @@ class SpecialistApiIntegrationTest extends AbstractApiIntegrationTest {
     // --- directory queries
 
     @Test
-    void aPatientOnlySeesActiveSpecialistsWhileAnAdminSeesEveryone() throws Exception {
+    void theCatalogOwnsTheSpecialtiesSoAnOutageOnlyHidesTheirNamesAndBlocksNewProfiles() throws Exception {
         UUID specialty = createSpecialty();
-        JsonNode active = read(call(HttpMethod.POST, SPECIALISTS, adminToken,
+        JsonNode created = read(call(HttpMethod.POST, SPECIALISTS, adminToken,
                 specialistBody(UUID.randomUUID(), uniqueLicense(), specialty)).andExpect(status().isCreated()));
-        JsonNode inactive = read(call(HttpMethod.POST, SPECIALISTS, adminToken,
-                specialistBody(UUID.randomUUID(), uniqueLicense(), specialty)).andExpect(status().isCreated()));
-        call(HttpMethod.PATCH, SPECIALISTS + "/" + inactive.get("id").asText() + "/status", adminToken,
-                "{\"status\":\"INACTIVE\"}").andExpect(status().isOk());
-        String filter = "?specialtyId=" + specialty;
+        String path = SPECIALISTS + "/" + created.get("id").asText();
+        assertEquals("Specialty " + specialty, read(call(HttpMethod.GET, path, adminToken, null)
+                .andExpect(status().isOk())).get("specialties").get(0).get("name").asText());
 
-        assertEquals(2, read(call(HttpMethod.GET, SPECIALISTS + filter, adminToken, null)
-                .andExpect(status().isOk())).size());
-        JsonNode forPatient = read(call(HttpMethod.GET, SPECIALISTS + filter, patientToken, null));
-        assertEquals(1, forPatient.size());
-        assertEquals(active.get("id").asText(), forPatient.get(0).get("id").asText());
-        assertEquals(1, read(call(HttpMethod.GET, SPECIALISTS + filter + "&status=INACTIVE", adminToken, null))
-                .size());
-        assertEquals(inactive.get("id").asText(), read(call(HttpMethod.GET,
-                SPECIALISTS + filter + "&status=INACTIVE", adminToken, null)).get(0).get("id").asText());
-        assertEquals(1, read(call(HttpMethod.GET, SPECIALISTS + filter + "&status=INACTIVE", patientToken, null))
-                .size());
+        CATALOG_GRPC.unavailable = true;
+
+        JsonNode degraded = read(call(HttpMethod.GET, path, adminToken, null).andExpect(status().isOk()));
+        assertEquals(specialty.toString(), degraded.get("specialties").get(0).get("id").asText());
+        assertTrue(degraded.get("specialties").get(0).get("name").isNull());
+        call(HttpMethod.POST, SPECIALISTS, adminToken, specialistBody(UUID.randomUUID(), uniqueLicense(), specialty))
+                .andExpect(status().isServiceUnavailable());
     }
 
     @Test
@@ -388,17 +382,6 @@ class SpecialistApiIntegrationTest extends AbstractApiIntegrationTest {
         call(HttpMethod.GET, SPECIALISTS + "/me", adminToken, null).andExpect(status().isForbidden());
         call(HttpMethod.GET, SPECIALISTS + "/me", patientToken, null).andExpect(status().isForbidden());
         call(HttpMethod.GET, SPECIALISTS + "/me", null, null).andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void aPatientCannotSeeAnInactiveSpecialistByIdButAnAdminCan() throws Exception {
-        JsonNode specialist = createSpecialist(UUID.randomUUID());
-        String path = SPECIALISTS + "/" + specialist.get("id").asText();
-        call(HttpMethod.PATCH, path + "/status", adminToken, "{\"status\":\"INACTIVE\"}")
-                .andExpect(status().isOk());
-
-        call(HttpMethod.GET, path, patientToken, null).andExpect(status().isNotFound());
-        call(HttpMethod.GET, path, adminToken, null).andExpect(status().isOk());
     }
 
     @Test

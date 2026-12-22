@@ -24,7 +24,7 @@ jobs:
       AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD: ci-only-load-password
       MEDP_LOAD_ADMIN_PASSWORD: ci-only-load-password
       MEDP_LOAD_OPHTHALMOLOGIST_PASSWORD: ci-only-load-password
-      MEDP_LOAD_SPECIALTY_ID: 00000000-0000-4000-8000-00000000e1a1
+      MEDP_LOAD_SPECIALTY_ID: 3f6c2a10-7b1e-4c55-9d2a-0a1b2c3d4e02
       MEDP_LOAD_CATALOG_BASE_URL: http://ms-service-catalog:8083
       SRVC_LOAD_ADMIN_PASSWORD: ci-only-load-password
     steps:
@@ -38,7 +38,6 @@ jobs:
           export AUTH_JWT_PUBLIC_KEY_B64="$(printf '%s' "$AUTH_JWT_PRIVATE_KEY_B64" | base64 -d | openssl pkey -pubout | base64 -w0)"
           compose=(docker compose --env-file .env.ci -f compose.yml -f tests/compose.ci.yml --profile patients --profile medp --profile srvc --profile load-test)
           "${compose[@]}" up --build --wait --wait-timeout 180 ms-auth ms-patients ms-medical-professionals ms-service-catalog
-          "${compose[@]}" exec -T ms-medp-db sh -c "psql -v ON_ERROR_STOP=1 -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -c \"INSERT INTO specialties (id, name) VALUES ('$MEDP_LOAD_SPECIALTY_ID', 'K6 load specialty') ON CONFLICT DO NOTHING\""
           failed=0
           "${compose[@]}" run --rm --no-deps ms-auth-k6 || failed=1
           "${compose[@]}" run --rm --no-deps ms-patients-k6 || failed=1

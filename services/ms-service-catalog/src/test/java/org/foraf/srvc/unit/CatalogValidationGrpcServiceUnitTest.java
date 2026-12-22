@@ -15,6 +15,7 @@ import io.grpc.Status;
 import io.grpc.StatusException;
 import io.grpc.stub.StreamObserver;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -23,9 +24,12 @@ import org.foraf.srvc.domain.exception.SpecialistDirectoryUnavailableException;
 import org.foraf.srvc.domain.model.CompatibilityResult;
 import org.foraf.srvc.domain.model.OphthalmicService;
 import org.foraf.srvc.domain.model.RejectionReason;
+import org.foraf.srvc.domain.model.Specialty;
 import org.foraf.srvc.domain.port.in.ServiceCompatibilityUseCase;
 import org.foraf.srvc.domain.port.in.ServiceQueryUseCase;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.CatalogValidationGrpcService;
+import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ListSpecialtiesRequest;
+import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ListSpecialtiesResponse;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ValidationRequest;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ValidationResponse;
 import org.junit.jupiter.api.AfterEach;
@@ -40,6 +44,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 class CatalogValidationGrpcServiceUnitTest {
 
     private ServiceCompatibilityUseCase compatibility;
+    private ServiceQueryUseCase services;
     private CatalogValidationGrpcService grpc;
     @SuppressWarnings("unchecked")
     private final StreamObserver<ValidationResponse> observer = mock(StreamObserver.class);
@@ -47,7 +52,8 @@ class CatalogValidationGrpcServiceUnitTest {
     @BeforeEach
     void setUp() {
         compatibility = mock(ServiceCompatibilityUseCase.class);
-        grpc = new CatalogValidationGrpcService(compatibility, mock(ServiceQueryUseCase.class));
+        services = mock(ServiceQueryUseCase.class);
+        grpc = new CatalogValidationGrpcService(compatibility, services);
         Jwt jwt = Jwt.withTokenValue("caller-token").header("alg", "none").claim("role", "PATIENT")
                 .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
@@ -156,5 +162,40 @@ class CatalogValidationGrpcServiceUnitTest {
         grpc.validateServiceAndSpecialist(request(UUID.randomUUID().toString(), UUID.randomUUID().toString()), observer);
 
         assertEquals(Status.Code.INTERNAL, failureCode());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void listsEverySpecialtyWhenNoIdIsGivenAndOnlyTheRequestedOnesOtherwise() {
+        Specialty retina = new Specialty(UUID.randomUUID(), "RETINA", "Retina", null, true);
+        Specialty cornea = new Specialty(UUID.randomUUID(), "CORNEA", "Cornea", null, false);
+        when(services.listSpecialties(true)).thenReturn(List.of(retina, cornea));
+        StreamObserver<ListSpecialtiesResponse> all = mock(StreamObserver.class);
+        StreamObserver<ListSpecialtiesResponse> one = mock(StreamObserver.class);
+
+        grpc.listSpecialties(ListSpecialtiesRequest.getDefaultInstance(), all);
+        grpc.listSpecialties(ListSpecialtiesRequest.newBuilder().addSpecialtyIds(cornea.id().toString()).build(), one);
+
+        ArgumentCaptor<ListSpecialtiesResponse> everything = ArgumentCaptor.forClass(ListSpecialtiesResponse.class);
+        verify(all).onNext(everything.capture());
+        assertEquals(2, everything.getValue().getSpecialtiesCount());
+        ArgumentCaptor<ListSpecialtiesResponse> only = ArgumentCaptor.forClass(ListSpecialtiesResponse.class);
+        verify(one).onNext(only.capture());
+        assertEquals(1, only.getValue().getSpecialtiesCount());
+        assertEquals("Cornea", only.getValue().getSpecialties(0).getName());
+        assertFalse(only.getValue().getSpecialties(0).getActive());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aMalformedSpecialtyIdIsAnInvalidArgument() {
+        StreamObserver<ListSpecialtiesResponse> specialtyObserver = mock(StreamObserver.class);
+
+        grpc.listSpecialties(ListSpecialtiesRequest.newBuilder().addSpecialtyIds("retina").build(), specialtyObserver);
+
+        ArgumentCaptor<Throwable> error = ArgumentCaptor.forClass(Throwable.class);
+        verify(specialtyObserver).onError(error.capture());
+        assertEquals(Status.Code.INVALID_ARGUMENT, ((StatusException) error.getValue()).getStatus().getCode());
+        verifyNoInteractions(services);
     }
 }
