@@ -73,7 +73,7 @@ jobs:
       TF_VAR_db_instance_class: ${{ vars.DB_INSTANCE_CLASS || 'db.t3.micro' }}
       TF_VAR_frontend_native_downloads_enabled: "false"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       # A line break pasted with a secret breaks every AWS call, so the credentials are cleaned first.
@@ -92,13 +92,10 @@ jobs:
           done
       - name: Resolve the AWS account and the account-scoped bucket names
         run: bash terraform/environments/qa/scripts/resolve-names.sh
-      - uses: actions/setup-node@v4
+      - name: Set up Node
+        uses: ./.github/actions/setup-foraf
         with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - name: Pin npm version
-        run: npm install --global npm@11.19.1
+          node: 'true'
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.13.3
@@ -343,20 +340,14 @@ jobs:
       VITE_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/auth
       VITE_PATIENTS_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/patients
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - name: Set up Node and Java
+        uses: ./.github/actions/setup-foraf
         with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - name: Pin npm version
-        run: npm install --global npm@11.19.1
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
+          node: 'true'
+          java: 'true'
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
       - name: Setup Android SDK
@@ -393,16 +384,13 @@ jobs:
       VITE_CATALOG_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/v1
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - name: Set up Node
+        uses: ./.github/actions/setup-foraf
         with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - name: Pin npm version
-        run: npm install --global npm@11.19.1
+          node: 'true'
       - name: Build QA Windows installer
         run: |
           npm ci
@@ -433,7 +421,7 @@ jobs:
       run:
         working-directory: terraform/environments/qa/modules/clients/downloads
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Trim the AWS credentials

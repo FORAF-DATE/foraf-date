@@ -69,30 +69,72 @@ jobs:
     if: needs.route.outputs.load-required == 'true'
     uses: ./.github/workflows/backend-load.yml
 
+  # The single check that branch protection requires. It runs even when another job failed or was skipped
+  # (if: always()), reads each result and fails with a list of what is wrong.
   gate:
     name: FORAF promotion gate
     if: always()
     needs: [route, build, backend-unit, backend-functional, frontend-e2e, desktop-e2e, backend-load]
     runs-on: ubuntu-latest
     env:
-      ALL_CHECKS_PASSED: ${{ needs.route.result == 'success' && needs.build.result == 'success' && needs.backend-unit.result == 'success' && needs.backend-functional.result == 'success' && (needs.frontend-e2e.result == 'success' || (needs.frontend-e2e.result == 'skipped' && needs.frontend-e2e.outputs.web_changed == 'false')) && (needs.desktop-e2e.result == 'success' || (needs.desktop-e2e.result == 'skipped' && needs.desktop-e2e.outputs.desktop_changed == 'false')) }}
-      LOAD_CHECK_PASSED: ${{ needs.route.outputs.load-required == 'false' || needs.backend-load.result == 'success' }}
       ROUTE_RESULT: ${{ needs.route.result }}
       BUILD_RESULT: ${{ needs.build.result }}
-      UT_RESULT: ${{ needs.backend-unit.result }}
-      FT_RESULT: ${{ needs.backend-functional.result }}
-      E2E_RESULT: ${{ needs.frontend-e2e.outputs.web_changed == 'false' && 'skipped (no web changes)' || needs.frontend-e2e.result }}
-      DESKTOP_E2E_RESULT: ${{ needs.desktop-e2e.outputs.desktop_changed == 'false' && 'skipped (no desktop changes)' || needs.desktop-e2e.result }}
-      LT_RESULT: ${{ needs.backend-load.result }}
-      LT_REQUIRED: ${{ needs.route.outputs.load-required }}
+      UNIT_RESULT: ${{ needs.backend-unit.result }}
+      FUNCTIONAL_RESULT: ${{ needs.backend-functional.result }}
+      WEB_E2E_RESULT: ${{ needs.frontend-e2e.result }}
+      WEB_CHANGED: ${{ needs.frontend-e2e.outputs.web_changed }}
+      DESKTOP_E2E_RESULT: ${{ needs.desktop-e2e.result }}
+      DESKTOP_CHANGED: ${{ needs.desktop-e2e.outputs.desktop_changed }}
+      LOAD_RESULT: ${{ needs.backend-load.result }}
+      LOAD_REQUIRED: ${{ needs.route.outputs.load-required }}
     steps:
       - name: Require every check to pass
         shell: bash
         run: |
-          printf 'Ruta: %s\nCI: %s\nUT: %s\nFT: %s\nE2E: %s\nE2E Desktop: %s\nLT: %s (requerido: %s)\n' \
-            "$ROUTE_RESULT" "$BUILD_RESULT" "$UT_RESULT" "$FT_RESULT" "$E2E_RESULT" "$DESKTOP_E2E_RESULT" "$LT_RESULT" "$LT_REQUIRED"
-          if [[ "$ALL_CHECKS_PASSED" != true || "$LOAD_CHECK_PASSED" != true ]]; then
-            echo '::error::Fallaron uno o mas checks requeridos para la promocion'
+          failures=()
+
+          # The check must have succeeded.
+          require_success() {
+            local name="$1" result="$2"
+            if [[ "$result" != success ]]; then
+              failures+=("$name: $result")
+            fi
+          }
+
+          # The end-to-end suites only run when their files changed. A skipped run is fine in that case, because
+          # nothing they cover was modified; a skipped run with changed files means something went wrong.
+          require_success_or_unchanged() {
+            local name="$1" result="$2" changed="$3"
+            if [[ "$result" == success ]]; then
+              return
+            fi
+            if [[ "$result" == skipped && "$changed" == false ]]; then
+              return
+            fi
+            failures+=("$name: $result")
+          }
+
+          require_success "Promotion route" "$ROUTE_RESULT"
+          require_success "Build and typecheck" "$BUILD_RESULT"
+          require_success "Backend unit tests" "$UNIT_RESULT"
+          require_success "Backend functional tests" "$FUNCTIONAL_RESULT"
+          require_success_or_unchanged "Web end-to-end tests" "$WEB_E2E_RESULT" "$WEB_CHANGED"
+          require_success_or_unchanged "Desktop end-to-end tests" "$DESKTOP_E2E_RESULT" "$DESKTOP_CHANGED"
+
+          # The load test is required unless the route job says it is not (it says so only for the feature, fix and test
+          # branches and the release branches).
+          if [[ "$LOAD_REQUIRED" != false ]]; then
+            require_success "Backend load test" "$LOAD_RESULT"
+          fi
+
+          printf 'Route: %s\nBuild: %s\nUnit: %s\nFunctional: %s\nWeb E2E: %s (web files changed: %s)\nDesktop E2E: %s (desktop files changed: %s)\nLoad: %s (required: %s)\n' \
+            "$ROUTE_RESULT" "$BUILD_RESULT" "$UNIT_RESULT" "$FUNCTIONAL_RESULT" \
+            "$WEB_E2E_RESULT" "${WEB_CHANGED:-unknown}" "$DESKTOP_E2E_RESULT" "${DESKTOP_CHANGED:-unknown}" \
+            "$LOAD_RESULT" "$LOAD_REQUIRED"
+
+          if (( ${#failures[@]} > 0 )); then
+            echo '::error::Required checks did not pass:'
+            printf '::error::  %s\n' "${failures[@]}"
             exit 1
           fi
 

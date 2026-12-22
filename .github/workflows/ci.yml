@@ -17,22 +17,12 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
+      - name: Set up Node and Java
+        uses: ./.github/actions/setup-foraf
         with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: package-lock.json
-      # The repository pins the npm version that understands the root
-      # allowScripts field; use it locally and in CI alike.
-      - name: Pin npm version
-        run: npm install --global npm@11.19.1
+          node: 'true'
+          java: 'true'
+          maven-cache: 'true'
       - name: Install dependencies
         run: npm ci
       # The function that tells ms-auth about directory changes has no dependencies of its own, so it is not a
@@ -63,6 +53,13 @@ jobs:
           terraform_wrapper: false
       - name: Check the format
         run: terraform fmt -check -recursive terraform
+      # ShellCheck is preinstalled on the GitHub Ubuntu runners. It reads the deployment scripts without running them,
+      # so a typo or an unquoted variable fails the pull request instead of a 30-minute deployment.
+      # Only warnings and errors fail the check. -x follows the files the scripts "source", and -P SCRIPTDIR looks for
+      # them next to each script: without it ShellCheck cannot find lab-env.sh when it runs from the repository root
+      # and reports the variables that file exports as unassigned.
+      - name: Check the deployment scripts
+        run: shellcheck -x -P SCRIPTDIR --severity=warning terraform/environments/qa/scripts/*.sh
       - name: Validate the QA configuration
         working-directory: terraform/environments/qa
         run: |
