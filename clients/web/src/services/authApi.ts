@@ -1,15 +1,15 @@
-import { ApiRequestError, apiRequest, apiRequestOk, parseErrorResponse, readUsername, resolveBaseUrl } from './apiClient'
-import type {
-  PatientMeResponse,
-  PatientRegistrationRequest,
-  PatientRegistrationResponse,
-  PatientSignInRequest,
-  PatientSignInResponse,
-} from '../types/auth'
-
-export { ApiConnectionError, ApiRequestError, CONNECTION_ERROR_MESSAGE } from './apiClient'
+import { ApiRequestError, apiRequest, apiRequestOk, parseErrorResponse, resolveBaseUrl } from './apiClient'
+import type { PatientIdentity, PatientRegistrationRequest, PatientSignInRequest } from '../types/auth'
 
 const baseUrl = resolveBaseUrl(import.meta.env.VITE_API_BASE_URL, '/api/auth')
+
+async function readUsername(response: Response): Promise<string | null> {
+  const data: unknown = await response.json()
+  if (data !== null && typeof data === 'object' && 'username' in data && typeof data.username === 'string') {
+    return data.username
+  }
+  return null
+}
 
 async function postCredentials(path: string, body: object): Promise<string | null> {
   const response = await apiRequestOk(`${baseUrl}${path}`, {
@@ -22,20 +22,20 @@ async function postCredentials(path: string, body: object): Promise<string | nul
 
 export async function registerPatient(
   request: PatientRegistrationRequest,
-): Promise<PatientRegistrationResponse> {
+): Promise<PatientIdentity> {
   const username = await postCredentials('/patients/registration', request)
   return { username: username ?? request.username }
 }
 
 export async function signInPatient(
   request: PatientSignInRequest,
-): Promise<PatientSignInResponse> {
+): Promise<PatientIdentity> {
   const username = await postCredentials('/patients/login', request)
   if (username === null) throw new ApiRequestError('MALFORMED_REQUEST')
   return { username }
 }
 
-export async function getCurrentPatient(): Promise<PatientMeResponse> {
+export async function getCurrentPatient(): Promise<PatientIdentity> {
   const username = await readUsername(await apiRequestOk(`${baseUrl}/patients/me`))
   if (username === null) throw new ApiRequestError('MALFORMED_REQUEST')
   return { username }

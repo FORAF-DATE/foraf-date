@@ -1,4 +1,5 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
+import { resolveNativeApiBase } from '../config/nativeApi'
 
 export async function sessionRequest(url: string, options: RequestInit = {}): Promise<Response> {
   const headers = new Headers(options.headers)
@@ -6,14 +7,8 @@ export async function sessionRequest(url: string, options: RequestInit = {}): Pr
   if (!Capacitor.isNativePlatform()) {
     return fetch(url, { ...options, headers: Object.fromEntries(headers.entries()), credentials: 'include' })
   }
-  // A bundled app runs on localhost and reaches the emulator host; an app that loads the web
-  // from a server must send its requests to that same server, which proxies the API.
-  const localPort = url.startsWith('/api/patients') ? 8081 : 8080
-  const apiBase = window.location.hostname === 'localhost'
-    ? `http://10.0.2.2:${localPort}`
-    : window.location.origin
   const result = await CapacitorHttp.request({
-    url: new URL(url, apiBase).toString(),
+    url: new URL(url, resolveNativeApiBase(url)).toString(),
     method: options.method ?? 'GET',
     headers: Object.fromEntries(headers.entries()),
     data: typeof options.body === 'string' ? JSON.parse(options.body) : undefined,

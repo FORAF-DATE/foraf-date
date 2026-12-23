@@ -1,10 +1,12 @@
-import type { FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import AuthCard from '../../components/AuthCard'
-import FormError from '../../components/FormError'
-import TextField from '../../components/TextField'
+import AuthCard from '../../components/AuthCard/AuthCard'
+import FormError from '../../components/FormError/FormError'
+import Notice from '../../components/Notice/Notice'
+import TextField from '../../components/TextField/TextField'
 import { useFormState, type ServerErrorDescription } from '../../hooks/useFormState'
-import { CONNECTION_ERROR_MESSAGE, signInPatient } from '../../services/authApi'
+import { CONNECTION_ERROR_MESSAGE } from '../../services/apiClient'
+import { signInPatient } from '../../services/authApi'
 import { REQUIRED_MESSAGES, describeRequired } from '../../utils/authMessages'
 
 type SignInField = 'username' | 'password'
@@ -44,12 +46,21 @@ function describeServerError(code: string, field: string | undefined): ServerErr
 export default function SignInPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const state = location.state as { message?: unknown } | null
+  const state = location.state as { message?: unknown; accountCreated?: unknown } | null
+  const [showAccountCreated, setShowAccountCreated] = useState(state?.accountCreated === true)
   const form = useFormState<SignInField>(
     initialValues,
     typeof state?.message === 'string' ? state.message : null,
   )
   const { values, fieldErrors, formError, isSubmitting, handleChange } = form
+
+  useEffect(() => {
+    if (!showAccountCreated) return
+    // Drop the navigation state so a page reload does not show the notice again.
+    navigate(location.pathname, { replace: true, state: null })
+    const timer = window.setTimeout(() => setShowAccountCreated(false), 4000)
+    return () => window.clearTimeout(timer)
+  }, [showAccountCreated, navigate, location.pathname])
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     return form.submit(event, {
@@ -71,6 +82,7 @@ export default function SignInPage() {
 
   return (
     <AuthCard fullPage>
+      {showAccountCreated && <Notice>Cuenta creada</Notice>}
       <h1>Iniciar sesión</h1>
       <p className="subtitle">Entra con tu usuario y contraseña.</p>
 

@@ -1,5 +1,5 @@
 import type { ChangeEvent } from 'react'
-import { emailProviders, type ProfileFieldDefinition } from './profileForm'
+import { emailProviders, type ProfileFieldDefinition } from '../../../utils/profileForm'
 import { toBirthDate } from '../../../utils/birthDate'
 
 interface ProfileFieldProps {
@@ -27,7 +27,7 @@ export default function ProfileField(props: ProfileFieldProps) {
           id={id} name={field.name} value={value} inputMode={field.inputMode}
           required={required} readOnly={saving} aria-invalid={Boolean(error)}
           aria-describedby={error ? `${id}-error` : undefined}
-          placeholder={isEmail ? 'Ej. javier2' : 'placeholder' in field ? field.placeholder : undefined}
+          placeholder={isEmail ? 'Ej. ana.vera' : 'placeholder' in field ? field.placeholder : undefined}
           autoCapitalize={isEmail ? 'none' : undefined}
           spellCheck={isEmail ? false : undefined}
           onChange={(event: ChangeEvent<HTMLInputElement>) => props.onChange(event.target.value)}

@@ -1,11 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { ApiConnectionError, ApiRequestError } from '../../../services/apiClient'
-import {
-  createPatientProfile,
-  updatePatientProfile,
-  type PatientProfile,
-} from '../../../services/patientProfileApi'
-import { fromBirthDate, maskBirthDate, toBirthDate } from '../../../utils/birthDate'
+import { ApiConnectionError, ApiRequestError } from '../services/apiClient'
+import { createPatientProfile, updatePatientProfile } from '../services/patientProfileApi'
+import type { PatientProfile } from '../types/patientProfile'
+import { fromBirthDate, maskBirthDate, toBirthDate } from '../utils/birthDate'
 import {
   changesFrom,
   cleanDraft,
@@ -19,7 +16,7 @@ import {
   type Draft,
   type Field,
   type FieldErrors,
-} from './profileForm'
+} from '../utils/profileForm'
 import type { ProfileStatus } from './usePatientProfile'
 
 interface ProfileFormOptions {

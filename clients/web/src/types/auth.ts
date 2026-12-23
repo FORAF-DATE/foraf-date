@@ -6,19 +6,12 @@ export interface PatientRegistrationRequest {
   passwordConfirmation: string
 }
 
-export interface PatientRegistrationResponse {
-  username: string
-}
-
 export interface PatientSignInRequest {
   username: string
   password: string
 }
 
-export interface PatientSignInResponse {
-  username: string
-}
-
-export interface PatientMeResponse {
+/** The account a patient session belongs to, returned by registration, sign-in and the current-session lookup. */
+export interface PatientIdentity {
   username: string
 }
