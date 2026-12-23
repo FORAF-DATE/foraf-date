@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Creates an S3 bucket if it does not exist yet. Running it again changes nothing.
 #
-#   bash scripts/ensure-bucket.sh BUCKET [--private]
+#   bash scripts/ci/ensure-bucket.sh BUCKET [--private]
 #
 #   --private  when the bucket is created, also block all public access and turn
 #              on default encryption. Used for the Terraform state bucket. The

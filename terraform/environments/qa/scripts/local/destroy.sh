@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Destroys the QA environment of the AWS account you are logged in to.
 #
-#   bash terraform/environments/qa/scripts/destroy.sh
+#   bash terraform/environments/qa/scripts/local/destroy.sh
 #
 # It destroys what the REMOTE state of this account lists: the same state the
 # deploy workflow writes. Because of that, the next run of deploy-qa.yml starts
@@ -18,7 +18,7 @@ set -euo pipefail
 # The Learner Lab credentials are saved in the [default] profile.
 export AWS_PROFILE=default
 
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 
 if ! aws ec2 describe-availability-zones --profile "$AWS_PROFILE" --region us-east-1 --no-cli-pager >/dev/null; then
     printf '%s\n' 'AWS CLI could not query us-east-1. If your Learner Lab session ended, click Start Lab and refresh [default] from AWS Details > AWS CLI, then rerun this script.' >&2
@@ -26,12 +26,12 @@ if ! aws ec2 describe-availability-zones --profile "$AWS_PROFILE" --region us-ea
 fi
 
 # Account-scoped names (TF_VAR_aws_account_id, TF_STATE_BUCKET, ...), same as the CI.
-# shellcheck source=lab-env.sh
-source scripts/lab-env.sh
+# shellcheck source=../ci/lab-env.sh
+source scripts/ci/lab-env.sh
 printf 'AWS account: %s\nState bucket: %s\n' "$TF_VAR_aws_account_id" "$TF_STATE_BUCKET"
 
 # Point Terraform at the remote state instead of a local state file.
-bash scripts/init-backend.sh
+bash scripts/ci/init-backend.sh
 
 # An empty state means there is nothing for Terraform to destroy. Say it clearly:
 # stopping here is better than asking for confirmation to destroy nothing, and it

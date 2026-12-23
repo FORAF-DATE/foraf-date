@@ -139,7 +139,7 @@ from Secrets Manager.
 
 | Task | How |
 |---|---|
-| Add a staff account | Today the code knows four fixed accounts. A fifth one needs an entry in `staff_accounts` of the directory module (username key, password key and group), the two new GitHub secrets, and the new keys in `terraform/environments/qa/scripts/configure-qa-staff.sh` and in the secrets passed by `deploy-qa.yml` and `promotion.yml`; the script then creates it. For a one-off account, `New-ADUser` on the administration instance also works, but nothing keeps its password in sync. |
+| Add a staff account | Today the code knows four fixed accounts. A fifth one needs an entry in `staff_accounts` of the directory module (username key, password key and group), the two new GitHub secrets, and the new keys in `terraform/environments/qa/scripts/ci/configure-qa-staff.sh` and in the secrets passed by `deploy-qa.yml` and `promotion.yml`; the script then creates it. For a one-off account, `New-ADUser` on the administration instance also works, but nothing keeps its password in sync. |
 | Change a password | Change the GitHub secret and deploy. |
 | Disable an account | The administrator uses the `Personal` screen of the desktop application (or `POST /api/auth/staff/accounts/{username}/disable`). The person gets `403 ACCOUNT_DISABLED` and the open sessions are closed. In the directory: `Disable-ADAccount -Identity <username>`. The seed script never re-enables it. |
 | Enable it again | The same screen, or `Enable-ADAccount -Identity <username>`. |

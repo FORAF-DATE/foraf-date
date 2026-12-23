@@ -59,7 +59,7 @@ jobs:
       # them next to each script: without it ShellCheck cannot find lab-env.sh when it runs from the repository root
       # and reports the variables that file exports as unassigned.
       - name: Check the deployment scripts
-        run: shellcheck -x -P SCRIPTDIR --severity=warning terraform/environments/qa/scripts/*.sh
+        run: shellcheck -x -P SCRIPTDIR --severity=warning terraform/environments/qa/scripts/ci/*.sh terraform/environments/qa/scripts/local/*.sh
       - name: Validate the QA configuration
         working-directory: terraform/environments/qa
         run: |

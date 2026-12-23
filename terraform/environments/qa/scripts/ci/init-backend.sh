@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Connects Terraform to the remote state of QA, which lives in an S3 bucket.
 #
-#   bash scripts/init-backend.sh
+#   bash scripts/ci/init-backend.sh
 #
-# Used by the deploy workflow and by the local scripts (start.sh and destroy.sh),
+# Used by the deploy workflow and by the local scripts (local/start.sh and local/destroy.sh),
 # so the CI and your own computer always read and write the SAME state.
 #
 # Why it matters: the Terraform files do not declare a backend, so a plain
@@ -27,7 +27,7 @@
 
 set -euo pipefail
 
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 
 region="${AWS_REGION:-us-east-1}"
 
@@ -35,11 +35,11 @@ region="${AWS_REGION:-us-east-1}"
 # Local runs do not, so work it out here from the current credentials.
 if [[ -z "${TF_STATE_BUCKET:-}" ]]; then
     # shellcheck source=lab-env.sh
-    source scripts/lab-env.sh
+    source scripts/ci/lab-env.sh
 fi
 
 # Created private and encrypted the first time; left as it is if it already exists.
-bash scripts/ensure-bucket.sh "$TF_STATE_BUCKET" --private
+bash scripts/ci/ensure-bucket.sh "$TF_STATE_BUCKET" --private
 
 # Checked on every run, not only on creation, so a bucket created by hand
 # without versioning is fixed too.

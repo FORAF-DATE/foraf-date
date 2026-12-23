@@ -78,12 +78,12 @@ jobs:
           persist-credentials: false
       # A line break pasted with a secret breaks every AWS call, so the credentials are cleaned first.
       - name: Trim the AWS credentials
-        run: bash terraform/environments/qa/scripts/trim-aws-credentials.sh
+        run: bash terraform/environments/qa/scripts/ci/trim-aws-credentials.sh
       # Values pasted into GitHub can keep spaces or line breaks around them.
       - name: Trim GitHub variables
         run: |
           set -euo pipefail
-          source terraform/environments/qa/scripts/trim-env.sh
+          source terraform/environments/qa/scripts/ci/trim-env.sh
           names=(AWS_REGION QA_ENVIRONMENT QA_JWT_ISSUER QA_JWT_AUDIENCE QA_JWT_KEY_ID
             TF_VAR_aws_region TF_VAR_db_instance_class)
           trim_env "${names[@]}"
@@ -91,7 +91,7 @@ jobs:
             printf '%s<<FORAF_VALUE\n%s\nFORAF_VALUE\n' "$name" "${!name}" >> "$GITHUB_ENV"
           done
       - name: Resolve the AWS account and the account-scoped bucket names
-        run: bash terraform/environments/qa/scripts/resolve-names.sh
+        run: bash terraform/environments/qa/scripts/ci/resolve-names.sh
       - name: Set up Node
         uses: ./.github/actions/setup-foraf
         with:
@@ -112,12 +112,12 @@ jobs:
           command -v jq
           command -v pwsh
           docker buildx version
-          bash scripts/configure-qa-jwt.sh
-          bash scripts/init-backend.sh
+          bash scripts/ci/configure-qa-jwt.sh
+          bash scripts/ci/init-backend.sh
           terraform validate
           # Stops the deployment if a QA VPC exists that the state does not know about
           # (for example, a destroy that ran against the wrong state).
-          bash scripts/check-qa-vpc.sh
+          bash scripts/ci/check-qa-vpc.sh
 
       # The apply needs the container images to exist in ECR (it reads their digests), and an image can only be
       # pushed to a repository that already exists. So the repositories are created first with a targeted
@@ -160,8 +160,8 @@ jobs:
       - name: Prepare QA S3 buckets
         run: |
           set -euo pipefail
-          bash terraform/environments/qa/scripts/ensure-bucket.sh "$TF_VAR_frontend_bucket_name"
-          bash terraform/environments/qa/scripts/ensure-bucket.sh "foraf-date-qa-web-artifacts-$TF_VAR_aws_account_id"
+          bash terraform/environments/qa/scripts/ci/ensure-bucket.sh "$TF_VAR_frontend_bucket_name"
+          bash terraform/environments/qa/scripts/ci/ensure-bucket.sh "foraf-date-qa-web-artifacts-$TF_VAR_aws_account_id"
 
       # Each microservice image is tagged with a sha256 fingerprint of its own source (plus the parent pom).
       # If the image with that tag already exists in ECR it is reused, so a change in one microservice builds and
@@ -193,7 +193,7 @@ jobs:
               printf '::error::ECR repository %s does not exist in AWS even though the Terraform state tracks it. Run "cd terraform/environments/qa && terraform apply -target=aws_ecr_repository.backend" and re-run this workflow.\n' "$repository"
               exit 1
             elif [[ "$lookup" == *ImageNotFoundException* ]]; then
-              if ! bash terraform/environments/qa/scripts/images.sh "$service" "$tag"; then
+              if ! bash terraform/environments/qa/scripts/ci/images.sh "$service" "$tag"; then
                 # An overlapping publisher may have reserved this immutable tag.
                 aws ecr describe-images --repository-name "$repository" \
                   --image-ids "imageTag=$tag" >/dev/null
@@ -206,7 +206,7 @@ jobs:
               '.[$service] = $tag' <<< "$image_tags")
           done <<< "$(jq -er '.[]' <<< "$QA_BACKEND_SERVICES")"
           rabbitmq_tag=$(terraform -chdir=terraform/environments/qa console -no-color <<< 'local.rabbitmq_image_tag' | jq -er .)
-          bash terraform/environments/qa/scripts/publish-rabbitmq.sh "$rabbitmq_tag"
+          bash terraform/environments/qa/scripts/ci/publish-rabbitmq.sh "$rabbitmq_tag"
           printf 'TF_VAR_backend_image_tags=%s\n' "$image_tags" >> "$GITHUB_ENV"
 
       - name: Install web dependencies
@@ -222,7 +222,7 @@ jobs:
           AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD: ${{ secrets.AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD }}
           AUTH_SEED_RECEPTIONIST_USERNAME: ${{ secrets.AUTH_SEED_RECEPTIONIST_USERNAME }}
           AUTH_SEED_RECEPTIONIST_PASSWORD: ${{ secrets.AUTH_SEED_RECEPTIONIST_PASSWORD }}
-        run: bash terraform/environments/qa/scripts/configure-qa-staff.sh
+        run: bash terraform/environments/qa/scripts/ci/configure-qa-staff.sh
 
       # Safeguard for an interrupted run or a lab reset: Terraform may have forgotten that the n8n data volume
       # is attached while AWS still has it attached. The steps below detach it so the next apply can attach it
@@ -276,7 +276,7 @@ jobs:
           TF_VAR_n8n_gmail_app_password: ${{ secrets.N8N_GMAIL_APP_PASSWORD }}
         run: |
           set -euo pipefail
-          source scripts/trim-env.sh
+          source scripts/ci/trim-env.sh
           trim_env TF_VAR_alarm_email TF_VAR_n8n_enabled TF_VAR_n8n_welcome_email_provider \
             TF_VAR_n8n_outlook_credential_id TF_VAR_enable_directory
           # The n8n runtime secret version follows its inputs, so a changed credential is rewritten
@@ -330,7 +330,7 @@ jobs:
       - name: Verify services and frontend
         id: verify
         working-directory: terraform/environments/qa
-        run: bash scripts/verify-qa.sh
+        run: bash scripts/ci/verify-qa.sh
 
   package-android:
     needs: deploy
@@ -425,7 +425,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Trim the AWS credentials
-        run: bash "$GITHUB_WORKSPACE/terraform/environments/qa/scripts/trim-aws-credentials.sh"
+        run: bash "$GITHUB_WORKSPACE/terraform/environments/qa/scripts/ci/trim-aws-credentials.sh"
       - uses: actions/download-artifact@v4
         with:
           name: qa-android
@@ -439,7 +439,7 @@ jobs:
           terraform_version: 1.13.3
           terraform_wrapper: false
       - name: Resolve the AWS account and the account-scoped bucket names
-        run: bash "$GITHUB_WORKSPACE/terraform/environments/qa/scripts/resolve-names.sh"
+        run: bash "$GITHUB_WORKSPACE/terraform/environments/qa/scripts/ci/resolve-names.sh"
       - name: Publish downloads with Terraform
         run: |
           set -euo pipefail
