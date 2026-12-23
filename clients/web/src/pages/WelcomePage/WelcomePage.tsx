@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import AuthCard from '../../components/AuthCard'
-import FormError from '../../components/FormError'
-import SidebarLink from '../../components/SidebarLink'
-import SignOutButton from '../../components/SignOutButton'
+import AuthCard from '../../components/AuthCard/AuthCard'
+import FormError from '../../components/FormError/FormError'
+import SidebarLink from './components/SidebarLink'
+import SignOutButton from '../../components/SignOutButton/SignOutButton'
 import { useCurrentPatient } from '../../hooks/useCurrentPatient'
-import PatientProfileCompletion from './PatientProfileCompletion'
+import PatientProfileSection from './components/PatientProfileSection'
 
 type Section = 'home' | 'profile'
 
@@ -109,7 +109,7 @@ export default function WelcomePage() {
                 <h1>Mis datos</h1>
                 <p className="subtitle">Administra tus datos personales y de contacto.</p>
               </header>
-              <PatientProfileCompletion open={profileFormOpen}
+              <PatientProfileSection open={profileFormOpen}
                 onOpenChange={setProfileFormOpen} onSessionLost={handleProfileSessionLost} />
             </>
           ) : (

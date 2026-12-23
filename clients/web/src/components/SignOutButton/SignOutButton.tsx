@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { signOut } from '../services/authApi'
+import { signOut } from '../../services/authApi'
 
 interface SignOutButtonProps {
   onError: (message: string | null) => void

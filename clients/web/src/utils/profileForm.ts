@@ -1,5 +1,5 @@
-import type { PatientProfile, UpdatePatientProfile } from '../../../services/patientProfileApi'
-import { fromBirthDate } from '../../../utils/birthDate'
+import type { PatientProfile, UpdatePatientProfile } from '../types/patientProfile'
+import { fromBirthDate } from './birthDate'
 
 export const fields = [
   { name: 'fullName', label: 'Nombre completo', required: true, requiredMessage: 'Ingresa tu nombre completo.', invalid: 'Ingresa un nombre válido.', inputMode: 'text' },

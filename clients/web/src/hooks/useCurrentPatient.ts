@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ApiConnectionError, ApiRequestError, getCurrentPatient } from '../services/authApi'
+import { ApiConnectionError, ApiRequestError } from '../services/apiClient'
+import { getCurrentPatient } from '../services/authApi'
 
 const LOAD_ERROR_MESSAGE = 'No pudimos cargar tu cuenta. Inténtalo de nuevo.'
 

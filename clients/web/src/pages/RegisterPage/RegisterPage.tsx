@@ -1,18 +1,14 @@
 import type { FormEvent } from 'react'
-import { Link } from 'react-router-dom'
-import AuthCard from '../../components/AuthCard'
-import FormError from '../../components/FormError'
-import TextField from '../../components/TextField'
+import { Link, useNavigate } from 'react-router-dom'
+import AuthCard from '../../components/AuthCard/AuthCard'
+import FormError from '../../components/FormError/FormError'
+import TextField from '../../components/TextField/TextField'
 import { useFormState, type ServerErrorDescription } from '../../hooks/useFormState'
 import { registerPatient } from '../../services/authApi'
 import type { ApiField } from '../../types/auth'
 import { REQUIRED_MESSAGES, describeRequired } from '../../utils/authMessages'
 
 type RegistrationValues = Record<ApiField, string>
-
-interface RegisterPageProps {
-  onRegistered: () => void
-}
 
 const initialValues: RegistrationValues = {
   username: '',
@@ -65,7 +61,8 @@ function describeServerError(code: string, field: string | undefined): ServerErr
   }
 }
 
-export default function RegisterPage({ onRegistered }: RegisterPageProps) {
+export default function RegisterPage() {
+  const navigate = useNavigate()
   const form = useFormState<ApiField>(initialValues)
   const { values, fieldErrors, formError, isSubmitting, handleChange } = form
 
@@ -75,7 +72,7 @@ export default function RegisterPage({ onRegistered }: RegisterPageProps) {
       run: async () => {
         await registerPatient(values)
         form.setValues(initialValues)
-        onRegistered()
+        navigate('/iniciar-sesion', { state: { accountCreated: true } })
       },
       describeError: describeServerError,
       fallbackMessage: 'No pudimos crear la cuenta. Inténtalo de nuevo.',

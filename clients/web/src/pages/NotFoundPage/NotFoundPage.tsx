@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import AuthCard from '../../components/AuthCard'
+import AuthCard from '../../components/AuthCard/AuthCard'
 
 /** Shown for a path that does not exist, with or without a session. */
 export default function NotFoundPage() {

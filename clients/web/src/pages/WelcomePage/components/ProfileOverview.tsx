@@ -1,6 +1,6 @@
-import type { PatientProfile } from '../../../services/patientProfileApi'
+import type { PatientProfile } from '../../../types/patientProfile'
 import { fromBirthDate } from '../../../utils/birthDate'
-import type { ProfileStatus } from './usePatientProfile'
+import type { ProfileStatus } from '../../../hooks/usePatientProfile'
 
 interface ProfileOverviewProps {
   status: ProfileStatus
