@@ -19,7 +19,7 @@ export default function ProfilePage() {
   const lookup = usePatientProfile(onSessionLost)
   const { status, profile } = lookup
   const form = useProfileForm({
-    open, status, profile, onOpenChange: setOpen, onSessionLost,
+    status, profile, onOpenChange: setOpen, onSessionLost,
     onReload: lookup.reload, onCreated: lookup.saved, onUpdated: lookup.updated,
   })
   const isEditing = status === 'present'
@@ -32,7 +32,7 @@ export default function ProfilePage() {
     return (
       <>
         <ProfileOverview isPresent={isEditing} profile={profile} confirmation={form.confirmation}
-          onEdit={() => setOpen(true)} />
+          onEdit={form.open} />
 
         {open && (
           <Modal

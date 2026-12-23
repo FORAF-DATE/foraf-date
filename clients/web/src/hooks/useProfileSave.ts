@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { createPatientProfile, updatePatientProfile } from '../services/patientProfileService'
 import type { PatientProfile } from '../types/patientProfile'
 import type { changesFrom, Draft, ProfileFieldDefinition } from '../utils/profileForm'
@@ -22,18 +22,17 @@ interface SaveRequest {
 }
 
 /** Sends the profile to the server and keeps the outcome of the last save. */
-export function useProfileSave(open: boolean, profile: PatientProfile | null, handlers: ProfileSaveHandlers) {
+export function useProfileSave(handlers: ProfileSaveHandlers) {
   const [saveError, setSaveError] = useState('')
   const [connectionFailed, setConnectionFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [confirmation, setConfirmation] = useState('')
 
-  useEffect(() => {
-    if (!open) return
+  /** The message and the confirmation belong to the last save: opening the form again clears them. */
+  function reset() {
     setSaveError('')
-    // The confirmation belongs to the last save: opening the form again clears it.
     setConfirmation('')
-  }, [open, profile])
+  }
 
   function clearError() {
     setSaveError('')
@@ -72,5 +71,5 @@ export function useProfileSave(open: boolean, profile: PatientProfile | null, ha
     return null
   }
 
-  return { saveError, connectionFailed, saving, confirmation, clearError, save }
+  return { saveError, connectionFailed, saving, confirmation, reset, clearError, save }
 }

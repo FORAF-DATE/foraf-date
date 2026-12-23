@@ -7,7 +7,6 @@ import { useProfileSave, type ProfileSaveHandlers } from './useProfileSave'
 import type { ProfileStatus } from './usePatientProfile'
 
 interface ProfileFormOptions extends ProfileSaveHandlers {
-  open: boolean
   status: ProfileStatus
   profile: PatientProfile | null
 }
@@ -18,10 +17,17 @@ function focusField(form: HTMLFormElement, field: Field) {
 
 /** Coordinates the profile form: what is typed, what has to be done with it and saving it. */
 export function useProfileForm(options: ProfileFormOptions) {
-  const { open, status, profile, onOpenChange } = options
+  const { status, profile, onOpenChange } = options
   const isEditing = status === 'present'
-  const { setErrors, ...draft } = useProfileDraft(open, profile)
-  const { save, clearError, ...outcome } = useProfileSave(open, profile, options)
+  const { setErrors, load, ...draft } = useProfileDraft()
+  const { save, clearError, reset, ...outcome } = useProfileSave(options)
+
+  // Filled before the form is shown, so it never renders without the saved values.
+  function open() {
+    load(profile)
+    reset()
+    onOpenChange(true)
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -47,5 +53,5 @@ export function useProfileForm(options: ProfileFormOptions) {
     }
   }
 
-  return { ...draft, ...outcome, submit }
+  return { ...draft, ...outcome, open, submit }
 }
