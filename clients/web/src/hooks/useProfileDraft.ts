@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { PatientProfile } from '../types/patientProfile'
 import { fromBirthDate, maskBirthDate } from '../utils/birthDate'
 import {
@@ -12,18 +12,18 @@ import {
 } from '../utils/profileForm'
 
 /** What the patient is typing in the profile form, with the errors shown beside each field. */
-export function useProfileDraft(open: boolean, profile: PatientProfile | null) {
+export function useProfileDraft() {
   const [draft, setDraft] = useState<Draft>(emptyDraft)
   const [emailProvider, setEmailProvider] = useState(emailProviders[0])
   const [errors, setErrors] = useState<FieldErrors>({})
 
-  useEffect(() => {
-    if (!open) return
+  /** Starts the form over with the saved profile, or empty when there is none. */
+  function load(profile: PatientProfile | null) {
     const next = draftFromProfile(profile)
     setEmailProvider(next.emailProvider)
     setDraft(next.draft)
     setErrors({})
-  }, [open, profile])
+  }
 
   function edit(field: Field, value: string) {
     setDraft((current) => ({ ...current, [field]: value }))
@@ -47,5 +47,5 @@ export function useProfileDraft(open: boolean, profile: PatientProfile | null) {
     setErrors((current) => ({ ...current, contactEmail: undefined }))
   }
 
-  return { draft, emailProvider, errors, setErrors, changeField, pickBirthDate, changeProvider }
+  return { draft, emailProvider, errors, setErrors, load, changeField, pickBirthDate, changeProvider }
 }
