@@ -66,7 +66,9 @@ describe('Inicio de sesión de pacientes', () => {
     await fillSignInForm(user)
     await user.click(screen.getByRole('button', { name: 'Ingresar' }))
 
-    expect(await screen.findByRole('heading', { name: 'Bienvenido/a' })).toBeInTheDocument()
+    // The loading screen has the same title: wait for the account.
+    expect(await screen.findByText('ana.vera')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Bienvenido/a' })).toBeInTheDocument()
     expect(sessionStorage.getItem('foraf-date.patient.token')).toBeNull()
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
@@ -148,7 +150,9 @@ describe('Inicio de sesión de pacientes', () => {
 
     await user.click(screen.getByRole('button', { name: 'Reintentar' }))
 
-    expect(await screen.findByRole('heading', { name: 'Bienvenido/a' })).toBeInTheDocument()
+    // The loading screen has the same title: wait for the account.
+    expect(await screen.findByText('ana.vera')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Bienvenido/a' })).toBeInTheDocument()
   })
 
   it('redirige al sign-in cuando la sesión expiró', async () => {
