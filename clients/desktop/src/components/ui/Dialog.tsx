@@ -12,7 +12,7 @@ interface DialogProps {
 /** Modal dialog labelled by its title. */
 export default function Dialog({ title, onClose, children, busy }: DialogProps) {
   const titleId = useId()
-  const panelRef = useDialog(onClose, busy)
+  const panelRef = useDialog<HTMLDivElement>(onClose, busy)
 
   return (
     <div className="dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose() }}>
