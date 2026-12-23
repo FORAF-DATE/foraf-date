@@ -1,4 +1,4 @@
-import type { ScheduleSlot, ScheduleSlotInput } from '../types/schedule'
+import type { ScheduleSlot, ScheduleSlotInput, WeeklySchedule } from '../types/schedule'
 
 export const DAYS: ReadonlyArray<{ day: number; label: string }> = [
   { day: 1, label: 'Lunes' },
@@ -66,4 +66,8 @@ export function validateWeek(week: DayRanges): Record<number, string> {
 /** A readable summary of one day, such as `08:00 – 12:00, 14:00 – 18:00`. */
 export function describeDay(ranges: TimeRange[]): string {
   return ranges.length === 0 ? 'Sin atención' : ranges.map((range) => `${range.start} – ${range.end}`).join(', ')
+}
+
+export function sameHours(a: WeeklySchedule, b: WeeklySchedule): boolean {
+  return JSON.stringify(weekFromSlots(a.schedules)) === JSON.stringify(weekFromSlots(b.schedules))
 }

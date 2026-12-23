@@ -1,0 +1,11 @@
+/** The routes of the app, written only here. */
+export const PATHS = {
+  root: '/',
+  signIn: '/iniciar-sesion',
+  panel: '/panel',
+  catalog: '/catalogo',
+  price: '/precio',
+  specialists: '/especialistas',
+  staffAccounts: '/personal',
+  profile: '/perfil',
+} as const

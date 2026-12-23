@@ -1,0 +1,175 @@
+/* ---------- Forms ---------- */
+select,
+textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #d1dfe4;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #132b3f;
+  font: inherit;
+  font-size: 0.95rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+textarea {
+  resize: vertical;
+  user-select: text;
+}
+
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: #007c82;
+  box-shadow: 0 0 0 3px rgba(0, 124, 130, 0.2);
+}
+
+select[aria-invalid='true'] {
+  border-color: #b54349;
+}
+
+.field-hint {
+  margin: 0 0 10px;
+  color: #496275;
+  font-size: 0.85rem;
+}
+
+.profile-section {
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 1px solid #d1dfe4;
+}
+
+.profile-section h2 {
+  margin: 0 0 4px;
+  font-size: 1.15rem;
+}
+
+.schedule-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px 28px;
+  margin: 8px 0 0;
+}
+
+.schedule-summary dt {
+  color: #496275;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.schedule-summary dd {
+  margin: 2px 0 0;
+  color: #132b3f;
+}
+
+.schedule-editor {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px 24px;
+  margin-bottom: 18px;
+}
+
+.schedule-day {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid #d1dfe4;
+  border-radius: 8px;
+}
+
+.schedule-day legend {
+  padding: 0 6px;
+  font-weight: 700;
+  color: #132b3f;
+}
+
+.schedule-range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.profile-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 18px 32px;
+  margin: 8px 0 0;
+}
+
+.profile-summary dt {
+  margin: 0 0 4px;
+  color: #496275;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.profile-summary dd {
+  margin: 0;
+  color: #132b3f;
+  font-size: 1rem;
+}
+
+.form-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.4fr);
+  gap: 0 32px;
+  align-items: start;
+}
+
+.check-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 18px;
+}
+
+.field-group {
+  margin: 0 0 18px;
+  padding: 14px 16px 12px;
+  border: 1px solid #d1dfe4;
+  border-radius: 8px;
+}
+
+.field-group legend {
+  padding: 0 6px;
+  color: #132b3f;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  color: #132b3f;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.check-row input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  accent-color: #007c82;
+}
+
+.notice-success {
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: #e6f4f1;
+  color: #0b5d4f;
+  font-size: 0.9rem;
+  font-weight: 700;
+}

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiProblemError } from '../src/services/apiClient'
+import { ApiProblemError } from '../src/utils/errors'
 import {
   changeServiceStatus,
   listCompatibleSpecialists,
@@ -8,7 +8,7 @@ import {
   getStandardPrice,
   listSpecialties,
 } from '../src/services/catalogService'
-import { ApiConnectionError } from '../src/services/staffApi'
+import { ApiConnectionError } from '../src/utils/errors'
 
 const fetchMock = vi.fn()
 const ID = '3f6c2a10-7b1e-4c55-9d2a-0a1b2c3d4e02'

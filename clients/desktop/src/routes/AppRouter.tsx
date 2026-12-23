@@ -1,40 +1,43 @@
-import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes } from 'react-router-dom'
+import AuthFrame from '../components/layout/AuthFrame'
+import { PATHS } from '../config/paths'
+import StaffSignInPage from '../pages/auth/StaffSignInPage'
 import CatalogPage from '../pages/catalog/CatalogPage'
 import PricePage from '../pages/catalog/PricePage'
 import ProfilePage from '../pages/ophthalmologist/ProfilePage'
 import SpecialistsPage from '../pages/specialists/SpecialistsPage'
 import StaffAccountsPage from '../pages/staff/StaffAccountsPage'
 import StaffDashboardPage from '../pages/StaffDashboardPage'
-import StaffLayout from '../components/layout/StaffLayout'
-import StaffSignInPage from '../pages/auth/StaffSignInPage'
+import { canReadCatalog, isAdministrator, isOphthalmologist } from '../utils/roles'
+import RoleGuard from './RoleGuard'
+import StaffLayout from './StaffLayout'
 
-/** Centers the sign-in card; signed-in pages use the full-width shell instead. */
-function AuthFrame() {
-  return (
-    <main className="page">
-      <Outlet />
-    </main>
-  )
-}
-
-export function AppRouter() {
+export default function AppRouter() {
   return (
     <Routes>
-      <Route path="/" element={<Navigate to="/panel" replace />} />
+      <Route path={PATHS.root} element={<Navigate to={PATHS.panel} replace />} />
       <Route element={<AuthFrame />}>
-        <Route path="/iniciar-sesion" element={<StaffSignInPage />} />
+        <Route path={PATHS.signIn} element={<StaffSignInPage />} />
       </Route>
       <Route element={<StaffLayout />}>
-        <Route path="/panel" element={<StaffDashboardPage />} />
-        <Route path="/catalogo" element={<CatalogPage />} />
-        <Route path="/precio" element={<PricePage />} />
-        <Route path="/especialistas" element={<SpecialistsPage />} />
-        <Route path="/personal" element={<StaffAccountsPage />} />
-        <Route path="/perfil" element={<ProfilePage />} />
+        <Route path={PATHS.panel} element={<StaffDashboardPage />} />
+        <Route element={<RoleGuard allows={canReadCatalog} title="Servicios" detail="Solo está disponible para administración y recepción." />}>
+          <Route path={PATHS.catalog} element={<CatalogPage />} />
+        </Route>
+        <Route element={<RoleGuard allows={canReadCatalog} title="Precio de los servicios" detail="El precio solo está disponible para administración y recepción." />}>
+          <Route path={PATHS.price} element={<PricePage />} />
+        </Route>
+        <Route element={<RoleGuard allows={isAdministrator} title="Especialistas" detail="Solo está disponible para administración." />}>
+          <Route path={PATHS.specialists} element={<SpecialistsPage />} />
+        </Route>
+        <Route element={<RoleGuard allows={isAdministrator} title="Personal" detail="Solo está disponible para administración." />}>
+          <Route path={PATHS.staffAccounts} element={<StaffAccountsPage />} />
+        </Route>
+        <Route element={<RoleGuard allows={isOphthalmologist} title="Perfil" detail="Solo está disponible para los oftalmólogos." />}>
+          <Route path={PATHS.profile} element={<ProfilePage />} />
+        </Route>
       </Route>
-      <Route path="*" element={<Navigate to="/iniciar-sesion" replace />} />
+      <Route path="*" element={<Navigate to={PATHS.signIn} replace />} />
     </Routes>
   )
 }
-
-export default AppRouter

@@ -2,12 +2,12 @@ import type { ReactNode } from 'react'
 
 interface AuthCardProps {
   children: ReactNode
-  className?: string
+  className: string
 }
 
 export default function AuthCard({ children, className }: AuthCardProps) {
   return (
-    <section className={className ? `card ${className}` : 'card'}>
+    <section className={`card ${className}`}>
       <header className="topbar">
         <span className="brand-badge" aria-hidden="true">
           F

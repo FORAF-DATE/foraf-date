@@ -1,16 +1,8 @@
 import type { CatalogService } from '../types/catalog'
+import { fold } from './formatters'
+import type { ListFilters } from './listFilters'
 
 const PRICE_MAX = 99999999.99
-
-export type StatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE'
-
-export interface ServiceFilters {
-  query: string
-  specialtyId: string
-  status: StatusFilter
-}
-
-export const emptyFilters: ServiceFilters = { query: '', specialtyId: '', status: 'ALL' }
 
 function parsePrice(raw: string): number | null {
   const normalized = raw.trim().replace(',', '.')
@@ -31,22 +23,12 @@ export function priceFromInput(raw: string): number {
   return parsePrice(raw) ?? 0
 }
 
-export function fold(text: string): string {
-  return text.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '')
-}
-
 /** Filters by free text (code or name, ignoring case and accents), specialty and status; sorted by name. */
-export function filterServices(services: CatalogService[], filters: ServiceFilters): CatalogService[] {
+export function filterServices(services: CatalogService[], filters: ListFilters): CatalogService[] {
   const query = fold(filters.query.trim())
   return services
     .filter((service) => query.length === 0 || fold(service.code).includes(query) || fold(service.name).includes(query))
     .filter((service) => filters.specialtyId.length === 0 || service.specialtyId === filters.specialtyId)
     .filter((service) => filters.status === 'ALL' || service.active === (filters.status === 'ACTIVE'))
     .sort((a, b) => a.name.localeCompare(b.name, 'es'))
-}
-
-const priceFormat = new Intl.NumberFormat('es-EC', { style: 'currency', currency: 'USD' })
-
-export function formatPrice(price: number): string {
-  return priceFormat.format(price)
 }

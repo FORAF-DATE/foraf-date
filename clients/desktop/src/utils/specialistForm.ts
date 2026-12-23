@@ -1,5 +1,6 @@
-import { fold } from './catalogForm'
-import type { OfferedService, Specialist, SpecialistInput, SpecialistStatus } from '../types/specialist'
+import { fold } from './formatters'
+import type { ListFilters } from './listFilters'
+import type { OfferedService, Specialist, SpecialistInput } from '../types/specialist'
 
 export const NAME_MAX_LENGTH = 150
 export const LICENSE_MAX_LENGTH = 50
@@ -59,21 +60,20 @@ export function toSpecialistInput(
   }
 }
 
-export type StatusFilter = 'ALL' | SpecialistStatus
-
-export interface SpecialistFilters {
-  query: string
-  specialtyId: string
-  status: StatusFilter
-}
-
-export const emptySpecialistFilters: SpecialistFilters = { query: '', specialtyId: '', status: 'ALL' }
-
 /** Search by name or license number ignoring accents and case, plus the specialty and status filters. */
-export function filterSpecialists(specialists: Specialist[], filters: SpecialistFilters): Specialist[] {
+export function filterSpecialists(specialists: Specialist[], filters: ListFilters): Specialist[] {
   const query = fold(filters.query.trim())
   return specialists.filter((specialist) =>
     (query === '' || fold(specialist.fullName).includes(query) || fold(specialist.professionalLicenseNumber).includes(query))
     && (filters.specialtyId === '' || specialist.specialties.some((specialty) => specialty.id === filters.specialtyId))
     && (filters.status === 'ALL' || specialist.status === filters.status))
 }
+
+/** Without a selection the specialist attends every service of their specialties. */
+export function describeServices(specialist: Specialist) {
+  if (specialist.services.length === 0) return 'Todos'
+  const names = specialist.services.flatMap((service) => service.name ?? [])
+  return names.length > 0 ? names.join(', ') : 'No disponibles'
+}
+
+export const describeSpecialties = (specialist: Specialist) => specialist.specialties.map((specialty) => specialty.name).join(', ')

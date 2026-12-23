@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { ApiProblemError } from '../src/services/apiClient'
-import { ApiConnectionError, ApiRequestError, CONNECTION_ERROR_MESSAGE } from '../src/services/staffApi'
+import { ApiProblemError } from '../src/utils/errors'
 import { GENERIC_ERROR_MESSAGE, describeApiError } from '../src/utils/apiErrors'
+import { ApiConnectionError, ApiRequestError, CONNECTION_ERROR_MESSAGE } from '../src/utils/errors'
 
 describe('Mensajes de error del catálogo (SRVC-FE-01)', () => {
   it('describe un fallo de conexión con el mensaje común', () => {

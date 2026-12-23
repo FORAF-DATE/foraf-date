@@ -3,8 +3,8 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CONNECTION_ERROR_MESSAGE } from '../src/services/staffApi'
-import { AppRouter } from '../src/routes/AppRouter'
+import { CONNECTION_ERROR_MESSAGE } from '../src/utils/errors'
+import AppRouter from '../src/routes/AppRouter'
 
 const fetchMock = vi.fn()
 

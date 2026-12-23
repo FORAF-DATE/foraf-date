@@ -1,32 +1,9 @@
-import { useState } from 'react'
-import { signOut } from '../../services/staffApi'
+import Button from './Button'
 
-interface SignOutButtonProps {
-  onError: (message: string | null) => void
-  onSignedOut: () => void
-}
-
-const SIGN_OUT_ERROR_MESSAGE = 'No pudimos cerrar la sesión. Inténtalo de nuevo.'
-
-export default function SignOutButton({ onError, onSignedOut }: SignOutButtonProps) {
-  const [isSigningOut, setIsSigningOut] = useState(false)
-
-  async function handleClick() {
-    setIsSigningOut(true)
-    onError(null)
-
-    try {
-      await signOut()
-      onSignedOut()
-    } catch {
-      onError(SIGN_OUT_ERROR_MESSAGE)
-      setIsSigningOut(false)
-    }
-  }
-
+export default function SignOutButton({ isSigningOut, onClick }: { isSigningOut: boolean; onClick: () => void }) {
   return (
-    <button type="button" className="btn-signout" onClick={handleClick} disabled={isSigningOut}>
+    <Button className="btn-signout" onClick={onClick} disabled={isSigningOut}>
       {isSigningOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
-    </button>
+    </Button>
   )
 }
