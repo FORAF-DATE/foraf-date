@@ -1,6 +1,7 @@
-import type { StaffSignInRequest, StaffSignInResponse } from '../types/staff'
+import type { StaffOperation, StaffSignInRequest } from '../../shared/bridge'
+import type { StaffSignInResponse } from '../types/staff'
 import { getApiBaseUrl } from '../config/api'
-import { exchange, type NativeResponse } from './apiClient'
+import { exchange } from './apiClient'
 import { ApiRequestError } from '../utils/errors'
 
 async function parseErrorResponse(response: Response): Promise<ApiRequestError> {
@@ -16,14 +17,6 @@ async function parseErrorResponse(response: Response): Promise<ApiRequestError> 
     return new ApiRequestError('MALFORMED_REQUEST')
   }
   return new ApiRequestError('MALFORMED_REQUEST')
-}
-
-type StaffOperation = 'login' | 'me' | 'logout'
-
-declare global {
-  interface Window {
-    staffSession?: { request: (operation: StaffOperation, body?: StaffSignInRequest) => Promise<NativeResponse> }
-  }
 }
 
 function requestStaff(operation: StaffOperation, payload?: StaffSignInRequest): Promise<Response> {

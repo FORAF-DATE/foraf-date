@@ -1,0 +1,41 @@
+/** The contract of the preload bridge: what the renderer asks the Electron main process and what it gets back. */
+
+/** Microservices the renderer may reach through the main process. */
+export type ApiService = 'auth' | 'catalog' | 'medp'
+
+export type ApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+
+/** A call to a microservice; `path` is relative to the API base, for example `services/{id}/status`. */
+export interface ApiRequest {
+  service: ApiService
+  method: ApiMethod
+  path: string
+  body?: unknown
+}
+
+export type NativeResponse = { status: number; body: string }
+
+export type StaffOperation = 'login' | 'me' | 'logout'
+
+export interface StaffSignInRequest {
+  username: string
+  password: string
+}
+
+/** What the renderer learns about a live stream: it opened, its data changed, or it ended (with the HTTP status if refused). */
+export type AgendaStreamMessage = { type: 'open' } | { type: 'update' } | { type: 'closed'; status?: number }
+
+/** The stream of the catalog: standard price and services (MS-Service-Catalog); any other target is an agenda of MS-MedicalProfessionals. */
+export const PRICE_STREAM = 'price'
+/** The stream of MS-Auth that announces the end of the signed-in session: its only event is `session-ended`. */
+export const SESSION_STREAM = 'session'
+
+/** The objects the preload script exposes on `window`. */
+export interface StaffBridges {
+  staffSession: { request: (operation: StaffOperation, body?: StaffSignInRequest) => Promise<NativeResponse> }
+  staffApi: { request: (call: ApiRequest) => Promise<NativeResponse> }
+  staffStream: {
+    /** `target` is a stream name, a specialist id or null for every specialist; returns the function that closes it. */
+    open: (target: string | null, listener: (message: AgendaStreamMessage) => void) => () => void
+  }
+}

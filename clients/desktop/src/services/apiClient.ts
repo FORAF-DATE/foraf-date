@@ -1,17 +1,6 @@
-import type { ApiRequest } from '../../electron/apiRoutes'
+import type { ApiRequest, NativeResponse } from '../../shared/bridge'
 import { getApiBaseUrl } from '../config/api'
 import { ApiConnectionError, ApiProblemError } from '../utils/errors'
-
-/** A call to a microservice; `path` is relative to the API base, for example `services/{id}/status`. */
-type ApiCall = ApiRequest
-
-export type NativeResponse = { status: number; body: string }
-
-declare global {
-  interface Window {
-    staffApi?: { request: (call: ApiCall) => Promise<NativeResponse> }
-  }
-}
 
 /**
  * Sends a request through the Electron bridge when the app runs inside Electron and with `fetch` in the browser; every
@@ -30,7 +19,7 @@ export async function exchange(bridge: (() => Promise<NativeResponse>) | undefin
   }
 }
 
-function send(call: ApiCall): Promise<Response> {
+function send(call: ApiRequest): Promise<Response> {
   const bridge = window.staffApi
   const hasBody = call.body !== undefined && call.method !== 'GET'
   return exchange(bridge ? () => bridge.request(call) : undefined, () => fetch(`${getApiBaseUrl(call.service)}/${call.path}`, {
@@ -61,7 +50,7 @@ async function readProblem(response: Response): Promise<ApiProblemError> {
 }
 
 /** Calls a microservice through the signed-in staff session and returns the parsed JSON body. */
-export async function apiRequest<T>(call: ApiCall): Promise<T> {
+export async function apiRequest<T>(call: ApiRequest): Promise<T> {
   const response = await send(call)
   if (!response.ok) throw await readProblem(response)
   try {

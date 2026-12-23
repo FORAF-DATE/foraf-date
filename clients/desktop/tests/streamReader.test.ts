@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { IDLE_TIMEOUT_MS, isSpecialistId, readAgendaStream, type AgendaStreamMessage } from '../electron/streamReader'
+import { IDLE_TIMEOUT_MS, isSpecialistId, readAgendaStream } from '../electron/streamReader'
+import type { AgendaStreamMessage } from '../shared/bridge'
 import { followAgenda } from '../src/services/liveUpdates'
 
 function streamOf(...chunks: string[]): Response {

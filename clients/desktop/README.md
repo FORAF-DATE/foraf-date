@@ -31,6 +31,10 @@ End-to-end tests live in the root `tests/e2e` and run through Docker Compose (se
 | `utils/`, `types/`, `config/` | Pure helpers and error classes, shared types, the routes (`paths.ts`) and the API base URLs (`api.ts`) |
 | `index.css`, `styles/` | Stylesheet entry that imports one file per area |
 
+## Shared contract (`shared/`)
+
+`bridge.ts` describes what the preload script exposes to the renderer: the calls, their answers and the live stream messages. Both sides import it; the preload imports only its types because it runs sandboxed.
+
 ## Electron process (`electron/`)
 
 | File | Responsibility |

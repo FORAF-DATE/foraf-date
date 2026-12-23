@@ -3,7 +3,7 @@ import * as path from 'path'
 import { devUrl } from './apiBase'
 import { closeAgendaStreams } from './streams'
 
-export const rendererFile = path.join(__dirname, '../dist/index.html')
+export const rendererFile = path.join(__dirname, '../../dist/index.html')
 
 let mainWindow: BrowserWindow | null = null
 

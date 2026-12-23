@@ -1,10 +1,4 @@
-import { PRICE_STREAM, SESSION_STREAM, type AgendaStreamMessage } from '../../electron/streamReader'
-
-declare global {
-  interface Window {
-    staffStream?: { open: (specialistId: string | null, listener: (message: AgendaStreamMessage) => void) => () => void }
-  }
-}
+import { PRICE_STREAM, SESSION_STREAM } from '../../shared/bridge'
 
 const RETRY_MIN_MS = 1000
 const RETRY_MAX_MS = 30000

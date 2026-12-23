@@ -1,4 +1,5 @@
-import { PRICE_STREAM, SESSION_STREAM, readAgendaStream, type AgendaStreamMessage } from './streamReader'
+import { PRICE_STREAM, SESSION_STREAM, type AgendaStreamMessage } from '../shared/bridge'
+import { readAgendaStream } from './streamReader'
 import { apiBase } from './apiBase'
 
 /** Open agenda streams by the id the renderer gave them. */
