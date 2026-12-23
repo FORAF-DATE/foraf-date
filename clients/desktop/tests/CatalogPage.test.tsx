@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AppRouter } from '../src/routes/AppRouter'
+import AppRouter from '../src/routes/AppRouter'
 
 const fetchMock = vi.fn()
 
@@ -177,14 +177,16 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
 
     it('muestra el estado de carga y luego la tabla', async () => {
       defaultApi()
-      let release: (response: Response) => void = () => {}
+      let release: ((response: Response) => void) | undefined
       on('GET', '/api/v1/services', () => new Promise<Response>((resolve) => { release = resolve }))
       renderCatalog()
 
       expect(await screen.findByText('Cargando…')).toBeInTheDocument()
       expect(screen.queryByRole('table')).not.toBeInTheDocument()
 
-      release(apiResponse(200, [service()]))
+      // The loading message can show before the request leaves.
+      await waitFor(() => expect(release).toBeDefined())
+      release?.(apiResponse(200, [service()]))
       expect(await screen.findByRole('table', { name: 'Servicios' })).toBeInTheDocument()
       expect(screen.queryByText('Cargando…')).not.toBeInTheDocument()
     })

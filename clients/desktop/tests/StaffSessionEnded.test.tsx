@@ -3,9 +3,8 @@ import { render, screen, waitFor } from '@testing-library/react'
 import { act } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgendaStreamMessage } from '../electron/streamReader'
-import { SESSION_STREAM } from '../electron/streamReader'
-import { AppRouter } from '../src/routes/AppRouter'
+import { SESSION_STREAM, type AgendaStreamMessage } from '../electron/streamReader'
+import AppRouter from '../src/routes/AppRouter'
 
 const fetchMock = vi.fn()
 let listener: (message: AgendaStreamMessage) => void

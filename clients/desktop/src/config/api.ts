@@ -1,0 +1,22 @@
+import type { ApiRequest } from '../../electron/apiRoutes'
+
+/** The base URL of each microservice, written only here. */
+const BASE_URLS = {
+  auth: { configured: import.meta.env.VITE_API_BASE_URL, local: 'http://localhost:8080/api/auth', proxied: '/api/auth' },
+  catalog: { configured: import.meta.env.VITE_CATALOG_API_BASE_URL, local: 'http://localhost:8083/api/v1', proxied: '/api/v1' },
+  medp: {
+    configured: import.meta.env.VITE_MEDP_API_BASE_URL,
+    local: 'http://localhost:8082/api/v1/medical-professionals',
+    proxied: '/api/v1/medical-professionals',
+  },
+} as const
+
+/** Base URL used when the renderer runs without the Electron bridge (browser development). */
+export function getApiBaseUrl(service: ApiRequest['service']): string {
+  const { configured, local, proxied } = BASE_URLS[service]
+  if (typeof configured === 'string' && configured.trim().length > 0) {
+    return configured.trim().replace(/\/+$/, '')
+  }
+  if (typeof window !== 'undefined' && window.location.protocol === 'file:') return local
+  return proxied
+}

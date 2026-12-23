@@ -50,7 +50,3 @@ export function toBlockInput(values: BlockFormValues): ScheduleBlockInput {
     reason: reason === '' ? null : reason,
   }
 }
-
-export function formatBlockDate(iso: string): string {
-  return new Date(iso).toLocaleString('es-EC', { dateStyle: 'medium', timeStyle: 'short' })
-}

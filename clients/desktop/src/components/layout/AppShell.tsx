@@ -1,17 +1,17 @@
-import { useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet } from 'react-router-dom'
 import type { StaffSignInResponse } from '../../types/staff'
 import { getNavigation, getRoleDetails } from '../../utils/roles'
 import SignOutButton from '../ui/SignOutButton'
 
+/** Full-width frame of every signed-in page: sidebar navigation by role, a top bar with the account, and content. */
 interface AppShellProps {
   session: StaffSignInResponse
+  isSigningOut: boolean
+  signOutError: string | null
+  onSignOut: () => void
 }
 
-/** Full-width frame of every signed-in page: sidebar navigation by role, a top bar with the account, and content. */
-export default function AppShell({ session }: AppShellProps) {
-  const navigate = useNavigate()
-  const [signOutError, setSignOutError] = useState<string | null>(null)
+export default function AppShell({ session, isSigningOut, signOutError, onSignOut }: AppShellProps) {
   const { roleDisplay } = getRoleDetails(session.role)
 
   return (
@@ -42,10 +42,7 @@ export default function AppShell({ session }: AppShellProps) {
           <div className="shell-account">
             <span className="shell-account-role">{roleDisplay}</span>
           </div>
-          <SignOutButton
-            onError={setSignOutError}
-            onSignedOut={() => navigate('/iniciar-sesion', { replace: true })}
-          />
+          <SignOutButton isSigningOut={isSigningOut} onClick={onSignOut} />
         </header>
         {signOutError && (
           <p className="form-error shell-alert" role="alert">

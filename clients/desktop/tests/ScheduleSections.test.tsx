@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AppRouter } from '../src/routes/AppRouter'
+import AppRouter from '../src/routes/AppRouter'
 
 const fetchMock = vi.fn()
 
@@ -90,11 +90,12 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
   })
 
   describe('actualización en vivo', () => {
-    let notify: (message: { type: 'update' }) => void
+    let notify: ((message: { type: 'update' }) => void) | undefined
     const close = vi.fn()
 
     beforeEach(() => {
       close.mockReset()
+      notify = undefined
       // The profile also follows the catalog stream; these tests drive the specialist's one.
       window.staffStream = { open: (id, listener) => { if (id !== 'price' && id !== 'session') notify = listener; return close } }
     })
@@ -103,13 +104,19 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
       delete window.staffStream
     })
 
+    /** Opens the profile and waits until it listens to the agenda, which happens right after it appears. */
+    async function openLiveProfile() {
+      await openProfile()
+      await waitFor(() => expect(notify).toBeDefined())
+    }
+
     it('recarga horario y bloqueos cuando cambian en otro equipo', async () => {
       defaultApi([], [])
-      await openProfile()
+      await openLiveProfile()
       await screen.findByText('Aún no has definido tu horario.')
       defaultApi()
 
-      act(() => notify({ type: 'update' }))
+      act(() => notify?.({ type: 'update' }))
 
       expect(await screen.findByText('08:00 – 12:00, 14:00 – 18:00')).toBeInTheDocument()
       expect(await screen.findByText('Cirugía de catarata')).toBeInTheDocument()
@@ -117,39 +124,39 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
 
     it('muestra y quita el aviso de perfil desactivado cuando el administrador cambia el estado', async () => {
       defaultApi()
-      await openProfile()
+      await openLiveProfile()
       expect(screen.queryByText(/Tu perfil está desactivado/)).not.toBeInTheDocument()
 
       on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(200, { ...OWN, status: 'INACTIVE' }))
-      act(() => notify({ type: 'update' }))
+      act(() => notify?.({ type: 'update' }))
       expect(await screen.findByText(/Tu perfil está desactivado/)).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Editar horario' })).not.toBeInTheDocument()
 
       on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(200, OWN))
-      act(() => notify({ type: 'update' }))
+      act(() => notify?.({ type: 'update' }))
       await waitFor(() => expect(screen.queryByText(/Tu perfil está desactivado/)).not.toBeInTheDocument())
       expect(await screen.findByRole('button', { name: 'Editar horario' })).toBeInTheDocument()
     })
 
     it('cierra el editor de horario abierto cuando el perfil se desactiva', async () => {
       defaultApi()
-      await openProfile()
+      await openLiveProfile()
       await userEvent.click(await screen.findByRole('button', { name: 'Editar horario' }))
       expect(await screen.findByRole('button', { name: 'Guardar horario' })).toBeInTheDocument()
 
       on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(200, { ...OWN, status: 'INACTIVE' }))
-      act(() => notify({ type: 'update' }))
+      act(() => notify?.({ type: 'update' }))
 
       await waitFor(() => expect(screen.queryByRole('button', { name: 'Guardar horario' })).not.toBeInTheDocument())
     })
 
     it('no pisa lo que se está editando y avisa del cambio', async () => {
       defaultApi()
-      await openProfile()
+      await openLiveProfile()
       await userEvent.click(await screen.findByRole('button', { name: 'Editar horario' }))
       defaultApi([])
 
-      act(() => notify({ type: 'update' }))
+      act(() => notify?.({ type: 'update' }))
 
       expect(await screen.findByText(/El horario cambió en otro equipo/)).toBeInTheDocument()
       expect(screen.getByLabelText('Lunes: hora de inicio 1')).toHaveValue('08:00')
