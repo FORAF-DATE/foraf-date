@@ -615,7 +615,7 @@ Start the stack with the `patients` profile and the MS-Auth JWT key pair configu
 
 ## React Web Client
 
-`clients/web/` is a Vite + React + TypeScript patient client for MS-Auth and MS-Patients. Node 20.19+ and npm are required. The interface is in Spanish; code identifiers and API field names stay in English. Patient views live in `src/pages/patient/`, routes in `src/routes/`, services in `src/services/`, reusable UI in `src/components/`, API types in `src/types/`, styles in `src/assets/`, unit tests in `tests/` and browser tests in `e2e/`.
+`clients/web/` is a Vite + React + TypeScript patient client for MS-Auth and MS-Patients. Node 20.19+ and npm are required. The interface is in Spanish; code identifiers and API field names stay in English. Where each kind of file goes is described in [`clients/README.md`](clients/README.md); unit tests are in `clients/web/tests/` and browser tests in `tests/e2e/web/`.
 
 ```bash
 npm ci
@@ -626,7 +626,7 @@ Vite reads the repository-root `.env` through `envDir: '../..'`. Set `VITE_API_B
 
 The registration form validates the same rules as MS-Auth, shows field and form errors in Spanish, keeps the username after a connection failure so the request can be retried, and redirects to `/iniciar-sesion` with a temporary `Cuenta creada` notice after success.
 
-`react-router-dom` redirects `/` to `/bienvenida`, which goes to `/iniciar-sesion` when there is no active session; `/registro` is the registration page and unknown paths lead to `/iniciar-sesion`.
+`react-router-dom` redirects `/` to `/bienvenida`, which goes to `/iniciar-sesion` when there is no active session; `/registro` is the registration page and unknown paths show a not-found page.
 
 The server sets the session cookie and returns the username. The private view calls `GET /api/auth/patients/me` with credentials to restore the identity. Missing, invalid and expired sessions return to sign-in. Logout revokes the session and clears the cookie. If the server cannot be reached, the UI allows retrying logout.
 
@@ -722,7 +722,7 @@ With `-ApkUrl`, no Docker, Gradle or local APK server is used. Use `-NoCompose` 
 
 ## Electron Desktop Client
 
-`clients/desktop/` is an Electron + Vite + React + TypeScript desktop client designed for internal FORAF-DATE staff (administrators, receptionists, and ophthalmologists) on clinical workstations. Node 20.19+ and npm are required. The renderer mirrors the web layout: staff views in `src/pages/staff/`, routes in `src/routes/`, services in `src/services/`, reusable UI in `src/components/`, API types in `src/types/`, role helpers in `src/utils/`, styles in `src/assets/` and unit tests in `tests/`. `electron/` contains the main process, and the renderer uses `HashRouter` for `file://` packaging.
+`clients/desktop/` is an Electron + Vite + React + TypeScript desktop client designed for internal FORAF-DATE staff (administrators, receptionists, and ophthalmologists) on clinical workstations. Node 20.19+ and npm are required. The renderer follows the same source layout as the Web (see [`clients/README.md`](clients/README.md)), with unit tests in `tests/`. `electron/` contains the main process, `shared/` the contract of the preload bridge, and the renderer uses `HashRouter` for `file://` packaging.
 
 ### Startup instructions
 
@@ -780,7 +780,7 @@ The client reads environment configuration through `VITE_API_BASE_URL`.
 
 ### Signed-in shell and API access
 
-Every signed-in page (`/panel`, `/catalogo`, `/precio`, `/especialistas`, `/personal`, `/perfil`) renders inside `AppShell`: a full-width layout with a sidebar whose entries depend on the role (`src/utils/navigation.ts`), a top bar with the account and `Cerrar sesión`, and the page content. `StaffLayout` loads the session once (`GET /api/auth/staff/me`) and shares it with the pages through `useStaffSession()`; without a session it redirects to `/iniciar-sesion`.
+Every signed-in page (`/panel`, `/catalogo`, `/precio`, `/especialistas`, `/personal`, `/perfil`) renders inside `AppShell`: a full-width layout with a sidebar whose entries depend on the role (`src/utils/roles.ts`), a top bar with the account and `Cerrar sesión`, and the page content. `StaffLayout` loads the session once (`GET /api/auth/staff/me`) and shares it with the pages through `useStaffSession()`; without a session it redirects to `/iniciar-sesion`.
 
 Calls to other microservices go through the Electron main process, like the staff sign-in, so the session cookie never reaches the renderer. `electron/apiRoutes.ts` lists the only calls the renderer may make (`catalog`: `GET /services`, `PATCH /services/{id}/status`, `GET /services/{id}/specialists`, `GET /specialties`, `GET`/`PUT /catalog/price`); the main process also checks the sender, requires HTTPS outside `localhost`, and times out after 15 seconds. In the browser (Vite dev server) the same client falls back to `fetch` with the cookie. `src/services/apiClient.ts` turns the `ProblemDetail` error bodies of the services into `ApiProblemError`, and `src/utils/apiErrors.ts` maps `400`, `401`, `403`, `404`, `409`, `503`, and connection failures to Spanish messages (a `401` sends the user back to sign in). To expose another microservice, add it to `ApiService`, its allow-list, and its base URL in `main.ts` and `vite.config.ts`.
 
