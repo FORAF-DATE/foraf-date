@@ -12,7 +12,7 @@ export function useBlocks(specialistId: string, version: number, readOnly: boole
   const [releasing, setReleasing] = useState<ScheduleBlock | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   // A new `version` means the agenda changed: reload without hiding what is on screen.
-  const { state, reload, update } = useRemoteData(() => listBlocks(specialistId), [specialistId], version)
+  const { state, reload, update } = useRemoteData(() => listBlocks(specialistId), specialistId, version)
 
   // The dialogs close if the profile is deactivated while one is open.
   useEffect(() => {
@@ -22,8 +22,10 @@ export function useBlocks(specialistId: string, version: number, readOnly: boole
     }
   }, [readOnly])
 
-  const blocks = state.status === 'ready' ? state.data : []
-  const visible = useMemo(() => blocks.filter((block) => filter === 'ALL' || block.status === filter), [blocks, filter])
+  const visible = useMemo(
+    () => (state.status === 'ready' ? state.data : []).filter((block) => filter === 'ALL' || block.status === filter),
+    [state, filter],
+  )
 
   const upsert = useCallback((block: ScheduleBlock) => {
     update((current) => {
