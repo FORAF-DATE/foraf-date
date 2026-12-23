@@ -36,8 +36,8 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: |
             turbo-${{ runner.os }}-
-      - name: Typecheck, unit test, and build
-        run: npx turbo run typecheck test:unit build
+      - name: Lint, typecheck, unit test, and build
+        run: npx turbo run lint typecheck test:unit build
 
   # Terraform is only applied when QA is deployed, so a format or configuration error would otherwise surface there.
   terraform:

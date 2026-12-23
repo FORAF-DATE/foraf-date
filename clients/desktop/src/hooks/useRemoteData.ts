@@ -7,10 +7,10 @@ type RemoteState<T> =
   | { status: 'error'; message: string }
 
 /**
- * Reads data when the screen opens or `deps` change, reads it again without hiding what is shown when `liveVersion`
+ * Reads data when the screen opens or `key` (what is being read) changes, reads it again without hiding what is shown when `liveVersion`
  * changes (something changed on another screen), and lets the caller retry after a failure or update what it shows.
  */
-export function useRemoteData<T>(read: () => Promise<T>, deps: readonly unknown[] = [], liveVersion = 0) {
+export function useRemoteData<T>(read: () => Promise<T>, key = '', liveVersion = 0) {
   const describeError = useApiError()
   const [state, setState] = useState<RemoteState<T>>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -24,7 +24,7 @@ export function useRemoteData<T>(read: () => Promise<T>, deps: readonly unknown[
       .then((data) => { if (active) setState({ status: 'ready', data }) })
       .catch((error: unknown) => { if (active) setState({ status: 'error', message: describeError(error).message }) })
     return () => { active = false }
-  }, [attempt, describeError, ...deps])
+  }, [attempt, describeError, key])
 
   useEffect(() => {
     if (liveVersion === 0) return
@@ -33,7 +33,7 @@ export function useRemoteData<T>(read: () => Promise<T>, deps: readonly unknown[
       .then((data) => { if (active) setState({ status: 'ready', data }) })
       .catch((error: unknown) => { if (active) describeError(error) })
     return () => { active = false }
-  }, [liveVersion, describeError, ...deps])
+  }, [liveVersion, describeError, key])
 
   const reload = useCallback(() => setAttempt((value) => value + 1), [])
   const update = useCallback((change: (data: T) => T) => {

@@ -15,7 +15,7 @@ export function useSpecialists() {
       const [specialists, specialties] = await Promise.all([listSpecialists(), listSpecialties()])
       return { specialists, specialties }
     },
-    [],
+    '',
     version + catalogVersion,
   )
 

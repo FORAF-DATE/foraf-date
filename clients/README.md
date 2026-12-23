@@ -33,6 +33,8 @@ Each client is an npm workspace of the repository root. Web and Desktop do not s
 5. It calls a microservice: `services/`.
 6. It is a rule or a transformation with no React: `utils/`.
 
+ESLint checks these rules (`eslint.config.mjs` in the repository root; `npm run lint` there runs both clients, and so does CI).
+
 Imports only go downwards: nothing outside `pages/` and `routes/` imports from `pages/`.
 
 Messages shown to users are in Spanish; code and comments are in English.
@@ -52,6 +54,7 @@ Install once from the repository root with `npm ci`. Then, with `--workspace for
 | --- | --- |
 | `npm run dev` | Vite development server |
 | `npm run typecheck` | Type check |
+| `npm run lint` | ESLint, including the folder rules above |
 | `npm test` | Unit tests (`tests/` of each client) |
 | `npm run build` | Production build |
 

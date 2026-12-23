@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { listServices, listSpecialties } from '../services/catalogService'
 import type { CatalogService } from '../types/catalog'
 import { useCatalogVersion } from './useAgendaVersion'
@@ -13,12 +13,12 @@ export function useCatalog() {
       const [services, specialties] = await Promise.all([listServices(), listSpecialties()])
       return { services, specialties }
     },
-    [],
+    '',
     catalogVersion,
   )
 
   const services = state.status === 'ready' ? state.data.services : []
-  const specialties = state.status === 'ready' ? state.data.specialties : []
+  const specialties = useMemo(() => (state.status === 'ready' ? state.data.specialties : []), [state])
   const specialtyName = useCallback(
     (id: string) => specialties.find((specialty) => specialty.id === id)?.name ?? 'Especialidad desconocida',
     [specialties],
