@@ -12,6 +12,7 @@
     "build:electron": "tsc -p tsconfig.electron.json",
     "build:installer": "npm run build && electron-builder --win nsis --x64",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
+    "lint": "eslint .",
     "test": "vitest run",
     "test:unit": "vitest run",
     "clean": "rimraf dist dist-electron release coverage",
