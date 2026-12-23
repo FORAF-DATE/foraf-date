@@ -1,17 +1,56 @@
+import { PATHS } from '../config/paths'
+
+interface NavigationItem {
+  to: string
+  label: string
+}
+
 interface RoleDetails {
   title: string
   roleDisplay: string
 }
 
+/** Roles as MS-Auth reports them for staff accounts. */
+const ADMINISTRATOR_ROLE = 'ADMINISTRATOR'
+const RECEPTIONIST_ROLE = 'RECEPTIONIST'
+const OPHTHALMOLOGIST_ROLE = 'OPHTHALMOLOGIST'
+
+/** Every staff role, in the order the sign-in guide shows them. */
+export const STAFF_ROLES = [ADMINISTRATOR_ROLE, RECEPTIONIST_ROLE, OPHTHALMOLOGIST_ROLE] as const
+
 export function getRoleDetails(role: string): RoleDetails {
   switch (role) {
-    case 'ADMINISTRATOR':
+    case ADMINISTRATOR_ROLE:
       return { title: 'Administración', roleDisplay: 'Administrador' }
-    case 'RECEPTIONIST':
+    case RECEPTIONIST_ROLE:
       return { title: 'Recepción', roleDisplay: 'Recepcionista' }
-    case 'OPHTHALMOLOGIST':
+    case OPHTHALMOLOGIST_ROLE:
       return { title: 'Especialista', roleDisplay: 'Oftalmólogo' }
     default:
       return { title: 'Panel de Personal', roleDisplay: role }
   }
+}
+
+export const isAdministrator = (role: string) => role === ADMINISTRATOR_ROLE
+
+export const isOphthalmologist = (role: string) => role === OPHTHALMOLOGIST_ROLE
+
+/** Administration manages the catalog; reception reads it and keeps the standard price. */
+export function canReadCatalog(role: string): boolean {
+  return role === ADMINISTRATOR_ROLE || role === RECEPTIONIST_ROLE
+}
+
+/** The sections each role can open, in the order the sidebar shows them. */
+export function getNavigation(role: string): NavigationItem[] {
+  const items: NavigationItem[] = [{ to: PATHS.panel, label: 'Inicio' }]
+  if (canReadCatalog(role)) {
+    items.push({ to: PATHS.catalog, label: 'Servicios' })
+    items.push({ to: PATHS.price, label: 'Precio de los servicios' })
+  }
+  if (isAdministrator(role)) {
+    items.push({ to: PATHS.specialists, label: 'Especialistas' })
+    items.push({ to: PATHS.staffAccounts, label: 'Personal' })
+  }
+  if (isOphthalmologist(role)) items.push({ to: PATHS.profile, label: 'Perfil' })
+  return items
 }

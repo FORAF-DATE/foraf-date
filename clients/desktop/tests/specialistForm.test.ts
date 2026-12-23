@@ -3,14 +3,14 @@ import type { Specialist } from '../src/types/specialist'
 import {
   LICENSE_MAX_LENGTH,
   NAME_MAX_LENGTH,
-  emptySpecialistFilters,
   emptySpecialistForm,
   filterSpecialists,
   formFromSpecialist,
   toSpecialistInput,
   validateSpecialistForm,
   type SpecialistFormValues,
-} from '../src/pages/specialists/specialistForm'
+} from '../src/utils/specialistForm'
+import { emptyListFilters } from '../src/utils/listFilters'
 
 const RETINA = 'retina-id'
 const GLAUCOMA = 'glaucoma-id'
@@ -99,17 +99,17 @@ describe('Filtros del directorio de especialistas (MEDP-FE-01)', () => {
   ]
 
   it('devuelve todos sin filtros', () => {
-    expect(filterSpecialists(list, emptySpecialistFilters)).toHaveLength(2)
+    expect(filterSpecialists(list, emptyListFilters)).toHaveLength(2)
   })
 
   it('busca por nombre sin importar tildes ni mayúsculas, y por licencia', () => {
-    expect(filterSpecialists(list, { ...emptySpecialistFilters, query: 'andres nunez' }).map((s) => s.id)).toEqual(['s2'])
-    expect(filterSpecialists(list, { ...emptySpecialistFilters, query: '0891' }).map((s) => s.id)).toEqual(['s1'])
+    expect(filterSpecialists(list, { ...emptyListFilters, query: 'andres nunez' }).map((s) => s.id)).toEqual(['s2'])
+    expect(filterSpecialists(list, { ...emptyListFilters, query: '0891' }).map((s) => s.id)).toEqual(['s1'])
   })
 
   it('filtra por especialidad y por estado', () => {
-    expect(filterSpecialists(list, { ...emptySpecialistFilters, specialtyId: GLAUCOMA }).map((s) => s.id)).toEqual(['s2'])
-    expect(filterSpecialists(list, { ...emptySpecialistFilters, status: 'ACTIVE' }).map((s) => s.id)).toEqual(['s1'])
-    expect(filterSpecialists(list, { ...emptySpecialistFilters, status: 'INACTIVE', specialtyId: RETINA })).toEqual([])
+    expect(filterSpecialists(list, { ...emptyListFilters, specialtyId: GLAUCOMA }).map((s) => s.id)).toEqual(['s2'])
+    expect(filterSpecialists(list, { ...emptyListFilters, status: 'ACTIVE' }).map((s) => s.id)).toEqual(['s1'])
+    expect(filterSpecialists(list, { ...emptyListFilters, status: 'INACTIVE', specialtyId: RETINA })).toEqual([])
   })
 })

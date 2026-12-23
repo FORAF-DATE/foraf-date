@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { ApiConnectionError, ApiRequestError } from '../services/apiClient'
-import { getPatientProfile } from '../services/patientProfileApi'
+import { useEffect, useRef, useState } from 'react'
+import { ApiConnectionError, ApiRequestError } from '../utils/apiErrors'
+import { getPatientProfile } from '../services/patientProfileService'
 import type { PatientProfile } from '../types/patientProfile'
 
 export type ProfileStatus = 'loading' | 'present' | 'missing' | 'error'
@@ -11,6 +11,9 @@ export function usePatientProfile(onSessionLost: () => void) {
   const [profile, setProfile] = useState<PatientProfile | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [lookupError, setLookupError] = useState('')
+  // Navigating changes the callback, and that must not repeat the lookup.
+  const onSessionLostRef = useRef(onSessionLost)
+  onSessionLostRef.current = onSessionLost
 
   useEffect(() => {
     let active = true
@@ -24,14 +27,14 @@ export function usePatientProfile(onSessionLost: () => void) {
     }).catch((error: unknown) => {
       if (!active) return
       if (error instanceof ApiRequestError && error.code === 'UNAUTHENTICATED') {
-        onSessionLost()
+        onSessionLostRef.current()
         return
       }
       setLookupError(error instanceof ApiConnectionError ? error.message : 'No pudimos consultar tu perfil.')
       setStatus('error')
     })
     return () => { active = false }
-  }, [attempt, onSessionLost])
+  }, [attempt])
 
   function saved(next: PatientProfile) {
     setProfile(next)

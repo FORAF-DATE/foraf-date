@@ -1,4 +1,4 @@
-/** Microservices the renderer may reach through the main process, and the only calls it may make to each. */
+/** Microservices the renderer may reach through the main process. */
 type ApiService = 'auth' | 'catalog' | 'medp'
 
 type ApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'

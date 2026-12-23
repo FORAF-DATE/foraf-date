@@ -1,12 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  ApiConnectionError,
-  ApiRequestError,
-  getApiBaseUrl,
-  getCurrentStaff,
-  signInStaff,
-  signOut,
-} from '../src/services/staffApi'
+import { getApiBaseUrl } from '../src/config/api'
+import { getCurrentStaff, signInStaff, signOut } from '../src/services/authService'
+import { ApiConnectionError, ApiRequestError } from '../src/utils/errors'
 
 const fetchMock = vi.fn()
 
@@ -32,7 +27,7 @@ describe('API y Manejo de Sesión de Personal', () => {
 
   describe('Resolución de URL Base de la API', () => {
     it('retorna la URL por defecto en entorno de desarrollo', () => {
-      const url = getApiBaseUrl()
+      const url = getApiBaseUrl('auth')
       expect(url).toBeDefined()
       expect(typeof url).toBe('string')
     })

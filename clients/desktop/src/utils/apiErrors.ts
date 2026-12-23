@@ -1,5 +1,4 @@
-import { ApiProblemError } from '../services/apiClient'
-import { ApiConnectionError } from '../services/staffApi'
+import { ApiConnectionError, ApiProblemError } from './errors'
 
 type ErrorField = 'price' | 'fullName' | 'professionalLicenseNumber' | 'specialtyIds'
 

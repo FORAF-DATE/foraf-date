@@ -1,0 +1,44 @@
+import type { ReactNode } from 'react'
+import SidebarLink from './SidebarLink'
+
+export type Section = 'home' | 'profile'
+
+interface SidebarProps {
+  username: string
+  activeSection: Section
+  onSelect: (section: Section) => void
+  footer: ReactNode
+}
+
+export default function Sidebar({ username, activeSection, onSelect, footer }: SidebarProps) {
+  return (
+    <aside className="patient-sidebar" aria-label="Menú del paciente">
+      <div className="patient-sidebar-account">
+        <span className="patient-avatar" aria-hidden="true">{username.slice(0, 1).toUpperCase()}</span>
+        <div>
+          <strong>Paciente</strong>
+          <span>{username}</span>
+        </div>
+      </div>
+      <nav className="patient-sidebar-nav">
+        <SidebarLink
+          active={activeSection === 'home'}
+          onClick={() => onSelect('home')}
+          icon={<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />}
+        >
+          Inicio
+        </SidebarLink>
+        <SidebarLink
+          active={activeSection === 'profile'}
+          onClick={() => onSelect('profile')}
+          icon={<><circle cx="12" cy="8" r="3.5" /><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6" /></>}
+        >
+          Mis datos
+        </SidebarLink>
+      </nav>
+      <div className="patient-sidebar-footer">
+        {footer}
+      </div>
+    </aside>
+  )
+}

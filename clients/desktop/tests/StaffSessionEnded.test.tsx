@@ -3,14 +3,13 @@ import { render, screen, waitFor } from '@testing-library/react'
 import { act } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgendaStreamMessage } from '../electron/agendaStream'
-import { SESSION_STREAM } from '../electron/agendaStream'
-import { AppRoutes } from '../src/routes/AppRoutes'
+import { SESSION_STREAM, type AgendaStreamMessage } from '../electron/streamReader'
+import AppRouter from '../src/routes/AppRouter'
 
 const fetchMock = vi.fn()
 let listener: (message: AgendaStreamMessage) => void
 const closeStream = vi.fn()
-const openStream = vi.fn((target: string | null, onMessage: (message: AgendaStreamMessage) => void) => {
+const openStream = vi.fn((_target: string | null, onMessage: (message: AgendaStreamMessage) => void) => {
   listener = onMessage
   return closeStream
 })
@@ -47,7 +46,7 @@ describe('La sesión del personal se cierra en tiempo real (INFRA-DIR-01-06)', (
   function renderPanel() {
     return render(
       <MemoryRouter initialEntries={['/panel']}>
-        <AppRoutes />
+        <AppRouter />
       </MemoryRouter>,
     )
   }

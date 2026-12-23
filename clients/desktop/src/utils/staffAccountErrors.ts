@@ -1,5 +1,4 @@
-import { ApiProblemError } from '../services/apiClient'
-import { ApiConnectionError } from '../services/staffApi'
+import { ApiConnectionError, ApiProblemError } from './errors'
 import { GENERIC_ERROR_MESSAGE } from './apiErrors'
 
 interface StaffAccountError {

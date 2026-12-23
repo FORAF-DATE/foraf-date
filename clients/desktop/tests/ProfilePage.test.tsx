@@ -3,7 +3,7 @@ import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AppRoutes } from '../src/routes/AppRoutes'
+import AppRouter from '../src/routes/AppRouter'
 
 const fetchMock = vi.fn()
 
@@ -47,7 +47,7 @@ function specialistCalls(method?: string) {
 async function openProfile() {
   render(
     <MemoryRouter initialEntries={['/perfil']}>
-      <AppRoutes />
+      <AppRouter />
     </MemoryRouter>,
   )
   return screen.findByRole('heading', { name: 'Perfil' })

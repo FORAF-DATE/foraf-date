@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { CatalogService } from '../src/types/catalog'
 import {
-  emptyFilters,
   filterServices,
   priceFromInput,
   validatePrice,
-} from '../src/pages/catalog/catalogForm'
+} from '../src/utils/catalogForm'
+import { emptyListFilters } from '../src/utils/listFilters'
 
 const RETINA = 'retina-id'
 const GLAUCOMA = 'glaucoma-id'
@@ -56,20 +56,20 @@ describe('Filtros del catálogo (SRVC-FE-01)', () => {
   ]
 
   it('ordena por nombre sin filtros', () => {
-    expect(filterServices(services, emptyFilters).map((item) => item.name))
+    expect(filterServices(services, emptyListFilters).map((item) => item.name))
       .toEqual(['Angiografía', 'Campo visual', 'Tomografía macular'])
   })
 
   it('busca por código o nombre sin distinguir mayúsculas ni acentos', () => {
-    expect(filterServices(services, { ...emptyFilters, query: 'tomografia' }).map((item) => item.id)).toEqual(['1'])
-    expect(filterServices(services, { ...emptyFilters, query: 'ANGIO' }).map((item) => item.id)).toEqual(['3'])
-    expect(filterServices(services, { ...emptyFilters, query: '  cv ' }).map((item) => item.id)).toEqual(['2'])
+    expect(filterServices(services, { ...emptyListFilters, query: 'tomografia' }).map((item) => item.id)).toEqual(['1'])
+    expect(filterServices(services, { ...emptyListFilters, query: 'ANGIO' }).map((item) => item.id)).toEqual(['3'])
+    expect(filterServices(services, { ...emptyListFilters, query: '  cv ' }).map((item) => item.id)).toEqual(['2'])
   })
 
   it('filtra por especialidad y por estado', () => {
-    expect(filterServices(services, { ...emptyFilters, specialtyId: RETINA }).map((item) => item.id)).toEqual(['3', '1'])
-    expect(filterServices(services, { ...emptyFilters, status: 'INACTIVE' }).map((item) => item.id)).toEqual(['3', '2'])
-    expect(filterServices(services, { ...emptyFilters, status: 'ACTIVE' }).map((item) => item.id)).toEqual(['1'])
+    expect(filterServices(services, { ...emptyListFilters, specialtyId: RETINA }).map((item) => item.id)).toEqual(['3', '1'])
+    expect(filterServices(services, { ...emptyListFilters, status: 'INACTIVE' }).map((item) => item.id)).toEqual(['3', '2'])
+    expect(filterServices(services, { ...emptyListFilters, status: 'ACTIVE' }).map((item) => item.id)).toEqual(['1'])
   })
 
   it('combina los filtros y devuelve vacío si nada coincide', () => {
@@ -78,7 +78,7 @@ describe('Filtros del catálogo (SRVC-FE-01)', () => {
 
   it('no modifica la lista original', () => {
     const original = [...services]
-    filterServices(services, emptyFilters)
+    filterServices(services, emptyListFilters)
     expect(services).toEqual(original)
   })
 })

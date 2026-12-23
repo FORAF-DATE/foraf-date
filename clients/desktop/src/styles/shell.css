@@ -1,0 +1,145 @@
+/* ---------- Application shell (signed-in pages) ---------- */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.shell {
+  display: flex;
+  min-height: 100vh;
+  background: #f0f4f6;
+}
+
+.shell-sidebar {
+  display: flex;
+  flex: 0 0 232px;
+  flex-direction: column;
+  gap: 24px;
+  padding: 20px 14px;
+  background: #0a3654;
+}
+
+.shell-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 10px;
+}
+
+.shell-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shell-nav-link {
+  display: block;
+  padding: 11px 14px;
+  border-radius: 8px;
+  color: #cfe0ea;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.shell-nav-link:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.shell-nav-link.active {
+  background: #007c82;
+  color: #ffffff;
+}
+
+.shell-nav-link:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.shell-sidebar-footer {
+  margin: auto 10px 0;
+  color: #8fb0c3;
+  font-size: 0.8rem;
+}
+
+.shell-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.shell-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 18px;
+  padding: 12px 28px;
+  background: #ffffff;
+  border-bottom: 1px solid #d1dfe4;
+}
+
+.shell-account {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.25;
+}
+
+.shell-account-role {
+  color: #007c82;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.shell-topbar .btn-signout {
+  width: auto;
+  margin: 0;
+  padding: 9px 16px;
+}
+
+.shell-alert {
+  margin: 16px 28px 0;
+}
+
+.shell-content {
+  flex: 1;
+  min-width: 0;
+  padding: 28px;
+}
+
+.content-card {
+  background: #ffffff;
+  border: 1px solid #d1dfe4;
+  border-radius: 16px;
+  box-shadow: 0 4px 20px rgba(10, 54, 84, 0.04);
+  padding: 28px 32px;
+}
+
+.content-card-narrow {
+  max-width: 680px;
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 8px;
+}
+
+.page-header .subtitle {
+  margin-bottom: 20px;
+}
