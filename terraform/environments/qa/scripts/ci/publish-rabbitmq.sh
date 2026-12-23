@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copies the official RabbitMQ image into ECR: the private QA instances have no internet access.
-# Usage: bash terraform/environments/qa/scripts/publish-rabbitmq.sh TAG
+# Usage: bash terraform/environments/qa/scripts/ci/publish-rabbitmq.sh TAG
 set -euo pipefail
 
 tag="${1:?Pass the RabbitMQ image tag, e.g. 3.13-alpine}"

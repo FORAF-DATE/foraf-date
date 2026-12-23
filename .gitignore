@@ -58,6 +58,8 @@ docs/pase QA a main.md
 /terraform/**/*.tfstate
 /terraform/**/*.tfstate.*
 /terraform/**/*.tfplan
+# Written by scripts/ci/init-backend.sh; it only connects Terraform to the S3 state of the current account.
+/terraform/**/ci_backend.tf
 /terraform/**/*.tfvars
 /terraform/**/*.tfvars.json
 .playwright-mcp/

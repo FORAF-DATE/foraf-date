@@ -1,0 +1,41 @@
+name: Set up the FORAF tools
+description: >
+  Installs the tool versions the FORAF workflows share: Node 24 with the pinned npm, and Java 21.
+  It does not check out the repository: a local action is read from the repository, so every job
+  runs actions/checkout before calling it.
+
+inputs:
+  node:
+    description: Install Node 24 and the pinned npm ("true" or "false").
+    default: 'false'
+  java:
+    description: Install Java 21 (Temurin) ("true" or "false").
+    default: 'false'
+  maven-cache:
+    description: Cache the Maven repository between runs. Only used when java is "true".
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node
+      if: inputs.node == 'true'
+      uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+        cache: npm
+        cache-dependency-path: package-lock.json
+    # The repository pins the npm version that understands the allowScripts field of the root
+    # package.json, so CI and local machines use the same one.
+    - name: Pin the npm version
+      if: inputs.node == 'true'
+      shell: bash
+      run: npm install --global npm@11.19.1
+    - name: Set up Java
+      if: inputs.java == 'true'
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '21'
+        # An empty value turns the cache off.
+        cache: ${{ inputs.maven-cache == 'true' && 'maven' || '' }}

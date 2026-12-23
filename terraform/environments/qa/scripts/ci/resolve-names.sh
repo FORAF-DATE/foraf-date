@@ -12,10 +12,12 @@ set -euo pipefail
 : "${AWS_SESSION_TOKEN:?Set AWS_SESSION_TOKEN in the QA GitHub environment}"
 : "${GITHUB_ENV:?This script appends to the GitHub Actions environment file}"
 
-account=$(aws sts get-caller-identity --query Account --output text)
+# The naming rule lives in lab-env.sh so the local scripts use the same names.
+# shellcheck source=lab-env.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/lab-env.sh"
 
 {
-  printf 'TF_VAR_aws_account_id=%s\n' "$account"
-  printf 'TF_STATE_BUCKET=foraf-date-qa-tfstate-%s\n' "$account"
-  printf 'TF_VAR_frontend_bucket_name=foraf-date-qa-%s\n' "$account"
+  printf 'TF_VAR_aws_account_id=%s\n' "$TF_VAR_aws_account_id"
+  printf 'TF_STATE_BUCKET=%s\n' "$TF_STATE_BUCKET"
+  printf 'TF_VAR_frontend_bucket_name=%s\n' "$TF_VAR_frontend_bucket_name"
 } >> "$GITHUB_ENV"

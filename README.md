@@ -52,7 +52,7 @@ docker compose --profile patients --profile load-test run --rm ms-patients-k6
 - [Electron Desktop Client](#electron-desktop-client)
 - [Root Maven build](#root-pomxml)
 - [MS-Auth and load testing](#ms-auth-docker-compose-postgresql-flyway-and-health-check)
-- [Terraform and QA deployment](terraform/README.md)
+- [Terraform for the QA environment](terraform/environments/qa/README.md)
 
 ## Repository structure
 
@@ -105,7 +105,7 @@ foraf-date/
 └── README.md
 ```
 
-Each directory under `services/` is a Maven project that can be built on its own within the checkout. See the [Terraform layout and deployment guide](terraform/README.md) for the QA architecture and communication paths.
+Each directory under `services/` is a Maven project that can be built on its own within the checkout. See the [Terraform layout and deployment guide](terraform/environments/qa/README.md) for the QA architecture and communication paths.
 
 ## Monorepo build (Turborepo)
 
@@ -199,7 +199,7 @@ The x64 installer is generated in `clients\desktop\release\`. It is currently un
 
 ## QA Platform Deployments
 
-The QA workflow stores the web build in a private S3 artifact bucket and serves it from Nginx behind the internal ALB and HTTPS API Gateway. Open the web app with the `frontend_site_url` output; the private Nginx instance and artifact bucket are not direct public entry points. The public `foraf-date-qa` bucket is used only for Android and Windows downloads. After the backend is healthy, the workflow builds the native clients against the QA API and publishes their downloads. Set `frontend_upload_enabled = false` in the QA Terraform configuration to skip frontend publication and omit the Nginx instance. For manual publication with prebuilt files, use `.\terraform\environments\qa\scripts\publish-frontend.ps1`. See the [Terraform layout and deployment guide](terraform/README.md#frontend-and-downloads).
+The QA workflow stores the web build in a private S3 artifact bucket and serves it from Nginx behind the internal ALB and HTTPS API Gateway. Open the web app with the `frontend_site_url` output; the private Nginx instance and artifact bucket are not direct public entry points. The public `foraf-date-qa` bucket is used only for Android and Windows downloads. After the backend is healthy, the workflow builds the native clients against the QA API and publishes their downloads. Set `frontend_upload_enabled = false` in the QA Terraform configuration to skip frontend publication and omit the Nginx instance. For manual publication with prebuilt files, use `.\terraform\environments\qa\scripts\publish-frontend.ps1`. See the [Terraform layout and deployment guide](terraform/environments/qa/README.md#frontend-and-downloads).
 
 ### Web Application (React PWA)
 - **URL:** Read `frontend_site_url` from Terraform output after deployment.
@@ -387,7 +387,7 @@ deploys and container restarts keep the credential already stored in n8n, so a
 token that n8n refreshes is never overwritten; the secret is only read when the
 credential is missing. The welcome email is sent to the patient's registered
 `contactEmail`. See the
-[Terraform README](terraform/README.md#enable-a-microsoft-sender-in-qa) for the
+[Terraform README](terraform/environments/qa/README.md#enable-a-microsoft-sender-in-qa) for the
 direct Terraform flow.
 
 ### MS-Patients k6 tests
@@ -1267,7 +1267,7 @@ To include staff login, prepare the local seeded staff account and set `AUTH_LOA
 - **Local:** copy `.env.example` to `.env`. Keep `AUTH_COOKIE_SECURE=false` for HTTP development and use the same host name for both APIs. Compose sets `PATIENTS_AUTH_BASE_URL=http://ms-auth:8080`. When running the JVMs directly, the default is `http://localhost:8080`.
 - **QA deployment:** the current web, mobile (APK) and desktop links are in the `QA` environment variables `QA_WEB_URL`, `QA_APK_URL` and `QA_DESKTOP_URL`. Auth uses `Secure` cookies. The web uses the API Gateway stage origin for both API paths. Android and Electron use the HTTPS gateway URL and their native cookie stores. Keep any credentialed browser CORS origins explicit. Patients confirms each session through `GET /api/auth/patients/me` over the private network (`PATIENTS_AUTH_BASE_URL`).
 - **Contract:** login returns identity data and sets a host-only `HttpOnly` cookie. The cookie path is `/` so it also works when the QA gateway adds its stage prefix. `SameSite=Lax` is the default. Cookie-based writes and login require `X-Session-Request: 1`. The clients restore identity from `/me`; JavaScript storage holds no JWT.
-- **Checks:** the promotion runs UT, FT, E2E and k6. After deployment, CI runs `tests/smoke/session_cookies.py` against the HTTPS site, verifying access to both APIs, cookie clearing and HTTP 401 on replay. To reproduce over a running local Vite proxy, run `python tests/smoke/session_cookies.py http://localhost:5173`. Validate login, reopen and logout in the packaged APK and Electron against QA.
+- **Checks:** the promotion runs UT, FT, E2E and k6. After deployment, CI runs `terraform/environments/qa/scripts/ci/session_cookies.py` against the HTTPS site, verifying access to both APIs, cookie clearing and HTTP 401 on replay. To reproduce over a running local Vite proxy, run `python terraform/environments/qa/scripts/ci/session_cookies.py http://localhost:5173`. Validate login, reopen and logout in the packaged APK and Electron against QA.
 - **Load tests:** k6 reads the login cookie and sends that cookie for each synthetic patient. The isolated load environment still uses the no-email sink.
 
 
