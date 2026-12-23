@@ -1,4 +1,4 @@
-import type { ApiRequest } from '../../electron/apiRoutes'
+import type { ApiRequest } from '../../shared/bridge'
 
 /** The base URL of each microservice, written only here. */
 const BASE_URLS = {

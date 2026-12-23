@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { PRICE_STREAM } from '../../electron/streamReader'
+import { PRICE_STREAM } from '../../shared/bridge'
 import { followAgenda } from '../services/liveUpdates'
 
 /**
