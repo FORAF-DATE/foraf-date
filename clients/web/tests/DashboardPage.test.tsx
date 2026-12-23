@@ -60,10 +60,11 @@ describe('Vista privada del paciente', () => {
     fetchMock.mockResolvedValue(apiResponse(200, { username: 'ana.vera' }))
     renderApp()
 
-    const welcome = await screen.findByRole('heading', { name: 'Bienvenido/a' })
+    // The loading screen has the same title: wait for the account.
+    await screen.findByText('ana.vera')
+    const welcome = screen.getByRole('heading', { name: 'Bienvenido/a' })
     expect(welcome).toBeInTheDocument()
     expect(welcome.closest('.card')).toHaveClass('card-full-page')
-    expect(screen.getByText('ana.vera')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Inicio' })).toHaveAttribute('aria-current', 'page')
     expect(screen.queryByText('PERFIL DE PACIENTE')).not.toBeInTheDocument()
     expect(profileFetchMock).not.toHaveBeenCalled()
@@ -263,8 +264,7 @@ describe('Vista privada del paciente', () => {
     const user = userEvent.setup()
     renderApp()
 
-    await screen.findByRole('heading', { name: 'Bienvenido/a' })
-    await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
+    await user.click(await screen.findByRole('button', { name: 'Cerrar sesión' }))
 
     expect(await screen.findByRole('heading', { name: 'Iniciar sesión' }, { timeout: 5000 })).toBeInTheDocument()
     expect(sessionStorage.getItem('foraf-date.patient.token')).toBeNull()
@@ -284,8 +284,7 @@ describe('Vista privada del paciente', () => {
     const user = userEvent.setup()
     renderApp()
 
-    await screen.findByRole('heading', { name: 'Bienvenido/a' })
-    await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
+    await user.click(await screen.findByRole('button', { name: 'Cerrar sesión' }))
 
     expect(
       await screen.findByText('No pudimos cerrar la sesión. Inténtalo de nuevo.'),
@@ -300,8 +299,7 @@ describe('Vista privada del paciente', () => {
     const user = userEvent.setup()
     renderApp()
 
-    await screen.findByRole('heading', { name: 'Bienvenido/a' })
-    await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
+    await user.click(await screen.findByRole('button', { name: 'Cerrar sesión' }))
 
     expect(
       await screen.findByText('No pudimos cerrar la sesión. Inténtalo de nuevo.'),
@@ -320,7 +318,8 @@ describe('Vista privada del paciente', () => {
 
     await user.click(screen.getByRole('button', { name: 'Reintentar' }))
 
-    expect(await screen.findByRole('heading', { name: 'Bienvenido/a' })).toBeInTheDocument()
+    expect(await screen.findByText('ana.vera')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Bienvenido/a' })).toBeInTheDocument()
   })
 
   it('redirige con un mensaje si el token es inválido', async () => {

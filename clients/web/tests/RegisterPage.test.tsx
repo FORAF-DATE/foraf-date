@@ -200,6 +200,8 @@ describe('Registro de pacientes', () => {
     await user.type(screen.getByLabelText('Contraseña'), 'Example password 42')
     await user.click(screen.getByRole('button', { name: 'Ingresar' }))
 
-    expect(await screen.findByRole('heading', { name: 'Bienvenido/a' })).toBeInTheDocument()
+    // The loading screen has the same title: wait for the account.
+    expect(await screen.findByText('ana.vera')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Bienvenido/a' })).toBeInTheDocument()
   })
 })
