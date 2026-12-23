@@ -1,12 +1,12 @@
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import CatalogPage from '../pages/catalog/CatalogPage'
 import PricePage from '../pages/catalog/PricePage'
-import ProfilePage from '../pages/specialists/ProfilePage'
+import ProfilePage from '../pages/ophthalmologist/ProfilePage'
 import SpecialistsPage from '../pages/specialists/SpecialistsPage'
 import StaffAccountsPage from '../pages/staff/StaffAccountsPage'
-import StaffDashboardPage from '../pages/staff/StaffDashboardPage'
-import StaffLayout from '../pages/staff/StaffLayout'
-import StaffSignInPage from '../pages/staff/StaffSignInPage'
+import StaffDashboardPage from '../pages/StaffDashboardPage'
+import StaffLayout from '../components/layout/StaffLayout'
+import StaffSignInPage from '../pages/auth/StaffSignInPage'
 
 /** Centers the sign-in card; signed-in pages use the full-width shell instead. */
 function AuthFrame() {
@@ -17,7 +17,7 @@ function AuthFrame() {
   )
 }
 
-export function AppRoutes() {
+export function AppRouter() {
   return (
     <Routes>
       <Route path="/" element={<Navigate to="/panel" replace />} />
@@ -37,4 +37,4 @@ export function AppRoutes() {
   )
 }
 
-export default AppRoutes
+export default AppRouter

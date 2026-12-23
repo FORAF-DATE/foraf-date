@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import ConfirmDialog from '../../components/ConfirmDialog'
-import Dialog from '../../components/Dialog'
+import ConfirmDialog from './ConfirmDialog'
+import Dialog from './Dialog'
 import { useApiError } from '../../hooks/useApiError'
-import { createBlock, listBlocks, releaseBlock } from '../../services/scheduleApi'
+import { createBlock, listBlocks, releaseBlock } from '../../services/scheduleService'
 import type { BlockType, ScheduleBlock } from '../../types/schedule'
 import {
   BLOCK_TYPES,
@@ -14,7 +14,7 @@ import {
   validateBlockForm,
   type BlockFormErrors,
   type BlockFormValues,
-} from './blockForm'
+} from '../../utils/blockForm'
 
 type LoadState =
   | { status: 'loading' }

@@ -2,11 +2,11 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useApiError } from '../../hooks/useApiError'
 import { useStaffSession } from '../../hooks/useStaffSession'
-import { followPrice } from '../../services/agendaStream'
-import { changeStandardPrice, getStandardPrice } from '../../services/catalogApi'
+import { followPrice } from '../../services/liveUpdates'
+import { changeStandardPrice, getStandardPrice } from '../../services/catalogService'
 import type { StandardPrice } from '../../types/catalog'
-import { canReadCatalog } from '../../utils/navigation'
-import { formatPrice, priceFromInput, validatePrice } from './catalogForm'
+import { canReadCatalog } from '../../utils/roles'
+import { formatPrice, priceFromInput, validatePrice } from '../../utils/catalogForm'
 
 type LoadState =
   | { status: 'loading' }

@@ -1,4 +1,4 @@
-import type { BlockType, ScheduleBlockInput } from '../../types/schedule'
+import type { BlockType, ScheduleBlockInput } from '../types/schedule'
 
 export const BLOCK_TYPES: ReadonlyArray<{ value: BlockType; label: string }> = [
   { value: 'SURGERY', label: 'Cirugía' },

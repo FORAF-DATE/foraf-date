@@ -7,7 +7,7 @@ import {
   changeStandardPrice,
   getStandardPrice,
   listSpecialties,
-} from '../src/services/catalogApi'
+} from '../src/services/catalogService'
 import { ApiConnectionError } from '../src/services/staffApi'
 
 const fetchMock = vi.fn()

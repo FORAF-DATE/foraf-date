@@ -1,4 +1,4 @@
-import { PRICE_STREAM, SESSION_STREAM, type AgendaStreamMessage } from '../../electron/agendaStream'
+import { PRICE_STREAM, SESSION_STREAM, type AgendaStreamMessage } from '../../electron/streamReader'
 
 declare global {
   interface Window {

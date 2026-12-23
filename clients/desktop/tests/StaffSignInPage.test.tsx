@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CONNECTION_ERROR_MESSAGE } from '../src/services/staffApi'
-import { AppRoutes } from '../src/routes/AppRoutes'
+import { AppRouter } from '../src/routes/AppRouter'
 
 const fetchMock = vi.fn()
 
@@ -19,7 +19,7 @@ function apiResponse(status: number, body: unknown): Response {
 function renderApp(path = '/iniciar-sesion') {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <AppRoutes />
+      <AppRouter />
     </MemoryRouter>,
   )
 }

@@ -1,5 +1,5 @@
-import { fold } from '../catalog/catalogForm'
-import type { OfferedService, Specialist, SpecialistInput, SpecialistStatus } from '../../types/specialist'
+import { fold } from './catalogForm'
+import type { OfferedService, Specialist, SpecialistInput, SpecialistStatus } from '../types/specialist'
 
 export const NAME_MAX_LENGTH = 150
 export const LICENSE_MAX_LENGTH = 50

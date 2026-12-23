@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAgendaVersion } from '../../hooks/useAgendaVersion'
 import { useApiError } from '../../hooks/useApiError'
-import { listCompatibleSpecialists } from '../../services/catalogApi'
+import { listCompatibleSpecialists } from '../../services/catalogService'
 import type { CatalogService, CompatibleSpecialist, Specialty } from '../../types/catalog'
 
 // The catalog drops its cached list when it receives its own event, which can arrive after the live announcement.

@@ -1,4 +1,4 @@
-import type { ScheduleSlot, ScheduleSlotInput } from '../../types/schedule'
+import type { ScheduleSlot, ScheduleSlotInput } from '../types/schedule'
 
 export const DAYS: ReadonlyArray<{ day: number; label: string }> = [
   { day: 1, label: 'Lunes' },

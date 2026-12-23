@@ -1,4 +1,4 @@
-import type { CatalogService } from '../../types/catalog'
+import type { CatalogService } from '../types/catalog'
 
 const PRICE_MAX = 99999999.99
 

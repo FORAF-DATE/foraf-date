@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import ConfirmDialog from '../../components/ConfirmDialog'
+import ConfirmDialog from '../../components/ui/ConfirmDialog'
 import { useStaffSession } from '../../hooks/useStaffSession'
-import { listStaffAccounts, setStaffAccountEnabled } from '../../services/staffAccountsApi'
+import { listStaffAccounts, setStaffAccountEnabled } from '../../services/staffAccountsService'
 import type { StaffAccount } from '../../types/staffAccount'
-import { ADMINISTRATOR_ROLE } from '../../utils/navigation'
-import { getRoleDetails } from '../../utils/roles'
+import { ADMINISTRATOR_ROLE, getRoleDetails } from '../../utils/roles'
 import { describeStaffAccountError } from '../../utils/staffAccountErrors'
 
 /** Administration enables and disables the accounts of the receptionist and the specialists in the directory. */

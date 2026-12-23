@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useCatalogVersion } from '../../hooks/useAgendaVersion'
 import { useApiError } from '../../hooks/useApiError'
-import { listSpecialtyServices } from '../../services/specialistApi'
+import { listSpecialtyServices } from '../../services/specialistService'
 import type { OfferedService } from '../../types/specialist'
 
 type LoadState =

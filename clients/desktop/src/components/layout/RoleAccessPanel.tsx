@@ -1,4 +1,4 @@
-export default function RoleGuide() {
+export default function RoleAccessPanel() {
   return (
     <aside className="role-guide-card">
       <div>

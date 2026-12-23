@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useApiError } from '../../hooks/useApiError'
-import { getWeeklySchedule, replaceWeeklySchedule } from '../../services/scheduleApi'
+import { getWeeklySchedule, replaceWeeklySchedule } from '../../services/scheduleService'
 import type { WeeklySchedule } from '../../types/schedule'
 import {
   DAYS,
@@ -10,7 +10,7 @@ import {
   validateWeek,
   weekFromSlots,
   type DayRanges,
-} from './scheduleForm'
+} from '../../utils/scheduleForm'
 
 type LoadState =
   | { status: 'loading' }

@@ -1,10 +1,10 @@
 import { HashRouter } from 'react-router-dom'
-import AppRoutes from './routes/AppRoutes'
+import AppRouter from '../routes/AppRouter'
 
 export default function App() {
   return (
     <HashRouter>
-      <AppRoutes />
+      <AppRouter />
     </HashRouter>
   )
 }
