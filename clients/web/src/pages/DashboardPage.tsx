@@ -27,7 +27,7 @@ export default function DashboardPage() {
   if (isLoading) {
     return (
       <AuthCard wide>
-        <h1>Bienvenida</h1>
+        <h1>Bienvenido/a</h1>
         <p className="subtitle">Cargando tu cuenta…</p>
       </AuthCard>
     )
