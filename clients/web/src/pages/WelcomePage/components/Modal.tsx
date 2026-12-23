@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 
 interface ModalProps {
   id: string
@@ -11,9 +11,11 @@ interface ModalProps {
 
 /** A dialog that closes with the backdrop, Escape or its button, unless it is busy; it restores the focus on close. */
 export default function Modal({ id, eyebrow, title, busy = false, onClose, children }: ModalProps) {
+  const dialogRef = useRef<HTMLElement>(null)
+
   useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    document.querySelector<HTMLElement>('.profile-modal input')?.focus()
+    dialogRef.current?.querySelector<HTMLElement>('input')?.focus()
     return () => {
       if (previousFocus?.isConnected) previousFocus.focus()
     }
@@ -27,6 +29,7 @@ export default function Modal({ id, eyebrow, title, busy = false, onClose, child
       }}
     >
       <section
+        ref={dialogRef}
         className="profile-modal"
         role="dialog"
         aria-modal="true"

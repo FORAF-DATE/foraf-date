@@ -1,10 +1,10 @@
-import FormError from '../../components/FormError'
-import Modal from '../../components/Modal'
-import { formFieldsFor } from './profile/profileForm'
-import ProfileField from './profile/ProfileField'
-import ProfileOverview from './profile/ProfileOverview'
-import { usePatientProfile } from './profile/usePatientProfile'
-import { useProfileForm } from './profile/useProfileForm'
+import FormError from '../../../components/FormError/FormError'
+import Modal from './Modal'
+import { formFieldsFor } from '../../../utils/profileForm'
+import ProfileField from './ProfileField'
+import ProfileOverview from './ProfileOverview'
+import { usePatientProfile } from '../../../hooks/usePatientProfile'
+import { useProfileForm } from '../../../hooks/useProfileForm'
 
 interface Props {
   open: boolean
@@ -12,7 +12,7 @@ interface Props {
   onSessionLost: () => void
 }
 
-export default function PatientProfileCompletion({ open, onOpenChange, onSessionLost }: Props) {
+export default function PatientProfileSection({ open, onOpenChange, onSessionLost }: Props) {
   const lookup = usePatientProfile(onSessionLost)
   const { status, profile } = lookup
   const form = useProfileForm({

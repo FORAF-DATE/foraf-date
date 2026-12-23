@@ -1,30 +1,7 @@
 import { ApiConnectionError, ApiRequestError, apiRequest, parseErrorResponse, resolveBaseUrl } from './apiClient'
+import type { CreatePatientProfile, PatientProfile, UpdatePatientProfile } from '../types/patientProfile'
 
 const baseUrl = resolveBaseUrl(import.meta.env.VITE_PATIENTS_API_BASE_URL, '/api/patients')
-
-interface CreatePatientProfile {
-  fullName: string
-  identificationNumber: string
-  birthDate: string
-  mobileNumber: string
-  contactEmail: string
-  address?: string
-}
-
-export interface PatientProfile {
-  fullName: string
-  identificationNumber: string
-  birthDate: string
-  mobileNumber: string
-  contactEmail: string | null
-  address: string | null
-}
-
-export interface UpdatePatientProfile {
-  mobileNumber?: string
-  contactEmail?: string | null
-  address?: string | null
-}
 
 async function requestProfile(path: string, method?: string, body?: object) {
   const response = await apiRequest(`${baseUrl}${path}`, {

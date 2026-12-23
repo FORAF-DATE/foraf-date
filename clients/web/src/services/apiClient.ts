@@ -57,11 +57,3 @@ export async function apiRequestOk(url: string, options?: RequestInit): Promise<
   if (!response.ok) throw await parseErrorResponse(response)
   return response
 }
-
-export async function readUsername(response: Response): Promise<string | null> {
-  const data: unknown = await response.json()
-  if (data !== null && typeof data === 'object' && 'username' in data && typeof data.username === 'string') {
-    return data.username
-  }
-  return null
-}

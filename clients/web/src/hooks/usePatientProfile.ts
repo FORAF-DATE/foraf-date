@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { ApiConnectionError, ApiRequestError } from '../../../services/apiClient'
-import { getPatientProfile, type PatientProfile } from '../../../services/patientProfileApi'
+import { ApiConnectionError, ApiRequestError } from '../services/apiClient'
+import { getPatientProfile } from '../services/patientProfileApi'
+import type { PatientProfile } from '../types/patientProfile'
 
 export type ProfileStatus = 'loading' | 'present' | 'missing' | 'error'
 
