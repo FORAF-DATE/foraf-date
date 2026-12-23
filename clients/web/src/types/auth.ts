@@ -15,3 +15,9 @@ export interface PatientSignInRequest {
 export interface PatientIdentity {
   username: string
 }
+
+/** A server error turned into the message to show, on a field or on the whole form. */
+export interface ServerErrorDescription<F extends string> {
+  field?: F
+  message: string
+}

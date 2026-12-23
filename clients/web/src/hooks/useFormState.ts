@@ -1,10 +1,6 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
-import { ApiConnectionError, ApiRequestError } from '../services/apiClient'
-
-export interface ServerErrorDescription<F extends string> {
-  field?: F
-  message: string
-}
+import { ApiConnectionError, ApiRequestError } from '../utils/apiErrors'
+import type { ServerErrorDescription } from '../types/auth'
 
 interface SubmitOptions<F extends string> {
   validate: (values: Record<F, string>) => Partial<Record<F, string>>
@@ -22,6 +18,7 @@ export function useFormState<F extends string>(
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<F, string>>>({})
   const [formError, setFormError] = useState<string | null>(initialFormError)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [connectionFailed, setConnectionFailed] = useState(false)
 
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
     const field = event.target.name as F
@@ -33,10 +30,12 @@ export function useFormState<F extends string>(
       return next
     })
     setFormError(null)
+    setConnectionFailed(false)
   }
 
   async function submit(event: FormEvent<HTMLFormElement>, options: SubmitOptions<F>) {
     event.preventDefault()
+    setConnectionFailed(false)
 
     const validationErrors = options.validate(values)
     if (Object.keys(validationErrors).length > 0) {
@@ -61,6 +60,7 @@ export function useFormState<F extends string>(
         }
       } else if (error instanceof ApiConnectionError) {
         setFormError(error.message)
+        setConnectionFailed(true)
       } else {
         setFormError(options.fallbackMessage)
       }
@@ -69,5 +69,5 @@ export function useFormState<F extends string>(
     }
   }
 
-  return { values, setValues, fieldErrors, formError, isSubmitting, handleChange, submit }
+  return { values, setValues, fieldErrors, formError, connectionFailed, isSubmitting, handleChange, submit }
 }
