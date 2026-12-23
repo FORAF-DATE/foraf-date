@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "FORAF-DATE staff desktop application",
   "author": "FORAF-DATE",
-  "main": "dist-electron/main.js",
+  "main": "dist-electron/electron/main.js",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build && tsc -p tsconfig.electron.json",

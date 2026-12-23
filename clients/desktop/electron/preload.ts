@@ -1,27 +1,32 @@
 import { contextBridge, ipcRenderer } from 'electron'
+// Only types: a sandboxed preload cannot load other files.
+import type { AgendaStreamMessage, StaffBridges } from '../shared/bridge'
 
-contextBridge.exposeInMainWorld('staffSession', {
-  request: (operation: 'login' | 'me' | 'logout', body?: { username: string; password: string }) =>
-    ipcRenderer.invoke('staff-session', operation, body),
-})
+const staffSession: StaffBridges['staffSession'] = {
+  request: (operation, body) => ipcRenderer.invoke('staff-session', operation, body),
+}
 
-contextBridge.exposeInMainWorld('staffApi', {
-  request: (request: unknown) => ipcRenderer.invoke('staff-api', request),
-})
+const staffApi: StaffBridges['staffApi'] = {
+  request: (request) => ipcRenderer.invoke('staff-api', request),
+}
 
 let streamCount = 0
 
-contextBridge.exposeInMainWorld('staffStream', {
-  open: (specialistId: string | null, listener: (message: unknown) => void) => {
+const staffStream: StaffBridges['staffStream'] = {
+  open: (target, listener) => {
     const streamId = `agenda-${Date.now()}-${++streamCount}`
-    const relay = (_event: unknown, id: string, message: unknown) => {
+    const relay = (_event: unknown, id: string, message: AgendaStreamMessage) => {
       if (id === streamId) listener(message)
     }
     ipcRenderer.on('staff-stream', relay)
-    ipcRenderer.invoke('staff-stream-open', streamId, specialistId).catch(() => listener({ type: 'closed' }))
+    ipcRenderer.invoke('staff-stream-open', streamId, target).catch(() => listener({ type: 'closed' }))
     return () => {
       ipcRenderer.removeListener('staff-stream', relay)
       void ipcRenderer.invoke('staff-stream-close', streamId)
     }
   },
-})
+}
+
+contextBridge.exposeInMainWorld('staffSession', staffSession)
+contextBridge.exposeInMainWorld('staffApi', staffApi)
+contextBridge.exposeInMainWorld('staffStream', staffStream)

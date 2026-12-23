@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import { act } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SESSION_STREAM, type AgendaStreamMessage } from '../electron/streamReader'
+import { SESSION_STREAM, type AgendaStreamMessage } from '../shared/bridge'
 import AppRouter from '../src/routes/AppRouter'
 
 const fetchMock = vi.fn()
@@ -62,7 +62,8 @@ describe('La sesión del personal se cierra en tiempo real (INFRA-DIR-01-06)', (
 
     expect(await screen.findByRole('heading', { name: 'Acceso del personal' })).toBeInTheDocument()
     expect(screen.getByText(/tu acceso fue desactivado o venció/i)).toBeInTheDocument()
-    expect(closeStream).toHaveBeenCalled()
+    // The stream closes when the signed-in screen unmounts, which can finish after the sign-in screen shows.
+    await waitFor(() => expect(closeStream).toHaveBeenCalled())
   })
 
   it('no saca a la persona si el canal se reconecta y la sesión sigue vigente', async () => {

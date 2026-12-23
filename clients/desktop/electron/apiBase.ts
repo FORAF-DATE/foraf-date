@@ -16,7 +16,7 @@ export async function apiBase(service: keyof typeof API_TARGETS): Promise<URL> {
   const target = API_TARGETS[service]
   const base = devUrl
     ? new URL(target.devPath, devUrl)
-    : new URL(JSON.parse(await readFile(path.join(__dirname, '../dist', target.configFile), 'utf8')).replace(/\/+$/, '') + '/')
+    : new URL(JSON.parse(await readFile(path.join(__dirname, '../../dist', target.configFile), 'utf8')).replace(/\/+$/, '') + '/')
   if (base.protocol !== 'https:' && !(base.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(base.hostname))) {
     throw new Error('The staff API requires HTTPS outside local development')
   }

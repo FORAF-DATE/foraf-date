@@ -1,14 +1,4 @@
-/** Microservices the renderer may reach through the main process. */
-type ApiService = 'auth' | 'catalog' | 'medp'
-
-type ApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
-
-export interface ApiRequest {
-  service: ApiService
-  method: ApiMethod
-  path: string
-  body?: unknown
-}
+import type { ApiMethod, ApiRequest, ApiService } from '../shared/bridge'
 
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 
