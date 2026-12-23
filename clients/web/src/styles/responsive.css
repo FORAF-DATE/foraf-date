@@ -1,0 +1,85 @@
+@media (max-width: 760px) {
+  .patient-dashboard {
+    min-height: auto;
+    flex-direction: column;
+  }
+
+  .card-full-page .patient-dashboard {
+    min-height: 0;
+  }
+
+  .patient-sidebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+    padding: 14px 16px;
+    border-right: 0;
+    border-bottom: 1px solid #e0e9ec;
+  }
+
+  .patient-sidebar-account {
+    padding: 0;
+    border: 0;
+  }
+
+  .patient-sidebar-nav {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  .patient-sidebar-footer {
+    grid-column: 2;
+    grid-row: 1;
+    padding: 0;
+  }
+
+  /* A sign-out error needs the full width, or it squeezes the account name. */
+  .patient-sidebar-footer:has(.form-error) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .patient-sidebar-footer .btn-outline {
+    width: auto;
+    margin: 0;
+    padding: 10px 12px;
+    font-size: 0.82rem;
+  }
+
+  .patient-main {
+    padding: 24px 18px;
+  }
+
+  .profile-overview {
+    padding: 20px;
+  }
+
+  .profile-overview-heading {
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .profile-action {
+    width: 100%;
+  }
+
+  .profile-details {
+    grid-template-columns: 1fr;
+    margin-top: 20px;
+  }
+
+  .profile-modal {
+    padding: 22px 18px;
+  }
+
+  .profile-field-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-form-actions button {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+}
+

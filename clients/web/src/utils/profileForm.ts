@@ -1,7 +1,7 @@
 import type { PatientProfile, UpdatePatientProfile } from '../types/patientProfile'
 import { fromBirthDate } from './birthDate'
 
-export const fields = [
+const fields = [
   { name: 'fullName', label: 'Nombre completo', required: true, requiredMessage: 'Ingresa tu nombre completo.', invalid: 'Ingresa un nombre válido.', inputMode: 'text' },
   { name: 'identificationNumber', label: 'Cédula', required: true, requiredMessage: 'Ingresa tu cédula.', invalid: 'Ingresa una cédula ecuatoriana válida.', inputMode: 'numeric' },
   { name: 'birthDate', label: 'Fecha de nacimiento', required: true, requiredMessage: 'Ingresa tu fecha de nacimiento.', invalid: 'Ingresa una fecha válida hasta hoy en formato DD/MM/AAAA.', inputMode: 'text', placeholder: 'DD/MM/AAAA' },

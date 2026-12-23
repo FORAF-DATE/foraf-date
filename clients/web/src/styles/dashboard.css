@@ -1,0 +1,115 @@
+.patient-dashboard {
+  display: flex;
+  min-height: 570px;
+  flex: 1;
+}
+
+.patient-sidebar {
+  display: flex;
+  flex: 0 0 250px;
+  flex-direction: column;
+  padding: 28px 18px;
+  border-right: 1px solid #e0e9ec;
+  background: #f7fafb;
+}
+
+.patient-sidebar-account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 8px 24px;
+  border-bottom: 1px solid #e0e9ec;
+}
+
+.patient-avatar {
+  display: grid;
+  flex: 0 0 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 50%;
+  background: #d7eff0;
+  color: #006c72;
+  font-weight: 800;
+}
+
+.patient-sidebar-account div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.patient-sidebar-account span:last-child {
+  overflow: hidden;
+  color: #496275;
+  font-size: 0.82rem;
+  text-overflow: ellipsis;
+}
+
+.patient-sidebar-nav {
+  margin-top: 22px;
+}
+
+.patient-sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: transparent;
+  color: #28485d;
+  text-align: left;
+}
+
+.patient-sidebar-link:hover:not(:disabled),
+.patient-sidebar-link.is-active {
+  background: #e4f3f3;
+  color: #006c72;
+}
+
+.patient-sidebar-link svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.patient-sidebar-footer {
+  margin-top: auto;
+  padding-top: 24px;
+}
+
+.patient-sidebar-footer .btn-outline {
+  margin-top: 0;
+}
+
+.patient-main {
+  flex: 1;
+  min-width: 0;
+  padding: 40px;
+}
+
+.patient-welcome {
+  margin-bottom: 0;
+}
+
+.patient-section-header {
+  margin-bottom: 28px;
+}
+
+.patient-welcome .subtitle {
+  margin-bottom: 0;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  color: #007c82;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
