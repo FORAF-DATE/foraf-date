@@ -44,7 +44,19 @@ if [[ "$resources" -eq 0 ]]; then
 fi
 printf 'Resources recorded in the remote state: %s\n' "$resources"
 
-# The image tags and n8n are set to "off" so Terraform does not need ECR images or the
-# n8n secrets to evaluate the configuration. Command-line -var values take priority
-# over a local backend.auto.tfvars, so values left there by an old lab cannot interfere.
-terraform destroy -var="backend_image_tags=null" -var="backend_image_tag=null" -var="n8n_enabled=false"
+# The image tags, n8n and the native downloads are set to "off" so Terraform does not need ECR
+# images, the n8n secrets or the installers to evaluate the configuration. The values go in a
+# variable file, not in -var: on the command line, null for a string variable is the TEXT "null"
+# (Terraform would look for an image tagged "null" in ECR), while in a file it is a real null.
+# A variable file given with -var-file also takes priority over a local backend.auto.tfvars, so
+# values left there by an old lab cannot interfere.
+destroy_vars="$(mktemp)"
+trap 'rm -f "$destroy_vars"' EXIT
+cat > "$destroy_vars" <<'VARS'
+backend_image_tags                = null
+backend_image_tag                 = null
+n8n_enabled                       = false
+frontend_native_downloads_enabled = false
+VARS
+
+terraform destroy -var-file="$destroy_vars"
