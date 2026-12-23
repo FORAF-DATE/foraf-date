@@ -249,7 +249,9 @@ To run the same steps without the script:
 cd terraform/environments/qa
 source scripts/ci/lab-env.sh
 bash scripts/ci/init-backend.sh
-terraform destroy -var="backend_image_tags=null" -var="backend_image_tag=null" -var="n8n_enabled=false"
+printf '%s\n' 'backend_image_tags = null' 'backend_image_tag = null' 'n8n_enabled = false' 'frontend_native_downloads_enabled = false' > destroy.tfvars
+terraform destroy -var-file=destroy.tfvars
+rm destroy.tfvars
 ```
 
 ### Destroy locally and deploy again from the CI
