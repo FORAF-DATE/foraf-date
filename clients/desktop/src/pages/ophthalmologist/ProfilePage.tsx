@@ -3,15 +3,15 @@ import { Link } from 'react-router-dom'
 import { useAgendaVersion } from '../../hooks/useAgendaVersion'
 import { useApiError } from '../../hooks/useApiError'
 import { useStaffSession } from '../../hooks/useStaffSession'
-import { listSpecialties } from '../../services/catalogApi'
-import { getOwnSpecialist, registerSpecialist, updateSpecialist } from '../../services/specialistApi'
+import { listSpecialties } from '../../services/catalogService'
+import { getOwnSpecialist, registerSpecialist, updateSpecialist } from '../../services/specialistService'
 import { ApiProblemError } from '../../services/apiClient'
 import type { Specialty } from '../../types/catalog'
 import type { OfferedService, Specialist } from '../../types/specialist'
-import { OPHTHALMOLOGIST_ROLE } from '../../utils/navigation'
-import BlocksSection from './BlocksSection'
-import SpecialtyServices from './SpecialtyServices'
-import WeeklyScheduleSection from './WeeklyScheduleSection'
+import { OPHTHALMOLOGIST_ROLE } from '../../utils/roles'
+import BlocksSection from '../../components/ui/BlocksSection'
+import SpecialtyServices from '../../components/ui/SpecialtyServices'
+import WeeklyScheduleSection from '../../components/ui/WeeklyScheduleSection'
 import {
   LICENSE_MAX_LENGTH,
   NAME_MAX_LENGTH,
@@ -21,7 +21,7 @@ import {
   validateSpecialistForm,
   type SpecialistFormErrors,
   type SpecialistFormValues,
-} from './specialistForm'
+} from '../../utils/specialistForm'
 
 type LoadState =
   | { status: 'loading' }

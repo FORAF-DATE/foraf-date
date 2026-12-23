@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getNavigation } from '../src/utils/navigation'
+import { getNavigation } from '../src/utils/roles'
 
 const labels = (role: string) => getNavigation(role).map((item) => item.label)
 

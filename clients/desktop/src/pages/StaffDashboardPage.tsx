@@ -1,5 +1,5 @@
-import { useStaffSession } from '../../hooks/useStaffSession'
-import { getRoleDetails } from '../../utils/roles'
+import { useStaffSession } from '../hooks/useStaffSession'
+import { getRoleDetails } from '../utils/roles'
 
 export default function StaffDashboardPage() {
   const session = useStaffSession()

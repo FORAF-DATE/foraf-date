@@ -1,7 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import AuthCard from '../../components/AuthCard'
-import RoleGuide from '../../components/RoleGuide'
+import AuthCard from '../../components/ui/AuthCard'
+import RoleAccessPanel from '../../components/layout/RoleAccessPanel'
 import {
   ApiConnectionError,
   ApiRequestError,
@@ -186,7 +186,7 @@ export default function StaffSignInPage() {
         </form>
       </AuthCard>
 
-      <RoleGuide />
+      <RoleAccessPanel />
     </div>
   )
 }

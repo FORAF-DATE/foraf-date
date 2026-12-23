@@ -5,7 +5,7 @@ import {
   filterServices,
   priceFromInput,
   validatePrice,
-} from '../src/pages/catalog/catalogForm'
+} from '../src/utils/catalogForm'
 
 const RETINA = 'retina-id'
 const GLAUCOMA = 'glaucoma-id'

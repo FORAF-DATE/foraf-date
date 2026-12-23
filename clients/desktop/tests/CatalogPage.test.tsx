@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AppRoutes } from '../src/routes/AppRoutes'
+import { AppRouter } from '../src/routes/AppRouter'
 
 const fetchMock = vi.fn()
 
@@ -86,7 +86,7 @@ function defaultApi(role = 'ADMINISTRATOR') {
 function renderCatalog() {
   return render(
     <MemoryRouter initialEntries={['/catalogo']}>
-      <AppRoutes />
+      <AppRouter />
     </MemoryRouter>,
   )
 }

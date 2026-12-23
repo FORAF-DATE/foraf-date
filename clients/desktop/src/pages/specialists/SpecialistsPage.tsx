@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import ConfirmDialog from '../../components/ConfirmDialog'
+import ConfirmDialog from '../../components/ui/ConfirmDialog'
 import { useAgendaVersion, useCatalogVersion } from '../../hooks/useAgendaVersion'
 import { useApiError } from '../../hooks/useApiError'
 import { useStaffSession } from '../../hooks/useStaffSession'
-import { listSpecialties } from '../../services/catalogApi'
-import { changeSpecialistStatus, listSpecialists } from '../../services/specialistApi'
+import { listSpecialties } from '../../services/catalogService'
+import { changeSpecialistStatus, listSpecialists } from '../../services/specialistService'
 import type { Specialty } from '../../types/catalog'
 import type { Specialist } from '../../types/specialist'
-import { ADMINISTRATOR_ROLE } from '../../utils/navigation'
+import { ADMINISTRATOR_ROLE } from '../../utils/roles'
 import {
   emptySpecialistFilters,
   filterSpecialists,
   type SpecialistFilters,
   type StatusFilter,
-} from './specialistForm'
+} from '../../utils/specialistForm'
 
 type LoadState =
   | { status: 'loading' }

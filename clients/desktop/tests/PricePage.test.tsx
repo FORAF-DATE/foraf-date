@@ -3,7 +3,7 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AppRoutes } from '../src/routes/AppRoutes'
+import { AppRouter } from '../src/routes/AppRouter'
 
 const fetchMock = vi.fn()
 
@@ -33,7 +33,7 @@ function defaultApi(role: string) {
 async function openPrice() {
   render(
     <MemoryRouter initialEntries={['/precio']}>
-      <AppRoutes />
+      <AppRouter />
     </MemoryRouter>,
   )
   expect(await screen.findByRole('heading', { name: 'Precio de los servicios' })).toBeInTheDocument()
@@ -70,7 +70,7 @@ describe('Precio único de los servicios en Electron Desktop (SRVC-FE-01)', () =
     defaultApi('OPHTHALMOLOGIST')
     render(
       <MemoryRouter initialEntries={['/precio']}>
-        <AppRoutes />
+        <AppRouter />
       </MemoryRouter>,
     )
 

@@ -2,19 +2,19 @@ import { defineConfig } from 'vitest/config'
 import { loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
+/** The configured base URL when it is absolute, or the local fallback when it is missing or a relative path. */
+function resolveOrigin(configured: string | undefined, fallback: string): string {
+  return configured?.startsWith('https://') || configured?.startsWith('http://') ? configured : fallback
+}
+
 export default defineConfig(({ mode }) => {
-  const configured = loadEnv(mode, '../..', 'VITE_').VITE_API_BASE_URL
-  const origin = configured?.startsWith('https://') || configured?.startsWith('http://')
-    ? configured
-    : `http://localhost:8080${configured?.startsWith('/') ? configured : '/api/auth'}`
-  const catalogConfigured = loadEnv(mode, '../..', 'VITE_').VITE_CATALOG_API_BASE_URL
-  const catalogOrigin = catalogConfigured?.startsWith('https://') || catalogConfigured?.startsWith('http://')
-    ? catalogConfigured
-    : 'http://localhost:8083/api/v1'
-  const medpConfigured = loadEnv(mode, '../..', 'VITE_').VITE_MEDP_API_BASE_URL
-  const medpOrigin = medpConfigured?.startsWith('https://') || medpConfigured?.startsWith('http://')
-    ? medpConfigured
-    : 'http://localhost:8082/api/v1/medical-professionals'
+  const env = loadEnv(mode, '../..', 'VITE_')
+  const origin = resolveOrigin(
+    env.VITE_API_BASE_URL,
+    `http://localhost:8080${env.VITE_API_BASE_URL?.startsWith('/') ? env.VITE_API_BASE_URL : '/api/auth'}`,
+  )
+  const catalogOrigin = resolveOrigin(env.VITE_CATALOG_API_BASE_URL, 'http://localhost:8083/api/v1')
+  const medpOrigin = resolveOrigin(env.VITE_MEDP_API_BASE_URL, 'http://localhost:8082/api/v1/medical-professionals')
   return {
     plugins: [react(), {
       name: 'desktop-auth-config',

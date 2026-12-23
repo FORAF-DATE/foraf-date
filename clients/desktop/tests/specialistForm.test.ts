@@ -10,7 +10,7 @@ import {
   toSpecialistInput,
   validateSpecialistForm,
   type SpecialistFormValues,
-} from '../src/pages/specialists/specialistForm'
+} from '../src/utils/specialistForm'
 
 const RETINA = 'retina-id'
 const GLAUCOMA = 'glaucoma-id'

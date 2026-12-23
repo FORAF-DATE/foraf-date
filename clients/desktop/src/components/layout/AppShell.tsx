@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import type { StaffSignInResponse } from '../types/staff'
-import { getNavigation } from '../utils/navigation'
-import { getRoleDetails } from '../utils/roles'
-import SignOutButton from './SignOutButton'
+import type { StaffSignInResponse } from '../../types/staff'
+import { getNavigation, getRoleDetails } from '../../utils/roles'
+import SignOutButton from '../ui/SignOutButton'
 
 interface AppShellProps {
   session: StaffSignInResponse

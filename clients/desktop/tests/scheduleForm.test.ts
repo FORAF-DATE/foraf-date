@@ -5,13 +5,13 @@ import {
   slotsFromWeek,
   validateWeek,
   weekFromSlots,
-} from '../src/pages/specialists/scheduleForm'
+} from '../src/utils/scheduleForm'
 import {
   emptyBlockForm,
   toBlockInput,
   validateBlockForm,
   type BlockFormValues,
-} from '../src/pages/specialists/blockForm'
+} from '../src/utils/blockForm'
 
 describe('Horario semanal del especialista (MEDP-FE-01)', () => {
   it('agrupa los tramos del servicio por día y los ordena por hora', () => {

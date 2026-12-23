@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { PRICE_STREAM } from '../../electron/agendaStream'
-import { followAgenda } from '../services/agendaStream'
+import { PRICE_STREAM } from '../../electron/streamReader'
+import { followAgenda } from '../services/liveUpdates'
 
 /**
  * A counter that grows each time the live stream reports a change of the specialist (`null`: of any specialist).

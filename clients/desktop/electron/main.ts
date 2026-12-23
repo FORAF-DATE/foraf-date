@@ -3,7 +3,7 @@ import * as path from 'path'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { isAllowedApiRequest } from './apiRoutes'
-import { PRICE_STREAM, SESSION_STREAM, isSpecialistId, readAgendaStream, type AgendaStreamMessage } from './agendaStream'
+import { PRICE_STREAM, SESSION_STREAM, isSpecialistId, readAgendaStream, type AgendaStreamMessage } from './streamReader'
 
 let mainWindow: BrowserWindow | null = null
 const rendererFile = path.join(__dirname, '../dist/index.html')

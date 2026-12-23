@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import AppShell from '../../components/AppShell'
-import AuthCard from '../../components/AuthCard'
-import { followSession } from '../../services/agendaStream'
+import AppShell from './AppShell'
+import AuthCard from '../ui/AuthCard'
+import { followSession } from '../../services/liveUpdates'
 import { ApiRequestError, getCurrentStaff, signOut } from '../../services/staffApi'
 import type { StaffSignInResponse } from '../../types/staff'
 
