@@ -2,7 +2,7 @@
 # Source this file (do not run it) to learn which AWS account you are using and
 # to export the three values that depend on it.
 #
-#   source scripts/lab-env.sh
+#   source scripts/ci/lab-env.sh
 #
 # Why it exists: S3 bucket names are global, so every bucket name includes the
 # account id. A new Learner Lab account therefore never collides with the buckets

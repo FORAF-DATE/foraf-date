@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks that the QA deployment really works, once Terraform has applied it.
 #
-#   bash scripts/verify-qa.sh        (run by the deploy workflow)
+#   bash scripts/ci/verify-qa.sh        (run by the deploy workflow)
 #
 # What it checks, in order:
 #   1. Every backend target group and the frontend one report healthy targets.
@@ -25,7 +25,8 @@ set -euo pipefail
 : "${GITHUB_STEP_SUMMARY:?This script writes a summary to the GitHub Actions summary file}"
 
 # Terraform outputs are read from the QA environment folder.
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+cd -- "$script_dir/../.."
 
 # Waits until a target group has healthy targets. On failure it prints why, so the
 # log shows the reason without opening the AWS console.
@@ -93,7 +94,7 @@ for path in /api/auth/patients/me /api/patients/me /api/v1/medical-professionals
 done
 # Reading the catalog is public, so a 200 proves the route reaches MS-Service-Catalog.
 curl --fail --silent --show-error --retry 5 --output /dev/null "$api_base_url/api/v1/specialties"
-python3 ../../../tests/smoke/session_cookies.py "$site"
+python3 "$script_dir/session_cookies.py" "$site"
 printf 'QA website: %s\nQA API: %s\n' "$site" "$api_base_url" >> "$GITHUB_STEP_SUMMARY"
 {
   printf 'api_base_url=%s\n' "$api_base_url"
