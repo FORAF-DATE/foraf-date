@@ -60,7 +60,7 @@ describe('Inicio de sesión de pacientes', () => {
   it('usa la sesión del servidor y abre la vista privada con el usuario', async () => {
     fetchMock.mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
     fetchMock.mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await fillSignInForm(user)
@@ -87,7 +87,7 @@ describe('Inicio de sesión de pacientes', () => {
 
   it('muestra credenciales incorrectas sin salir del sign-in', async () => {
     fetchMock.mockResolvedValue(apiResponse(422, { code: 'INVALID_CREDENTIALS' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await fillSignInForm(user)
@@ -102,7 +102,7 @@ describe('Inicio de sesión de pacientes', () => {
 
   it('muestra el estado de activación pendiente', async () => {
     fetchMock.mockResolvedValue(apiResponse(403, { code: 'ACCOUNT_INACTIVE' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await fillSignInForm(user)
@@ -113,7 +113,7 @@ describe('Inicio de sesión de pacientes', () => {
 
   it('muestra una cuenta deshabilitada', async () => {
     fetchMock.mockResolvedValue(apiResponse(403, { code: 'ACCOUNT_DISABLED' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await fillSignInForm(user)
@@ -125,7 +125,7 @@ describe('Inicio de sesión de pacientes', () => {
   })
 
   it('valida los campos vacíos sin llamar a la API', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await user.click(screen.getByRole('button', { name: 'Ingresar' }))
@@ -139,7 +139,7 @@ describe('Inicio de sesión de pacientes', () => {
     fetchMock.mockRejectedValueOnce(new Error('network down'))
     fetchMock.mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
     fetchMock.mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await fillSignInForm(user)

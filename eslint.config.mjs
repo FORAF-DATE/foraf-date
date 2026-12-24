@@ -27,7 +27,7 @@ const folder = (name, patterns, paths = []) => ({
 })
 
 export default defineConfig(
-  globalIgnores(['**/dist/', '**/dist-electron/', '**/release/', '**/node_modules/']),
+  globalIgnores(['**/build/', '**/dist/', '**/dist-electron/', '**/release/', '**/node_modules/']),
   {
     files: ['clients/**/*.{ts,tsx}'],
     extends: [js.configs.recommended, tseslint.configs.recommended],

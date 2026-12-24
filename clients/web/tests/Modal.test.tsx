@@ -21,7 +21,7 @@ function Screen({ busy = false }: { busy?: boolean }) {
 }
 
 async function openDialog(busy = false) {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Screen busy={busy} />)
   await user.click(screen.getByRole('button', { name: 'Abrir' }))
   return user

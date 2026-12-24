@@ -202,7 +202,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
 
     it('filtra por texto sin distinguir acentos, por especialidad y por estado', async () => {
       defaultApi()
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openCatalog()
 
       await user.type(screen.getByLabelText('Buscar'), 'tomografia')
@@ -222,7 +222,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
 
     it('avisa cuando ningún servicio coincide y permite limpiar los filtros', async () => {
       defaultApi()
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openCatalog()
 
       await user.type(screen.getByLabelText('Buscar'), 'zzz')
@@ -243,7 +243,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
         if (attempts === 1) throw new TypeError('Failed to fetch')
         return apiResponse(200, [service()])
       })
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       renderCatalog()
 
       expect(await screen.findByText('No pudimos conectar con FORAF-DATE. Revisa tu conexión e inténtalo de nuevo.')).toBeInTheDocument()
@@ -297,7 +297,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
     })
 
     it('muestra el detalle sin oftalmólogos y sin llamar a ese endpoint', async () => {
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openAsReceptionist()
 
       await user.click(screen.getByRole('button', { name: 'Tomografía macular' }))
@@ -316,7 +316,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
     it('pide confirmación, cambia el estado y refleja el cambio de inmediato', async () => {
       defaultApi()
       on('PATCH', `/api/v1/services/${OCT}/status`, (init) => apiResponse(200, service({ active: JSON.parse(String(init?.body)).active })))
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openCatalog()
 
       await user.click(screen.getByRole('button', { name: 'Desactivar Tomografía macular' }))
@@ -335,7 +335,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
     it('activa un servicio inactivo', async () => {
       defaultApi()
       on('PATCH', `/api/v1/services/${FIELD}/status`, apiResponse(200, { ...inactiveField, active: true }))
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openCatalog()
 
       await user.click(screen.getByRole('button', { name: 'Activar Campo visual' }))
@@ -348,7 +348,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
 
     it('no envía nada al cancelar', async () => {
       defaultApi()
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openCatalog()
 
       await user.click(screen.getByRole('button', { name: 'Desactivar Tomografía macular' }))
@@ -362,7 +362,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
     it('mantiene el diálogo y el estado cuando el servidor rechaza el cambio', async () => {
       defaultApi()
       on('PATCH', `/api/v1/services/${OCT}/status`, apiResponse(403, { detail: 'Forbidden' }))
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openCatalog()
 
       await user.click(screen.getByRole('button', { name: 'Desactivar Tomografía macular' }))
@@ -378,7 +378,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
   describe('detalle y oftalmólogos disponibles', () => {
     it('pliega las columnas que el detalle ya muestra mientras está abierto y las devuelve al cerrarlo', async () => {
       defaultApi()
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openCatalog()
       const table = () => screen.getByRole('table', { name: 'Servicios' })
       expect(within(table()).getByRole('columnheader', { name: 'Duración' })).toBeInTheDocument()
@@ -398,7 +398,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
 
     it('muestra el detalle con la especialidad y los oftalmólogos disponibles, sin precio', async () => {
       defaultApi()
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openCatalog()
 
       await user.click(screen.getByRole('button', { name: 'Tomografía macular' }))
@@ -416,7 +416,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
 
     it('avisa cuando ningún oftalmólogo puede realizar el servicio', async () => {
       defaultApi()
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openCatalog()
 
       await user.click(screen.getByRole('button', { name: 'Campo visual' }))
@@ -434,7 +434,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
           ? apiResponse(503, { detail: 'The specialist directory is unavailable; try again later' })
           : apiResponse(200, [{ id: 'sp1', fullName: 'Valeria Mendoza', specialtyIds: [RETINA] }])
       })
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openCatalog()
 
       await user.click(screen.getByRole('button', { name: 'Tomografía macular' }))
@@ -447,7 +447,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
 
     it('abre el cambio de estado desde el detalle y se cierra', async () => {
       defaultApi()
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openCatalog()
       await user.click(screen.getByRole('button', { name: 'Tomografía macular' }))
       const panel = await screen.findByRole('complementary', { name: 'Detalle de Tomografía macular' })
@@ -468,7 +468,7 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
         return apiResponse(200, [])
       })
       on('PATCH', `/api/v1/services/${OCT}/status`, apiResponse(200, service({ active: false, updatedAt: '2026-12-02T10:00:00Z' })))
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openCatalog()
       await user.click(screen.getByRole('button', { name: 'Tomografía macular' }))
       await screen.findByText('No hay oftalmólogos disponibles.')

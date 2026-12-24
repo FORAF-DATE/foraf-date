@@ -14,7 +14,7 @@
 .shell {
   display: flex;
   min-height: 100vh;
-  background: #f0f4f6;
+  background: var(--color-surface-hover);
 }
 
 .shell-sidebar {
@@ -23,7 +23,7 @@
   flex-direction: column;
   gap: 24px;
   padding: 20px 14px;
-  background: #0a3654;
+  background: var(--color-navy);
 }
 
 .shell-brand {
@@ -46,7 +46,7 @@
   display: block;
   padding: 11px 14px;
   border-radius: 8px;
-  color: #cfe0ea;
+  color: var(--color-text-on-navy);
   font-size: 0.95rem;
   font-weight: 600;
   text-decoration: none;
@@ -54,23 +54,23 @@
 }
 
 .shell-nav-link:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
+  background: var(--color-white-alpha-08);
+  color: var(--color-white);
 }
 
 .shell-nav-link.active {
-  background: #007c82;
-  color: #ffffff;
+  background: var(--color-teal);
+  color: var(--color-white);
 }
 
 .shell-nav-link:focus-visible {
-  outline: 2px solid #ffffff;
+  outline: 2px solid var(--color-white);
   outline-offset: 2px;
 }
 
 .shell-sidebar-footer {
   margin: auto 10px 0;
-  color: #8fb0c3;
+  color: var(--color-text-on-navy-muted);
   font-size: 0.8rem;
 }
 
@@ -87,8 +87,8 @@
   justify-content: flex-end;
   gap: 18px;
   padding: 12px 28px;
-  background: #ffffff;
-  border-bottom: 1px solid #d1dfe4;
+  background: var(--color-white);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .shell-account {
@@ -99,7 +99,7 @@
 }
 
 .shell-account-role {
-  color: #007c82;
+  color: var(--color-teal);
   font-size: 0.8rem;
   font-weight: 700;
 }
@@ -121,10 +121,10 @@
 }
 
 .content-card {
-  background: #ffffff;
-  border: 1px solid #d1dfe4;
+  background: var(--color-white);
+  border: 1px solid var(--color-border);
   border-radius: 16px;
-  box-shadow: 0 4px 20px rgba(10, 54, 84, 0.04);
+  box-shadow: 0 4px 20px var(--color-navy-alpha-04);
   padding: 28px 32px;
 }
 

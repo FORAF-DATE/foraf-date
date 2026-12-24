@@ -1,20 +1,20 @@
 .profile-overview {
   padding: 28px;
-  border: 1px solid #d1dfe4;
+  border: 1px solid var(--color-border);
   border-radius: 14px;
-  background: #ffffff;
-  box-shadow: 0 8px 24px rgba(10, 54, 84, 0.06);
+  background: var(--color-white);
+  box-shadow: 0 8px 24px var(--color-navy-alpha-06);
 }
 
 .profile-overview--error {
-  border-color: #edc6c8;
-  background: #fffafa;
+  border-color: var(--color-danger-line);
+  background: var(--color-danger-surface);
 }
 
 .profile-overview h2,
 .profile-modal h2 {
   margin: 0 0 8px;
-  color: #132b3f;
+  color: var(--color-text);
   font-size: 1.25rem;
 }
 
@@ -32,7 +32,7 @@
 .profile-overview-heading p:last-child,
 .profile-overview > p {
   margin: 0;
-  color: #496275;
+  color: var(--color-text-muted);
   font-size: 0.9rem;
   line-height: 1.5;
 }
@@ -50,20 +50,20 @@
   gap: 1px;
   margin: 28px 0 0;
   overflow: hidden;
-  border: 1px solid #e0e9ec;
+  border: 1px solid var(--color-divider);
   border-radius: 10px;
-  background: #e0e9ec;
+  background: var(--color-divider);
 }
 
 .profile-details div {
   min-width: 0;
   padding: 15px 17px;
-  background: #ffffff;
+  background: var(--color-white);
 }
 
 .profile-details dt {
   margin-bottom: 5px;
-  color: #496275;
+  color: var(--color-text-muted);
   font-size: 0.76rem;
   font-weight: 700;
 }
@@ -71,7 +71,7 @@
 .profile-details dd {
   margin: 0;
   overflow-wrap: anywhere;
-  color: #132b3f;
+  color: var(--color-text);
   font-size: 0.94rem;
 }
 
@@ -79,12 +79,12 @@
   margin-top: 24px !important;
   padding: 18px;
   border-radius: 10px;
-  background: #f4f9f9;
+  background: var(--color-page);
 }
 
 .profile-confirmation {
   margin-top: 20px !important;
-  color: #28714e !important;
+  color: var(--color-success) !important;
   font-weight: 700;
 }
 
@@ -94,7 +94,7 @@
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgba(10, 35, 52, 0.56);
+  background: var(--color-backdrop);
   inset: 0;
 }
 
@@ -103,10 +103,10 @@
   max-height: 100%;
   overflow-y: auto;
   padding: 28px;
-  border: 1px solid #d1dfe4;
+  border: 1px solid var(--color-border);
   border-radius: 16px;
-  background: #ffffff;
-  box-shadow: 0 24px 70px rgba(10, 35, 52, 0.26);
+  background: var(--color-white);
+  box-shadow: 0 24px 70px var(--color-shadow-strong);
 }
 
 .profile-modal-header {
@@ -126,14 +126,14 @@
   height: 40px;
   margin: 0;
   padding: 0;
-  background: #edf4f6;
-  color: #0a3654;
+  background: var(--color-surface-muted);
+  color: var(--color-navy);
   font-size: 1.5rem;
   line-height: 1;
 }
 
 .profile-modal-close:hover:not(:disabled) {
-  background: #dbe9ed;
+  background: var(--color-surface-pressed);
 }
 
 .profile-modal .profile-form-intro {
@@ -142,7 +142,7 @@
 
 .profile-form-intro {
   margin: 0 0 18px;
-  color: #496275;
+  color: var(--color-text-muted);
   font-size: 0.86rem;
 }
 
@@ -171,7 +171,7 @@
   padding-inline: 0.5rem;
   border: 1px solid currentColor;
   border-radius: 0.5rem;
-  background: var(--surface, #fff);
+  background: var(--surface, var(--color-white));
   color: inherit;
 }
 
@@ -191,13 +191,13 @@
   display: grid;
   place-items: center;
   width: 48px;
-  border: 1px solid #d1dfe4;
+  border: 1px solid var(--color-border);
   border-radius: 0.5rem;
-  color: #007c82;
+  color: var(--color-teal);
 }
 
 .profile-date-picker:focus-within {
-  outline: 2px solid #007c82;
+  outline: 2px solid var(--color-teal);
 }
 
 .profile-date-picker svg {
@@ -236,13 +236,13 @@
 }
 
 .secondary-button {
-  border: 1px solid #d1dfe4;
+  border: 1px solid var(--color-border);
   background: transparent;
-  color: #0a3654;
+  color: var(--color-navy);
 }
 
 .secondary-button:hover:not(:disabled) {
-  background: #edf4f6;
-  border-color: #bdcdd4;
+  background: var(--color-surface-muted);
+  border-color: var(--color-border-strong);
 }
 

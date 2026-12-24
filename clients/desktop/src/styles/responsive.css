@@ -39,9 +39,9 @@
   gap: 0.25rem;
   margin: 1.25rem 0;
   padding: 1rem 1.25rem;
-  border: 1px solid var(--border, #d9e2ec);
+  border: 1px solid var(--border, var(--color-border-soft));
   border-radius: 12px;
-  background: #f5f9ff;
+  background: var(--color-surface-info);
 }
 
 .price-current-value {
