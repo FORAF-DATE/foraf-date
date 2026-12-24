@@ -1,0 +1,35 @@
+/* The palette of this client: stylesheets use these variables, never a color literal. */
+:root {
+  --color-white: #ffffff;
+  --color-teal: #007c82;
+  --color-teal-mist: #e8f3f4;
+  --color-navy: #0a3654;
+  --color-navy-hover: #0d4469;
+  --color-text: #132b3f;
+  --color-text-muted: #496275;
+  --color-text-subtle: #5b6c78;
+  --color-text-faint: #7b8e9d;
+  --color-text-on-navy-muted: #8fb0c3;
+  --color-text-on-navy: #cfe0ea;
+  --color-border: #d1dfe4;
+  --color-border-strong: #bdcdd4;
+  --color-border-soft: #d9e2ec;
+  --color-divider-soft: #e3ecef;
+  --color-surface-subtle: #f7fafb;
+  --color-surface-info: #f5f9ff;
+  --color-surface-muted: #edf4f6;
+  --color-surface-hover: #f0f4f6;
+  --color-surface-neutral: #eef1f3;
+  --color-danger: #91292f;
+  --color-danger-border: #b54349;
+  --color-danger-wash: #fdeeee;
+  --color-success: #0b5d4f;
+  --color-success-wash: #e6f4f1;
+  --color-navy-alpha-04: rgba(10, 54, 84, 0.04);
+  --color-navy-alpha-25: rgba(10, 54, 84, 0.25);
+  --color-navy-alpha-45: rgba(10, 54, 84, 0.45);
+  --color-teal-alpha-20: rgba(0, 124, 130, 0.2);
+  --color-teal-alpha-35: rgba(0, 124, 130, 0.35);
+  --color-danger-alpha-20: rgba(181, 67, 73, 0.2);
+  --color-white-alpha-08: rgba(255, 255, 255, 0.08);
+}

@@ -28,65 +28,65 @@ button.btn[type='submit'] {
 
 .btn:focus-visible,
 .link-button:focus-visible {
-  outline: 3px solid rgba(0, 124, 130, 0.35);
+  outline: 3px solid var(--color-teal-alpha-35);
   outline-offset: 2px;
 }
 
 .btn-primary {
-  background: #0a3654;
-  color: #ffffff;
+  background: var(--color-navy);
+  color: var(--color-white);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #0d4469;
+  background: var(--color-navy-hover);
 }
 
 .btn-secondary {
-  background: #ffffff;
-  border-color: #d1dfe4;
-  color: #0a3654;
+  background: var(--color-white);
+  border-color: var(--color-border);
+  color: var(--color-navy);
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: #edf4f6;
-  border-color: #bdcdd4;
+  background: var(--color-surface-muted);
+  border-color: var(--color-border-strong);
 }
 
 .btn-ghost {
   background: transparent;
-  color: #496275;
+  color: var(--color-text-muted);
 }
 
 .btn-ghost:hover:not(:disabled) {
-  background: #edf4f6;
+  background: var(--color-surface-muted);
 }
 
 .btn-small {
   padding: 6px 12px;
-  background: #ffffff;
-  border-color: #d1dfe4;
-  color: #0a3654;
+  background: var(--color-white);
+  border-color: var(--color-border);
+  color: var(--color-navy);
   font-size: 0.82rem;
 }
 
 .btn-small:hover:not(:disabled) {
-  background: #edf4f6;
+  background: var(--color-surface-muted);
 }
 
 .link-button {
   padding: 0;
   border: 0;
   background: none;
-  color: #0a3654;
+  color: var(--color-navy);
   font: inherit;
   font-weight: 700;
   text-align: left;
   text-decoration: underline;
-  text-decoration-color: #bdcdd4;
+  text-decoration-color: var(--color-border-strong);
   cursor: pointer;
 }
 
 .link-button:hover {
-  color: #007c82;
-  text-decoration-color: #007c82;
+  color: var(--color-teal);
+  text-decoration-color: var(--color-teal);
 }
