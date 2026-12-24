@@ -87,7 +87,7 @@ describe('Vistas basadas en rol y cambio de cuenta en Electron (AUTH-DOC-03)', (
       role: 'ADMINISTRATOR',
     }))
     fetchMock.mockResolvedValueOnce(apiResponse(204, null))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     expect(await screen.findByRole('heading', { name: 'Administración' })).toBeInTheDocument()
@@ -113,7 +113,7 @@ describe('Vistas basadas en rol y cambio de cuenta en Electron (AUTH-DOC-03)', (
       role: 'OPHTHALMOLOGIST',
     }))
     fetchMock.mockResolvedValueOnce(apiResponse(500, { code: 'SERVER_ERROR' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await user.click(await screen.findByRole('button', { name: 'Cerrar sesión' }))
@@ -126,7 +126,7 @@ describe('Vistas basadas en rol y cambio de cuenta en Electron (AUTH-DOC-03)', (
   })
 
   it('permite alternar cuentas de personal en estación compartida', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
 
     // 1. Primer funcionario: Recepción (Recepción)
     fetchMock.mockResolvedValueOnce(apiResponse(200, {

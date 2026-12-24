@@ -107,7 +107,7 @@ describe('Directorio de especialistas en Electron Desktop (MEDP-FE-01)', () => {
 
   it('filtra por nombre, especialidad y estado y permite limpiar los filtros', async () => {
     defaultApi()
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openDirectory()
     await screen.findByRole('table', { name: 'Especialistas' })
 
@@ -139,7 +139,7 @@ describe('Directorio de especialistas en Electron Desktop (MEDP-FE-01)', () => {
     on('PATCH', `/specialists/${VALERIA}/status`, (init) => apiResponse(200, {
       ...SPECIALISTS[0], status: JSON.parse(String(init?.body)).status,
     }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openDirectory()
     await screen.findByRole('table', { name: 'Especialistas' })
 
@@ -156,7 +156,7 @@ describe('Directorio de especialistas en Electron Desktop (MEDP-FE-01)', () => {
   it('activa un especialista inactivo', async () => {
     defaultApi()
     on('PATCH', `/specialists/${ANDRES}/status`, apiResponse(200, { ...SPECIALISTS[1], status: 'ACTIVE' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openDirectory()
     await screen.findByRole('table', { name: 'Especialistas' })
 
@@ -170,7 +170,7 @@ describe('Directorio de especialistas en Electron Desktop (MEDP-FE-01)', () => {
   it('muestra el error dentro del diálogo y no cambia el estado si el servidor rechaza', async () => {
     defaultApi()
     on('PATCH', `/specialists/${VALERIA}/status`, apiResponse(404, { detail: 'Specialist not found' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openDirectory()
     await screen.findByRole('table', { name: 'Especialistas' })
 
@@ -206,7 +206,7 @@ describe('Directorio de especialistas en Electron Desktop (MEDP-FE-01)', () => {
   it('muestra el error de carga y permite reintentar', async () => {
     defaultApi()
     on('GET', '/api/v1/medical-professionals/specialists', apiResponse(503, { detail: 'down' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openDirectory()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('El directorio de especialistas no está disponible')

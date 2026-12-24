@@ -100,7 +100,7 @@ describe('Perfil del oftalmólogo en Electron Desktop (MEDP-FE-01)', () => {
     on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(404, { detail: 'No specialist profile' }))
     on('POST', '/api/v1/medical-professionals/specialists', (init) => apiResponse(201, { ...OWN, ...JSON.parse(String(init?.body)),
       specialties: [{ id: GLAUCOMA, name: 'Glaucoma' }] }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openProfile()
 
     await user.type(await screen.findByLabelText('Nombre completo'), '  Mateo Silva ')
@@ -121,7 +121,7 @@ describe('Perfil del oftalmólogo en Electron Desktop (MEDP-FE-01)', () => {
     defaultApi()
     on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(200, OWN))
     on('PUT', `/api/v1/medical-professionals/specialists/${OWN_ID}`, (init) => apiResponse(200, { ...OWN, ...JSON.parse(String(init?.body)) }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openProfile()
 
     await user.click(await screen.findByRole('button', { name: 'Editar perfil' }))
@@ -142,7 +142,7 @@ describe('Perfil del oftalmólogo en Electron Desktop (MEDP-FE-01)', () => {
   it('cancela la edición y vuelve a mostrar lo guardado sin enviar nada', async () => {
     defaultApi()
     on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(200, OWN))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openProfile()
 
     await user.click(await screen.findByRole('button', { name: 'Editar perfil' }))
@@ -159,7 +159,7 @@ describe('Perfil del oftalmólogo en Electron Desktop (MEDP-FE-01)', () => {
   it('valida los campos antes de enviar', async () => {
     defaultApi()
     on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(404, { detail: 'none' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openProfile()
     await screen.findByLabelText('Nombre completo')
 
@@ -178,7 +178,7 @@ describe('Perfil del oftalmólogo en Electron Desktop (MEDP-FE-01)', () => {
     on('POST', '/api/v1/medical-professionals/specialists', apiResponse(409, {
       detail: 'Professional license number MSP-1 already belongs to another specialist',
     }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openProfile()
 
     await user.type(await screen.findByLabelText('Nombre completo'), 'Mateo Silva')
@@ -206,7 +206,7 @@ describe('Perfil del oftalmólogo en Electron Desktop (MEDP-FE-01)', () => {
   it('muestra el error de carga y permite reintentar', async () => {
     defaultApi()
     on('GET', '/api/v1/medical-professionals/specialists/me', apiResponse(403, { detail: 'Forbidden' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openProfile()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('No tienes permiso para realizar esta acción.')

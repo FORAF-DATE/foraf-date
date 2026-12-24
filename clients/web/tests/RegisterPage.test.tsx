@@ -61,7 +61,7 @@ describe('Registro de pacientes', () => {
 
   it('crea la cuenta y muestra el aviso', async () => {
     fetchMock.mockResolvedValue(apiResponse(201, { username: 'ana.vera' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await fillRegistrationForm(user)
@@ -91,7 +91,7 @@ describe('Registro de pacientes', () => {
         }),
     )
 
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await fillRegistrationForm(user)
@@ -105,7 +105,7 @@ describe('Registro de pacientes', () => {
   })
 
   it('muestra errores de los campos vacíos sin llamar a la API', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await user.click(screen.getByRole('button', { name: 'Crear cuenta' }))
@@ -117,7 +117,7 @@ describe('Registro de pacientes', () => {
   })
 
   it('valida la longitud de usuario y contraseña antes de llamar a la API', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await user.type(screen.getByLabelText('Nombre de usuario'), 'ana')
@@ -131,7 +131,7 @@ describe('Registro de pacientes', () => {
   })
 
   it('rechaza contraseñas distintas antes de llamar a la API', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await fillRegistrationForm(user, 'Otra contraseña 42')
@@ -143,7 +143,7 @@ describe('Registro de pacientes', () => {
 
   it('muestra el error de usuario duplicado del backend', async () => {
     fetchMock.mockResolvedValue(apiResponse(409, { code: 'USERNAME_TAKEN', field: 'username' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await fillRegistrationForm(user)
@@ -157,7 +157,7 @@ describe('Registro de pacientes', () => {
   it('reintenta tras un fallo de conexión sin perder el usuario', async () => {
     fetchMock.mockRejectedValueOnce(new Error('network down'))
     fetchMock.mockResolvedValueOnce(apiResponse(201, { username: 'ana.vera' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await fillRegistrationForm(user)
@@ -188,7 +188,7 @@ describe('Registro de pacientes', () => {
       .mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
       .mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
       .mockResolvedValueOnce(apiResponse(404, { code: 'PROFILE_NOT_FOUND' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp('/registro')
 
     await fillRegistrationForm(user)

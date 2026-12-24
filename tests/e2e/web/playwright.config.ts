@@ -7,6 +7,7 @@ const useRunningSite = Boolean(process.env.E2E_BASE_URL)
 export default defineConfig({
   testDir: '.',
   testMatch: '*.spec.ts',
+  globalSetup: './global-setup.ts',
   fullyParallel: false,
   retries: 0,
   timeout: 60000,

@@ -37,7 +37,7 @@ describe('Diálogo de edición del perfil', () => {
 
   it('muestra los datos guardados desde el primer render', async () => {
     vi.stubGlobal('fetch', async () => ({ ok: true, status: 200, json: async () => savedProfile }) as Response)
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(
       <MemoryRouter>
         <ProfilePage />
