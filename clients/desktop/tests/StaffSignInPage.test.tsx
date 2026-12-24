@@ -66,7 +66,7 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
   })
 
   it('valida los campos vacíos en el cliente sin llamar a la API', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await user.click(screen.getByRole('button', { name: 'Ingresar' }))
@@ -83,7 +83,7 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
         role: 'ADMINISTRATOR',
       }),
     )
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await fillSignInForm(user, 'lucia.torres', 'AdminSecure123!')
@@ -103,7 +103,7 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
         role: 'RECEPTIONIST',
       }),
     )
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await fillSignInForm(user, 'elena.ruiz', 'RecepSecure123!')
@@ -121,7 +121,7 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
         role: 'OPHTHALMOLOGIST',
       }),
     )
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await fillSignInForm(user, 'diego.leon', 'OphthSecure123!')
@@ -134,7 +134,7 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
 
   it('rechaza credenciales inválidas y mantiene en pantalla de login', async () => {
     fetchMock.mockResolvedValue(apiResponse(422, { code: 'INVALID_CREDENTIALS' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await fillSignInForm(user, 'lucia.torres', 'WrongPassword!')
@@ -149,7 +149,7 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
 
   it('rechaza cuenta inactiva y muestra mensaje de activación', async () => {
     fetchMock.mockResolvedValue(apiResponse(403, { code: 'ACCOUNT_INACTIVE' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await fillSignInForm(user, 'inactive.user', 'SomePassword!')
@@ -162,7 +162,7 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
 
   it('rechaza cuenta sin acceso a Electron / deshabilitada', async () => {
     fetchMock.mockResolvedValue(apiResponse(403, { code: 'ACCOUNT_DISABLED' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await fillSignInForm(user, 'disabled.user', 'SomePassword!')
@@ -177,7 +177,7 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
 
   it('rechaza cuentas de paciente con mensaje de escritorio', async () => {
     fetchMock.mockResolvedValue(apiResponse(403, { code: 'ACCOUNT_TYPE_FORBIDDEN' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await fillSignInForm(user, 'paciente.ana', 'PatientPassword!')
@@ -198,7 +198,7 @@ describe('Autenticación de personal en Electron Desktop (AUTH-DOC-03)', () => {
         role: 'RECEPTIONIST',
       }),
     )
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await fillSignInForm(user, 'elena.ruiz', 'RecepSecure123!')

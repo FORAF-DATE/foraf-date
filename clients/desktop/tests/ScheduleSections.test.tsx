@@ -187,7 +187,7 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
         specialistId: OWN_ID,
         schedules: JSON.parse(String(init?.body)).schedules.map((slot: object, index: number) => ({ id: `n${index}`, ...slot, startTime: `${(slot as { startTime: string }).startTime}:00`, endTime: `${(slot as { endTime: string }).endTime}:00` })),
       }))
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openProfile()
       await screen.findByText('09:00 – 13:00')
 
@@ -212,7 +212,7 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
 
     it('valida los tramos antes de enviar', async () => {
       defaultApi()
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openProfile()
       await screen.findByText('09:00 – 13:00')
 
@@ -229,7 +229,7 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
     it('muestra el rechazo del servidor y conserva lo editado', async () => {
       defaultApi()
       on('PUT', `/specialists/${OWN_ID}/schedules`, apiResponse(409, { detail: 'Schedule slots overlap on day 1 around 08:00-12:00' }))
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openProfile()
       await screen.findByText('09:00 – 13:00')
 
@@ -242,7 +242,7 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
 
     it('cancela la edición sin enviar nada', async () => {
       defaultApi()
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openProfile()
       await screen.findByText('09:00 – 13:00')
 
@@ -258,7 +258,7 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
     it('muestra el error de carga y permite reintentar', async () => {
       defaultApi()
       on('GET', `/specialists/${OWN_ID}/schedules`, apiResponse(500, { detail: 'boom' }))
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openProfile()
 
       const alert = (await screen.findAllByRole('alert'))[0]
@@ -272,7 +272,7 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
   describe('bloqueos', () => {
     it('lista los bloqueos activos y permite ver los liberados', async () => {
       defaultApi()
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openProfile()
 
       const table = await screen.findByRole('table', { name: 'Bloqueos' })
@@ -297,7 +297,7 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
       on('POST', `/specialists/${OWN_ID}/blocks`, (init) => apiResponse(201, {
         ...BLOCKS[0], ...JSON.parse(String(init?.body)), id: 'new-block',
       }))
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openProfile()
       await screen.findByText('No hay información para mostrar.')
 
@@ -322,7 +322,7 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
 
     it('valida el formulario del bloqueo antes de enviar', async () => {
       defaultApi()
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openProfile()
       await screen.findByRole('table', { name: 'Bloqueos' })
 
@@ -343,7 +343,7 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
     it('muestra el cruce con otro bloqueo dentro del diálogo y lo mantiene abierto', async () => {
       defaultApi()
       on('POST', `/specialists/${OWN_ID}/blocks`, apiResponse(409, { detail: 'The time range overlaps an active block of specialist x' }))
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openProfile()
       await screen.findByRole('table', { name: 'Bloqueos' })
 
@@ -361,7 +361,7 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
     it('libera un bloqueo después de confirmar y lo mueve a liberados', async () => {
       defaultApi()
       on('DELETE', `/specialists/${OWN_ID}/blocks/${BLOCK_ID}`, apiResponse(200, { ...BLOCKS[0], status: 'RELEASED', releasedAt: '2026-12-13T09:00:00Z' }))
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openProfile()
       await screen.findByRole('table', { name: 'Bloqueos' })
 
@@ -378,7 +378,7 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
     it('muestra el error al liberar dentro del diálogo', async () => {
       defaultApi()
       on('DELETE', `/specialists/${OWN_ID}/blocks/${BLOCK_ID}`, apiResponse(404, { detail: 'Schedule block not found' }))
-      const user = userEvent.setup()
+      const user = userEvent.setup({ delay: null })
       await openProfile()
       await screen.findByRole('table', { name: 'Bloqueos' })
 

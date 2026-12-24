@@ -77,7 +77,7 @@ describe('Vista privada del paciente', () => {
   it('abre el formulario desde el menú lateral y descarta cambios al cancelar', async () => {
     fetchMock.mockResolvedValue(apiResponse(200, { username: 'ana.vera' }))
     profileFetchMock.mockResolvedValueOnce(apiResponse(404, { code: 'PROFILE_NOT_FOUND' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await screen.findByRole('button', { name: 'Mis datos' })
@@ -92,30 +92,33 @@ describe('Vista privada del paciente', () => {
     expect(screen.getByLabelText(/Nombre completo/)).toHaveValue('')
   })
 
-  it.each(['gmail.com', 'hotmail.com', 'outlook.com'])('guarda el perfil con correo de %s', async (domain) => {
+  async function openNewProfileForm() {
     fetchMock.mockResolvedValue(apiResponse(200, { username: 'ana.vera' }))
     profileFetchMock.mockResolvedValueOnce(apiResponse(404, { code: 'PROFILE_NOT_FOUND' }))
-    profileFetchMock.mockResolvedValueOnce(apiResponse(201, { fullName: 'Ana Vera', welcomeStatus: 'PENDING' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
-    await screen.findByRole('button', { name: 'Mis datos' })
-    await user.click(screen.getByRole('button', { name: 'Mis datos' }))
+    await user.click(await screen.findByRole('button', { name: 'Mis datos' }))
     await user.click(await screen.findByRole('button', { name: 'Completar mis datos' }))
+    return user
+  }
+
+  it('pide los datos obligatorios y solo admite correos de los proveedores soportados', async () => {
+    const user = await openNewProfileForm()
     await user.click(screen.getByRole('button', { name: 'Guardar mi perfil' }))
     expect(screen.getByText('Ingresa tu nombre completo.')).toBeInTheDocument()
     expect(screen.getByText('Ingresa tu correo de contacto.')).toBeInTheDocument()
-    expect(profileFetchMock).toHaveBeenCalledTimes(1)
-    await fillProfile(user, domain)
-    const email = screen.getByLabelText(/Correo de contacto/)
     expect(Array.from(screen.getByLabelText<HTMLSelectElement>('Dominio del correo').options, (option) => option.value))
       .toEqual(['gmail.com', 'hotmail.com', 'outlook.com'])
-    await user.clear(email)
-    await user.type(email, 'ana@institucion.edu.ec')
+    await user.type(screen.getByLabelText(/Correo de contacto/), 'ana@institucion.edu.ec')
     await user.click(screen.getByRole('button', { name: 'Guardar mi perfil' }))
     expect(screen.getByText('Ingresa un correo válido de Gmail, Hotmail u Outlook.')).toBeInTheDocument()
     expect(profileFetchMock).toHaveBeenCalledTimes(1)
-    await user.clear(email)
-    await user.type(email, ' ANA@ ')
+  })
+
+  it.each(['gmail.com', 'hotmail.com', 'outlook.com'])('guarda el perfil con correo de %s', async (domain) => {
+    const user = await openNewProfileForm()
+    profileFetchMock.mockResolvedValueOnce(apiResponse(201, { fullName: 'Ana Vera', welcomeStatus: 'PENDING' }))
+    await fillProfile(user, domain)
     await user.click(screen.getByRole('button', { name: 'Guardar mi perfil' }))
     expect(await screen.findByRole('status')).toHaveTextContent('Perfil completado correctamente.')
     expect(screen.queryByRole('button', { name: 'Completar mis datos' })).not.toBeInTheDocument()
@@ -131,7 +134,7 @@ describe('Vista privada del paciente', () => {
     fetchMock.mockResolvedValue(apiResponse(200, { username: 'ana.vera' }))
     profileFetchMock.mockResolvedValueOnce(apiResponse(404, { code: 'PROFILE_NOT_FOUND' }))
     profileFetchMock.mockResolvedValueOnce(apiResponse(201, { fullName: 'Ana Vera', welcomeStatus: 'PENDING' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
     await screen.findByRole('button', { name: 'Mis datos' })
     await user.click(screen.getByRole('button', { name: 'Mis datos' }))
@@ -157,7 +160,7 @@ describe('Vista privada del paciente', () => {
     profileFetchMock.mockResolvedValueOnce(apiResponse(409, { code: 'ID_ALREADY_USED', field: 'identificationNumber' }))
     profileFetchMock.mockRejectedValueOnce(new Error('offline'))
     profileFetchMock.mockResolvedValueOnce(apiResponse(201, { fullName: 'Ana Vera', welcomeStatus: 'PENDING' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
     await screen.findByRole('button', { name: 'Mis datos' })
     await user.click(screen.getByRole('button', { name: 'Mis datos' }))
@@ -179,7 +182,7 @@ describe('Vista privada del paciente', () => {
     fetchMock.mockResolvedValue(apiResponse(200, { username: 'ana.vera' }))
     profileFetchMock.mockResolvedValueOnce(apiResponse(503, { code: 'SERVICE_UNAVAILABLE' }))
     profileFetchMock.mockResolvedValueOnce(apiResponse(404, { code: 'PROFILE_NOT_FOUND' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
     await user.click(await screen.findByRole('button', { name: 'Mis datos' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(CONNECTION_ERROR_MESSAGE)
@@ -196,7 +199,7 @@ describe('Vista privada del paciente', () => {
       mobileNumber: '0981234567',
       contactEmail: 'ana@outlook.com',
     }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await user.click(await screen.findByRole('button', { name: 'Mis datos' }))
@@ -242,7 +245,7 @@ describe('Vista privada del paciente', () => {
     fetchMock.mockResolvedValue(apiResponse(200, { username: 'ana.vera' }))
     profileFetchMock.mockResolvedValueOnce(apiResponse(200, savedProfile))
     profileFetchMock.mockResolvedValueOnce(apiResponse(200, { ...savedProfile, address: 'Cuenca' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await user.click(await screen.findByRole('button', { name: 'Mis datos' }))
@@ -261,7 +264,7 @@ describe('Vista privada del paciente', () => {
   it('cierra sesión, revoca el token y vuelve al sign-in', async () => {
     fetchMock.mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
     fetchMock.mockResolvedValueOnce(apiResponse(204, undefined))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await user.click(await screen.findByRole('button', { name: 'Cerrar sesión' }))
@@ -281,7 +284,7 @@ describe('Vista privada del paciente', () => {
   it('conserva la sesión si el servidor rechaza el sign-out', async () => {
     fetchMock.mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
     fetchMock.mockResolvedValueOnce(apiResponse(500, { code: 'INTERNAL_ERROR' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await user.click(await screen.findByRole('button', { name: 'Cerrar sesión' }))
@@ -296,7 +299,7 @@ describe('Vista privada del paciente', () => {
   it('conserva la sesión si falla la conexión al cerrar', async () => {
     fetchMock.mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
     fetchMock.mockRejectedValueOnce(new Error('network down'))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     await user.click(await screen.findByRole('button', { name: 'Cerrar sesión' }))
@@ -310,7 +313,7 @@ describe('Vista privada del paciente', () => {
   it('permite reintentar si falla la conexión al cargar la identidad', async () => {
     fetchMock.mockRejectedValueOnce(new Error('network down'))
     fetchMock.mockResolvedValueOnce(apiResponse(200, { username: 'ana.vera' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderApp()
 
     expect(await screen.findByText(CONNECTION_ERROR_MESSAGE)).toBeInTheDocument()

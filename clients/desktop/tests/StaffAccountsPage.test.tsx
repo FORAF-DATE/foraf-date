@@ -62,7 +62,7 @@ describe('Personal en Electron Desktop (INFRA-DIR-01-05)', () => {
 
   it('pide la contraseña antes de mostrar al personal y la envía en la consulta', async () => {
     defaultApi()
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openStaff()
 
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
@@ -77,7 +77,7 @@ describe('Personal en Electron Desktop (INFRA-DIR-01-05)', () => {
   it('vuelve a pedir la contraseña cuando no es correcta', async () => {
     on('GET', '/staff/me', apiResponse(200, { username: 'admin.foraf', role: 'ADMINISTRATOR' }))
     on('POST', '/staff/accounts/list', apiResponse(422, { code: 'INVALID_CREDENTIALS', field: 'password' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openStaff()
 
     await unlock(user, 'incorrecta')
@@ -89,7 +89,7 @@ describe('Personal en Electron Desktop (INFRA-DIR-01-05)', () => {
   it('desactiva una cuenta tras confirmar y la muestra desactivada', async () => {
     defaultApi()
     on('POST', '/staff/accounts/oftalmologia1.foraf/disable', apiResponse(200, { ...SPECIALIST, enabled: false }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openStaff()
     await unlock(user)
 
@@ -106,7 +106,7 @@ describe('Personal en Electron Desktop (INFRA-DIR-01-05)', () => {
     on('GET', '/staff/me', apiResponse(200, { username: 'admin.foraf', role: 'ADMINISTRATOR' }))
     on('POST', '/staff/accounts/list', apiResponse(200, [{ ...RECEPTIONIST, enabled: false }]))
     on('POST', '/staff/accounts/recepcion.foraf/enable', apiResponse(200, RECEPTIONIST))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openStaff()
     await unlock(user)
 
@@ -120,7 +120,7 @@ describe('Personal en Electron Desktop (INFRA-DIR-01-05)', () => {
   it('muestra el error del directorio dentro del diálogo y no cambia la cuenta', async () => {
     defaultApi()
     on('POST', '/staff/accounts/oftalmologia1.foraf/disable', apiResponse(403, { code: 'DIRECTORY_PERMISSION_DENIED' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openStaff()
     await unlock(user)
 

@@ -84,7 +84,7 @@ describe('Precio único de los servicios en Electron Desktop (SRVC-FE-01)', () =
     on('PUT', '/api/v1/catalog/price', (init) => apiResponse(200, {
       price: JSON.parse(String(init?.body)).price, updatedBy: 'rosa', updatedAt: '2026-12-12T16:00:00Z',
     }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openPrice()
     await screen.findByTestId('current-price')
 
@@ -99,7 +99,7 @@ describe('Precio único de los servicios en Electron Desktop (SRVC-FE-01)', () =
 
   it('valida el precio antes de enviar', async () => {
     defaultApi('ADMINISTRATOR')
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openPrice()
     await screen.findByTestId('current-price')
 
@@ -116,7 +116,7 @@ describe('Precio único de los servicios en Electron Desktop (SRVC-FE-01)', () =
   it('muestra el rechazo del servidor y conserva lo escrito', async () => {
     defaultApi('RECEPTIONIST')
     on('PUT', '/api/v1/catalog/price', apiResponse(403, { detail: 'Forbidden' }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openPrice()
     await screen.findByTestId('current-price')
 
@@ -134,7 +134,7 @@ describe('Precio único de los servicios en Electron Desktop (SRVC-FE-01)', () =
     const open = vi.fn((target: string | null, listener: typeof notify) => { if (target === 'price') notify = listener; return () => {} })
     window.staffStream = { open }
     defaultApi('RECEPTIONIST')
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openPrice()
     await screen.findByTestId('current-price')
     const firstUpdate = screen.getByText(/Última actualización/).textContent
@@ -158,7 +158,7 @@ describe('Precio único de los servicios en Electron Desktop (SRVC-FE-01)', () =
       if (attempts === 1) throw new TypeError('Failed to fetch')
       return apiResponse(200, { price: 25, updatedBy: 'system', updatedAt: '2026-12-12T15:00:00Z' })
     })
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openPrice()
 
     expect(await screen.findByText('No pudimos conectar con FORAF-DATE. Revisa tu conexión e inténtalo de nuevo.')).toBeInTheDocument()

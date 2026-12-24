@@ -32,6 +32,7 @@ The services must be running and the `AUTH_SEED_*` values of `.env` must be expo
 
 ## Notes
 
+- The Web run first waits until MS-Auth and MS-Patients answer through the site (`web/global-setup.ts`), so it can be started right after the stack.
 - Each test creates its own data and restores what it changes. A run that is stopped halfway can leave an account disabled (`ACCOUNT_DISABLED` on sign-in); enable it again from the Desktop or start from an empty stack with `docker compose down -v`.
 - The container forwards `localhost:8080-8083` to the services, because the built Desktop app calls them on `localhost`.
 
