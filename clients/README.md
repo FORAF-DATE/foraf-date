@@ -22,7 +22,7 @@ Each client is an npm workspace of the repository root. Web and Desktop do not s
 | `utils/` | Pure functions and error classes | Import React, `hooks/` or `services/` |
 | `types/` | Shared types | |
 | `config/` | Addresses and constants; the app URLs live only in `paths.ts` | |
-| `styles/` | Stylesheets, all imported by `index.css` | |
+| `styles/` | Stylesheets, all imported by `index.css`; `colors.css` holds the palette | Write a color outside `colors.css` |
 
 ### Where a new file goes
 
