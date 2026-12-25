@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.foraf.medp.application.usecase.AvailableSlotsQuery;
@@ -41,7 +42,18 @@ public class InternalSpecialistController {
         this.secret = secret.getBytes(StandardCharsets.UTF_8);
     }
 
-    @GetMapping
+    /** Active specialists of a specialty, with the specialties and services they attend; names are not resolved. */
+    @GetMapping(params = "specialtyId")
+    public List<SpecialistResponse> findBySpecialty(
+            @RequestHeader(name = SECRET_HEADER, required = false) String presented,
+            @RequestParam UUID specialtyId) {
+        authenticate(presented);
+        return specialists.findActiveBySpecialty(specialtyId).stream()
+                .map(found -> SpecialistResponse.from(found, Map.of(), Map.of()))
+                .toList();
+    }
+
+    @GetMapping(params = "ids")
     public List<InternalSpecialistResponse> find(
             @RequestHeader(name = SECRET_HEADER, required = false) String presented,
             @RequestParam Set<UUID> ids) {
