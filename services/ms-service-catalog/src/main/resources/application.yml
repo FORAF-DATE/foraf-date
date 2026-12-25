@@ -85,8 +85,13 @@ srvc:
     compatibility-ttl: 10m
   medp:
     base-url: ${SRVC_MEDP_BASE_URL:http://localhost:8082}
+    # Secret presented to MS-Medical-Professionals when there is no user token.
+    internal-secret: ${SRVC_MEDP_INTERNAL_SHARED_SECRET:}
     connect-timeout: 1s
     read-timeout: 1500ms
+  internal:
+    # Secret other services present to /internal/v1/services; empty turns it off.
+    shared-secret: ${SRVC_INTERNAL_SHARED_SECRET:}
 
 resilience4j:
   timelimiter:
