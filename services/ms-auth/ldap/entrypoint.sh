@@ -79,5 +79,9 @@ add_group "FORAF-Administrators" "$ADMINISTRATORS"
 add_group "FORAF-Receptionists" "$RECEPTIONISTS"
 add_group "FORAF-Specialists" "$SPECIALISTS"
 
-slapadd -f /etc/openldap/slapd.conf -l "$LDIF"
+# A restart keeps the data of the container, so the directory is loaded only once. A failed load leaves nothing behind.
+DATA=/var/lib/openldap/openldap-data
+if [ ! -f "$DATA/data.mdb" ]; then
+  slapadd -f /etc/openldap/slapd.conf -l "$LDIF" || { rm -f "$DATA"/*.mdb; exit 1; }
+fi
 exec slapd -f /etc/openldap/slapd.conf -h "ldap://0.0.0.0:389" -d 0
