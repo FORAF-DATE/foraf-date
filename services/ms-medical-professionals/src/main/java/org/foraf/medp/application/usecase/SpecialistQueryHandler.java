@@ -1,6 +1,7 @@
 package org.foraf.medp.application.usecase;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.foraf.medp.application.port.SpecialistRepository;
 import org.foraf.medp.domain.Caller;
@@ -45,6 +46,11 @@ public class SpecialistQueryHandler {
         }
         return specialists.findByAuthUserId(caller.userId())
                 .orElseThrow(() -> SpecialistNotFoundException.forAccount(caller.userId()));
+    }
+
+    /** For other services, which have already authorized their own user. Unknown ids are left out. */
+    public List<Specialist> findByIds(Set<UUID> ids) {
+        return specialists.search(null, null).stream().filter(specialist -> ids.contains(specialist.id())).toList();
     }
 
     /** Only an administrator lists the directory. */

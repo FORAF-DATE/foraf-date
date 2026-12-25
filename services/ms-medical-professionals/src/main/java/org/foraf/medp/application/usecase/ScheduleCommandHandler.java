@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.foraf.medp.application.port.AgendaUpdateNotifier;
 import org.foraf.medp.application.port.AvailabilityCache;
 import org.foraf.medp.application.port.ScheduleBlockRepository;
+import org.foraf.medp.application.port.ScheduleEventPublisher;
 import org.foraf.medp.application.port.SpecialistRepository;
 import org.foraf.medp.application.port.WeeklyScheduleRepository;
 import org.foraf.medp.domain.AgendaUpdate;
@@ -32,16 +33,19 @@ public class ScheduleCommandHandler {
     private final AvailabilityCache availabilityCache;
     private final AgendaUpdateNotifier agendaNotifier;
     private final TransactionOperations transaction;
+    private final ScheduleEventPublisher eventPublisher;
 
     public ScheduleCommandHandler(SpecialistRepository specialists, WeeklyScheduleRepository schedules,
                                   ScheduleBlockRepository blocks, AvailabilityCache availabilityCache,
-                                  AgendaUpdateNotifier agendaNotifier, TransactionOperations transaction) {
+                                  AgendaUpdateNotifier agendaNotifier, TransactionOperations transaction,
+                                  ScheduleEventPublisher eventPublisher) {
         this.specialists = specialists;
         this.schedules = schedules;
         this.blocks = blocks;
         this.availabilityCache = availabilityCache;
         this.agendaNotifier = agendaNotifier;
         this.transaction = transaction;
+        this.eventPublisher = eventPublisher;
     }
 
     /** Replaces the whole weekly schedule; an empty list clears it. */
@@ -58,7 +62,10 @@ public class ScheduleCommandHandler {
         authorize(command.caller(), command.specialistId());
         ScheduleBlock block = ScheduleBlock.create(command.specialistId(), command.type(), command.startAt(),
                 command.endAt(), command.reason(), command.caller().userId(), Instant.now());
-        transaction.executeWithoutResult(status -> blocks.create(block));
+        transaction.executeWithoutResult(status -> {
+            blocks.create(block);
+            eventPublisher.publishScheduleBlocked(block);
+        });
         availabilityCache.evictSpecialist(block.specialistId());
         notifyClients(AgendaUpdateType.BLOCK_CREATED, block.specialistId());
         return block;
