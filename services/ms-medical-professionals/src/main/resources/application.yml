@@ -20,6 +20,15 @@ spring:
       pool:
         # A slow broker must not delay the stream heartbeats.
         size: 2
+  kafka:
+    bootstrap-servers: ${MEDP_KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
+    producer:
+      acks: all
+      # A broker that is down must not hold the scheduling threads.
+      properties:
+        max.block.ms: 3000
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 5000
   rabbitmq:
     host: ${MEDP_RABBITMQ_HOST}
     port: ${MEDP_RABBITMQ_PORT}
@@ -55,6 +64,12 @@ management:
       enabled: true
 
 medp:
+  internal:
+    # Secret other services present to /internal/v1; empty turns those endpoints off.
+    shared-secret: ${MEDP_INTERNAL_SHARED_SECRET:}
+  schedule-events:
+    # Publication of schedule events to Kafka; off where there is no broker.
+    enabled: ${MEDP_SCHEDULE_EVENTS_ENABLED:false}
   clinic-zone: ${MEDP_CLINIC_ZONE:America/Guayaquil}
   stream:
     timeout: ${MEDP_STREAM_TIMEOUT:30m}

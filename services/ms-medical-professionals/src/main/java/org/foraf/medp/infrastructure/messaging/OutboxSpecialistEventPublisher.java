@@ -2,8 +2,10 @@ package org.foraf.medp.infrastructure.messaging;
 
 import java.util.List;
 import java.util.UUID;
+import org.foraf.medp.application.port.ScheduleEventPublisher;
 import org.foraf.medp.application.port.SpecialistEventPublisher;
 import org.foraf.medp.domain.SpecialistSpecialtiesChangedEvent;
+import org.foraf.medp.domain.SpecialistStatus;
 import org.foraf.medp.domain.SpecialistStatusChangedEvent;
 import org.springframework.stereotype.Component;
 
@@ -16,8 +18,11 @@ public class OutboxSpecialistEventPublisher implements SpecialistEventPublisher 
 
     private final EventOutbox outbox;
 
-    public OutboxSpecialistEventPublisher(EventOutbox outbox) {
+    private final ScheduleEventPublisher scheduleEvents;
+
+    public OutboxSpecialistEventPublisher(EventOutbox outbox, ScheduleEventPublisher scheduleEvents) {
         this.outbox = outbox;
+        this.scheduleEvents = scheduleEvents;
     }
 
     @Override
@@ -25,6 +30,9 @@ public class OutboxSpecialistEventPublisher implements SpecialistEventPublisher 
         StatusChangedMessage message = new StatusChangedMessage(event.specialistId(), event.status().name(),
                 event.changedAt().toString());
         outbox.store(STATUS_CHANGED_ROUTING_KEY, message);
+        if (event.status() == SpecialistStatus.INACTIVE) {
+            scheduleEvents.publishSpecialistDeactivated(event.specialistId(), event.changedAt());
+        }
     }
 
     @Override
