@@ -309,7 +309,7 @@ A specialist may narrow what they attend: profile create and update accept an op
 
 Available slots are cached for ten minutes. MS-MedicalProfessionals consumes `catalog.service.status-changed` from `ophthalmology.catalog.events`, so a changed service drops its cached slots for every specialist, and the service data kept for catalog outages, without waiting for that expiry. The slots go through the durable queue `medp.catalog-events` (`MEDP_CATALOG_EVENTS_QUEUE`), which keeps the events while the service is down; each instance also has a temporary queue of its own for the data it holds in memory. A RabbitMQ outage does not fail the slots endpoint, it only delays the refresh.
 
-MS-Appointments (`services/ms-appointments`, package `org.foraf.appt`) is in development: Java 21, Spring Boot, hexagonal layout, port `8084` (`APPT_PORT`). For now it only exposes `/actuator/health`; build it with `npm run build -- --filter=@foraf-date/ms-appointments`.
+MS-Appointments (`services/ms-appointments`, package `org.foraf.appt`) is in development: Java 21, Spring Boot, hexagonal layout, port `8084` (`APPT_PORT`). Flyway creates `appointments`, `appointment_history`, `appointment_settings` and `outbox_events`, and the database rejects overlapping appointments of a specialist or a patient. It needs PostgreSQL (`APPT_DB_HOST`, `APPT_DB_PORT`, `APPT_DB_NAME`, `APPT_DB_USER`, `APPT_DB_PASSWORD`) and for now only exposes `/actuator/health`; build it with `npm run build -- --filter=@foraf-date/ms-appointments`.
 
 ## MS-Patients
 
