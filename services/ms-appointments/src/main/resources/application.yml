@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: ms-appointments
+
+server:
+  port: ${APPT_PORT:8084}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true

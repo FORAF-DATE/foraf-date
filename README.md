@@ -82,7 +82,8 @@ foraf-date/
 │   ├── ms-auth/                  # Authentication and sessions
 │   ├── ms-patients/              # Patient profiles
 │   ├── ms-medical-professionals/ # Medical staff and availability
-│   └── ms-service-catalog/       # Ophthalmic services and standard price
+│   ├── ms-service-catalog/       # Ophthalmic services and standard price
+│   └── ms-appointments/          # Agenda and appointments (in development)
 ├── terraform/
 │   ├── environments/qa/  # QA configuration, modules, and publication scripts
 │   └── README.md         # Infrastructure and deployment guide
@@ -307,6 +308,8 @@ Flyway applies the migration on startup. The service listens on `SRVC_PORT` (def
 A specialist may narrow what they attend: profile create and update accept an optional `serviceIds` (each an active service of the selected specialties, otherwise `400`), stored in `specialist_services` (`V6__create_specialist_services.sql`). Omitting it keeps the current selection, except for services the new specialties no longer cover; an empty list, the default, means every service of their specialties, including ones added later. Specialist responses carry `services` (`id`, `name`; the name is null when the catalog cannot provide it). The selection decides catalog compatibility, gRPC validation, and available slots, and changing it publishes `medp.specialist.specialties.changed` and evicts the cached slots. Desktop offers the checkboxes in the profile and shows a "Servicios" column in the specialist directory.
 
 Available slots are cached for ten minutes. MS-MedicalProfessionals consumes `catalog.service.status-changed` from `ophthalmology.catalog.events`, so a changed service drops its cached slots for every specialist, and the service data kept for catalog outages, without waiting for that expiry. The slots go through the durable queue `medp.catalog-events` (`MEDP_CATALOG_EVENTS_QUEUE`), which keeps the events while the service is down; each instance also has a temporary queue of its own for the data it holds in memory. A RabbitMQ outage does not fail the slots endpoint, it only delays the refresh.
+
+MS-Appointments (`services/ms-appointments`, package `org.foraf.appt`) is in development: Java 21, Spring Boot, hexagonal layout, port `8084` (`APPT_PORT`). For now it only exposes `/actuator/health`; build it with `npm run build -- --filter=@foraf-date/ms-appointments`.
 
 ## MS-Patients
 
