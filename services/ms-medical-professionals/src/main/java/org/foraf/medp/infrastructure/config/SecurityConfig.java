@@ -48,6 +48,8 @@ public class SecurityConfig {
                         // The re-dispatch that completes an SSE connection belongs to a request already authorized.
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()
+                        // Other services authenticate with a shared secret, checked by the controller.
+                        .requestMatchers(HttpMethod.GET, "/internal/v1/**").permitAll()
                         // Ownership (an ophthalmologist only reads their own agenda) is checked in the handlers.
                         .requestMatchers(HttpMethod.GET, SPECIALISTS_BASE + "/*/schedules", SPECIALISTS_BASE + "/*/blocks")
                                 .hasAnyRole("ADMIN", "OPHTHALMOLOGIST")

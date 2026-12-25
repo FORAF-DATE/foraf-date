@@ -47,7 +47,7 @@ public class OutboxDispatcher {
         }
         List<PendingEvent> pending = jdbc.sql("""
                         SELECT id, routing_key, payload FROM event_outbox
-                        WHERE published_at IS NULL ORDER BY id LIMIT 100
+                        WHERE published_at IS NULL AND broker = 'RABBIT' ORDER BY id LIMIT 100
                         """)
                 .query((row, number) -> new PendingEvent(row.getLong("id"), row.getString("routing_key"),
                         row.getString("payload")))

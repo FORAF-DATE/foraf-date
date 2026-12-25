@@ -22,13 +22,28 @@ public class EventOutbox {
     /** Fails without an open transaction: an event stored on its own could announce a change that was rolled back. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void store(String routingKey, Object message) {
+        insert("RABBIT", routingKey, null, message);
+    }
+
+    /** As {@link #store}, for an event that goes to a Kafka topic with the given key. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void storeForKafka(String topic, String key, Object message) {
+        insert("KAFKA", topic, key, message);
+    }
+
+    private void insert(String broker, String destination, String key, Object message) {
         try {
-            jdbc.sql("INSERT INTO event_outbox (routing_key, payload) VALUES (:routingKey, :payload)")
-                    .param("routingKey", routingKey)
+            jdbc.sql("""
+                            INSERT INTO event_outbox (broker, routing_key, message_key, payload)
+                            VALUES (:broker, :destination, :key, :payload)
+                            """)
+                    .param("broker", broker)
+                    .param("destination", destination)
+                    .param("key", key)
                     .param("payload", objectMapper.writeValueAsString(message))
                     .update();
         } catch (JsonProcessingException ex) {
-            throw new IllegalStateException("Could not serialize the " + routingKey + " event", ex);
+            throw new IllegalStateException("Could not serialize the " + destination + " event", ex);
         }
     }
 }
