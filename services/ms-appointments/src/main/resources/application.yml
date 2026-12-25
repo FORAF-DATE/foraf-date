@@ -1,6 +1,10 @@
 spring:
   application:
     name: ms-appointments
+  datasource:
+    url: jdbc:postgresql://${APPT_DB_HOST}:${APPT_DB_PORT}/${APPT_DB_NAME}
+    username: ${APPT_DB_USER}
+    password: ${APPT_DB_PASSWORD}
 
 server:
   port: ${APPT_PORT:8084}
@@ -15,3 +19,6 @@ management:
       show-details: never
       probes:
         enabled: true
+      group:
+        readiness:
+          include: readinessState,db
