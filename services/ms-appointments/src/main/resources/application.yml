@@ -5,6 +5,11 @@ spring:
     url: jdbc:postgresql://${APPT_DB_HOST}:${APPT_DB_PORT}/${APPT_DB_NAME}
     username: ${APPT_DB_USER}
     password: ${APPT_DB_PASSWORD}
+  kafka:
+    bootstrap-servers: ${APPT_KAFKA_BOOTSTRAP_SERVERS}
+    producer:
+      # An event counts as published only once the broker has stored it.
+      acks: all
 
 server:
   port: ${APPT_PORT:8084}
@@ -22,3 +27,34 @@ management:
       group:
         readiness:
           include: readinessState,db
+
+appt:
+  jwt:
+    issuer: ${APPT_JWT_ISSUER:ms-auth}
+    audience: ${APPT_JWT_AUDIENCE:foraf-date}
+    public-key-b64: ${APPT_JWT_PUBLIC_KEY_B64:}
+    cookie-name: ${APPT_JWT_COOKIE_NAME:foraf_session}
+  auth:
+    base-url: ${APPT_AUTH_BASE_URL:http://localhost:8080}
+    session-cache-ttl: ${APPT_AUTH_SESSION_CACHE_TTL:3s}
+
+# Defaults for the calls to other services; each client takes its instance from them.
+resilience4j:
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 2s
+  retry:
+    configs:
+      default:
+        max-attempts: 3
+        wait-duration: 200ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 15s
