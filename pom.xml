@@ -28,5 +28,6 @@
         <module>services/ms-patients</module>
         <module>services/ms-medical-professionals</module>
         <module>services/ms-service-catalog</module>
+        <module>services/ms-appointments</module>
     </modules>
 </project>

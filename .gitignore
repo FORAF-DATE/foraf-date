@@ -43,6 +43,7 @@ clients/android/app/src/main/res/xml/config.xml
 # Local agent/tooling and planning notes (not part of the project)
 .claude/
 CLAUDE.md
+docs-claude/
 docs/CONTEXT.md
 docs/README.md
 docs/migracion.md
