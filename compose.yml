@@ -118,6 +118,85 @@ services:
       timeout: 10s
       retries: 5
 
+  ms-appt-db:
+    image: postgres:16-alpine
+    profiles: [appt]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${APPT_DB_NAME}
+      POSTGRES_USER: ${APPT_DB_USER}
+      POSTGRES_PASSWORD: ${APPT_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:${APPT_DB_PORT:-5438}:5432"
+    volumes:
+      - ms_appt_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Single KRaft broker. Containers use kafka:9092; a local JVM uses localhost on the published port.
+  kafka:
+    image: apache/kafka:3.9.1
+    profiles: [appt]
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,HOST://:29092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,HOST://localhost:${APPT_KAFKA_PORT:-29092}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports:
+      - "127.0.0.1:${APPT_KAFKA_PORT:-29092}:29092"
+    volumes:
+      - ms_appt_kafkadata:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
+  ms-appointments:
+    profiles: [appt]
+    build:
+      context: .
+      dockerfile: services/ms-appointments/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      ms-auth:
+        condition: service_healthy
+      ms-appt-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      APPT_DB_HOST: ms-appt-db
+      APPT_DB_PORT: "5432"
+      APPT_DB_NAME: ${APPT_DB_NAME}
+      APPT_DB_USER: ${APPT_DB_USER}
+      APPT_DB_PASSWORD: ${APPT_DB_PASSWORD}
+      APPT_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      APPT_PORT: "8084"
+      APPT_JWT_ISSUER: ${AUTH_JWT_ISSUER:-ms-auth}
+      APPT_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-foraf-date}
+      APPT_JWT_PUBLIC_KEY_B64: ${APPT_JWT_PUBLIC_KEY_B64:-${AUTH_JWT_PUBLIC_KEY_B64:-}}
+      APPT_AUTH_BASE_URL: http://ms-auth:8080
+    ports:
+      - "127.0.0.1:${APPT_PORT:-8084}:8084"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8084/actuator/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   n8n:
     profiles: [patients]
     image: n8nio/n8n:2.49.9
@@ -515,4 +594,6 @@ volumes:
   ms_medp_rabbitmqdata:
   ms_srvc_pgdata:
   ms_srvc_redisdata:
+  ms_appt_pgdata:
+  ms_appt_kafkadata:
   n8n_data:
