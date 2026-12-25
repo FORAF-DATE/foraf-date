@@ -20,13 +20,15 @@ import org.foraf.srvc.infrastructure.config.CorrelationIdFilter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 /**
- * Reads specialists from MS-Medical-Professionals with the caller's own token. The call runs on a virtual thread
+ * Reads specialists from MS-Medical-Professionals with the caller's own token, or with the shared secret of the
+ * platform when another service asks. The call runs on a virtual thread
  * under a time limit, is retried with backoff, and trips a circuit breaker when the service keeps failing; once
  * those policies give up, the failure is reported as {@link SpecialistDirectoryUnavailableException}.
  */
@@ -36,15 +38,20 @@ public class SpecialistClientAdapter implements SpecialistDirectory {
     static final String INSTANCE = "specialistClient";
     private static final String SPECIALISTS_PATH = "/api/v1/medical-professionals/specialists";
     private static final String SPECIALIST_PATH = SPECIALISTS_PATH + "/{id}";
+    private static final String INTERNAL_SPECIALISTS_PATH = "/internal/v1/medical-professionals/specialists";
 
     private static final Logger log = LoggerFactory.getLogger(SpecialistClientAdapter.class);
 
     private final RestClient restClient;
     private final Executor executor;
 
-    public SpecialistClientAdapter(RestClient specialistRestClient, Executor specialistClientExecutor) {
+    private final String internalSecret;
+
+    public SpecialistClientAdapter(RestClient specialistRestClient, Executor specialistClientExecutor,
+                                   @Value("${srvc.medp.internal-secret}") String internalSecret) {
         this.restClient = specialistRestClient;
         this.executor = specialistClientExecutor;
+        this.internalSecret = internalSecret;
     }
 
     @Override
@@ -80,7 +87,8 @@ public class SpecialistClientAdapter implements SpecialistDirectory {
 
     private List<SpecialistSummary> fetchActiveBySpecialty(UUID specialtyId, String bearerToken,
                                                            String correlationId) {
-        return request(restClient.get().uri(uri -> uri.path(SPECIALISTS_PATH)
+        String path = bearerToken == null ? INTERNAL_SPECIALISTS_PATH : SPECIALISTS_PATH;
+        return request(restClient.get().uri(uri -> uri.path(path)
                         .queryParam("specialtyId", specialtyId).queryParam("status", "ACTIVE").build()),
                 bearerToken, correlationId)
                 .exchange((req, response) -> {
@@ -91,9 +99,12 @@ public class SpecialistClientAdapter implements SpecialistDirectory {
                 });
     }
 
-    private static RestClient.RequestHeadersSpec<?> request(RestClient.RequestHeadersSpec<?> spec,
-                                                           String bearerToken, String correlationId) {
-        RestClient.RequestHeadersSpec<?> request = spec.header(HttpHeaders.AUTHORIZATION, "Bearer " + bearerToken);
+    /** Without a user token the request is made as this service, on the internal endpoints. */
+    private RestClient.RequestHeadersSpec<?> request(RestClient.RequestHeadersSpec<?> spec,
+                                                     String bearerToken, String correlationId) {
+        RestClient.RequestHeadersSpec<?> request = bearerToken == null
+                ? spec.header("X-Internal-Secret", internalSecret)
+                : spec.header(HttpHeaders.AUTHORIZATION, "Bearer " + bearerToken);
         return correlationId == null ? request : request.header(CorrelationIdFilter.HEADER, correlationId);
     }
 

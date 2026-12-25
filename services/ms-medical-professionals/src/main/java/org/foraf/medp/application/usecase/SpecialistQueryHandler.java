@@ -9,6 +9,7 @@ import org.foraf.medp.domain.CallerRole;
 import org.foraf.medp.domain.ProfileAccessDeniedException;
 import org.foraf.medp.domain.Specialist;
 import org.foraf.medp.domain.SpecialistNotFoundException;
+import org.foraf.medp.domain.SpecialistStatus;
 import org.springframework.stereotype.Service;
 
 /**
@@ -51,6 +52,11 @@ public class SpecialistQueryHandler {
     /** For other services, which have already authorized their own user. Unknown ids are left out. */
     public List<Specialist> findByIds(Set<UUID> ids) {
         return specialists.search(null, null).stream().filter(specialist -> ids.contains(specialist.id())).toList();
+    }
+
+    /** For other services, as {@link #findByIds}. */
+    public List<Specialist> findActiveBySpecialty(UUID specialtyId) {
+        return specialists.search(specialtyId, SpecialistStatus.ACTIVE);
     }
 
     /** Only an administrator lists the directory. */
