@@ -42,3 +42,27 @@
   border-color: var(--color-teal);
   background: var(--color-teal-mist);
 }
+
+.agenda-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.agenda-filters .field {
+  min-width: 200px;
+}
+
+.waiting-queue {
+  margin-top: 28px;
+}
+
+.waiting-queue li {
+  margin-bottom: 8px;
+}
+
+.waiting-queue span {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
