@@ -1,7 +1,10 @@
 package org.forafdate.mspatients.repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.forafdate.mspatients.model.PatientIdentity;
 import org.forafdate.mspatients.model.PatientProfile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -55,6 +58,34 @@ public class PatientProfileRepository {
                 .param("accountId", accountId)
                 .query(PatientProfile.class)
                 .optional();
+    }
+
+    /** Matches the whole cédula or any part of the name, ignoring case and accents. */
+    public List<PatientIdentity> search(String term, int limit) {
+        return jdbc.sql("""
+                SELECT auth_account_id AS patient_id, full_name, identification_number, birth_date
+                FROM patient_profiles
+                WHERE identification_number = :term
+                   OR strpos(translate(lower(full_name), 'áéíóúü', 'aeiouu'),
+                             translate(lower(:term), 'áéíóúü', 'aeiouu')) > 0
+                ORDER BY full_name, identification_number
+                LIMIT :limit
+                """)
+                .param("term", term)
+                .param("limit", limit)
+                .query(PatientIdentity.class)
+                .list();
+    }
+
+    public List<PatientIdentity> findByAuthAccountIds(Collection<UUID> accountIds) {
+        return jdbc.sql("""
+                SELECT auth_account_id AS patient_id, full_name, identification_number, birth_date
+                FROM patient_profiles
+                WHERE auth_account_id IN (:accountIds)
+                """)
+                .param("accountIds", accountIds)
+                .query(PatientIdentity.class)
+                .list();
     }
 
     public Optional<PatientProfile> updateContactDetails(UUID accountId, String whatsappNumber,
