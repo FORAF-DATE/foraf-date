@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.foraf.appt.application.port.AppointmentChanged;
 import org.foraf.appt.application.port.AppointmentEvent;
 import org.foraf.appt.application.port.AppointmentRepository;
 import org.foraf.appt.application.port.SlotUnavailableException;
@@ -19,6 +20,7 @@ import org.foraf.appt.domain.AppointmentRules;
 import org.foraf.appt.domain.AppointmentStatus;
 import org.foraf.appt.domain.TimeSlot;
 import org.foraf.appt.infrastructure.config.MessagingConfig;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -42,9 +44,12 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
 
     private final ObjectMapper json;
 
-    public JdbcAppointmentRepository(JdbcClient jdbc, ObjectMapper json) {
+    private final ApplicationEventPublisher changes;
+
+    public JdbcAppointmentRepository(JdbcClient jdbc, ObjectMapper json, ApplicationEventPublisher changes) {
         this.jdbc = jdbc;
         this.json = json;
+        this.changes = changes;
     }
 
     @Override
@@ -141,6 +146,16 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
     }
 
     @Override
+    public List<Appointment> findConfirmedStarting(Instant from, Instant to) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM appointments"
+                        + " WHERE start_at >= :from AND start_at < :to AND check_in_token IS NOT NULL ORDER BY start_at")
+                .param("from", Timestamp.from(from))
+                .param("to", Timestamp.from(to))
+                .query(JdbcAppointmentRepository::map)
+                .list();
+    }
+
+    @Override
     public List<Appointment> findConfirmedByPatient(UUID patientId) {
         // Only a confirmed appointment gets a check-in token, so holds that went nowhere are left out.
         return jdbc.sql("SELECT " + COLUMNS + " FROM appointments"
@@ -188,6 +203,7 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
         boolean moved = !before.slot().start().equals(after.slot().start());
         record(after.id(), before.status(), after.status(), actorId, moved ? before.slot().start() : null, reason);
         AppointmentEvent.between(before, after).ifPresent(this::enqueue);
+        changes.publishEvent(new AppointmentChanged());
     }
 
     @Override

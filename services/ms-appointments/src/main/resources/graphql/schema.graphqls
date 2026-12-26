@@ -1,0 +1,36 @@
+"Read only views of a day in the clinic, for reception, administrators and ophthalmologists."
+type Query {
+    "Appointments of a date (yyyy-MM-dd) by time. Ophthalmologists only get their own."
+    dayBoard(date: String!, specialistId: ID, status: AppointmentStatus): [Appointment!]!
+
+    "Patients who checked in and are still waiting, in order of arrival."
+    waitingQueue(date: String!, specialistId: ID): [Appointment!]!
+}
+
+enum AppointmentStatus {
+    HELD
+    CONFIRMED
+    CHECKED_IN
+    IN_CONSULTATION
+    COMPLETED
+    CANCELLED
+    EXPIRED
+    NO_SHOW
+    NOT_ATTENDED
+}
+
+"A name is null when the service that owns it does not answer."
+type Appointment {
+    id: ID!
+    patientId: ID!
+    patientName: String
+    specialistId: ID!
+    specialistName: String
+    serviceId: ID!
+    serviceName: String
+    startAt: String!
+    endAt: String!
+    status: AppointmentStatus!
+    checkedInAt: String
+    needsReschedule: Boolean!
+}

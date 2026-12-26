@@ -3,7 +3,10 @@ package org.foraf.appt.infrastructure.client;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.foraf.appt.application.port.PatientDirectory;
 import org.foraf.appt.application.port.PatientMatch;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,5 +41,21 @@ public class PatientsClient implements PatientDirectory {
         return client.get().uri("/internal/v1/patients/search?term={term}", term).retrieve()
                 .body(new ParameterizedTypeReference<List<PatientMatch>>() {
                 });
+    }
+
+    @Override
+    @Retry(name = "patients")
+    @CircuitBreaker(name = "patients")
+    public Map<UUID, String> names(Set<UUID> patientIds) {
+        return client.get()
+                .uri(uri -> uri.path("/internal/v1/patients/names").queryParam("ids", patientIds.toArray()).build())
+                .retrieve()
+                .body(new ParameterizedTypeReference<List<NamedPatient>>() {
+                })
+                .stream()
+                .collect(Collectors.toMap(NamedPatient::patientId, NamedPatient::fullName));
+    }
+
+    record NamedPatient(UUID patientId, String fullName) {
     }
 }

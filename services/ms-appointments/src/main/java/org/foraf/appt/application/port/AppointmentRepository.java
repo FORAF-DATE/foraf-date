@@ -31,6 +31,9 @@ public interface AppointmentRepository {
     /** Confirmed appointments that started before a moment and are not waiting to be rescheduled. */
     List<Appointment> findAwaitingCheckIn(Instant startedBefore);
 
+    /** Appointments confirmed at some point that start between two moments, by time. */
+    List<Appointment> findConfirmedStarting(Instant from, Instant to);
+
     /** Appointments the patient confirmed at some point, newest first. */
     List<Appointment> findConfirmedByPatient(UUID patientId);
 

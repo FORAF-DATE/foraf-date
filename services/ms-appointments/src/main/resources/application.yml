@@ -1,6 +1,9 @@
 spring:
   application:
     name: ms-appointments
+  graphql:
+    http:
+      path: /api/v1/appointments/graphql
   datasource:
     url: jdbc:postgresql://${APPT_DB_HOST}:${APPT_DB_PORT}/${APPT_DB_NAME}
     username: ${APPT_DB_USER}
