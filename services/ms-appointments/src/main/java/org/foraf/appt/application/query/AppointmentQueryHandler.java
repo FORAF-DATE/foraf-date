@@ -64,7 +64,7 @@ public class AppointmentQueryHandler {
         return patients.search(term);
     }
 
-    private List<Named> named(List<Appointment> found) {
+    List<Named> named(List<Appointment> found) {
         if (found.isEmpty()) {
             return List.of();
         }
