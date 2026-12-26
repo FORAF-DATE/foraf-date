@@ -9,6 +9,7 @@ const API_TARGETS = {
   auth: { devPath: '/api/auth/', configFile: 'auth-api.json' },
   catalog: { devPath: '/api/v1/', configFile: 'catalog-api.json' },
   medp: { devPath: '/api/v1/medical-professionals/', configFile: 'medp-api.json' },
+  appointments: { devPath: '/api/v1/appointments/', configFile: 'appointments-api.json' },
 } as const
 
 /** Base URL of a microservice: the dev server proxy, or the address written by the build. */

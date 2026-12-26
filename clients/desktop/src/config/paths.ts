@@ -3,6 +3,7 @@ export const PATHS = {
   root: '/',
   signIn: '/iniciar-sesion',
   panel: '/panel',
+  reception: '/recepcion',
   catalog: '/catalogo',
   price: '/precio',
   specialists: '/especialistas',

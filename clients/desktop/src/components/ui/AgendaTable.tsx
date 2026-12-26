@@ -1,0 +1,64 @@
+import type { BoardAppointment } from '../../types/appointment'
+import { appointmentStatusLabel } from '../../utils/appointmentStatus'
+import { formatTime } from '../../utils/clinicTime'
+import Button from './Button'
+
+export type AgendaAction = 'checkIn' | 'reschedule' | 'correct' | 'notAttended'
+
+const ACTIONS: Record<string, [AgendaAction, string][]> = {
+  CONFIRMED: [['checkIn', 'Check-in'], ['reschedule', 'Reprogramar']],
+  NO_SHOW: [['correct', 'Corregir inasistencia']],
+  CHECKED_IN: [['notAttended', 'No atendida']],
+}
+
+interface AgendaTableProps {
+  appointments: BoardAppointment[]
+  busy: boolean
+  onAction: (action: AgendaAction, appointment: BoardAppointment) => void
+}
+
+export default function AgendaTable({ appointments, busy, onAction }: AgendaTableProps) {
+  return (
+    <div className="table-wrap">
+      <table className="data-table">
+        <caption className="visually-hidden">Citas del día</caption>
+        <thead>
+          <tr>
+            <th scope="col">Hora</th>
+            <th scope="col">Paciente</th>
+            <th scope="col">Especialista</th>
+            <th scope="col">Servicio</th>
+            <th scope="col">Estado</th>
+            <th scope="col"><span className="visually-hidden">Acciones</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {appointments.map((appointment) => (
+            <tr key={appointment.id}>
+              <td className="mono">{formatTime(appointment.startAt)}</td>
+              <td>{appointment.patientName ?? '—'}</td>
+              <td>{appointment.specialistName ?? '—'}</td>
+              <td>{appointment.serviceName ?? '—'}</td>
+              <td>
+                {appointmentStatusLabel(appointment.status)}
+                {appointment.needsReschedule && ' · Requiere reprogramación'}
+              </td>
+              <td className="row-actions">
+                {(ACTIONS[appointment.status] ?? [])
+                  // A flagged appointment has to be moved before the patient can check in.
+                  .filter(([action]) => action !== 'checkIn' || !appointment.needsReschedule)
+                  .map(([action, label]) => (
+                    <Button key={action} className="btn btn-small" disabled={busy}
+                      aria-label={`${label}: ${appointment.patientName ?? formatTime(appointment.startAt)}`}
+                      onClick={() => onAction(action, appointment)}>
+                      {label}
+                    </Button>
+                  ))}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}

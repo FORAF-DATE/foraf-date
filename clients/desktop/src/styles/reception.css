@@ -1,0 +1,44 @@
+.check-in {
+  margin-bottom: 20px;
+}
+
+.check-in-code,
+.reception-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.reception-toolbar {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.check-in-code .field,
+.reception-toolbar .field {
+  margin: 0;
+}
+
+.check-in-code .field {
+  flex: 1;
+  min-width: 240px;
+}
+
+.check-in-video {
+  width: 100%;
+  max-width: 420px;
+  margin-top: 12px;
+  border-radius: 12px;
+}
+
+.slot-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.slot-list .slot-selected {
+  border-color: var(--color-teal);
+  background: var(--color-teal-mist);
+}

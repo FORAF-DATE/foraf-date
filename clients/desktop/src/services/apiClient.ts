@@ -29,6 +29,7 @@ function send(call: ApiRequest): Promise<Response> {
       Accept: 'application/json',
       ...(call.method === 'GET' ? {} : { 'X-Session-Request': '1' }),
       ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
+      ...(call.idempotencyKey ? { 'Idempotency-Key': call.idempotencyKey } : {}),
     },
     ...(hasBody ? { body: JSON.stringify(call.body) } : {}),
   }))
@@ -38,7 +39,8 @@ async function readProblem(response: Response): Promise<ApiProblemError> {
   try {
     const data: unknown = await response.json()
     if (data !== null && typeof data === 'object' && 'detail' in data && typeof data.detail === 'string') {
-      return new ApiProblemError(response.status, data.detail)
+      return new ApiProblemError(response.status, data.detail,
+        'code' in data && typeof data.code === 'string' ? data.code : undefined)
     }
     if (data !== null && typeof data === 'object' && 'code' in data && typeof data.code === 'string') {
       return new ApiProblemError(response.status, undefined, data.code)
