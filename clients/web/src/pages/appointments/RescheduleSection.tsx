@@ -1,0 +1,68 @@
+import { useState } from 'react'
+import Button from '../../components/ui/Button'
+import FormError from '../../components/ui/FormError'
+import OptionList from '../../components/ui/OptionList'
+import { useAvailabilityNotices } from '../../hooks/useAvailabilityNotices'
+import { useLoaded } from '../../hooks/useLoaded'
+import { getAvailability, getSpecialists } from '../../services/bookingService'
+import { addDays, todayInClinic } from '../../utils/clinicTime'
+import type { Appointment } from '../../types/booking'
+import SlotSection from '../booking/SlotSection'
+
+const DAYS_SHOWN = 7
+
+interface RescheduleSectionProps {
+  appointment: Appointment
+  busy: boolean
+  error: string
+  onError: (message: string) => void
+  onConfirm: (specialistId: string, startAt: string) => void
+  onClose: () => void
+  onSessionLost: () => void
+}
+
+/** The new time of an appointment, with the same or another specialist of its service. */
+export default function RescheduleSection(props: RescheduleSectionProps) {
+  const { appointment, busy, error, onError, onConfirm, onClose, onSessionLost } = props
+  const [specialistId, setSpecialistId] = useState(appointment.specialistId)
+  const [from, setFrom] = useState(todayInClinic)
+  const [startAt, setStartAt] = useState('')
+  const specialists = useLoaded(appointment.serviceId, () => getSpecialists(appointment.serviceId), onSessionLost)
+  const slots = useLoaded(
+    from ? `${specialistId}|${from}` : null,
+    () => getAvailability(appointment.serviceId, specialistId, from, addDays(from, DAYS_SHOWN - 1)),
+    onSessionLost,
+  )
+  useAvailabilityNotices(slots.reload)
+  // A time that is no longer offered cannot stay chosen.
+  const chosen = slots.data?.some((slot) => slot.start === startAt) ? startAt : ''
+
+  function confirm() {
+    if (chosen) onConfirm(specialistId, chosen)
+    else onError('Selecciona el nuevo horario.')
+  }
+
+  return (
+    <>
+      <section className="profile-overview">
+        <h2>Especialista</h2>
+        {specialists.error && <FormError message={specialists.error} />}
+        {specialists.data && (
+          <OptionList
+            options={specialists.data.map(({ id, fullName }) => ({ id, label: fullName }))}
+            selectedId={specialistId}
+            onSelect={(id) => { setSpecialistId(id); setStartAt('') }}
+          />
+        )}
+      </section>
+      <SlotSection title="Nuevo horario" slots={slots.data} error={slots.error} onRetry={slots.reload} from={from}
+        onFromChange={setFrom} disabled={busy} selected={chosen}
+        onSelect={(slot) => { setStartAt(slot.start); onError('') }} />
+      <FormError message={error} />
+      <div className="button-row">
+        <Button disabled={busy} onClick={confirm}>{busy ? 'Reprogramando…' : 'Confirmar nuevo horario'}</Button>
+        <Button className="secondary-button" disabled={busy} onClick={onClose}>Volver</Button>
+      </div>
+    </>
+  )
+}

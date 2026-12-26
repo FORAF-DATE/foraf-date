@@ -1,6 +1,6 @@
 import { apiRequest } from './apiClient'
 import { BookingError } from '../utils/bookingError'
-import type { CatalogService, Hold, Slot, Specialist } from '../types/booking'
+import type { Appointment, CatalogService, Hold, Slot, Specialist } from '../types/booking'
 
 const APPOINTMENTS = '/api/v1/appointments'
 
@@ -58,4 +58,21 @@ export async function releaseHold(holdId: string): Promise<void> {
 
 export async function confirmAppointment(holdId: string): Promise<void> {
   await request(`${APPOINTMENTS}/${holdId}/confirm`, { method: 'POST' })
+}
+
+export const getMyAppointments = () => read<Appointment[]>(`${APPOINTMENTS}/me`)
+
+/** Unlike the list, the detail carries the check-in code. */
+export const getAppointment = (id: string) => read<Appointment>(`${APPOINTMENTS}/${id}`)
+
+export async function cancelAppointment(id: string): Promise<void> {
+  await request(`${APPOINTMENTS}/${id}/cancel`, { method: 'POST' })
+}
+
+export async function rescheduleAppointment(id: string, specialistId: string, startAt: string): Promise<void> {
+  await request(`${APPOINTMENTS}/${id}/schedule`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ specialistId, startAt }),
+  })
 }

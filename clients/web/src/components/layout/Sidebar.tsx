@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import SidebarLink from './SidebarLink'
 
-export type Section = 'home' | 'booking' | 'profile'
+export type Section = 'home' | 'booking' | 'appointments' | 'profile'
 
 interface SidebarProps {
   username: string
@@ -34,6 +34,13 @@ export default function Sidebar({ username, activeSection, onSelect, footer }: S
           icon={<><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M8 3v4M16 3v4M4 10h16" /></>}
         >
           Reservar cita
+        </SidebarLink>
+        <SidebarLink
+          active={activeSection === 'appointments'}
+          onClick={() => onSelect('appointments')}
+          icon={<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />}
+        >
+          Mis citas
         </SidebarLink>
         <SidebarLink
           active={activeSection === 'profile'}

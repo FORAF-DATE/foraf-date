@@ -27,7 +27,8 @@ public record AppointmentRules(Duration hold, Duration minimumNotice, Duration b
             return;
         }
         if (actor != ActorType.ADMINISTRATOR || reason == null || reason.isBlank()) {
-            throw new RuleViolationException("The deadline to change this appointment has passed");
+            throw new RuleViolationException(RuleViolationException.Code.DEADLINE_PASSED,
+                    "The deadline to change this appointment has passed");
         }
     }
 
