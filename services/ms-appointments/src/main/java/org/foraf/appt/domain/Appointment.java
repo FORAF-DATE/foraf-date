@@ -8,7 +8,8 @@ import java.util.UUID;
  * status lifecycle and the rules.
  *
  * @param needsReschedule the clinic can no longer attend it at this time, so moving or cancelling it has no
- *                        deadline, moving it does not count as a reschedule, and it is never a no-show
+ *                        deadline, moving it does not count as a reschedule, and it is never a no-show: if nobody moves it, it is
+ *                        cancelled
  */
 public record Appointment(UUID id, UUID patientId, UUID specialistId, UUID serviceId, TimeSlot slot,
                           AppointmentStatus status, Instant holdExpiresAt, UUID checkInToken, Instant checkedInAt,
@@ -90,6 +91,15 @@ public record Appointment(UUID id, UUID patientId, UUID specialistId, UUID servi
             throw new RuleViolationException("The appointment is not a no-show");
         }
         return with(AppointmentStatus.NO_SHOW, null, checkInToken, null);
+    }
+
+    /** Nobody moved it in time: it is cancelled on the clinic's account, at the moment it would be a no-show. */
+    public Appointment cancelUnmoved(AppointmentRules rules, Instant now) {
+        requireTransition(AppointmentStatus.CANCELLED);
+        if (!needsReschedule || !rules.isNoShow(slot.start(), now)) {
+            throw new RuleViolationException("The appointment can still be rescheduled");
+        }
+        return with(AppointmentStatus.CANCELLED, null, checkInToken, null);
     }
 
     public Appointment correctNoShow(String reason, Instant now) {

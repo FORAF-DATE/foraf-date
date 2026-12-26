@@ -28,8 +28,19 @@ public interface AppointmentRepository {
 
     Optional<Appointment> findByCheckInToken(UUID token);
 
-    /** Confirmed appointments that started before a moment and are not waiting to be rescheduled. */
+    /** Confirmed appointments that started before a moment, flagged or not. */
     List<Appointment> findAwaitingCheckIn(Instant startedBefore);
+
+    void saveRules(AppointmentRules rules, UUID updatedBy);
+
+    /** Confirmed appointments waiting to be rescheduled, by time. */
+    List<Appointment> findFlagged();
+
+    /** Held and confirmed appointments of a specialist that overlap a period. */
+    List<Appointment> findUpcoming(UUID specialistId, Instant from, Instant to);
+
+    /** @return false when the event had already been applied */
+    boolean registerEvent(UUID eventId);
 
     /** Appointments confirmed at some point that start between two moments, by time. */
     List<Appointment> findConfirmedStarting(Instant from, Instant to);

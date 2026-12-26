@@ -62,6 +62,11 @@ public class DayBoardQueryHandler {
                 .toList());
     }
 
+    /** Appointments the clinic has to move, for staff to contact the patient. */
+    public List<Entry> flagged() {
+        return entries(appointments.findFlagged());
+    }
+
     private List<Appointment> on(LocalDate date, UUID specialistId) {
         Instant from = date.atStartOfDay(clock.getZone()).toInstant();
         Instant to = date.plusDays(1).atStartOfDay(clock.getZone()).toInstant();

@@ -67,6 +67,54 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
     }
 
     @Override
+    public void saveRules(AppointmentRules rules, UUID updatedBy) {
+        jdbc.sql("""
+                UPDATE appointment_settings
+                SET hold_minutes = :hold, min_notice_minutes = :notice, booking_horizon_days = :horizon,
+                    change_deadline_hours = :deadline, max_reschedules = :reschedules,
+                    check_in_opens_minutes = :opens, check_in_closes_minutes = :closes,
+                    updated_by = :updatedBy, updated_at = now()
+                WHERE id = 1
+                """)
+                .param("hold", rules.hold().toMinutes())
+                .param("notice", rules.minimumNotice().toMinutes())
+                .param("horizon", rules.bookingHorizon().toDays())
+                .param("deadline", rules.changeDeadline().toHours())
+                .param("reschedules", rules.maximumReschedules())
+                .param("opens", rules.checkInOpens().toMinutes())
+                .param("closes", rules.checkInCloses().toMinutes())
+                .param("updatedBy", updatedBy)
+                .update();
+    }
+
+    @Override
+    public List<Appointment> findFlagged() {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM appointments"
+                        + " WHERE status = 'CONFIRMED' AND needs_reschedule ORDER BY start_at")
+                .query(JdbcAppointmentRepository::map)
+                .list();
+    }
+
+    @Override
+    public List<Appointment> findUpcoming(UUID specialistId, Instant from, Instant to) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM appointments"
+                        + " WHERE specialist_id = :specialistId AND status IN ('HELD', 'CONFIRMED')"
+                        + " AND end_at > :from AND start_at < :to")
+                .param("specialistId", specialistId)
+                .param("from", Timestamp.from(from))
+                .param("to", Timestamp.from(to))
+                .query(JdbcAppointmentRepository::map)
+                .list();
+    }
+
+    @Override
+    public boolean registerEvent(UUID eventId) {
+        return jdbc.sql("INSERT INTO processed_events (event_id) VALUES (:id) ON CONFLICT DO NOTHING")
+                .param("id", eventId)
+                .update() == 1;
+    }
+
+    @Override
     public Optional<Appointment> findById(UUID id) {
         return jdbc.sql("SELECT " + COLUMNS + " FROM appointments WHERE id = :id")
                 .param("id", id)
@@ -139,7 +187,7 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
     @Override
     public List<Appointment> findAwaitingCheckIn(Instant startedBefore) {
         return jdbc.sql("SELECT " + COLUMNS + " FROM appointments"
-                        + " WHERE status = 'CONFIRMED' AND NOT needs_reschedule AND start_at < :startedBefore")
+                        + " WHERE status = 'CONFIRMED' AND start_at < :startedBefore")
                 .param("startedBefore", Timestamp.from(startedBefore))
                 .query(JdbcAppointmentRepository::map)
                 .list();
