@@ -7,6 +7,7 @@ import CatalogPage from '../pages/catalog/CatalogPage'
 import PricePage from '../pages/catalog/PricePage'
 import ProfilePage from '../pages/ophthalmologist/ProfilePage'
 import ReceptionPage from '../pages/reception/ReceptionPage'
+import RulesPage from '../pages/rules/RulesPage'
 import SpecialistsPage from '../pages/specialists/SpecialistsPage'
 import StaffAccountsPage from '../pages/staff/StaffAccountsPage'
 import StaffDashboardPage from '../pages/StaffDashboardPage'
@@ -34,6 +35,9 @@ export default function AppRouter() {
         </Route>
         <Route element={<RoleGuard allows={canReadCatalog} title="Precio de los servicios" detail="El precio solo está disponible para administración y recepción." />}>
           <Route path={PATHS.price} element={<PricePage />} />
+        </Route>
+        <Route element={<RoleGuard allows={isAdministrator} title="Reglas de citas" detail="Solo está disponible para administración." />}>
+          <Route path={PATHS.rules} element={<RulesPage />} />
         </Route>
         <Route element={<RoleGuard allows={isAdministrator} title="Especialistas" detail="Solo está disponible para administración." />}>
           <Route path={PATHS.specialists} element={<SpecialistsPage />} />

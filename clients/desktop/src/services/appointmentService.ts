@@ -1,4 +1,6 @@
-import type { AppointmentSpecialist, BoardAppointment, PatientMatch, Slot } from '../types/appointment'
+import type {
+  AppointmentRules, AppointmentSpecialist, BoardAppointment, FlaggedAppointment, PatientMatch, Slot,
+} from '../types/appointment'
 import { ApiProblemError } from '../utils/errors'
 import { apiRequest } from './apiClient'
 
@@ -25,8 +27,26 @@ export async function bookAppointment(patientId: string, specialistId: string, s
   await apiRequest({ service, method: 'POST', path: `${hold.id}/confirm` })
 }
 
-export function rescheduleAppointment(id: string, specialistId: string, startAt: string): Promise<unknown> {
-  return apiRequest({ service, method: 'PATCH', path: `${id}/schedule`, body: { specialistId, startAt } })
+/** Past the deadline only an administrator may move or cancel, and has to give a `reason`. */
+export function rescheduleAppointment(id: string, specialistId: string, startAt: string,
+  reason?: string): Promise<unknown> {
+  return apiRequest({ service, method: 'PATCH', path: `${id}/schedule`, body: { specialistId, startAt, reason } })
+}
+
+export function cancelAppointment(id: string, reason: string): Promise<unknown> {
+  return apiRequest({ service, method: 'POST', path: `${id}/cancel`, body: { reason } })
+}
+
+export function getRules(): Promise<AppointmentRules> {
+  return apiRequest({ service, method: 'GET', path: 'settings' })
+}
+
+export function saveRules(rules: AppointmentRules): Promise<AppointmentRules> {
+  return apiRequest({ service, method: 'PUT', path: 'settings', body: rules })
+}
+
+export function listFlagged(): Promise<FlaggedAppointment[]> {
+  return apiRequest({ service, method: 'GET', path: 'flagged' })
 }
 
 export function checkInById(id: string): Promise<unknown> {

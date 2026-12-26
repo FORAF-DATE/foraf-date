@@ -5,6 +5,7 @@ export const PATHS = {
   panel: '/panel',
   reception: '/recepcion',
   agenda: '/agenda',
+  rules: '/reglas-de-citas',
   catalog: '/catalogo',
   price: '/precio',
   specialists: '/especialistas',
