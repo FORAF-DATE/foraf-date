@@ -9,8 +9,10 @@ import org.springframework.kafka.config.TopicBuilder;
 @Configuration
 public class MessagingConfig {
 
+    public static final String APPOINTMENT_EVENTS_TOPIC = "appointments.events";
+
     @Bean
     NewTopic appointmentEventsTopic() {
-        return TopicBuilder.name("appointments.events").partitions(1).replicas(1).build();
+        return TopicBuilder.name(APPOINTMENT_EVENTS_TOPIC).partitions(1).replicas(1).build();
     }
 }

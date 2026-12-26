@@ -10,6 +10,11 @@ spring:
     producer:
       # An event counts as published only once the broker has stored it.
       acks: all
+      properties:
+        # Give up soon when the broker is down: the event stays in the outbox for the next run.
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 8000
 
 server:
   port: ${APPT_PORT:8084}
