@@ -52,7 +52,10 @@ public class ScheduleCommandHandler {
     public WeeklySchedule replaceWeeklySchedule(ReplaceWeeklyScheduleCommand command) {
         authorize(command.caller(), command.specialistId());
         WeeklySchedule schedule = WeeklySchedule.of(command.specialistId(), command.slots());
-        transaction.executeWithoutResult(status -> schedules.replace(schedule));
+        transaction.executeWithoutResult(status -> {
+            schedules.replace(schedule);
+            eventPublisher.publishAvailabilityChanged(schedule.specialistId());
+        });
         availabilityCache.evictSpecialist(schedule.specialistId());
         notifyClients(AgendaUpdateType.SCHEDULE_REPLACED, schedule.specialistId());
         return schedule;
@@ -81,7 +84,10 @@ public class ScheduleCommandHandler {
             return block;
         }
         ScheduleBlock released = block.release(Instant.now());
-        transaction.executeWithoutResult(status -> blocks.update(released));
+        transaction.executeWithoutResult(status -> {
+            blocks.update(released);
+            eventPublisher.publishAvailabilityChanged(released.specialistId());
+        });
         availabilityCache.evictSpecialist(released.specialistId());
         notifyClients(AgendaUpdateType.BLOCK_RELEASED, released.specialistId());
         return released;

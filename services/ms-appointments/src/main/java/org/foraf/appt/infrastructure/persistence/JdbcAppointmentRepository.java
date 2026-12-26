@@ -14,7 +14,9 @@ import java.util.UUID;
 import org.foraf.appt.application.port.AppointmentChanged;
 import org.foraf.appt.application.port.AppointmentEvent;
 import org.foraf.appt.application.port.AppointmentRepository;
+import org.foraf.appt.application.port.SlotHeld;
 import org.foraf.appt.application.port.SlotUnavailableException;
+import org.foraf.appt.application.port.SlotUnavailableException.Code;
 import org.foraf.appt.domain.Appointment;
 import org.foraf.appt.domain.AppointmentRules;
 import org.foraf.appt.domain.AppointmentStatus;
@@ -34,11 +36,15 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
             checked_in_at, needs_reschedule, reschedule_count""";
 
     /** What the database constraints mean for whoever wanted the slot. */
-    private static final Map<String, String> CONFLICTS = Map.of(
-            "ex_appointments_specialist_overlap", "The slot has just been taken",
-            "ex_appointments_patient_overlap", "The patient already has an appointment at that time",
-            "uq_appointments_patient_hold", "The patient already has a slot on hold",
-            "uq_appointments_idempotency", "The same request is already being processed");
+    private static final Map<String, SlotUnavailableException> CONFLICTS = Map.of(
+            "ex_appointments_specialist_overlap",
+            new SlotUnavailableException("The slot has just been taken"),
+            "ex_appointments_patient_overlap",
+            new SlotUnavailableException(Code.PATIENT_OVERLAP, "The patient already has an appointment at that time"),
+            "uq_appointments_patient_hold",
+            new SlotUnavailableException(Code.ALREADY_HOLDING, "The patient already has a slot on hold"),
+            "uq_appointments_idempotency",
+            new SlotUnavailableException(Code.DUPLICATE_REQUEST, "The same request is already being processed"));
 
     private final JdbcClient jdbc;
 
@@ -85,6 +91,7 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
                 .param("closes", rules.checkInCloses().toMinutes())
                 .param("updatedBy", updatedBy)
                 .update();
+        changes.publishEvent(new AppointmentChanged());
     }
 
     @Override
@@ -174,6 +181,8 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
             throw conflict(violation);
         }
         record(hold.id(), null, hold.status(), createdBy, null, null);
+        changes.publishEvent(new AppointmentChanged());
+        changes.publishEvent(new SlotHeld(hold.holdExpiresAt()));
     }
 
     @Override
@@ -257,7 +266,7 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
     @Override
     @Transactional
     public void expireStaleHolds(Instant now) {
-        jdbc.sql("""
+        int expired = jdbc.sql("""
                 WITH expired AS (
                     UPDATE appointments
                     SET status = 'EXPIRED', hold_expires_at = NULL, updated_at = now(), version = version + 1
@@ -269,6 +278,9 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
                 """)
                 .param("now", Timestamp.from(now))
                 .update();
+        if (expired > 0) {
+            changes.publishEvent(new AppointmentChanged());
+        }
     }
 
     private void record(UUID appointmentId, AppointmentStatus from, AppointmentStatus to, UUID actorId,
@@ -310,7 +322,8 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
         return CONFLICTS.entrySet().stream()
                 .filter(conflict -> cause.contains(conflict.getKey()))
                 .findFirst()
-                .<RuntimeException>map(conflict -> new SlotUnavailableException(conflict.getValue()))
+                .<RuntimeException>map(conflict -> new SlotUnavailableException(conflict.getValue().code(),
+                        conflict.getValue().getMessage()))
                 .orElse(violation);
     }
 

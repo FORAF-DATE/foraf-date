@@ -7,14 +7,17 @@ import FormError from '../components/ui/FormError'
 import SignOutButton from '../components/ui/SignOutButton'
 import { useCurrentPatient } from '../hooks/useCurrentPatient'
 import { useSignOut } from '../hooks/useSignOut'
+import BookingPage from './booking/BookingPage'
 import ProfilePage from './profile/ProfilePage'
 
 /** Each section of the dashboard is a route, so the browser and the Android back button move between them. */
-const SECTION_PATHS: Record<Section, string> = { home: PATHS.home, profile: PATHS.profile }
+const SECTION_PATHS: Record<Section, string> = { home: PATHS.home, booking: PATHS.booking, profile: PATHS.profile }
+const SECTIONS = Object.keys(SECTION_PATHS) as Section[]
 
 export default function DashboardPage() {
   const navigate = useNavigate()
-  const activeSection: Section = useLocation().pathname.replace(/\/+$/, '') === SECTION_PATHS.profile ? 'profile' : 'home'
+  const path = useLocation().pathname.replace(/\/+$/, '')
+  const activeSection = SECTIONS.find((section) => SECTION_PATHS[section] === path) ?? 'home'
   const { username, error, isLoading, reload } = useCurrentPatient()
   const session = useSignOut(() => navigate(PATHS.signIn, { replace: true }))
 
@@ -66,9 +69,9 @@ export default function DashboardPage() {
         />
 
         <main className="patient-main">
-          {activeSection === 'profile' ? (
-            <ProfilePage />
-          ) : (
+          {activeSection === 'profile' && <ProfilePage />}
+          {activeSection === 'booking' && <BookingPage />}
+          {activeSection === 'home' && (
             <header className="patient-welcome">
               <h1>Bienvenido/a</h1>
             </header>

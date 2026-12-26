@@ -1,0 +1,65 @@
+.booking {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.booking-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.booking-option,
+.booking-time {
+  margin: 0;
+  border: 1px solid var(--color-border);
+  background: var(--color-white);
+  color: var(--color-text);
+}
+
+.booking-option {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 14px;
+  text-align: left;
+}
+
+.booking-option span {
+  color: var(--color-text-muted);
+  font-size: 0.82rem;
+  font-weight: 400;
+}
+
+.booking-option[aria-pressed='true'] {
+  border-color: var(--color-teal);
+  background: var(--color-teal-wash);
+}
+
+.booking-option:hover:not(:disabled),
+.booking-time:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+}
+
+.booking-day h3 {
+  margin: 18px 0 8px;
+  font-size: 0.95rem;
+  text-transform: capitalize;
+}
+
+.booking-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.booking-time {
+  width: auto;
+  padding: 9px 14px;
+}

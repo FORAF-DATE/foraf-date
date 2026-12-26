@@ -38,6 +38,12 @@ public class OutboxScheduleEventPublisher implements ScheduleEventPublisher {
                 specialistId, null, null, null));
     }
 
+    @Override
+    public void publishAvailabilityChanged(UUID specialistId) {
+        store(new ScheduleMessage(UUID.randomUUID(), "AvailabilityChanged", Instant.now().toString(),
+                specialistId, null, null, null));
+    }
+
     private void store(ScheduleMessage message) {
         if (enabled) {
             outbox.storeForKafka(TOPIC, message.specialistId().toString(), message);
