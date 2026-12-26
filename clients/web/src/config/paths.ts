@@ -6,4 +6,5 @@ export const PATHS = {
   home: '/bienvenida',
   profile: '/bienvenida/mis-datos',
   booking: '/bienvenida/reservar',
+  appointments: '/bienvenida/mis-citas',
 } as const

@@ -17,8 +17,17 @@ const CONFLICTS: Record<string, string> = {
   ALREADY_HOLDING: 'Ya tienes un horario apartado. Espera unos minutos e inténtalo nuevamente.',
 }
 
-export function bookingMessage(error: unknown, step: 'load' | 'hold' | 'confirm'): string {
+const CHANGE_RULES: Record<string, string> = {
+  DEADLINE_PASSED: 'Ya no puedes cambiar esta cita. Comunícate con la clínica.',
+  MAX_RESCHEDULES: 'Alcanzaste el máximo de reprogramaciones.',
+}
+
+export function bookingMessage(error: unknown, step: 'load' | 'hold' | 'confirm' | 'change'): string {
   if (!(error instanceof BookingError)) return CONNECTION
+  if (error.status === 404) return 'No encontramos la cita.'
+  // Without a code, a conflict on an existing appointment is about its status.
+  if (step === 'change' && error.status === 409 && !error.code) return 'Esta cita ya no se puede modificar.'
+  if (step === 'change' && CHANGE_RULES[error.code ?? '']) return CHANGE_RULES[error.code ?? '']
   if (error.status === 403) return 'No tienes permiso para realizar esta acción.'
   if (error.status === 409) {
     return CONFLICTS[error.code ?? ''] ?? 'Ese horario acaba de ser ocupado. Elige otro.'
