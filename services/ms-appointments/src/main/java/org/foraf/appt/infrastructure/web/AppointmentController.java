@@ -1,25 +1,31 @@
 package org.foraf.appt.infrastructure.web;
 
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
+import org.foraf.appt.application.command.AppointmentCommandHandler;
 import org.foraf.appt.application.command.HoldCommandHandler;
+import org.foraf.appt.application.port.PatientMatch;
 import org.foraf.appt.application.port.Specialist;
+import org.foraf.appt.application.query.AppointmentQueryHandler;
 import org.foraf.appt.application.query.AvailabilityQueryHandler;
 import org.foraf.appt.domain.ActorType;
 import org.foraf.appt.domain.Appointment;
 import org.foraf.appt.domain.TimeSlot;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -37,13 +43,20 @@ public class AppointmentController {
 
     private static final int MAX_RANGE_DAYS = 31;
     private static final int MAX_KEY_LENGTH = 80;
+    private static final int MIN_SEARCH_LENGTH = 3;
 
     private final AvailabilityQueryHandler availability;
     private final HoldCommandHandler holds;
 
-    public AppointmentController(AvailabilityQueryHandler availability, HoldCommandHandler holds) {
+    private final AppointmentCommandHandler commands;
+    private final AppointmentQueryHandler queries;
+
+    public AppointmentController(AvailabilityQueryHandler availability, HoldCommandHandler holds,
+                                 AppointmentCommandHandler commands, AppointmentQueryHandler queries) {
         this.availability = availability;
         this.holds = holds;
+        this.commands = commands;
+        this.queries = queries;
     }
 
     @GetMapping("/specialists")
@@ -97,6 +110,52 @@ public class AppointmentController {
         holds.release(id, callerId(caller), actor(caller));
     }
 
+    @PostMapping("/{id}/confirm")
+    public AppointmentView confirm(@PathVariable UUID id, JwtAuthenticationToken caller) {
+        commands.confirm(id, callerId(caller), actor(caller));
+        return detail(id, caller);
+    }
+
+    @PostMapping("/{id}/cancel")
+    public AppointmentView cancel(@PathVariable UUID id,
+                                  @jakarta.validation.Valid @RequestBody(required = false) CancelRequest request,
+                                  JwtAuthenticationToken caller) {
+        commands.cancel(id, request == null ? null : request.reason(), callerId(caller), actor(caller));
+        return detail(id, caller);
+    }
+
+    @PatchMapping("/{id}/schedule")
+    public AppointmentView reschedule(@PathVariable UUID id,
+                                      @jakarta.validation.Valid @RequestBody RescheduleRequest request,
+                                      JwtAuthenticationToken caller) {
+        commands.reschedule(id, request.specialistId(), request.startAt(), request.reason(), callerId(caller),
+                actor(caller));
+        return detail(id, caller);
+    }
+
+    /** The patient's appointments; the check-in token is only in the detail of each one. */
+    @GetMapping("/me")
+    @PreAuthorize("hasRole('PATIENT')")
+    public List<AppointmentView> mine(JwtAuthenticationToken caller) {
+        return queries.mine(callerId(caller)).stream().map(found -> AppointmentView.from(found, false)).toList();
+    }
+
+    @GetMapping("/{id}")
+    public AppointmentView detail(@PathVariable UUID id, JwtAuthenticationToken caller) {
+        return AppointmentView.from(queries.detail(id, callerId(caller), actor(caller)), true);
+    }
+
+    @GetMapping("/patients")
+    @PreAuthorize("hasAnyRole('RECEPTIONIST', 'ADMIN')")
+    public ResponseEntity<List<PatientMatch>> patients(@RequestParam String term) {
+        String trimmed = term.strip();
+        if (trimmed.length() < MIN_SEARCH_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Type at least " + MIN_SEARCH_LENGTH + " characters");
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(queries.searchPatients(trimmed));
+    }
+
     private static UUID callerId(JwtAuthenticationToken caller) {
         return UUID.fromString(caller.getToken().getSubject());
     }
@@ -120,6 +179,26 @@ public class AppointmentController {
             return new HoldView(appointment.id(), appointment.patientId(), appointment.specialistId(),
                     appointment.serviceId(), appointment.slot().start(), appointment.slot().end(),
                     appointment.status().name(), appointment.holdExpiresAt());
+        }
+    }
+
+    public record CancelRequest(@Size(max = 500) String reason) {
+    }
+
+    public record RescheduleRequest(UUID specialistId, @NotNull Instant startAt, @Size(max = 500) String reason) {
+    }
+
+    public record AppointmentView(UUID id, UUID patientId, UUID specialistId, String specialistName, UUID serviceId,
+                                  String serviceName, Instant startAt, Instant endAt, String status,
+                                  String paymentStatus, boolean needsReschedule, int rescheduleCount,
+                                  UUID checkInToken) {
+
+        static AppointmentView from(AppointmentQueryHandler.Named named, boolean withToken) {
+            Appointment appointment = named.appointment();
+            return new AppointmentView(appointment.id(), appointment.patientId(), appointment.specialistId(),
+                    named.specialistName(), appointment.serviceId(), named.serviceName(), appointment.slot().start(),
+                    appointment.slot().end(), appointment.status().name(), "PENDING", appointment.needsReschedule(),
+                    appointment.rescheduleCount(), withToken ? appointment.checkInToken() : null);
         }
     }
 }

@@ -10,6 +10,7 @@ import org.foraf.appt.application.port.AppointmentRepository;
 import org.foraf.appt.application.port.NotFoundException;
 import org.foraf.appt.application.port.ServiceCatalog;
 import org.foraf.appt.application.port.SlotProvider;
+import org.foraf.appt.application.port.SlotUnavailableException;
 import org.foraf.appt.application.port.Specialist;
 import org.foraf.appt.domain.ActorType;
 import org.foraf.appt.domain.AppointmentRules;
@@ -53,7 +54,17 @@ public class AvailabilityQueryHandler {
                 .toList();
     }
 
-    public void requireCompatible(UUID specialistId, UUID serviceId) {
+    /** The working slot that starts at that moment, for a specialist who attends the service. */
+    public TimeSlot offeredSlot(UUID specialistId, UUID serviceId, Instant startAt) {
+        requireCompatible(specialistId, serviceId);
+        LocalDate day = LocalDate.ofInstant(startAt, zone);
+        return slots.workingSlots(specialistId, serviceId, day, day).stream()
+                .filter(working -> working.start().equals(startAt))
+                .findFirst()
+                .orElseThrow(() -> new SlotUnavailableException("The specialist does not offer this time"));
+    }
+
+    private void requireCompatible(UUID specialistId, UUID serviceId) {
         if (catalog.specialistsFor(serviceId).stream().noneMatch(found -> found.id().equals(specialistId))) {
             throw new NotFoundException("The specialist does not attend this service");
         }

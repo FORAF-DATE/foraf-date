@@ -111,34 +111,58 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
                     .param("createdBy", createdBy)
                     .update();
         } catch (DataIntegrityViolationException violation) {
-            String cause = violation.getMostSpecificCause().getMessage();
-            throw CONFLICTS.entrySet().stream()
-                    .filter(conflict -> cause.contains(conflict.getKey()))
-                    .findFirst()
-                    .<RuntimeException>map(conflict -> new SlotUnavailableException(conflict.getValue()))
-                    .orElse(violation);
+            throw conflict(violation);
         }
-        record(hold.id(), null, hold.status(), createdBy);
+        record(hold.id(), null, hold.status(), createdBy, null, null);
+    }
+
+    @Override
+    public List<Appointment> findConfirmedByPatient(UUID patientId) {
+        // Only a confirmed appointment gets a check-in token, so holds that went nowhere are left out.
+        return jdbc.sql("SELECT " + COLUMNS + " FROM appointments"
+                        + " WHERE patient_id = :patientId AND check_in_token IS NOT NULL ORDER BY start_at DESC")
+                .param("patientId", patientId)
+                .query(JdbcAppointmentRepository::map)
+                .list();
     }
 
     @Override
     @Transactional
-    public void updateStatus(Appointment changed, AppointmentStatus previous, UUID actorId) {
-        int updated = jdbc.sql("""
-                UPDATE appointments
-                SET status = :status, hold_expires_at = :holdExpiresAt, updated_at = now(), version = version + 1
-                WHERE id = :id AND status = :previous
-                """)
-                .param("id", changed.id())
-                .param("status", changed.status().name())
-                .param("holdExpiresAt", changed.holdExpiresAt() == null ? null
-                        : Timestamp.from(changed.holdExpiresAt()))
-                .param("previous", previous.name())
-                .update();
+    public void update(Appointment before, Appointment after, UUID actorId, String reason) {
+        expireStaleHolds(Instant.now());
+        int updated;
+        try {
+            updated = jdbc.sql("""
+                    UPDATE appointments
+                    SET specialist_id = :specialistId, start_at = :startAt, end_at = :endAt, status = :status,
+                        hold_expires_at = :holdExpiresAt, check_in_token = :token, checked_in_at = :checkedInAt,
+                        needs_reschedule = :needsReschedule, reschedule_count = :rescheduleCount,
+                        updated_at = now(), version = version + 1
+                    WHERE id = :id AND status = :previousStatus AND start_at = :previousStart
+                      AND needs_reschedule = :previousNeedsReschedule
+                    """)
+                    .param("id", after.id())
+                    .param("specialistId", after.specialistId())
+                    .param("startAt", timestamp(after.slot().start()))
+                    .param("endAt", timestamp(after.slot().end()))
+                    .param("status", after.status().name())
+                    .param("holdExpiresAt", timestamp(after.holdExpiresAt()))
+                    .param("token", after.checkInToken())
+                    .param("checkedInAt", timestamp(after.checkedInAt()))
+                    .param("needsReschedule", after.needsReschedule())
+                    .param("rescheduleCount", after.rescheduleCount())
+                    .param("previousStatus", before.status().name())
+                    .param("previousStart", timestamp(before.slot().start()))
+                    .param("previousNeedsReschedule", before.needsReschedule())
+                    .update();
+        } catch (DataIntegrityViolationException violation) {
+            throw conflict(violation);
+        }
         if (updated == 0) {
             throw new SlotUnavailableException("The appointment changed in the meantime");
         }
-        record(changed.id(), previous, changed.status(), actorId);
+        boolean moved = !before.slot().start().equals(after.slot().start());
+        record(after.id(), before.status(), after.status(), actorId, moved ? before.slot().start() : null, reason);
     }
 
     @Override
@@ -158,17 +182,34 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
                 .update();
     }
 
-    private void record(UUID appointmentId, AppointmentStatus from, AppointmentStatus to, UUID actorId) {
+    private void record(UUID appointmentId, AppointmentStatus from, AppointmentStatus to, UUID actorId,
+                        Instant previousStart, String reason) {
         jdbc.sql("""
-                INSERT INTO appointment_history (id, appointment_id, from_status, to_status, actor_id)
-                VALUES (:id, :appointmentId, :from, :to, :actorId)
+                INSERT INTO appointment_history (id, appointment_id, from_status, to_status, previous_start_at, reason,
+                                                 actor_id)
+                VALUES (:id, :appointmentId, :from, :to, :previousStart, :reason, :actorId)
                 """)
                 .param("id", UUID.randomUUID())
                 .param("appointmentId", appointmentId)
                 .param("from", from == null ? null : from.name())
                 .param("to", to.name())
+                .param("previousStart", timestamp(previousStart))
+                .param("reason", reason)
                 .param("actorId", actorId)
                 .update();
+    }
+
+    private static RuntimeException conflict(DataIntegrityViolationException violation) {
+        String cause = violation.getMostSpecificCause().getMessage();
+        return CONFLICTS.entrySet().stream()
+                .filter(conflict -> cause.contains(conflict.getKey()))
+                .findFirst()
+                .<RuntimeException>map(conflict -> new SlotUnavailableException(conflict.getValue()))
+                .orElse(violation);
+    }
+
+    private static Timestamp timestamp(Instant value) {
+        return value == null ? null : Timestamp.from(value);
     }
 
     private static Appointment map(ResultSet row, int index) throws SQLException {

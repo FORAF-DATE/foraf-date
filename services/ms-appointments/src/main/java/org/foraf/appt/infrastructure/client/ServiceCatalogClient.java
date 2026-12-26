@@ -35,4 +35,15 @@ public class ServiceCatalogClient implements ServiceCatalog {
             throw new NotFoundException("The service does not exist");
         }
     }
+
+    /** The service details are public in the catalog. */
+    @Override
+    @Retry(name = "serviceCatalog")
+    @CircuitBreaker(name = "serviceCatalog")
+    public String serviceName(UUID serviceId) {
+        return client.get().uri("/api/v1/services/{id}", serviceId).retrieve().body(NamedService.class).name();
+    }
+
+    record NamedService(String name) {
+    }
 }
