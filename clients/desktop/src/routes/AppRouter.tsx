@@ -5,10 +5,11 @@ import StaffSignInPage from '../pages/auth/StaffSignInPage'
 import CatalogPage from '../pages/catalog/CatalogPage'
 import PricePage from '../pages/catalog/PricePage'
 import ProfilePage from '../pages/ophthalmologist/ProfilePage'
+import ReceptionPage from '../pages/reception/ReceptionPage'
 import SpecialistsPage from '../pages/specialists/SpecialistsPage'
 import StaffAccountsPage from '../pages/staff/StaffAccountsPage'
 import StaffDashboardPage from '../pages/StaffDashboardPage'
-import { canReadCatalog, isAdministrator, isOphthalmologist } from '../utils/roles'
+import { canReadCatalog, isAdministrator, isOphthalmologist, isReceptionist } from '../utils/roles'
 import RoleGuard from './RoleGuard'
 import StaffLayout from './StaffLayout'
 
@@ -21,6 +22,9 @@ export default function AppRouter() {
       </Route>
       <Route element={<StaffLayout />}>
         <Route path={PATHS.panel} element={<StaffDashboardPage />} />
+        <Route element={<RoleGuard allows={isReceptionist} title="Recepción" detail="Solo está disponible para recepción." />}>
+          <Route path={PATHS.reception} element={<ReceptionPage />} />
+        </Route>
         <Route element={<RoleGuard allows={canReadCatalog} title="Servicios" detail="Solo está disponible para administración y recepción." />}>
           <Route path={PATHS.catalog} element={<CatalogPage />} />
         </Route>

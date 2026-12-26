@@ -1,4 +1,4 @@
-import { PRICE_STREAM, SESSION_STREAM, type AgendaStreamMessage } from '../shared/bridge'
+import { BOARD_STREAM, PRICE_STREAM, SESSION_STREAM, type AgendaStreamMessage } from '../shared/bridge'
 import { readAgendaStream } from './streamReader'
 import { apiBase } from './apiBase'
 
@@ -10,7 +10,7 @@ export function closeAgendaStreams() {
   agendaStreams.clear()
 }
 
-/** `target` is the price or session stream, a specialist id, or null to follow the agenda of every specialist. */
+/** `target` is the price, session or board stream, a specialist id, or null to follow the agenda of every specialist. */
 export async function openAgendaStream(sender: Electron.WebContents, streamId: string, target: string | null) {
   const controller = new AbortController()
   agendaStreams.set(streamId, controller)
@@ -21,10 +21,12 @@ export async function openAgendaStream(sender: Electron.WebContents, streamId: s
   try {
     const price = target === PRICE_STREAM
     const session = target === SESSION_STREAM
-    const url = session
-      ? new URL('staff/session/stream', await apiBase('auth'))
-      : new URL(price ? 'catalog/price/stream' : 'specialists/availability-stream', await apiBase(price ? 'catalog' : 'medp'))
-    if (target !== null && !price && !session) url.searchParams.set('specialistId', target)
+    const board = target === BOARD_STREAM
+    let url: URL
+    if (session) url = new URL('staff/session/stream', await apiBase('auth'))
+    else if (board) url = new URL('stream', await apiBase('appointments'))
+    else url = new URL(price ? 'catalog/price/stream' : 'specialists/availability-stream', await apiBase(price ? 'catalog' : 'medp'))
+    if (target !== null && !price && !session && !board) url.searchParams.set('specialistId', target)
     const response = await sender.session.fetch(url.toString(), {
       credentials: 'include',
       redirect: 'error',

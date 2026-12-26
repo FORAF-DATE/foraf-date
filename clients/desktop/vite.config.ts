@@ -15,6 +15,7 @@ export default defineConfig(({ mode }) => {
   )
   const catalogOrigin = resolveOrigin(env.VITE_CATALOG_API_BASE_URL, 'http://localhost:8083/api/v1')
   const medpOrigin = resolveOrigin(env.VITE_MEDP_API_BASE_URL, 'http://localhost:8082/api/v1/medical-professionals')
+  const appointmentsOrigin = resolveOrigin(env.VITE_APPOINTMENTS_API_BASE_URL, 'http://localhost:8084/api/v1/appointments')
   return {
     plugins: [react(), {
       name: 'desktop-auth-config',
@@ -22,6 +23,7 @@ export default defineConfig(({ mode }) => {
         this.emitFile({ type: 'asset', fileName: 'auth-api.json', source: JSON.stringify(origin) })
         this.emitFile({ type: 'asset', fileName: 'catalog-api.json', source: JSON.stringify(catalogOrigin) })
         this.emitFile({ type: 'asset', fileName: 'medp-api.json', source: JSON.stringify(medpOrigin) })
+        this.emitFile({ type: 'asset', fileName: 'appointments-api.json', source: JSON.stringify(appointmentsOrigin) })
       },
     }],
     base: './',
@@ -32,6 +34,7 @@ export default defineConfig(({ mode }) => {
       // dev server behaves like the Electron main process, which never sends one.
       proxy: Object.fromEntries([
         ['/api/v1/medical-professionals', 'http://localhost:8082'],
+        ['/api/v1/appointments', 'http://localhost:8084'],
         ['/api/v1/services', 'http://localhost:8083'],
         ['/api/v1/specialties', 'http://localhost:8083'],
         ['/api/v1/catalog', 'http://localhost:8083'],
