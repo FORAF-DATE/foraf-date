@@ -10,6 +10,9 @@ spring:
     password: ${APPT_DB_PASSWORD}
   kafka:
     bootstrap-servers: ${APPT_KAFKA_BOOTSTRAP_SERVERS}
+    consumer:
+      # Changes published before this service existed or while it was down still apply.
+      auto-offset-reset: earliest
     producer:
       # An event counts as published only once the broker has stored it.
       acks: all

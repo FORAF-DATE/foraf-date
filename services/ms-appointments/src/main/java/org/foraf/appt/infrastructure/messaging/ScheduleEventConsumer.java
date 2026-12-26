@@ -1,0 +1,50 @@
+package org.foraf.appt.infrastructure.messaging;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Instant;
+import java.util.UUID;
+import org.foraf.appt.application.command.ScheduleChangeHandler;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.stereotype.Component;
+
+/** Schedule changes published by Medical Professionals. */
+@Component
+public class ScheduleEventConsumer {
+
+    private static final Logger log = LoggerFactory.getLogger(ScheduleEventConsumer.class);
+
+    private final ScheduleChangeHandler changes;
+    private final ObjectMapper json;
+
+    public ScheduleEventConsumer(ScheduleChangeHandler changes, ObjectMapper json) {
+        this.changes = changes;
+        this.json = json;
+    }
+
+    record ScheduleEvent(UUID eventId, String type, UUID specialistId, Instant startAt, Instant endAt) {
+    }
+
+    /** A message that cannot be read is dropped; any other failure is retried until it can be applied. */
+    @KafkaListener(topics = "medp.schedule.events", groupId = "ms-appointments")
+    public void receive(String message) {
+        ScheduleEvent event;
+        try {
+            event = json.readerFor(ScheduleEvent.class)
+                    .without(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                    .readValue(message);
+        } catch (JsonProcessingException unreadable) {
+            log.error("A schedule event could not be read", unreadable);
+            return;
+        }
+        if (event.eventId() == null || event.specialistId() == null) {
+            log.error("A schedule event is incomplete: {}", event.type());
+        } else if ("SpecialistDeactivated".equals(event.type())) {
+            changes.specialistDeactivated(event.eventId(), event.specialistId());
+        } else if ("ScheduleBlocked".equals(event.type()) && event.startAt() != null && event.endAt() != null) {
+            changes.scheduleBlocked(event.eventId(), event.specialistId(), event.startAt(), event.endAt());
+        }
+    }
+}
