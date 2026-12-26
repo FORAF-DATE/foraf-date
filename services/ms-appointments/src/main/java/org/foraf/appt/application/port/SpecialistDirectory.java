@@ -8,4 +8,7 @@ public interface SpecialistDirectory {
 
     /** Names by id, including specialists who are no longer active. */
     Map<UUID, String> names(Set<UUID> specialistIds);
+
+    /** The specialist profile of the signed-in ophthalmologist. */
+    UUID ownSpecialistId(String bearerToken);
 }

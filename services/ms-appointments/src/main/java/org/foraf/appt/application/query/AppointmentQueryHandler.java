@@ -48,7 +48,12 @@ public class AppointmentQueryHandler {
     }
 
     public Named detail(UUID appointmentId, UUID callerId, ActorType actor) {
-        return named(List.of(require(appointmentId, callerId, actor))).get(0);
+        return view(require(appointmentId, callerId, actor));
+    }
+
+    /** The appointment with the names to show, for a caller already allowed to see it. */
+    public Named view(Appointment appointment) {
+        return named(List.of(appointment)).get(0);
     }
 
     public List<Named> mine(UUID patientId) {

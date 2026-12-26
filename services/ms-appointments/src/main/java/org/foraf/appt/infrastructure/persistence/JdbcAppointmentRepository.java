@@ -124,6 +124,23 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
     }
 
     @Override
+    public Optional<Appointment> findByCheckInToken(UUID token) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM appointments WHERE check_in_token = :token")
+                .param("token", token)
+                .query(JdbcAppointmentRepository::map)
+                .optional();
+    }
+
+    @Override
+    public List<Appointment> findAwaitingCheckIn(Instant startedBefore) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM appointments"
+                        + " WHERE status = 'CONFIRMED' AND NOT needs_reschedule AND start_at < :startedBefore")
+                .param("startedBefore", Timestamp.from(startedBefore))
+                .query(JdbcAppointmentRepository::map)
+                .list();
+    }
+
+    @Override
     public List<Appointment> findConfirmedByPatient(UUID patientId) {
         // Only a confirmed appointment gets a check-in token, so holds that went nowhere are left out.
         return jdbc.sql("SELECT " + COLUMNS + " FROM appointments"
