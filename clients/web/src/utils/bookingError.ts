@@ -14,7 +14,7 @@ const CONNECTION = 'No pudimos conectar. Inténtalo nuevamente.'
 
 const CONFLICTS: Record<string, string> = {
   PATIENT_OVERLAP: 'Ya tienes una cita en ese horario.',
-  ALREADY_HOLDING: 'Ya tienes un horario apartado. Espera unos minutos e inténtalo nuevamente.',
+  ALREADY_HOLDING: 'Ese horario ya se encuentra apartado. Espera unos minutos e inténtalo nuevamente.',
 }
 
 const CHANGE_RULES: Record<string, string> = {

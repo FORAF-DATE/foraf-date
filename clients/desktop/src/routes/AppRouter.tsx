@@ -11,7 +11,7 @@ import RulesPage from '../pages/rules/RulesPage'
 import SpecialistsPage from '../pages/specialists/SpecialistsPage'
 import StaffAccountsPage from '../pages/staff/StaffAccountsPage'
 import StaffDashboardPage from '../pages/StaffDashboardPage'
-import { canReadCatalog, canSeeAgenda, isAdministrator, isOphthalmologist, isReceptionist } from '../utils/roles'
+import { canManageAppointments, canReadCatalog, canSeeAgenda, isAdministrator, isOphthalmologist } from '../utils/roles'
 import RoleGuard from './RoleGuard'
 import StaffLayout from './StaffLayout'
 
@@ -24,8 +24,8 @@ export default function AppRouter() {
       </Route>
       <Route element={<StaffLayout />}>
         <Route path={PATHS.panel} element={<StaffDashboardPage />} />
-        <Route element={<RoleGuard allows={isReceptionist} title="Recepción" detail="Solo está disponible para recepción." />}>
-          <Route path={PATHS.reception} element={<ReceptionPage />} />
+        <Route element={<RoleGuard allows={canManageAppointments} title="Gestión de citas" detail="Solo está disponible para administración y recepción." />}>
+          <Route path={PATHS.management} element={<ReceptionPage />} />
         </Route>
         <Route element={<RoleGuard allows={canSeeAgenda} title="Agenda" detail="Solo está disponible para el personal de la clínica." />}>
           <Route path={PATHS.agenda} element={<AgendaPage />} />

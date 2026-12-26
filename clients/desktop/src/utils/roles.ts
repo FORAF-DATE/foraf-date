@@ -45,10 +45,13 @@ export function canReadCatalog(role: string): boolean {
 /** The board is for every staff role; a specialist only gets their own appointments. */
 export const canSeeAgenda = (role: string) => (STAFF_ROLES as readonly string[]).includes(role)
 
+/** Reception books and checks in; administration authorizes changes past the patient's deadline. */
+export const canManageAppointments = (role: string) => isReceptionist(role) || isAdministrator(role)
+
 /** The sections each role can open, in the order the sidebar shows them. */
 export function getNavigation(role: string): NavigationItem[] {
   const items: NavigationItem[] = [{ to: PATHS.panel, label: 'Inicio' }]
-  if (isReceptionist(role)) items.push({ to: PATHS.reception, label: 'Recepción' })
+  if (canManageAppointments(role)) items.push({ to: PATHS.management, label: 'Gestión de citas' })
   if (canSeeAgenda(role)) items.push({ to: PATHS.agenda, label: isOphthalmologist(role) ? 'Mi agenda' : 'Agenda del día' })
   if (canReadCatalog(role)) {
     items.push({ to: PATHS.catalog, label: 'Servicios' })
