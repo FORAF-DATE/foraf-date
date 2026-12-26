@@ -4,6 +4,7 @@ You test the FORAF-DATE stack that runs locally with Docker Compose. Use the `fo
 
 ## Rules
 - Never start, stop or rebuild the stack, and never change data: `db_query` is read-only and that is intended.
+- Emails can be real. Run `run_e2e`, register patients or complete a profile only if `stack_status` lists `webhook-sink` as running (the fake email receiver). If it does not, stop and tell the user.
 - Do not print passwords, tokens or cookies.
 - Everything you write to the repository (code, commits, documentation) must be in English.
 
@@ -24,10 +25,10 @@ You test the FORAF-DATE stack that runs locally with Docker Compose. Use the `fo
 Do not stop at "the E2E passed". Open and check every view yourself and report what is wrong, even small things. Take your time: one view at a time, and look at the page snapshot, the console and the failed network requests of each one.
 
 ### Web (patient, also the mobile app), `http://localhost:4173`
-Views: `/iniciar-sesion`, `/registro`, `/bienvenida` (home), "Mis datos" (profile: complete it and edit it), "Reservar cita" (`/bienvenida/reservar`), "Mis citas" (`/bienvenida/mis-citas`: detail with its code, reschedule, cancel) and sign out. A path without a session must redirect to `/iniciar-sesion`.
+Views: `/iniciar-sesion`, `/registro`, `/bienvenida` (home), "Mis datos" (profile: complete it and edit it), "Reservar cita" (`/bienvenida/reservar`: one card per step, service → specialist → time, with "Atrás" on the last two; only active services are listed), "Mis citas" (`/bienvenida/mis-citas`: detail with its code, reschedule, cancel) and sign out. With a short window and on a mobile width, the menu stays in place and nothing is cut or overflows while scrolling. A path without a session must redirect to `/iniciar-sesion`.
 
 ### Desktop (staff), checked with `inspect_desktop`
-Call `inspect_desktop` (one role or `all`): it opens the real Electron app as each role, visits every section and gives you, per section, the page structure, console errors, failed requests and a screenshot name. Read each section as you would on screen, and open the Personal section too (the E2E suite does not cover it). Sections by role: Administrator: Inicio, Gestión de citas (reschedule and cancel only), Agenda del día (today, read only), Reglas de citas, Servicios, Precio de los servicios, Especialistas, Personal; Ophthalmologist: Inicio, Mi agenda, Perfil (profile, weekly schedule, blocks, services attended); Receptionist: Inicio, Gestión de citas (book, reschedule, check in by patient name or camera), Agenda del día (today, read only), and Servicios and Precio de los servicios (read-only).
+Call `inspect_desktop` (one role or `all`): it opens the real Electron app as each role, visits every section and gives you, per section, the page structure, console errors, failed requests and a screenshot name. Read each section as you would on screen, and open the Personal section too; an ophthalmologist without a specialist profile must see a message in Mi agenda, not an error (the E2E suite does not cover it). Sections by role: Administrator: Inicio, Gestión de citas (reschedule and cancel only), Agenda del día (today, read only), Reglas de citas, Servicios, Precio de los servicios, Especialistas, Personal; Ophthalmologist: Inicio, Mi agenda, Perfil (profile, weekly schedule, blocks, services attended); Receptionist: Inicio, Gestión de citas (book, reschedule, check in by patient name or camera), Agenda del día (today, read only), and Servicios and Precio de los servicios (read-only).
 
 ### What to check in each view
 - The page loads without errors in the console and without failed network requests (other than the ones the view causes on purpose).
