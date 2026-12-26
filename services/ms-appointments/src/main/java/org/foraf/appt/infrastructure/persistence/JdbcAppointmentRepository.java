@@ -1,5 +1,7 @@
 package org.foraf.appt.infrastructure.persistence;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -9,12 +11,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.foraf.appt.application.port.AppointmentEvent;
 import org.foraf.appt.application.port.AppointmentRepository;
 import org.foraf.appt.application.port.SlotUnavailableException;
 import org.foraf.appt.domain.Appointment;
 import org.foraf.appt.domain.AppointmentRules;
 import org.foraf.appt.domain.AppointmentStatus;
 import org.foraf.appt.domain.TimeSlot;
+import org.foraf.appt.infrastructure.config.MessagingConfig;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -36,8 +40,11 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
 
     private final JdbcClient jdbc;
 
-    public JdbcAppointmentRepository(JdbcClient jdbc) {
+    private final ObjectMapper json;
+
+    public JdbcAppointmentRepository(JdbcClient jdbc, ObjectMapper json) {
         this.jdbc = jdbc;
+        this.json = json;
     }
 
     @Override
@@ -163,6 +170,7 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
         }
         boolean moved = !before.slot().start().equals(after.slot().start());
         record(after.id(), before.status(), after.status(), actorId, moved ? before.slot().start() : null, reason);
+        AppointmentEvent.between(before, after).ifPresent(this::enqueue);
     }
 
     @Override
@@ -197,6 +205,23 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
                 .param("reason", reason)
                 .param("actorId", actorId)
                 .update();
+    }
+
+    /** Stored with the change, so an event is never lost while Kafka is down. */
+    private void enqueue(AppointmentEvent event) {
+        try {
+            jdbc.sql("""
+                    INSERT INTO outbox_events (id, topic, event_key, payload)
+                    VALUES (:id, :topic, :key, CAST(:payload AS jsonb))
+                    """)
+                    .param("id", event.eventId())
+                    .param("topic", MessagingConfig.APPOINTMENT_EVENTS_TOPIC)
+                    .param("key", event.appointmentId().toString())
+                    .param("payload", json.writeValueAsString(event))
+                    .update();
+        } catch (JsonProcessingException impossible) {
+            throw new IllegalStateException("The event could not be written", impossible);
+        }
     }
 
     private static RuntimeException conflict(DataIntegrityViolationException violation) {
