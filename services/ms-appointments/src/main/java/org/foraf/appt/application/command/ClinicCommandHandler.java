@@ -58,12 +58,18 @@ public class ClinicCommandHandler {
         return change(ownOfSpecialist(appointmentId, bearerToken), Appointment::completeConsultation, actorId, null);
     }
 
-    public void markNoShows() {
+    /** Closes the appointments whose time passed: a no-show, or cancelled if the clinic had to move it. */
+    public void closeMissed() {
         AppointmentRules rules = appointments.rules();
         Instant now = clock.instant();
         for (Appointment due : appointments.findAwaitingCheckIn(now.minus(rules.checkInCloses()))) {
             try {
-                change(due, found -> found.markNoShow(rules, now), null, null);
+                if (due.needsReschedule()) {
+                    change(due, found -> found.cancelUnmoved(rules, now), null,
+                            "Not rescheduled after a change in the clinic's schedule");
+                } else {
+                    change(due, found -> found.markNoShow(rules, now), null, null);
+                }
             } catch (SlotUnavailableException changedMeanwhile) {
                 log.debug("The appointment {} changed before it could be marked", due.id(), changedMeanwhile);
             }

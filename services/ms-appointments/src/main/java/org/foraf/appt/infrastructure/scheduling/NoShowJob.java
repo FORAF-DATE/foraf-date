@@ -14,7 +14,7 @@ public class NoShowJob {
     }
 
     @Scheduled(fixedDelayString = "PT1M")
-    public void markNoShows() {
-        clinic.markNoShows();
+    public void closeMissed() {
+        clinic.closeMissed();
     }
 }
