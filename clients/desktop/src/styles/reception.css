@@ -66,3 +66,13 @@
   color: var(--color-text-muted);
   font-size: 0.85rem;
 }
+
+.rules-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0 16px;
+}
+
+.rules-flagged-title {
+  margin-top: 32px;
+}

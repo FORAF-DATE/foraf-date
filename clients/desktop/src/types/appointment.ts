@@ -25,3 +25,23 @@ export interface BoardAppointment {
   status: string
   needsReschedule: boolean
 }
+
+export interface AppointmentRules {
+  holdMinutes: number
+  minimumNoticeMinutes: number
+  bookingHorizonDays: number
+  changeDeadlineHours: number
+  maximumReschedules: number
+  checkInOpensMinutes: number
+  checkInClosesMinutes: number
+}
+
+export interface FlaggedAppointment {
+  id: string
+  patientName: string | null
+  specialistId: string
+  specialistName: string | null
+  serviceName: string | null
+  startAt: string
+  serviceId: string
+}

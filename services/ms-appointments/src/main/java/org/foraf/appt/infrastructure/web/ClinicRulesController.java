@@ -76,12 +76,13 @@ public class ClinicRulesController {
     }
 
     public record Flagged(UUID id, UUID patientId, String patientName, UUID specialistId, String specialistName,
-                          String serviceName, Instant startAt) {
+                          UUID serviceId, String serviceName, Instant startAt) {
 
         static Flagged from(DayBoardQueryHandler.Entry entry) {
             Appointment appointment = entry.named().appointment();
             return new Flagged(appointment.id(), appointment.patientId(), entry.patientName(),
-                    appointment.specialistId(), entry.named().specialistName(), entry.named().serviceName(),
+                    appointment.specialistId(), entry.named().specialistName(), appointment.serviceId(),
+                    entry.named().serviceName(),
                     appointment.slot().start());
         }
     }
