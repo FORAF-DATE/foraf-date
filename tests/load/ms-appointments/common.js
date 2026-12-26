@@ -113,7 +113,7 @@ function createSpecialist(adminToken) {
         specialtyIds: [SEEDED_RETINA_SPECIALTY_ID],
     }), authorized(adminToken)), 201, 'Specialist setup').json();
     expect(http.put(`${specialists}/${created.id}/schedules`, JSON.stringify({
-        schedules: [1, 2, 3, 4, 5, 6, 7].map((dayOfWeek) => ({ dayOfWeek, startTime: '08:00', endTime: '18:00' })),
+        schedules: [1, 2, 3, 4, 5, 6, 7].map((dayOfWeek) => ({ dayOfWeek, startTime: '07:30', endTime: '15:00' })),
     }), authorized(adminToken)), 200, 'Schedule setup');
     return created.id;
 }

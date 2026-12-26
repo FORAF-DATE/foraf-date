@@ -5,11 +5,11 @@ const labels = (role: string) => getNavigation(role).map((item) => item.label)
 
 describe('Menú por rol en Electron Desktop (MEDP-FE-01)', () => {
   it('muestra al administrador los servicios, el precio, el directorio de especialistas y el personal', () => {
-    expect(labels('ADMINISTRATOR')).toEqual(['Inicio', 'Agenda del día', 'Servicios', 'Precio de los servicios', 'Reglas de citas', 'Especialistas', 'Personal'])
+    expect(labels('ADMINISTRATOR')).toEqual(['Inicio', 'Gestión de citas', 'Agenda del día', 'Servicios', 'Precio de los servicios', 'Reglas de citas', 'Especialistas', 'Personal'])
   })
 
   it('muestra a recepción su agenda, los servicios y el precio', () => {
-    expect(labels('RECEPTIONIST')).toEqual(['Inicio', 'Recepción', 'Agenda del día', 'Servicios', 'Precio de los servicios'])
+    expect(labels('RECEPTIONIST')).toEqual(['Inicio', 'Gestión de citas', 'Agenda del día', 'Servicios', 'Precio de los servicios'])
   })
 
   it('muestra al oftalmólogo Inicio, su agenda y Perfil', () => {
