@@ -3,7 +3,7 @@ import { appointmentStatusLabel } from '../../utils/appointmentStatus'
 import { formatTime } from '../../utils/clinicTime'
 import Button from './Button'
 
-export type AgendaAction = 'checkIn' | 'reschedule' | 'correct' | 'notAttended' | 'start' | 'complete'
+export type AgendaAction = 'checkIn' | 'reschedule' | 'correct' | 'notAttended' | 'start' | 'complete' | 'cancel'
 
 type Actions = Record<string, [AgendaAction, string][]>
 
@@ -19,7 +19,10 @@ export const CONSULTATION: Actions = {
   IN_CONSULTATION: [['complete', 'Finalizar consulta']],
 }
 
-export const READ_ONLY: Actions = {}
+/** Changes administration may authorize past the deadline. */
+export const EXCEPTIONS: Actions = {
+  CONFIRMED: [['reschedule', 'Reprogramar'], ['cancel', 'Cancelar']],
+}
 
 interface AgendaTableProps {
   actions?: Actions

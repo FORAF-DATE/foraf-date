@@ -4,7 +4,7 @@ const CONNECTION = 'No pudimos conectar. Inténtalo nuevamente.'
 const WINDOW = 'El check-in está disponible desde 30 minutos antes hasta 15 minutos después de la cita.'
 const BAD_CODE = 'El código no corresponde a una cita válida.'
 
-export type ReceptionAction = 'book' | 'reschedule' | 'checkIn' | 'code' | 'correct' | 'consult'
+export type ReceptionAction = 'book' | 'reschedule' | 'checkIn' | 'code' | 'correct' | 'consult' | 'cancel' | 'rules'
 
 /** The Spanish message for a reception action the server refused. */
 export function receptionMessage(error: unknown, action: ReceptionAction): string {

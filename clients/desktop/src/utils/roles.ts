@@ -55,6 +55,7 @@ export function getNavigation(role: string): NavigationItem[] {
     items.push({ to: PATHS.price, label: 'Precio de los servicios' })
   }
   if (isAdministrator(role)) {
+    items.push({ to: PATHS.rules, label: 'Reglas de citas' })
     items.push({ to: PATHS.specialists, label: 'Especialistas' })
     items.push({ to: PATHS.staffAccounts, label: 'Personal' })
   }
