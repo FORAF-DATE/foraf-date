@@ -5,4 +5,5 @@ export const PATHS = {
   signIn: '/iniciar-sesion',
   home: '/bienvenida',
   profile: '/bienvenida/mis-datos',
+  booking: '/bienvenida/reservar',
 } as const

@@ -32,6 +32,8 @@ public class OutboxSpecialistEventPublisher implements SpecialistEventPublisher 
         outbox.store(STATUS_CHANGED_ROUTING_KEY, message);
         if (event.status() == SpecialistStatus.INACTIVE) {
             scheduleEvents.publishSpecialistDeactivated(event.specialistId(), event.changedAt());
+        } else {
+            scheduleEvents.publishAvailabilityChanged(event.specialistId());
         }
     }
 
@@ -41,6 +43,7 @@ public class OutboxSpecialistEventPublisher implements SpecialistEventPublisher 
         SpecialtiesChangedMessage message = new SpecialtiesChangedMessage(event.specialistId(), specialtyIds,
                 event.changedAt().toString());
         outbox.store(SPECIALTIES_CHANGED_ROUTING_KEY, message);
+        scheduleEvents.publishAvailabilityChanged(event.specialistId());
     }
 
     record SpecialtiesChangedMessage(UUID specialistId, List<UUID> specialtyIds, String changedAt) {

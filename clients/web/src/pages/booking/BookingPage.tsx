@@ -1,0 +1,133 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { PATHS } from '../../config/paths'
+import Button from '../../components/ui/Button'
+import FormError from '../../components/ui/FormError'
+import Notice from '../../components/ui/Notice'
+import OptionList from '../../components/ui/OptionList'
+import { useAvailabilityNotices } from '../../hooks/useAvailabilityNotices'
+import { useBooking } from '../../hooks/useBooking'
+import { useLoaded } from '../../hooks/useLoaded'
+import { usePatientProfile } from '../../hooks/usePatientProfile'
+import { getAvailability, getServices, getSpecialists } from '../../services/bookingService'
+import { addDays, todayInClinic } from '../../utils/clinicTime'
+import HoldSection from './HoldSection'
+import SlotSection from './SlotSection'
+
+const DAYS_SHOWN = 7
+
+/** "Reservar cita": service, specialist and time, then a confirmation before the hold runs out. */
+export default function BookingPage() {
+  const navigate = useNavigate()
+  const onSessionLost = () => {
+    navigate(PATHS.signIn, { replace: true, state: { message: 'Inicia sesión para continuar.' } })
+  }
+  const [from, setFrom] = useState(todayInClinic)
+  const profile = usePatientProfile(onSessionLost)
+  const booking = useBooking(onSessionLost, () => slots.reload())
+  const { service, specialist, hold } = booking
+  const services = useLoaded('services', getServices, onSessionLost)
+  const specialists = useLoaded(service?.id ?? null, () => getSpecialists(service?.id ?? ''), onSessionLost)
+  const slots = useLoaded(
+    service && specialist && from ? `${service.id}|${specialist.id}|${from}` : null,
+    () => getAvailability(service?.id ?? '', specialist?.id ?? '', from, addDays(from, DAYS_SHOWN - 1)),
+    onSessionLost,
+  )
+  useAvailabilityNotices(() => {
+    specialists.reload()
+    slots.reload()
+  })
+
+  function content() {
+    if (profile.status === 'loading') return <p>Cargando…</p>
+    if (profile.status === 'error') {
+      return (
+        <>
+          <FormError message={profile.lookupError} />
+          <Button className="profile-action" onClick={profile.reload}>Reintentar</Button>
+        </>
+      )
+    }
+    if (profile.status === 'missing') {
+      return (
+        <section className="profile-overview">
+          <p>Completa tu perfil para poder reservar.</p>
+          <Button className="profile-action" onClick={() => navigate(PATHS.profile)}>Ir a Mis datos</Button>
+        </section>
+      )
+    }
+    if (booking.confirmed) {
+      return (
+        <>
+          <Notice>Tu cita quedó confirmada.</Notice>
+          <Button className="profile-action" onClick={() => booking.restart(null, null)}>Reservar otra cita</Button>
+        </>
+      )
+    }
+    if (hold && service && specialist) {
+      return (
+        <>
+          <FormError message={booking.error} />
+          <HoldSection hold={hold} serviceName={service.name} specialistName={specialist.fullName}
+            busy={booking.busy} onConfirm={booking.confirm} onRelease={booking.release} />
+        </>
+      )
+    }
+    return (
+      <>
+        <FormError message={booking.error} />
+        <section className="profile-overview">
+          <h2>1. Servicio</h2>
+          {services.error && (
+            <>
+              <FormError message={services.error} />
+              <Button className="profile-action" onClick={services.reload}>Reintentar</Button>
+            </>
+          )}
+          {!services.error && !services.data && <p>Cargando servicios…</p>}
+          {services.data && (
+            <OptionList
+              options={services.data.map(({ id, name, description }) => ({ id, label: name, detail: description }))}
+              selectedId={service?.id}
+              onSelect={(id) => booking.restart(services.data?.find((item) => item.id === id) ?? null, null)}
+            />
+          )}
+        </section>
+        {service && (
+          <section className="profile-overview">
+            <h2>2. Especialista</h2>
+            {specialists.error && (
+              <>
+                <FormError message={specialists.error} />
+                <Button className="profile-action" onClick={specialists.reload}>Reintentar</Button>
+              </>
+            )}
+            {!specialists.error && !specialists.data && <p>Cargando especialistas…</p>}
+            {specialists.data?.length === 0 && <p>No hay especialistas para este servicio.</p>}
+            {specialists.data && (
+              <OptionList
+                options={specialists.data.map(({ id, fullName }) => ({ id, label: fullName }))}
+                selectedId={specialist?.id}
+                onSelect={(id) => booking.restart(service, specialists.data?.find((item) => item.id === id) ?? null)}
+              />
+            )}
+          </section>
+        )}
+        {service && specialist && (
+          <SlotSection slots={slots.data} error={slots.error} onRetry={slots.reload} from={from}
+            onFromChange={setFrom} disabled={booking.busy} onSelect={booking.take} />
+        )}
+      </>
+    )
+  }
+
+  return (
+    <>
+      <header className="patient-section-header">
+        <h1>Reservar cita</h1>
+        <p className="subtitle">Elige el servicio, el especialista y el horario.</p>
+      </header>
+      <div className="booking">{content()}</div>
+    </>
+  )
+}

@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.UUID;
+import org.foraf.appt.application.port.AppointmentChanged;
+import org.springframework.context.ApplicationEventPublisher;
 import org.foraf.appt.application.command.ScheduleChangeHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,10 +20,12 @@ public class ScheduleEventConsumer {
 
     private final ScheduleChangeHandler changes;
     private final ObjectMapper json;
+    private final ApplicationEventPublisher screens;
 
-    public ScheduleEventConsumer(ScheduleChangeHandler changes, ObjectMapper json) {
+    public ScheduleEventConsumer(ScheduleChangeHandler changes, ObjectMapper json, ApplicationEventPublisher screens) {
         this.changes = changes;
         this.json = json;
+        this.screens = screens;
     }
 
     record ScheduleEvent(UUID eventId, String type, UUID specialistId, Instant startAt, Instant endAt) {
@@ -46,5 +50,7 @@ public class ScheduleEventConsumer {
         } else if ("ScheduleBlocked".equals(event.type()) && event.startAt() != null && event.endAt() != null) {
             changes.scheduleBlocked(event.eventId(), event.specialistId(), event.startAt(), event.endAt());
         }
+        // The free times changed even if no appointment was affected.
+        screens.publishEvent(new AppointmentChanged());
     }
 }

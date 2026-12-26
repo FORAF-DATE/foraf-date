@@ -8,6 +8,7 @@ import org.foraf.appt.application.query.AppointmentQueryHandler;
 import org.foraf.appt.application.query.AvailabilityQueryHandler;
 import org.foraf.appt.domain.ActorType;
 import org.foraf.appt.domain.Appointment;
+import org.foraf.appt.domain.AppointmentStatus;
 import org.foraf.appt.domain.TimeSlot;
 import org.springframework.stereotype.Service;
 
@@ -30,6 +31,10 @@ public class AppointmentCommandHandler {
 
     public Appointment confirm(UUID appointmentId, UUID callerId, ActorType actor) {
         Appointment before = queries.require(appointmentId, callerId, actor);
+        // Confirming again, after a lost answer, gives the same appointment.
+        if (before.status() == AppointmentStatus.CONFIRMED) {
+            return before;
+        }
         Appointment after = before.confirm(clock.instant());
         appointments.update(before, after, callerId, null);
         return after;
