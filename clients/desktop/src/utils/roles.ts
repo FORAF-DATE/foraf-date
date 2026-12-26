@@ -33,6 +33,8 @@ export function getRoleDetails(role: string): RoleDetails {
 
 export const isAdministrator = (role: string) => role === ADMINISTRATOR_ROLE
 
+export const isReceptionist = (role: string) => role === RECEPTIONIST_ROLE
+
 export const isOphthalmologist = (role: string) => role === OPHTHALMOLOGIST_ROLE
 
 /** Administration manages the catalog; reception reads it and keeps the standard price. */
@@ -43,6 +45,7 @@ export function canReadCatalog(role: string): boolean {
 /** The sections each role can open, in the order the sidebar shows them. */
 export function getNavigation(role: string): NavigationItem[] {
   const items: NavigationItem[] = [{ to: PATHS.panel, label: 'Inicio' }]
+  if (isReceptionist(role)) items.push({ to: PATHS.reception, label: 'Recepción' })
   if (canReadCatalog(role)) {
     items.push({ to: PATHS.catalog, label: 'Servicios' })
     items.push({ to: PATHS.price, label: 'Precio de los servicios' })

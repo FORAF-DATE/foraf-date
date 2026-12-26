@@ -9,6 +9,11 @@ const BASE_URLS = {
     local: 'http://localhost:8082/api/v1/medical-professionals',
     proxied: '/api/v1/medical-professionals',
   },
+  appointments: {
+    configured: import.meta.env.VITE_APPOINTMENTS_API_BASE_URL,
+    local: 'http://localhost:8084/api/v1/appointments',
+    proxied: '/api/v1/appointments',
+  },
 } as const
 
 /** Base URL used when the renderer runs without the Electron bridge (browser development). */

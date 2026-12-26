@@ -3,7 +3,7 @@ import type { AgendaStreamMessage } from '../shared/bridge'
 /** The server sends a heartbeat every 25 s, so a longer silence means the connection is dead. */
 export const IDLE_TIMEOUT_MS = 60000
 
-const EVENT_LINE = /^event: ?((agenda|price|service)-update|session-ended)$/m
+const EVENT_LINE = /^event: ?((agenda|price|service)-update|session-ended|board-changed)$/m
 const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
 
 export function isSpecialistId(value: unknown): value is string {

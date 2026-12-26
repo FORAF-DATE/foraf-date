@@ -1,0 +1,31 @@
+import { ApiConnectionError, ApiProblemError } from './errors'
+
+const CONNECTION = 'No pudimos conectar. Inténtalo nuevamente.'
+const WINDOW = 'El check-in está disponible desde 30 minutos antes hasta 15 minutos después de la cita.'
+const BAD_CODE = 'El código no corresponde a una cita válida.'
+
+export type ReceptionAction = 'book' | 'reschedule' | 'checkIn' | 'code' | 'correct'
+
+/** The Spanish message for a reception action the server refused. */
+export function receptionMessage(error: unknown, action: ReceptionAction): string {
+  if (error instanceof ApiConnectionError || !(error instanceof ApiProblemError)) return CONNECTION
+  const detail = error.detail ?? ''
+  if (error.status === 401) return 'Tu sesión terminó. Inicia sesión de nuevo.'
+  if (error.status === 403) return 'No tienes permiso para realizar esta acción.'
+  if (action === 'code' && [400, 404, 409].includes(error.status)) return BAD_CODE
+  if (error.status === 409) {
+    if (error.code === 'PATIENT_OVERLAP') return 'El paciente ya tiene una cita en ese horario.'
+    if (error.code === 'ALREADY_HOLDING') return 'El paciente tiene un horario apartado. Espera unos minutos.'
+    if (error.code === 'SLOT_TAKEN') return 'Ese horario acaba de ser ocupado. Elige otro.'
+    return 'La cita no permite esta acción.'
+  }
+  if (error.status === 422) {
+    if (error.code === 'DEADLINE_PASSED') return 'Ya pasó el plazo para cambiar esta cita. Pide ayuda a administración.'
+    if (error.code === 'MAX_RESCHEDULES') return 'La cita alcanzó el máximo de reprogramaciones.'
+    if (/check-in is not open/i.test(detail)) return WINDOW
+    if (/rescheduled before check-in/i.test(detail)) return 'La cita requiere reprogramación antes del check-in.'
+    if (/no profile/i.test(detail)) return 'No encontramos al paciente.'
+    return 'Ese horario no está disponible para reservar.'
+  }
+  return CONNECTION
+}

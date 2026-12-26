@@ -7,7 +7,8 @@ interface Rule {
   pattern: RegExp
 }
 
-/** Paths are relative to the API base of each service (`/api/auth/` for MS-Auth, `/api/v1/` for the catalog, `/api/v1/medical-professionals/` for medp). */
+/** Paths are relative to the API base of each service (`/api/auth/` for MS-Auth, `/api/v1/` for the catalog, `/api/v1/medical-professionals/` for medp,
+ * `/api/v1/appointments/` for appointments). */
 const RULES: Record<ApiService, Rule[]> = {
   auth: [
     { method: 'POST', pattern: /^staff\/accounts\/list$/ },
@@ -20,6 +21,17 @@ const RULES: Record<ApiService, Rule[]> = {
     { method: 'GET', pattern: /^specialties$/ },
     { method: 'GET', pattern: /^catalog\/price$/ },
     { method: 'PUT', pattern: /^catalog\/price$/ },
+  ],
+  appointments: [
+    { method: 'GET', pattern: /^patients\?term=[^&#]{1,200}$/ },
+    { method: 'GET', pattern: new RegExp(`^specialists\\?serviceId=${UUID}$`) },
+    { method: 'GET', pattern: new RegExp(`^availability\\?specialistId=${UUID}&serviceId=${UUID}&from=\\d{4}-\\d{2}-\\d{2}&to=\\d{4}-\\d{2}-\\d{2}$`) },
+    { method: 'POST', pattern: /^holds$/ },
+    { method: 'DELETE', pattern: new RegExp(`^holds/${UUID}$`) },
+    { method: 'POST', pattern: new RegExp(`^${UUID}/(confirm|check-in|no-show-correction|not-attended)$`) },
+    { method: 'PATCH', pattern: new RegExp(`^${UUID}/schedule$`) },
+    { method: 'POST', pattern: /^check-in$/ },
+    { method: 'POST', pattern: /^graphql$/ },
   ],
   medp: [
     { method: 'GET', pattern: /^specialists$/ },
@@ -43,7 +55,8 @@ function isApiService(value: unknown): value is ApiService {
 /** True only for an allow-listed call, so a compromised renderer cannot use the session for anything else. */
 export function isAllowedApiRequest(request: unknown): request is ApiRequest {
   if (request === null || typeof request !== 'object') return false
-  const { service, method, path } = request as Record<string, unknown>
+  const { service, method, path, idempotencyKey } = request as Record<string, unknown>
+  if (idempotencyKey !== undefined && !(typeof idempotencyKey === 'string' && /^[\w-]{1,80}$/.test(idempotencyKey))) return false
   if (!isApiService(service) || typeof method !== 'string' || typeof path !== 'string') return false
   return RULES[service].some((rule) => rule.method === method && rule.pattern.test(path))
 }

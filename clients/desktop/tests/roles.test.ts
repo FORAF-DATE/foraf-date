@@ -8,8 +8,8 @@ describe('Menú por rol en Electron Desktop (MEDP-FE-01)', () => {
     expect(labels('ADMINISTRATOR')).toEqual(['Inicio', 'Servicios', 'Precio de los servicios', 'Especialistas', 'Personal'])
   })
 
-  it('muestra a recepción solo los servicios y el precio', () => {
-    expect(labels('RECEPTIONIST')).toEqual(['Inicio', 'Servicios', 'Precio de los servicios'])
+  it('muestra a recepción su agenda, los servicios y el precio', () => {
+    expect(labels('RECEPTIONIST')).toEqual(['Inicio', 'Recepción', 'Servicios', 'Precio de los servicios'])
   })
 
   it('muestra al oftalmólogo solo Inicio y Perfil', () => {
