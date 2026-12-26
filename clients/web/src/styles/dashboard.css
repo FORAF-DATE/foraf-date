@@ -93,6 +93,18 @@
   padding: 40px;
 }
 
+/* The panel is as tall as the window: the menu stays put and a long section scrolls on its own. */
+@media (min-width: 761px) {
+  .card-full-page .patient-dashboard {
+    min-height: 0;
+  }
+
+  .card-full-page .patient-sidebar,
+  .card-full-page .patient-main {
+    overflow-y: auto;
+  }
+}
+
 .patient-welcome {
   margin-bottom: 0;
 }

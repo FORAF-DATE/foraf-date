@@ -73,9 +73,8 @@ export default function BookingPage() {
         </>
       )
     }
-    return (
-      <>
-        <FormError message={booking.error} />
+    if (!service) {
+      return (
         <section className="profile-overview">
           <h2>1. Servicio</h2>
           {services.error && (
@@ -88,35 +87,42 @@ export default function BookingPage() {
           {services.data && (
             <OptionList
               options={services.data.map(({ id, name, description }) => ({ id, label: name, detail: description }))}
-              selectedId={service?.id}
               onSelect={(id) => booking.restart(services.data?.find((item) => item.id === id) ?? null, null)}
             />
           )}
         </section>
-        {service && (
-          <section className="profile-overview">
-            <h2>2. Especialista</h2>
-            {specialists.error && (
-              <>
-                <FormError message={specialists.error} />
-                <Button className="profile-action" onClick={specialists.reload}>Reintentar</Button>
-              </>
-            )}
-            {!specialists.error && !specialists.data && <p>Cargando especialistas…</p>}
-            {specialists.data?.length === 0 && <p>No hay especialistas para este servicio.</p>}
-            {specialists.data && (
-              <OptionList
-                options={specialists.data.map(({ id, fullName }) => ({ id, label: fullName }))}
-                selectedId={specialist?.id}
-                onSelect={(id) => booking.restart(service, specialists.data?.find((item) => item.id === id) ?? null)}
-              />
-            )}
-          </section>
-        )}
-        {service && specialist && (
-          <SlotSection title="3. Horario" slots={slots.data} error={slots.error} onRetry={slots.reload} from={from}
-            onFromChange={setFrom} disabled={booking.busy} onSelect={booking.take} />
-        )}
+      )
+    }
+    if (!specialist) {
+      return (
+        <section className="profile-overview">
+          <h2>2. Especialista</h2>
+          <p className="booking-chosen">{service.name}</p>
+          {specialists.error && (
+            <>
+              <FormError message={specialists.error} />
+              <Button className="profile-action" onClick={specialists.reload}>Reintentar</Button>
+            </>
+          )}
+          {!specialists.error && !specialists.data && <p>Cargando especialistas…</p>}
+          {specialists.data?.length === 0 && <p>No hay especialistas para este servicio.</p>}
+          {specialists.data && (
+            <OptionList
+              options={specialists.data.map(({ id, fullName }) => ({ id, label: fullName }))}
+              onSelect={(id) => booking.restart(service, specialists.data?.find((item) => item.id === id) ?? null)}
+            />
+          )}
+          <Button className="secondary-button booking-back" onClick={() => booking.restart(null, null)}>Atrás</Button>
+        </section>
+      )
+    }
+    return (
+      <>
+        <FormError message={booking.error} />
+        <SlotSection title="3. Horario" slots={slots.data} error={slots.error} onRetry={slots.reload} from={from}
+          onFromChange={setFrom} disabled={booking.busy} onSelect={booking.take}
+          chosen={`${service.name} · ${specialist.fullName}`}
+          onBack={() => booking.restart(service, null)} />
       </>
     )
   }
