@@ -544,6 +544,35 @@ services:
       SRVC_LOAD_RUN_ID: ${SRVC_LOAD_RUN_ID:-}
       TEST_CANDIDATE_SHA: ${TEST_CANDIDATE_SHA:-local}
 
+  ms-appt-k6:
+    profiles: [load-test]
+    build:
+      context: .
+      dockerfile: tests/load/Dockerfile
+      args:
+        SERVICE: ms-appointments
+    depends_on:
+      ms-appointments:
+        condition: service_healthy
+    volumes:
+      - ./artifacts/load-tests/ms-appointments:/results
+    environment:
+      APPT_LOAD_BASE_URL: ${APPT_LOAD_BASE_URL:-http://ms-appointments:8084}
+      APPT_LOAD_AUTH_BASE_URL: ${APPT_LOAD_AUTH_BASE_URL:-http://ms-auth:8080}
+      APPT_LOAD_PATIENTS_BASE_URL: ${APPT_LOAD_PATIENTS_BASE_URL:-http://ms-patients:8081}
+      APPT_LOAD_MEDP_BASE_URL: ${APPT_LOAD_MEDP_BASE_URL:-http://ms-medical-professionals:8082}
+      APPT_LOAD_CATALOG_BASE_URL: ${APPT_LOAD_CATALOG_BASE_URL:-http://ms-service-catalog:8083}
+      APPT_LOAD_ADMIN_USERNAME: ${APPT_LOAD_ADMIN_USERNAME:-admin.test}
+      APPT_LOAD_ADMIN_PASSWORD: ${APPT_LOAD_ADMIN_PASSWORD:-${AUTH_SEED_ADMIN_PASSWORD:-}}
+      APPT_LOAD_PATIENT_PASSWORD: ${APPT_LOAD_PATIENT_PASSWORD:-${PATIENTS_LOAD_AUTH_PASSWORD:-}}
+      APPT_LOAD_MAX_VUS: ${APPT_LOAD_MAX_VUS:-5}
+      APPT_LOAD_CONTESTED_SLOTS: ${APPT_LOAD_CONTESTED_SLOTS:-20}
+      APPT_LOAD_RAMP_DURATION: ${APPT_LOAD_RAMP_DURATION:-5s}
+      APPT_LOAD_STEADY_DURATION: ${APPT_LOAD_STEADY_DURATION:-10s}
+      APPT_LOAD_P95_THRESHOLD_MS: ${APPT_LOAD_P95_THRESHOLD_MS:-1000}
+      APPT_LOAD_ERROR_RATE_THRESHOLD: ${APPT_LOAD_ERROR_RATE_THRESHOLD:-0.01}
+      TEST_CANDIDATE_SHA: ${TEST_CANDIDATE_SHA:-local}
+
   # Playwright tests of the Web and Desktop clients, run with: docker compose --profile patients --profile medp
   # --profile srvc --profile e2e run --rm e2e [web|desktop|all]. The reports are written to artifacts/e2e.
   e2e:
