@@ -72,3 +72,13 @@
   gap: 8px;
   margin: 16px 0;
 }
+
+.booking-chosen {
+  margin: 6px 0 0;
+  color: var(--color-text-muted);
+}
+
+.booking-back {
+  width: auto;
+  margin-top: 18px;
+}
