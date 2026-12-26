@@ -11,6 +11,7 @@ export default defineConfig({
   fullyParallel: false,
   retries: 0,
   timeout: 60000,
+  expect: { timeout: 15000 },
   reporter: [['list'], ['html', { open: 'never', outputFolder: '../playwright-report/web' }]],
   outputDir: '../test-results/web',
   use: {

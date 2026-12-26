@@ -17,6 +17,8 @@ services:
   ms-medical-professionals:
     environment:
       MEDP_STREAM_TIMEOUT: 3s
+      # Blocked schedules reach MS-Appointments, as in QA.
+      MEDP_SCHEDULE_EVENTS_ENABLED: 'true'
 
   # Same for the price stream (see ms-service-catalog/srvc-price-stream-load.js).
   ms-service-catalog:

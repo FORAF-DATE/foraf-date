@@ -1,11 +1,11 @@
 import type { FullConfig } from '@playwright/test'
 
 // One endpoint of each service the journeys use, asked through the site as the browser would.
-const ENDPOINTS = ['/api/auth/patients/me', '/api/patients/me']
+const ENDPOINTS = ['/api/auth/patients/me', '/api/patients/me', '/api/v1/appointments/me']
 const DEADLINE_MS = 120_000
 
 /**
- * Waits until MS-Auth and MS-Patients answer. Without a session both reply 401; while one is still starting the
+ * Waits until MS-Auth, MS-Patients and MS-Appointments answer. Without a session both reply 401; while one is still starting the
  * proxy replies with a 5xx, which made the first run after `docker compose up` fail.
  */
 export default async function waitForServices(config: FullConfig) {

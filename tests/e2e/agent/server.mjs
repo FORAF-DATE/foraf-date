@@ -12,7 +12,7 @@ import { z } from 'zod'
 
 const run = promisify(execFile)
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
-const PROFILES = ['--profile', 'patients', '--profile', 'medp', '--profile', 'srvc', '--profile', 'e2e']
+const PROFILES = ['--profile', 'patients', '--profile', 'medp', '--profile', 'srvc', '--profile', 'appt', '--profile', 'e2e']
 const MAX_OUTPUT = 20_000
 
 const SERVICES = {
@@ -20,6 +20,7 @@ const SERVICES = {
   'ms-patients': { port: process.env.PATIENTS_PORT || 8081, path: '/actuator/health' },
   'ms-medical-professionals': { port: process.env.MEDP_PORT || 8082, path: '/actuator/health' },
   'ms-service-catalog': { port: process.env.SRVC_PORT || 8083, path: '/actuator/health' },
+  'ms-appointments': { port: process.env.APPT_PORT || 8084, path: '/actuator/health' },
   web: { port: process.env.WEB_PORT || 4173, path: '/' },
 }
 
@@ -29,6 +30,7 @@ const DATABASES = {
   patients: 'ms-patients-db',
   medp: 'ms-medp-db',
   srvc: 'ms-srvc-db',
+  appt: 'ms-appt-db',
 }
 
 const text = (value) => ({ content: [{ type: 'text', text: value }] })
@@ -111,7 +113,7 @@ server.registerTool('service_logs', {
 server.registerTool('db_query', {
   description: 'Runs one read-only SQL statement (SELECT, WITH, EXPLAIN or SHOW) on a service database.',
   inputSchema: {
-    database: z.enum(Object.keys(DATABASES)).describe('auth, patients, medp or srvc'),
+    database: z.enum(Object.keys(DATABASES)).describe('auth, patients, medp, srvc or appt'),
     sql: z.string().min(1).max(4000),
   },
 }, async ({ database, sql }) => {
@@ -132,7 +134,7 @@ server.registerTool('db_query', {
 
 server.registerTool('db_tables', {
   description: 'Lists the tables and columns of a service database.',
-  inputSchema: { database: z.enum(Object.keys(DATABASES)).describe('auth, patients, medp or srvc') },
+  inputSchema: { database: z.enum(Object.keys(DATABASES)).describe('auth, patients, medp, srvc or appt') },
 }, async ({ database }) => {
   const sql = "select table_name, string_agg(column_name, ', ' order by ordinal_position) as columns from information_schema.columns where table_schema = 'public' group by table_name order by table_name"
   const { code, output } = await exec('docker', ['compose', ...PROFILES, 'exec', '-T', DATABASES[database], 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'], { input: `BEGIN READ ONLY;\n${sql};\nROLLBACK;\n` })

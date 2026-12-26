@@ -589,6 +589,8 @@ services:
         condition: service_healthy
       ms-service-catalog:
         condition: service_healthy
+      ms-appointments:
+        condition: service_healthy
     volumes:
       - ./artifacts/e2e/playwright-report:/app/tests/e2e/playwright-report
       - ./artifacts/e2e/test-results:/app/tests/e2e/test-results
@@ -608,6 +610,8 @@ services:
       AUTH_SEED_OPHTHALMOLOGIST_PASSWORD: ${AUTH_SEED_OPHTHALMOLOGIST_PASSWORD:-}
       AUTH_SEED_OPHTHALMOLOGIST_2_USERNAME: ${AUTH_SEED_OPHTHALMOLOGIST_2_USERNAME:-ophthalmologist2.test}
       AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD: ${AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD:-}
+      E2E_PATIENTS_URL: ${E2E_PATIENTS_URL:-http://ms-patients:8081/api/patients}
+      E2E_APPT_URL: ${E2E_APPT_URL:-http://ms-appointments:8084/api/v1/appointments}
 
   web:
     build:

@@ -140,6 +140,10 @@
   margin-bottom: 8px;
 }
 
+.page-header .btn {
+  white-space: nowrap;
+}
+
 .page-header .subtitle {
   margin-bottom: 20px;
 }
