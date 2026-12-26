@@ -2,7 +2,7 @@
 
 | Folder | What it is | Stack | Talks to |
 | --- | --- | --- | --- |
-| [`web/`](web/README.md) | Patient app, also installable as a PWA | React, TypeScript, Vite | MS-Auth, MS-Patients |
+| [`web/`](web/README.md) | Patient app, also installable as a PWA | React, TypeScript, Vite | MS-Auth, MS-Patients, MS-Service-Catalog, MS-Appointments |
 | `android/` | Android app for patients: a Capacitor wrapper that ships the Web build. It has no source layout of its own | Capacitor | The same services as `web/` |
 | [`desktop/`](desktop/README.md) | Staff app for administration, reception and ophthalmologists | Electron, React, TypeScript, Vite | MS-Auth, MS-Service-Catalog, MS-MedicalProfessionals |
 

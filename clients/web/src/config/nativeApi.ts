@@ -1,3 +1,10 @@
+/** The services that do not answer on MS-Auth's port. */
+const LOCAL_PORTS: [string, number][] = [
+  ['/api/patients', 8081],
+  ['/api/v1/services', 8083],
+  ['/api/v1/appointments', 8084],
+]
+
 /**
  * Where a request leaves from when the app runs inside the Android wrapper.
  *
@@ -5,6 +12,7 @@
  * a server must send its requests to that same server, which proxies the API.
  */
 export function resolveNativeApiBase(url: string): string {
-  const localPort = url.startsWith('/api/patients') ? 8081 : 8080
+  const service = LOCAL_PORTS.find(([path]) => url.startsWith(path))
+  const localPort = service ? service[1] : 8080
   return window.location.hostname === 'localhost' ? `http://10.0.2.2:${localPort}` : window.location.origin
 }

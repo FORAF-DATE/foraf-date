@@ -24,7 +24,14 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
     }
 
-    @ExceptionHandler({SlotUnavailableException.class, InvalidTransitionException.class})
+    @ExceptionHandler(SlotUnavailableException.class)
+    ProblemDetail slotUnavailable(SlotUnavailableException exception) {
+        ProblemDetail problem = conflict(exception);
+        problem.setProperty("code", exception.code().name());
+        return problem;
+    }
+
+    @ExceptionHandler(InvalidTransitionException.class)
     ProblemDetail conflict(RuntimeException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
     }

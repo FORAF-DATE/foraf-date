@@ -15,6 +15,12 @@ export default defineConfig(({ mode }) => {
         '/api/patients': {
           target: `http://localhost:${env.PATIENTS_PORT || '8081'}`,
         },
+        '/api/v1/services': {
+          target: `http://localhost:${env.SRVC_PORT || '8083'}`,
+        },
+        '/api/v1/appointments': {
+          target: `http://localhost:${env.APPT_PORT || '8084'}`,
+        },
         '/api': {
           target: 'http://localhost:8080',
         },
