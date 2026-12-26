@@ -5,7 +5,7 @@ Playwright tests that drive the real clients against the real services of the Do
 | Folder | Client | What it covers |
 | --- | --- | --- |
 | `web/` | Web (Chromium); the mobile app is the same Web build, so it has no tests of its own | Patient registration, sign-in, private access and sign-out; patient profile completion and edition; duplicate identity numbers; booking, rescheduling, cancelling and «Mis citas» |
-| `desktop/` | Desktop (Electron) | Administrator, ophthalmologist and receptionist journeys: catalog and price, profile, weekly schedule and blocks, services attended, live updates, specialist activation; reception booking and check-in, day board and consultation, appointment rules and flagged appointments |
+| `desktop/` | Desktop (Electron) | Administrator, ophthalmologist and receptionist journeys: catalog and price, profile, weekly schedule and blocks, services attended, live updates, specialist activation; appointment management (booking, check-in by patient name, administrator exceptions), today's board and consultation, appointment rules and flagged appointments |
 
 ## Run in the container (same as CI)
 

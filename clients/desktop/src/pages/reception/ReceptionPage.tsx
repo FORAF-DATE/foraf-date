@@ -1,6 +1,7 @@
 import { useState } from 'react'
+import { useOutletContext } from 'react-router-dom'
 import { BOARD_STREAM } from '../../../shared/bridge'
-import AgendaTable, { type AgendaAction } from '../../components/ui/AgendaTable'
+import AgendaTable, { EXCEPTIONS, type AgendaAction } from '../../components/ui/AgendaTable'
 import Button from '../../components/ui/Button'
 import { FormError, Loading, SuccessNotice } from '../../components/ui/Feedback'
 import LoadError from '../../components/ui/LoadError'
@@ -9,9 +10,14 @@ import TextField from '../../components/ui/TextField'
 import { useAgendaVersion } from '../../hooks/useAgendaVersion'
 import { useReceptionAction } from '../../hooks/useReceptionAction'
 import { useRemoteData } from '../../hooks/useRemoteData'
-import { checkInByCode, checkInById, correctNoShow, listDayBoard, markNotAttended } from '../../services/appointmentService'
+import {
+  cancelAppointment, checkInByCode, checkInById, correctNoShow, listDayBoard, markNotAttended,
+} from '../../services/appointmentService'
 import type { BoardAppointment } from '../../types/appointment'
+import type { StaffSignInResponse } from '../../types/staff'
 import { todayInClinic } from '../../utils/clinicTime'
+import { isAdministrator } from '../../utils/roles'
+import { matchesName } from '../../utils/search'
 import BookingDialog from './BookingDialog'
 import CheckInPanel from './CheckInPanel'
 import ReasonDialog from './ReasonDialog'
@@ -19,8 +25,14 @@ import RescheduleDialog from './RescheduleDialog'
 
 type Open = { kind: 'book' } | { kind: Exclude<AgendaAction, 'checkIn'>; appointment: BoardAppointment } | null
 
-/** Reception books, moves and checks in patients; the day follows every change live. */
+/**
+ * Reception books, moves and checks in patients; administration moves or cancels past the patient's deadline.
+ * The day follows every change live.
+ */
 export default function ReceptionPage() {
+  const { role } = useOutletContext<StaffSignInResponse>()
+  const exceptions = isAdministrator(role)
+  const [name, setName] = useState('')
   const [date, setDate] = useState(todayInClinic)
   const [open, setOpen] = useState<Open>(null)
   const [saved, setSaved] = useState<string | null>(null)
@@ -48,18 +60,34 @@ export default function ReceptionPage() {
 
   const close = () => setOpen(null)
 
+  function content() {
+    if (board.state.status !== 'ready') return null
+    if (board.state.data.length === 0) return <p className="field-hint">No hay citas para esta fecha.</p>
+    const shown = board.state.data.filter((item) => matchesName(item.patientName, name))
+    if (shown.length === 0) return <p className="field-hint">Ningún paciente coincide con la búsqueda.</p>
+    return <AgendaTable appointments={shown} busy={action.busy} onAction={act}
+      actions={exceptions ? EXCEPTIONS : undefined} />
+  }
+
   return (
     <section className="content-card">
-      <PageHeader title="Recepción" subtitle="Reserva, reprograma y registra la llegada de los pacientes." />
+      <PageHeader title="Gestión de citas" subtitle={exceptions
+        ? 'Reprograma o cancela citas aunque haya pasado el plazo del paciente.'
+        : 'Reserva, reprograma y registra la llegada de los pacientes.'} />
 
-      <CheckInPanel busy={action.busy} onCode={(code) => void checkIn('code', () => checkInByCode(code))} />
+      {!exceptions && (
+        <CheckInPanel name={name} onName={setName}
+          onCode={(code) => void checkIn('code', () => checkInByCode(code))} />
+      )}
 
       <div className="reception-toolbar">
         <TextField id="board-date" label="Fecha" type="date" value={date}
           onChange={(event) => setDate(event.target.value || todayInClinic())} />
-        <Button className="btn btn-primary" onClick={() => { action.clear(); setSaved(null); setOpen({ kind: 'book' }) }}>
-          Nueva cita
-        </Button>
+        {!exceptions && (
+          <Button className="btn btn-primary" onClick={() => { action.clear(); setSaved(null); setOpen({ kind: 'book' }) }}>
+            Nueva cita
+          </Button>
+        )}
       </div>
 
       <SuccessNotice message={action.notice || saved} />
@@ -67,16 +95,19 @@ export default function ReceptionPage() {
 
       {board.state.status === 'loading' && <Loading />}
       {board.state.status === 'error' && <LoadError message={board.state.message} onRetry={board.reload} />}
-      {board.state.status === 'ready' && (board.state.data.length === 0
-        ? <p className="field-hint">No hay citas para esta fecha.</p>
-        : <AgendaTable appointments={board.state.data} busy={action.busy} onAction={act} />)}
+      {content()}
 
       {open?.kind === 'book' && (
         <BookingDialog liveVersion={liveVersion} onClose={close} onBooked={() => done('Cita registrada.')} />
       )}
       {open?.kind === 'reschedule' && (
-        <RescheduleDialog appointment={open.appointment} liveVersion={liveVersion} onClose={close}
+        <RescheduleDialog appointment={open.appointment} requireReason={exceptions} liveVersion={liveVersion}
+          onClose={close}
           onMoved={() => done('Cita reprogramada.')} />
+      )}
+      {open?.kind === 'cancel' && (
+        <ReasonDialog title="Cancelar cita" save={(reason) => cancelAppointment(open.appointment.id, reason)}
+          onClose={close} onSaved={() => done('Cita cancelada.')} />
       )}
       {(open?.kind === 'correct' || open?.kind === 'notAttended') && (
         <ReasonDialog

@@ -90,10 +90,24 @@ export async function newPatient(withProfile = true): Promise<Patient> {
   return patient
 }
 
-/** Open all day, every day, so that a journey finds a time whenever it runs. */
-const openAllWeek = (cookie: string, specialistId: string) =>
+export interface Hours { startTime: string; endTime: string }
+
+export const CLINIC_HOURS: Hours = { startTime: '07:30', endTime: '15:00' }
+
+/**
+ * Check-in needs an appointment a few hours away at most. The clinic's hours offer one from 04:00 to 13:00; a
+ * journey that runs at any other time opens its specialist all day.
+ */
+export function checkInHours(): Hours {
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Guayaquil', hour: '2-digit', hourCycle: 'h23' })
+    .format(new Date()))
+  return hour >= 4 && hour < 13 ? CLINIC_HOURS : { startTime: '00:00', endTime: '23:30' }
+}
+
+/** The same hours every day, so that a journey finds a time whichever day it runs. */
+export const openWeek = (cookie: string, specialistId: string, hours: Hours) =>
   request(`${MEDP_URL}/specialists/${specialistId}/schedules`, 'PUT', cookie, {
-    schedules: [1, 2, 3, 4, 5, 6, 7].map((dayOfWeek) => ({ dayOfWeek, startTime: '00:00', endTime: '23:30' })),
+    schedules: [1, 2, 3, 4, 5, 6, 7].map((dayOfWeek) => ({ dayOfWeek, ...hours })),
   })
 
 /** The catalog learns about a new specialist through an event, so booking is possible a moment later. */
@@ -105,7 +119,8 @@ async function awaitBookable(cookie: string, serviceId: string, specialistId: st
 }
 
 /** A specialist of the journey's own. */
-export async function newSpecialist(adminCookie: string, serviceId: string): Promise<Specialist> {
+export async function newSpecialist(adminCookie: string, serviceId: string,
+  hours = CLINIC_HOURS): Promise<Specialist> {
   const fullName = uniqueName('Doctor')
   const specialist = await request<Specialist>(`${MEDP_URL}/specialists`, 'POST', adminCookie, {
     authUserId: randomUUID(),
@@ -113,13 +128,13 @@ export async function newSpecialist(adminCookie: string, serviceId: string): Pro
     professionalLicenseNumber: `E2E-${randomUUID().slice(0, 12)}`,
     specialtyIds: [GENERAL_SPECIALTY_ID],
   })
-  await openAllWeek(adminCookie, specialist.id)
+  await openWeek(adminCookie, specialist.id, hours)
   await awaitBookable(adminCookie, serviceId, specialist.id)
   return { id: specialist.id, fullName }
 }
 
 /** The profile of the second seeded ophthalmologist, which no other journey edits. */
-export async function ownSpecialist(adminCookie: string, serviceId: string): Promise<Specialist> {
+export async function ownSpecialist(adminCookie: string, serviceId: string, hours: Hours): Promise<Specialist> {
   const cookie = await staffCookie('OPHTHALMOLOGIST_2')
   const me = await fetch(`${MEDP_URL}/specialists/me`, { headers: { Cookie: cookie } })
   const specialist = me.ok ? (await me.json()) as Specialist
@@ -128,7 +143,7 @@ export async function ownSpecialist(adminCookie: string, serviceId: string): Pro
       professionalLicenseNumber: `E2E-${randomUUID().slice(0, 12)}`,
       specialtyIds: [GENERAL_SPECIALTY_ID],
     })
-  await openAllWeek(adminCookie, specialist.id)
+  await openWeek(adminCookie, specialist.id, hours)
   await awaitBookable(adminCookie, serviceId, specialist.id)
   return specialist
 }
@@ -173,7 +188,3 @@ export const readRules = (adminCookie: string) => request<Rules>(`${APPT_URL}/se
 
 export const saveRules = (adminCookie: string, rules: Rules) =>
   request(`${APPT_URL}/settings`, 'PUT', adminCookie, rules)
-
-/** The code behind the QR of an appointment, which only its detail carries. */
-export const checkInCode = async (cookie: string, appointmentId: string) =>
-  (await request<{ checkInToken: string }>(`${APPT_URL}/${appointmentId}`, 'GET', cookie)).checkInToken
