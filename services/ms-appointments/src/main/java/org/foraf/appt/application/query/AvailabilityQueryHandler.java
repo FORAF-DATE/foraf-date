@@ -1,0 +1,70 @@
+package org.foraf.appt.application.query;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.UUID;
+import org.foraf.appt.application.port.AppointmentRepository;
+import org.foraf.appt.application.port.NotFoundException;
+import org.foraf.appt.application.port.ServiceCatalog;
+import org.foraf.appt.application.port.SlotProvider;
+import org.foraf.appt.application.port.Specialist;
+import org.foraf.appt.domain.ActorType;
+import org.foraf.appt.domain.AppointmentRules;
+import org.foraf.appt.domain.RuleViolationException;
+import org.foraf.appt.domain.TimeSlot;
+import org.springframework.stereotype.Service;
+
+@Service
+public class AvailabilityQueryHandler {
+
+    private final ServiceCatalog catalog;
+    private final SlotProvider slots;
+    private final AppointmentRepository appointments;
+    private final Clock clock;
+    private final ZoneId zone;
+
+    public AvailabilityQueryHandler(ServiceCatalog catalog, SlotProvider slots, AppointmentRepository appointments,
+                                    Clock clock) {
+        this.catalog = catalog;
+        this.slots = slots;
+        this.appointments = appointments;
+        this.clock = clock;
+        this.zone = clock.getZone();
+    }
+
+    public List<Specialist> specialists(UUID serviceId) {
+        return catalog.specialistsFor(serviceId);
+    }
+
+    /** Free slots the caller is allowed to book. */
+    public List<TimeSlot> freeSlots(UUID specialistId, UUID serviceId, LocalDate from, LocalDate to, ActorType actor) {
+        requireCompatible(specialistId, serviceId);
+        Instant now = clock.instant();
+        AppointmentRules rules = appointments.rules();
+        List<TimeSlot> taken = appointments.takenSlots(specialistId, from.atStartOfDay(zone).toInstant(),
+                to.plusDays(1).atStartOfDay(zone).toInstant(), now);
+        return slots.workingSlots(specialistId, serviceId, from, to).stream()
+                .filter(slot -> bookable(rules, slot, actor, now))
+                .filter(slot -> taken.stream().noneMatch(busy ->
+                        busy.start().isBefore(slot.end()) && slot.start().isBefore(busy.end())))
+                .toList();
+    }
+
+    public void requireCompatible(UUID specialistId, UUID serviceId) {
+        if (catalog.specialistsFor(serviceId).stream().noneMatch(found -> found.id().equals(specialistId))) {
+            throw new NotFoundException("The specialist does not attend this service");
+        }
+    }
+
+    private static boolean bookable(AppointmentRules rules, TimeSlot slot, ActorType actor, Instant now) {
+        try {
+            rules.requireBookable(slot, actor, now);
+            return true;
+        } catch (RuleViolationException notBookable) {
+            return false;
+        }
+    }
+}

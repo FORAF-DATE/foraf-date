@@ -37,13 +37,20 @@ appt:
   auth:
     base-url: ${APPT_AUTH_BASE_URL:http://localhost:8080}
     session-cache-ttl: ${APPT_AUTH_SESSION_CACHE_TTL:3s}
+  clinic-zone: ${APPT_CLINIC_ZONE:America/Guayaquil}
+  # Other services, each with the shared secret that opens its internal endpoints.
+  catalog:
+    base-url: ${APPT_CATALOG_BASE_URL:http://localhost:8083}
+    secret: ${SRVC_INTERNAL_SHARED_SECRET:}
+  medp:
+    base-url: ${APPT_MEDP_BASE_URL:http://localhost:8082}
+    secret: ${MEDP_INTERNAL_SHARED_SECRET:}
+  patients:
+    base-url: ${APPT_PATIENTS_BASE_URL:http://localhost:8081}
+    secret: ${PATIENTS_INTERNAL_SHARED_SECRET:}
 
 # Defaults for the calls to other services; each client takes its instance from them.
 resilience4j:
-  timelimiter:
-    configs:
-      default:
-        timeout-duration: 2s
   retry:
     configs:
       default:
@@ -51,6 +58,10 @@ resilience4j:
         wait-duration: 200ms
         enable-exponential-backoff: true
         exponential-backoff-multiplier: 2
+        # An answer such as "not found" is final: only failures are worth repeating.
+        ignore-exceptions:
+          - org.foraf.appt.application.port.NotFoundException
+          - org.springframework.web.client.HttpClientErrorException
   circuitbreaker:
     configs:
       default:
@@ -58,3 +69,5 @@ resilience4j:
         minimum-number-of-calls: 10
         failure-rate-threshold: 50
         wait-duration-in-open-state: 15s
+        ignore-exceptions:
+          - org.foraf.appt.application.port.NotFoundException
