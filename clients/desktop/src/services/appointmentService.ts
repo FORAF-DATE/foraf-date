@@ -45,6 +45,31 @@ export function markNotAttended(id: string, reason: string): Promise<unknown> {
   return apiRequest({ service, method: 'POST', path: `${id}/not-attended`, body: { reason } })
 }
 
+export function startConsultation(id: string): Promise<unknown> {
+  return apiRequest({ service, method: 'POST', path: `${id}/start` })
+}
+
+export function completeConsultation(id: string): Promise<unknown> {
+  return apiRequest({ service, method: 'POST', path: `${id}/complete` })
+}
+
+const FIELDS = 'id patientName specialistId specialistName serviceId serviceName startAt status needsReschedule'
+const AGENDA_QUERY = `query Agenda($date: String!) {
+  dayBoard(date: $date) { ${FIELDS} } waitingQueue(date: $date) { ${FIELDS} checkedInAt } }`
+
+export interface DayAgenda {
+  dayBoard: BoardAppointment[]
+  waitingQueue: (BoardAppointment & { checkedInAt: string })[]
+}
+
+/** The appointments of a date and, in order of arrival, the patients still waiting. */
+export async function readDayAgenda(date: string): Promise<DayAgenda> {
+  const result = await apiRequest<{ data?: DayAgenda | null }>(
+    { service, method: 'POST', path: 'graphql', body: { query: AGENDA_QUERY, variables: { date } } })
+  if (!result.data) throw new ApiProblemError(502)
+  return result.data
+}
+
 const BOARD_QUERY = `query Board($date: String!) { dayBoard(date: $date) {
   id patientName specialistId specialistName serviceId serviceName startAt status needsReschedule } }`
 

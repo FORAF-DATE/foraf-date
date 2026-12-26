@@ -3,21 +3,32 @@ import { appointmentStatusLabel } from '../../utils/appointmentStatus'
 import { formatTime } from '../../utils/clinicTime'
 import Button from './Button'
 
-export type AgendaAction = 'checkIn' | 'reschedule' | 'correct' | 'notAttended'
+export type AgendaAction = 'checkIn' | 'reschedule' | 'correct' | 'notAttended' | 'start' | 'complete'
 
-const ACTIONS: Record<string, [AgendaAction, string][]> = {
+type Actions = Record<string, [AgendaAction, string][]>
+
+const RECEPTION: Actions = {
   CONFIRMED: [['checkIn', 'Check-in'], ['reschedule', 'Reprogramar']],
   NO_SHOW: [['correct', 'Corregir inasistencia']],
   CHECKED_IN: [['notAttended', 'No atendida']],
 }
 
+/** What the specialist does with their own appointments. */
+export const CONSULTATION: Actions = {
+  CHECKED_IN: [['start', 'Iniciar consulta']],
+  IN_CONSULTATION: [['complete', 'Finalizar consulta']],
+}
+
+export const READ_ONLY: Actions = {}
+
 interface AgendaTableProps {
+  actions?: Actions
   appointments: BoardAppointment[]
   busy: boolean
   onAction: (action: AgendaAction, appointment: BoardAppointment) => void
 }
 
-export default function AgendaTable({ appointments, busy, onAction }: AgendaTableProps) {
+export default function AgendaTable({ appointments, busy, onAction, actions = RECEPTION }: AgendaTableProps) {
   return (
     <div className="table-wrap">
       <table className="data-table">
@@ -44,7 +55,7 @@ export default function AgendaTable({ appointments, busy, onAction }: AgendaTabl
                 {appointment.needsReschedule && ' · Requiere reprogramación'}
               </td>
               <td className="row-actions">
-                {(ACTIONS[appointment.status] ?? [])
+                {(actions[appointment.status] ?? [])
                   // A flagged appointment has to be moved before the patient can check in.
                   .filter(([action]) => action !== 'checkIn' || !appointment.needsReschedule)
                   .map(([action, label]) => (

@@ -4,6 +4,7 @@ export const PATHS = {
   signIn: '/iniciar-sesion',
   panel: '/panel',
   reception: '/recepcion',
+  agenda: '/agenda',
   catalog: '/catalogo',
   price: '/precio',
   specialists: '/especialistas',
