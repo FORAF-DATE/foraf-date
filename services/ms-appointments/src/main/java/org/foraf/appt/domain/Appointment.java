@@ -1,0 +1,135 @@
+package org.foraf.appt.domain;
+
+import java.time.Instant;
+import java.util.UUID;
+
+/**
+ * An appointment and the changes it accepts. It is immutable: every change returns the new state, after checking the
+ * status lifecycle and the rules.
+ *
+ * @param needsReschedule the clinic can no longer attend it at this time, so moving or cancelling it has no
+ *                        deadline, moving it does not count as a reschedule, and it is never a no-show
+ */
+public record Appointment(UUID id, UUID patientId, UUID specialistId, UUID serviceId, TimeSlot slot,
+                          AppointmentStatus status, Instant holdExpiresAt, UUID checkInToken, Instant checkedInAt,
+                          boolean needsReschedule, int rescheduleCount) {
+
+    public static Appointment hold(UUID patientId, UUID specialistId, UUID serviceId, TimeSlot slot, ActorType actor,
+                                   AppointmentRules rules, Instant now) {
+        rules.requireBookable(slot, actor, now);
+        return new Appointment(UUID.randomUUID(), patientId, specialistId, serviceId, slot, AppointmentStatus.HELD,
+                now.plus(rules.hold()), null, null, false, 0);
+    }
+
+    public Appointment confirm(Instant now) {
+        requireTransition(AppointmentStatus.CONFIRMED);
+        if (!now.isBefore(holdExpiresAt)) {
+            throw new RuleViolationException("The temporary hold has expired");
+        }
+        return with(AppointmentStatus.CONFIRMED, null, UUID.randomUUID(), null);
+    }
+
+    public Appointment expire(Instant now) {
+        requireTransition(AppointmentStatus.EXPIRED);
+        if (now.isBefore(holdExpiresAt)) {
+            throw new RuleViolationException("The temporary hold is still active");
+        }
+        return with(AppointmentStatus.EXPIRED, null, checkInToken, checkedInAt);
+    }
+
+    /** Releasing a hold has no deadline, nor does cancelling an appointment the clinic has to move. */
+    public Appointment cancel(ActorType actor, String reason, AppointmentRules rules, Instant now) {
+        requireTransition(AppointmentStatus.CANCELLED);
+        if (status == AppointmentStatus.CONFIRMED && !needsReschedule) {
+            rules.requireChangeable(slot.start(), actor, reason, now);
+        }
+        return with(AppointmentStatus.CANCELLED, null, checkInToken, checkedInAt);
+    }
+
+    /** Moves a confirmed appointment, possibly to another specialist. */
+    public Appointment reschedule(UUID newSpecialistId, TimeSlot newSlot, ActorType actor, String reason,
+                                  AppointmentRules rules, Instant now) {
+        if (status != AppointmentStatus.CONFIRMED) {
+            throw new InvalidTransitionException(status, AppointmentStatus.CONFIRMED);
+        }
+        int count = rescheduleCount;
+        if (!needsReschedule) {
+            rules.requireChangeable(slot.start(), actor, reason, now);
+            if (rescheduleCount >= rules.maximumReschedules()) {
+                throw new RuleViolationException("The appointment cannot be rescheduled again");
+            }
+            count++;
+        }
+        rules.requireBookable(newSlot, actor, now);
+        return new Appointment(id, patientId, newSpecialistId, serviceId, newSlot, status, null, checkInToken, null,
+                false, count);
+    }
+
+    public Appointment requireReschedule() {
+        if (status != AppointmentStatus.CONFIRMED) {
+            throw new InvalidTransitionException(status, AppointmentStatus.CONFIRMED);
+        }
+        return new Appointment(id, patientId, specialistId, serviceId, slot, status, holdExpiresAt, checkInToken,
+                checkedInAt, true, rescheduleCount);
+    }
+
+    public Appointment checkIn(AppointmentRules rules, Instant now) {
+        if (status != AppointmentStatus.CONFIRMED) {
+            throw new InvalidTransitionException(status, AppointmentStatus.CHECKED_IN);
+        }
+        if (!rules.checkInIsOpen(slot.start(), now)) {
+            throw new RuleViolationException("Check-in is not open for this appointment");
+        }
+        return with(AppointmentStatus.CHECKED_IN, null, checkInToken, now);
+    }
+
+    /** An appointment the clinic has to move is never the patient's absence. */
+    public Appointment markNoShow(AppointmentRules rules, Instant now) {
+        requireTransition(AppointmentStatus.NO_SHOW);
+        if (needsReschedule || !rules.isNoShow(slot.start(), now)) {
+            throw new RuleViolationException("The appointment is not a no-show");
+        }
+        return with(AppointmentStatus.NO_SHOW, null, checkInToken, null);
+    }
+
+    public Appointment correctNoShow(String reason, Instant now) {
+        if (status != AppointmentStatus.NO_SHOW) {
+            throw new InvalidTransitionException(status, AppointmentStatus.CHECKED_IN);
+        }
+        requireReason(reason);
+        return with(AppointmentStatus.CHECKED_IN, null, checkInToken, now);
+    }
+
+    public Appointment markNotAttended(String reason) {
+        requireTransition(AppointmentStatus.NOT_ATTENDED);
+        requireReason(reason);
+        return with(AppointmentStatus.NOT_ATTENDED, null, checkInToken, checkedInAt);
+    }
+
+    public Appointment startConsultation() {
+        requireTransition(AppointmentStatus.IN_CONSULTATION);
+        return with(AppointmentStatus.IN_CONSULTATION, null, checkInToken, checkedInAt);
+    }
+
+    public Appointment completeConsultation() {
+        requireTransition(AppointmentStatus.COMPLETED);
+        return with(AppointmentStatus.COMPLETED, null, checkInToken, checkedInAt);
+    }
+
+    private void requireTransition(AppointmentStatus next) {
+        if (!status.canBecome(next)) {
+            throw new InvalidTransitionException(status, next);
+        }
+    }
+
+    private static void requireReason(String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new RuleViolationException("A reason is required");
+        }
+    }
+
+    private Appointment with(AppointmentStatus next, Instant expiresAt, UUID token, Instant arrivedAt) {
+        return new Appointment(id, patientId, specialistId, serviceId, slot, next, expiresAt, token, arrivedAt,
+                needsReschedule, rescheduleCount);
+    }
+}
