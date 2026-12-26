@@ -9,12 +9,15 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.foraf.appt.application.port.NotFoundException;
 import org.foraf.appt.application.port.SlotProvider;
 import org.foraf.appt.application.port.SpecialistDirectory;
 import org.foraf.appt.domain.TimeSlot;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 @Component
@@ -51,6 +54,22 @@ public class MedicalProfessionalsClient implements SlotProvider, SpecialistDirec
                 })
                 .stream()
                 .collect(Collectors.toMap(NamedSpecialist::id, NamedSpecialist::fullName));
+    }
+
+    /** Asked with the ophthalmologist's own token: medical professionals know which profile is theirs. */
+    @Override
+    @Retry(name = "medicalProfessionals")
+    @CircuitBreaker(name = "medicalProfessionals")
+    public UUID ownSpecialistId(String bearerToken) {
+        try {
+            return client.get().uri("/api/v1/medical-professionals/specialists/me")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearerToken)
+                    .retrieve()
+                    .body(NamedSpecialist.class)
+                    .id();
+        } catch (HttpClientErrorException.NotFound missing) {
+            throw new NotFoundException("The account has no specialist profile");
+        }
     }
 
     record NamedSpecialist(UUID id, String fullName) {

@@ -26,6 +26,11 @@ public interface AppointmentRepository {
      */
     void insertHold(Appointment hold, UUID createdBy, String idempotencyKey, Instant now);
 
+    Optional<Appointment> findByCheckInToken(UUID token);
+
+    /** Confirmed appointments that started before a moment and are not waiting to be rescheduled. */
+    List<Appointment> findAwaitingCheckIn(Instant startedBefore);
+
     /** Appointments the patient confirmed at some point, newest first. */
     List<Appointment> findConfirmedByPatient(UUID patientId);
 
