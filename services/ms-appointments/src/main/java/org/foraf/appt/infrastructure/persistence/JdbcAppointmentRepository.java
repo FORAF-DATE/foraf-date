@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.foraf.appt.application.port.AppointmentChanged;
 import org.foraf.appt.application.port.AppointmentEvent;
 import org.foraf.appt.application.port.AppointmentRepository;
@@ -158,6 +159,7 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
     @Override
     @Transactional
     public void insertHold(Appointment hold, UUID createdBy, String idempotencyKey, Instant now) {
+        lockSchedules(hold);
         expireStaleHolds(now);
         try {
             jdbc.sql("""
@@ -225,6 +227,7 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
     @Override
     @Transactional
     public void update(Appointment before, Appointment after, UUID actorId, String reason) {
+        lockSchedules(after);
         expireStaleHolds(Instant.now());
         int updated;
         try {
@@ -281,6 +284,20 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
         if (expired > 0) {
             changes.publishEvent(new AppointmentChanged());
         }
+    }
+
+    /**
+     * Makes the changes that compete for a specialist or a patient wait for each other until the transaction ends.
+     * Without it, concurrent writes deadlock while the overlap constraints check one another.
+     */
+    private void lockSchedules(Appointment appointment) {
+        // Always in the same order, so that two transactions never wait for each other's lock.
+        Stream.of(appointment.specialistId(), appointment.patientId())
+                .sorted()
+                .forEach(id -> jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:id, 0))")
+                        .param("id", id.toString())
+                        .query((row, index) -> 0)
+                        .list());
     }
 
     private void record(UUID appointmentId, AppointmentStatus from, AppointmentStatus to, UUID actorId,
