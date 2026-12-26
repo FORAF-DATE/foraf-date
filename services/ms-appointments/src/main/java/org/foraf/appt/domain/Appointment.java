@@ -57,12 +57,14 @@ public record Appointment(UUID id, UUID patientId, UUID specialistId, UUID servi
         if (!needsReschedule) {
             rules.requireChangeable(slot.start(), actor, reason, now);
             if (rescheduleCount >= rules.maximumReschedules()) {
-                throw new RuleViolationException("The appointment cannot be rescheduled again");
+                throw new RuleViolationException(RuleViolationException.Code.MAX_RESCHEDULES,
+                        "The appointment cannot be rescheduled again");
             }
             count++;
         }
         rules.requireBookable(newSlot, actor, now);
-        return new Appointment(id, patientId, newSpecialistId, serviceId, newSlot, status, null, checkInToken, null,
+        // A new code, so a copy of the previous one no longer checks in.
+        return new Appointment(id, patientId, newSpecialistId, serviceId, newSlot, status, null, UUID.randomUUID(), null,
                 false, count);
     }
 
@@ -77,6 +79,9 @@ public record Appointment(UUID id, UUID patientId, UUID specialistId, UUID servi
     public Appointment checkIn(AppointmentRules rules, Instant now) {
         if (status != AppointmentStatus.CONFIRMED) {
             throw new InvalidTransitionException(status, AppointmentStatus.CHECKED_IN);
+        }
+        if (needsReschedule) {
+            throw new RuleViolationException("The appointment has to be rescheduled before check-in");
         }
         if (!rules.checkInIsOpen(slot.start(), now)) {
             throw new RuleViolationException("Check-in is not open for this appointment");

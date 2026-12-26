@@ -114,7 +114,7 @@ export default function BookingPage() {
           </section>
         )}
         {service && specialist && (
-          <SlotSection slots={slots.data} error={slots.error} onRetry={slots.reload} from={from}
+          <SlotSection title="3. Horario" slots={slots.data} error={slots.error} onRetry={slots.reload} from={from}
             onFromChange={setFrom} disabled={booking.busy} onSelect={booking.take} />
         )}
       </>
