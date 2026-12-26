@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
+import { randomInt } from 'node:crypto'
 
 const PASSWORD = 'Example password 42'
 
 /** A new valid Ecuadorian cédula on every call, because a cédula can only be registered once. */
-let sequence = Date.now() % 1_000_000
 function cedula() {
-  const digits = `010${String(sequence++ % 1_000_000).padStart(6, '0')}`
+  const digits = `010${String(randomInt(1_000_000)).padStart(6, '0')}`
   const sum = [...digits].reduce((total, digit, index) => {
     const value = Number(digit) * (index % 2 === 0 ? 2 : 1)
     return total + (value > 9 ? value - 9 : value)
@@ -20,7 +20,7 @@ async function openMyData(page: Page) {
 }
 
 async function signUpAndSignIn(page: Page) {
-  const username = `e2e.p${sequence++}${Date.now()}`
+  const username = `e2e.p${randomInt(10_000)}${Date.now()}`
   await page.goto('/registro')
   await page.getByLabel('Nombre de usuario').fill(username)
   await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD)

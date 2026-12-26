@@ -42,7 +42,8 @@ jobs:
           fi
 
           if git diff --name-only "$BASE_SHA...$HEAD_SHA" -- clients/desktop/ services/ms-auth/ \
-              services/ms-medical-professionals/ services/ms-service-catalog/ tests/e2e/ compose.yml \
+              services/ms-medical-professionals/ services/ms-service-catalog/ services/ms-patients/ services/ms-appointments/ tests/e2e/ compose.yml \
+              tests/compose.ci.yml \
               .github/workflows/desktop-e2e.yml | grep -q .; then
             echo 'desktop_changed=true' >> "$GITHUB_OUTPUT"
           else
@@ -54,28 +55,29 @@ jobs:
     needs: detect
     if: ${{ needs.detect.outputs.desktop_changed == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       AUTH_SEED_ADMIN_PASSWORD: ci-only-e2e-password
       AUTH_SEED_RECEPTIONIST_PASSWORD: ci-only-e2e-password
       AUTH_SEED_OPHTHALMOLOGIST_PASSWORD: ci-only-e2e-password
       AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD: ci-only-e2e-password
       AUTH_INTERNAL_SHARED_SECRET: ci-only-e2e-notice-secret
+      PATIENTS_WEBHOOK_TOKEN: ci-only-webhook-token
     steps:
       - uses: actions/checkout@v6
       - name: Create the test environment file
         run: bash scripts/ci-env.sh .env.ci
-      - name: Start isolated Auth, MedicalProfessionals and ServiceCatalog
+      - name: Start the isolated services
         shell: bash
         run: |
           export AUTH_JWT_PRIVATE_KEY_B64="$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | base64 -w0)"
           export AUTH_JWT_PUBLIC_KEY_B64="$(printf '%s' "$AUTH_JWT_PRIVATE_KEY_B64" | base64 -d | openssl pkey -pubout | base64 -w0)"
-          docker compose --env-file .env.ci --profile patients --profile medp --profile srvc --profile e2e up --build --wait --wait-timeout 180 ms-auth ms-medical-professionals ms-service-catalog
+          docker compose --env-file .env.ci -f compose.yml -f tests/compose.ci.yml --profile patients --profile medp --profile srvc --profile appt --profile e2e up --build --wait --wait-timeout 240 ms-auth ms-patients ms-medical-professionals ms-service-catalog ms-appointments
       - name: Run Playwright on Electron in the E2E container
-        run: docker compose --env-file .env.ci --profile patients --profile medp --profile srvc --profile e2e run --build --rm --no-deps e2e desktop
+        run: docker compose --env-file .env.ci -f compose.yml -f tests/compose.ci.yml --profile patients --profile medp --profile srvc --profile appt --profile e2e run --build --rm --no-deps e2e desktop
       - name: Show service logs on failure
         if: failure()
-        run: docker compose --env-file .env.ci --profile patients --profile medp --profile srvc --profile e2e logs --no-color
+        run: docker compose --env-file .env.ci -f compose.yml -f tests/compose.ci.yml --profile patients --profile medp --profile srvc --profile appt --profile e2e logs --no-color
       - name: Upload Playwright reports
         if: always()
         uses: actions/upload-artifact@v4
