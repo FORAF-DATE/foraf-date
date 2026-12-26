@@ -6,7 +6,6 @@ import java.util.Optional;
 import java.util.UUID;
 import org.foraf.appt.domain.Appointment;
 import org.foraf.appt.domain.AppointmentRules;
-import org.foraf.appt.domain.AppointmentStatus;
 import org.foraf.appt.domain.TimeSlot;
 
 public interface AppointmentRepository {
@@ -27,8 +26,15 @@ public interface AppointmentRepository {
      */
     void insertHold(Appointment hold, UUID createdBy, String idempotencyKey, Instant now);
 
-    /** Stores a change of status, only if the appointment still has the previous one. */
-    void updateStatus(Appointment changed, AppointmentStatus previous, UUID actorId);
+    /** Appointments the patient confirmed at some point, newest first. */
+    List<Appointment> findConfirmedByPatient(UUID patientId);
+
+    /**
+     * Stores a change and its history, only if the appointment is still as it was read.
+     *
+     * @throws SlotUnavailableException when the new time is taken or the appointment changed in the meantime
+     */
+    void update(Appointment before, Appointment after, UUID actorId, String reason);
 
     void expireStaleHolds(Instant now);
 }

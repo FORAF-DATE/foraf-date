@@ -317,7 +317,7 @@ MS-Appointments (`services/ms-appointments`, package `org.foraf.appt`) is in dev
 
 ## MS-Patients
 
-MS-Appointments offers, under `/api/v1/appointments`, the specialists of a service (`GET /specialists?serviceId=`), their free slots (`GET /availability`, at most 31 days) and a temporary hold (`POST /holds` with an `Idempotency-Key`, `DELETE /holds/{id}`). It reads the catalog, medical professionals and patients with their internal secrets, so those three must be running.
+MS-Appointments offers, under `/api/v1/appointments`, the specialists of a service (`GET /specialists?serviceId=`), their free slots (`GET /availability`, at most 31 days) and a temporary hold (`POST /holds` with an `Idempotency-Key`, `DELETE /holds/{id}`). An appointment is confirmed, cancelled and moved with `POST /{id}/confirm`, `POST /{id}/cancel` and `PATCH /{id}/schedule`, and read with `GET /me` and `GET /{id}`; reception searches patients with `GET /patients?term=`. It reads the catalog, medical professionals and patients with their internal secrets, so those three must be running.
 
 MS-Patients uses Java 21, Spring MVC, and PostgreSQL 16. Flyway creates `public.patient_profiles` and `public.outbox` in the `ms_patients` database. The account reference is a UUID matching `ms_auth.users.id` and is unique per profile. Each Ecuadorian cédula is stored as text, checked with modulo 10, unique, and immutable. The profile requires a name, birth date, normalized Ecuadorian mobile number (`+5939XXXXXXXX`), and a Gmail contact email. Address is optional.
 
