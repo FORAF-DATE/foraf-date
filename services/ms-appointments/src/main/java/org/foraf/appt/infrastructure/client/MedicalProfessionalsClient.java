@@ -5,15 +5,20 @@ import io.github.resilience4j.retry.annotation.Retry;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.foraf.appt.application.port.SlotProvider;
+import org.foraf.appt.application.port.SpecialistDirectory;
 import org.foraf.appt.domain.TimeSlot;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 @Component
-public class MedicalProfessionalsClient implements SlotProvider {
+public class MedicalProfessionalsClient implements SlotProvider, SpecialistDirectory {
 
     private final RestClient client;
 
@@ -32,6 +37,23 @@ public class MedicalProfessionalsClient implements SlotProvider {
                 .retrieve()
                 .body(AvailableSlots.class);
         return found.slots().stream().map(slot -> new TimeSlot(slot.startAt(), slot.endAt())).toList();
+    }
+
+    @Override
+    @Retry(name = "medicalProfessionals")
+    @CircuitBreaker(name = "medicalProfessionals")
+    public Map<UUID, String> names(Set<UUID> specialistIds) {
+        return client.get()
+                .uri(uri -> uri.path("/internal/v1/medical-professionals/specialists")
+                        .queryParam("ids", specialistIds.toArray()).build())
+                .retrieve()
+                .body(new ParameterizedTypeReference<List<NamedSpecialist>>() {
+                })
+                .stream()
+                .collect(Collectors.toMap(NamedSpecialist::id, NamedSpecialist::fullName));
+    }
+
+    record NamedSpecialist(UUID id, String fullName) {
     }
 
     record AvailableSlots(List<Slot> slots) {

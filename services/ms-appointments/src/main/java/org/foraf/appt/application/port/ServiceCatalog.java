@@ -7,4 +7,6 @@ public interface ServiceCatalog {
 
     /** Specialists that can attend an active service. */
     List<Specialist> specialistsFor(UUID serviceId);
+
+    String serviceName(UUID serviceId);
 }

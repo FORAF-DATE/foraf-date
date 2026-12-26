@@ -2,14 +2,12 @@ package org.foraf.appt.application.command;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
 import org.foraf.appt.application.port.AppointmentRepository;
-import org.foraf.appt.application.port.NotFoundException;
 import org.foraf.appt.application.port.PatientDirectory;
-import org.foraf.appt.application.port.SlotProvider;
 import org.foraf.appt.application.port.SlotUnavailableException;
+import org.foraf.appt.application.query.AppointmentQueryHandler;
 import org.foraf.appt.application.query.AvailabilityQueryHandler;
 import org.foraf.appt.domain.ActorType;
 import org.foraf.appt.domain.Appointment;
@@ -24,15 +22,15 @@ public class HoldCommandHandler {
 
     private final AppointmentRepository appointments;
     private final AvailabilityQueryHandler availability;
-    private final SlotProvider slots;
+    private final AppointmentQueryHandler queries;
     private final PatientDirectory patients;
     private final Clock clock;
 
     public HoldCommandHandler(AppointmentRepository appointments, AvailabilityQueryHandler availability,
-                              SlotProvider slots, PatientDirectory patients, Clock clock) {
+                              AppointmentQueryHandler queries, PatientDirectory patients, Clock clock) {
         this.appointments = appointments;
         this.availability = availability;
-        this.slots = slots;
+        this.queries = queries;
         this.patients = patients;
         this.clock = clock;
     }
@@ -52,12 +50,7 @@ public class HoldCommandHandler {
         if (!patients.hasProfile(request.patientId())) {
             throw new RuleViolationException("The patient has no profile");
         }
-        availability.requireCompatible(request.specialistId(), request.serviceId());
-        LocalDate day = LocalDate.ofInstant(request.startAt(), clock.getZone());
-        TimeSlot slot = slots.workingSlots(request.specialistId(), request.serviceId(), day, day).stream()
-                .filter(working -> working.start().equals(request.startAt()))
-                .findFirst()
-                .orElseThrow(() -> new SlotUnavailableException("The specialist does not offer this time"));
+        TimeSlot slot = availability.offeredSlot(request.specialistId(), request.serviceId(), request.startAt());
         Instant now = clock.instant();
         Appointment hold = Appointment.hold(request.patientId(), request.specialistId(), request.serviceId(), slot,
                 actor, appointments.rules(), now);
@@ -65,16 +58,13 @@ public class HoldCommandHandler {
         return new Result(hold, true);
     }
 
-    /** A patient can only release their own hold; another one is reported as missing. */
     public void release(UUID appointmentId, UUID callerId, ActorType actor) {
-        Appointment appointment = appointments.findById(appointmentId)
-                .filter(found -> actor != ActorType.PATIENT || found.patientId().equals(callerId))
-                .orElseThrow(() -> new NotFoundException("The hold does not exist"));
-        if (appointment.status() != AppointmentStatus.HELD) {
+        Appointment before = queries.require(appointmentId, callerId, actor);
+        if (before.status() != AppointmentStatus.HELD) {
             throw new SlotUnavailableException("The appointment is not on hold");
         }
-        appointments.updateStatus(appointment.cancel(actor, null, appointments.rules(), clock.instant()),
-                appointment.status(), callerId);
+        appointments.update(before, before.cancel(actor, null, appointments.rules(), clock.instant()), callerId,
+                null);
     }
 
     private static Appointment sameRequest(Appointment previous, Request request) {

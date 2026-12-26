@@ -5,6 +5,7 @@ import io.github.resilience4j.retry.annotation.Retry;
 import java.util.List;
 import java.util.UUID;
 import org.foraf.appt.application.port.PatientDirectory;
+import org.foraf.appt.application.port.PatientMatch;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
@@ -28,5 +29,14 @@ public class PatientsClient implements PatientDirectory {
                 .body(new ParameterizedTypeReference<List<Object>>() {
                 })
                 .isEmpty();
+    }
+
+    @Override
+    @Retry(name = "patients")
+    @CircuitBreaker(name = "patients")
+    public List<PatientMatch> search(String term) {
+        return client.get().uri("/internal/v1/patients/search?term={term}", term).retrieve()
+                .body(new ParameterizedTypeReference<List<PatientMatch>>() {
+                });
     }
 }
