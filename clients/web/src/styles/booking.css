@@ -13,6 +13,13 @@
   list-style: none;
 }
 
+/* The card takes the height left by what goes under it, such as «Reprogramar». */
+.booking-options li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .booking-option,
 .booking-time {
   margin: 0;
@@ -23,7 +30,7 @@
 
 .booking-option {
   display: flex;
-  height: 100%;
+  flex: 1;
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
