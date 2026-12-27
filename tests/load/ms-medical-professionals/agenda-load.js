@@ -149,8 +149,8 @@ export default function (data) {
     }
 
     // Block creation in a window unique to this specialist and iteration, followed by its release.
-    // Blocks must fall in working hours: 08:00 to 09:00 of the clinic, one weekday per iteration.
-    const day = Math.floor(__ITER / 5) * 7 + (__ITER % 5);
+    // A block must take attended time: 08:00 to 09:00 of the clinic, one Monday of the schedule per iteration.
+    const day = __ITER * 7;
     const startAt = new Date(BLOCKS_START + (day * 24 + 13) * HOUR_MS).toISOString();
     const endAt = new Date(BLOCKS_START + (day * 24 + 14) * HOUR_MS).toISOString();
     const created = http.post(
