@@ -10,6 +10,12 @@ import { RULE_FIELDS, toRules, toValues, validateRules } from '../../utils/appoi
 export default function RulesForm({ rules }: { rules: AppointmentRules }) {
   const [values, setValues] = useState(() => toValues(rules))
   const action = useReceptionAction()
+  // Another administrator changed the rules: show theirs.
+  const [shown, setShown] = useState(rules)
+  if (JSON.stringify(shown) !== JSON.stringify(rules)) {
+    setShown(rules)
+    setValues(toValues(rules))
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
