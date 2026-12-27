@@ -1,6 +1,8 @@
 package org.foraf.medp.application.usecase;
 
 import org.foraf.medp.application.port.AgendaUpdateNotifier;
+import org.foraf.medp.application.port.WeeklyScheduleRepository;
+import org.foraf.medp.domain.WeeklySchedule;
 import org.foraf.medp.domain.AgendaUpdate;
 import org.foraf.medp.domain.AgendaUpdateType;
 import org.foraf.medp.domain.InvalidSpecialistException;
@@ -40,11 +42,13 @@ public class SpecialistCommandHandler {
     private final AgendaUpdateNotifier agendaNotifier;
     private final TransactionOperations transaction;
     private final SpecialtyServiceQueryHandler offeredServices;
+    private final WeeklyScheduleRepository schedules;
 
     public SpecialistCommandHandler(SpecialistRepository specialists, SpecialtyQueryHandler specialties,
                                     AvailabilityCache availabilityCache, SpecialistEventPublisher eventPublisher,
                                     AgendaUpdateNotifier agendaNotifier, TransactionOperations transaction,
-                                    SpecialtyServiceQueryHandler offeredServices) {
+                                    SpecialtyServiceQueryHandler offeredServices,
+                                    WeeklyScheduleRepository schedules) {
         this.specialists = specialists;
         this.specialties = specialties;
         this.availabilityCache = availabilityCache;
@@ -52,6 +56,7 @@ public class SpecialistCommandHandler {
         this.agendaNotifier = agendaNotifier;
         this.transaction = transaction;
         this.offeredServices = offeredServices;
+        this.schedules = schedules;
     }
 
     public Specialist register(RegisterSpecialistCommand command) {
@@ -63,6 +68,7 @@ public class SpecialistCommandHandler {
                 specialtyIds(profile), true, command.bearerToken()));
         transaction.executeWithoutResult(status -> {
             specialists.create(specialist);
+            schedules.replace(WeeklySchedule.fullWeek(specialist.id()));
             // A new specialist changes who can perform the services of those specialties.
             eventPublisher.publishSpecialtiesChanged(new SpecialistSpecialtiesChangedEvent(specialist.id(),
                     specialtyIds(specialist), specialist.createdAt()));

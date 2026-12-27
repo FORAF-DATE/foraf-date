@@ -3,6 +3,7 @@ package org.foraf.appt.infrastructure.messaging;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 import org.foraf.appt.application.port.AppointmentChanged;
 import org.springframework.context.ApplicationEventPublisher;
@@ -28,7 +29,7 @@ public class ScheduleEventConsumer {
         this.screens = screens;
     }
 
-    record ScheduleEvent(UUID eventId, String type, UUID specialistId, Instant startAt, Instant endAt) {
+    record ScheduleEvent(UUID eventId, String type, UUID specialistId, Instant startAt, Instant endAt, Set<Integer> days) {
     }
 
     /** A message that cannot be read is dropped; any other failure is retried until it can be applied. */
@@ -49,6 +50,8 @@ public class ScheduleEventConsumer {
             changes.specialistDeactivated(event.eventId(), event.specialistId());
         } else if ("ScheduleBlocked".equals(event.type()) && event.startAt() != null && event.endAt() != null) {
             changes.scheduleBlocked(event.eventId(), event.specialistId(), event.startAt(), event.endAt());
+        } else if ("DaysDeactivated".equals(event.type()) && event.days() != null) {
+            changes.daysDeactivated(event.eventId(), event.specialistId(), event.days());
         }
         // The free times changed even if no appointment was affected.
         screens.publishEvent(new AppointmentChanged());

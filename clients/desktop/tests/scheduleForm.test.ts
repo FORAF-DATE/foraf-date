@@ -3,10 +3,11 @@ import {
   describeDay,
   emptyWeek,
   slotsFromWeek,
-  validateWeek,
+  weekDates,
   weekFromSlots,
 } from '../src/utils/scheduleForm'
 import {
+  blockTimes,
   emptyBlockForm,
   toBlockInput,
   validateBlockForm,
@@ -33,18 +34,6 @@ describe('Horario semanal del especialista (MEDP-FE-01)', () => {
     ])
   })
 
-  it('acepta una semana vacía, tramos seguidos y varios tramos sin cruce', () => {
-    expect(validateWeek(emptyWeek())).toEqual({})
-    expect(validateWeek({ ...emptyWeek(), 1: [{ start: '08:00', end: '12:00' }, { start: '12:00', end: '16:00' }] })).toEqual({})
-  })
-
-  it('rechaza tramos incompletos, invertidos o cruzados', () => {
-    expect(validateWeek({ ...emptyWeek(), 1: [{ start: '', end: '12:00' }] })[1]).toBe('Completa la hora de inicio y de fin de cada tramo.')
-    expect(validateWeek({ ...emptyWeek(), 2: [{ start: '12:00', end: '12:00' }] })[2]).toBe('La hora de inicio debe ser anterior a la hora de fin.')
-    expect(validateWeek({ ...emptyWeek(), 3: [{ start: '08:00', end: '12:00' }, { start: '11:00', end: '15:00' }] })[3])
-      .toBe('Los tramos de este día se cruzan.')
-  })
-
   it('describe un día con tramos y uno sin atención', () => {
     expect(describeDay([{ start: '08:00', end: '12:00' }, { start: '14:00', end: '18:00' }])).toBe('08:00 – 12:00, 14:00 – 18:00')
     expect(describeDay([])).toBe('Sin atención')
@@ -52,22 +41,28 @@ describe('Horario semanal del especialista (MEDP-FE-01)', () => {
 })
 
 describe('Bloqueos de la agenda (MEDP-FE-01)', () => {
+  it('ofrece las horas según la duración de los servicios, de la apertura al cierre', () => {
+    expect(blockTimes([20]).slice(0, 4)).toEqual(['08:00', '08:20', '08:40', '09:00'])
+    expect(blockTimes([45]).slice(-3)).toEqual(['13:15', '14:00', '14:45', '15:00'].slice(-3))
+    expect(blockTimes([])).toContain('08:30')
+  })
+
   function valid(overrides: Partial<BlockFormValues> = {}): BlockFormValues {
-    return { blockType: 'SURGERY', startAt: '2026-12-20T08:00', endAt: '2026-12-20T12:00', reason: '', ...overrides }
+    return { blockType: 'SURGERY', startAt: '2026-12-21T08:00', endAt: '2026-12-21T12:00', reason: '', ...overrides }
   }
 
   it('acepta un bloqueo completo y exige tipo, inicio y fin', () => {
     expect(validateBlockForm(valid())).toEqual({})
     expect(validateBlockForm(emptyBlockForm())).toEqual({
       blockType: 'Elige el tipo de bloqueo.',
-      startAt: 'Ingresa la fecha y hora de inicio.',
-      endAt: 'Ingresa la fecha y hora de fin.',
+      startAt: 'Elige la fecha y la hora de inicio.',
+      endAt: 'Elige la fecha y la hora de fin.',
     })
   })
 
   it('exige que el fin sea posterior al inicio', () => {
-    expect(validateBlockForm(valid({ endAt: '2026-12-20T08:00' })).endAt).toBe('El fin debe ser posterior al inicio.')
-    expect(validateBlockForm(valid({ endAt: '2026-12-19T08:00' })).endAt).toBe('El fin debe ser posterior al inicio.')
+    expect(validateBlockForm(valid({ endAt: '2026-12-21T08:00' })).endAt).toBe('El fin debe ser posterior al inicio.')
+    expect(validateBlockForm(valid({ endAt: '2026-12-18T08:00' })).endAt).toBe('El fin debe ser posterior al inicio.')
   })
 
   it('limita la longitud del motivo', () => {
@@ -78,8 +73,17 @@ describe('Bloqueos de la agenda (MEDP-FE-01)', () => {
   it('arma la petición con instantes UTC y el motivo vacío como nulo', () => {
     const input = toBlockInput(valid({ reason: '  Congreso  ' }))
     expect(input.reason).toBe('Congreso')
-    expect(input.startAt).toBe(new Date('2026-12-20T08:00').toISOString())
-    expect(input.endAt).toBe(new Date('2026-12-20T12:00').toISOString())
+    expect(input.startAt).toBe(new Date('2026-12-21T08:00').toISOString())
+    expect(input.endAt).toBe(new Date('2026-12-21T12:00').toISOString())
     expect(toBlockInput(valid()).reason).toBeNull()
+  })
+})
+
+describe('Fechas de la semana del horario (FOR-304)', () => {
+  it('da las fechas de lunes a viernes y, en fin de semana, las de la semana siguiente', () => {
+    expect(weekDates('2026-12-30')).toEqual(weekDates('2026-12-28'))
+    expect(weekDates('2026-12-26')).toEqual(weekDates('2026-12-28'))
+    expect(weekDates('2026-12-28')[1]).toMatch(/^28/)
+    expect(weekDates('2026-12-28')[5]).toMatch(/^1 /)
   })
 })

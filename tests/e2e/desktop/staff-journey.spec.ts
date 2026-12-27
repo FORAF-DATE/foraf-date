@@ -153,10 +153,7 @@ test('an ophthalmologist keeps their profile, weekly schedule and blocks, and se
   await expect(page.getByText('Perfil guardado correctamente.')).toBeVisible()
 
   await page.getByRole('button', { name: 'Editar horario' }).click()
-  const start = page.getByLabel('Lunes: hora de inicio 1')
-  if (await start.count() === 0) await page.getByRole('button', { name: 'Agregar tramo a Lunes' }).click()
-  await start.fill('09:00')
-  await page.getByLabel('Lunes: hora de fin 1').fill('12:00')
+  await page.getByRole('checkbox', { name: /^Lunes/ }).check()
   await page.getByRole('button', { name: 'Guardar horario' }).click()
   await expect(page.getByText('Horario guardado correctamente.')).toBeVisible()
 
@@ -164,8 +161,12 @@ test('an ophthalmologist keeps their profile, weekly schedule and blocks, and se
   await page.getByRole('button', { name: 'Nuevo bloqueo' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Tipo').selectOption('ABSENCE')
-  await dialog.getByLabel('Desde').fill('2030-01-07T10:00')
-  await dialog.getByLabel('Hasta').fill('2030-01-07T11:00')
+  await dialog.getByLabel('Desde').fill('2030-01-07')
+  // The hours offered depend on the service durations; the last one before closing is always among them.
+  const startTime = dialog.getByLabel('Hora de inicio')
+  await startTime.selectOption(await startTime.locator('option').nth(-2).getAttribute('value'))
+  await dialog.getByLabel('Hasta').fill('2030-01-07')
+  await dialog.getByLabel('Hora de fin').selectOption('15:00')
   await dialog.getByLabel('Motivo (opcional)').fill(blockReason)
   await dialog.getByRole('button', { name: 'Crear bloqueo' }).click()
   await expect(page.getByText('Bloqueo creado correctamente.')).toBeVisible()

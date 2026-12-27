@@ -38,13 +38,13 @@ function block(id: string, status: 'ACTIVE' | 'RELEASED', type: string, startAt:
 }
 
 const BLOCKS = [
-  block(BLOCK_ID, 'ACTIVE', 'SURGERY', '2026-12-20T13:00:00Z', '2026-12-20T17:00:00Z', 'Cirugía de catarata'),
+  block(BLOCK_ID, 'ACTIVE', 'SURGERY', '2026-12-21T13:00:00Z', '2026-12-21T17:00:00Z', 'Cirugía de catarata'),
   block(RELEASED_ID, 'RELEASED', 'TRAINING', '2026-12-22T13:00:00Z', '2026-12-22T15:00:00Z', null),
 ]
 
 const SLOTS = [
   { id: 's1', dayOfWeek: 1, startTime: '08:00:00', endTime: '12:00:00' },
-  { id: 's2', dayOfWeek: 1, startTime: '14:00:00', endTime: '18:00:00' },
+  { id: 's2', dayOfWeek: 1, startTime: '13:00:00', endTime: '15:00:00' },
   { id: 's3', dayOfWeek: 3, startTime: '09:00:00', endTime: '13:00:00' },
 ]
 
@@ -113,12 +113,12 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
     it('recarga horario y bloqueos cuando cambian en otro equipo', async () => {
       defaultApi([], [])
       await openLiveProfile()
-      await screen.findByText('Aún no has definido tu horario.')
+      await screen.findByText('No tienes días de atención activos.')
       defaultApi()
 
       act(() => notify?.({ type: 'update' }))
 
-      expect(await screen.findByText('08:00 – 12:00, 14:00 – 18:00')).toBeInTheDocument()
+      expect(await screen.findByText('08:00 – 12:00, 13:00 – 15:00')).toBeInTheDocument()
       expect(await screen.findByText('Cirugía de catarata')).toBeInTheDocument()
     })
 
@@ -159,7 +159,7 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
       act(() => notify?.({ type: 'update' }))
 
       expect(await screen.findByText(/El horario cambió en otro equipo/)).toBeInTheDocument()
-      expect(screen.getByLabelText('Lunes: hora de inicio 1')).toHaveValue('08:00')
+      expect(screen.getByRole('checkbox', { name: /^Lunes/ })).toBeChecked()
     })
   })
 
@@ -168,17 +168,17 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
       defaultApi()
       await openProfile()
 
-      expect(await screen.findByText('08:00 – 12:00, 14:00 – 18:00')).toBeInTheDocument()
+      expect(await screen.findByText('08:00 – 12:00, 13:00 – 15:00')).toBeInTheDocument()
       expect(screen.getByText('09:00 – 13:00')).toBeInTheDocument()
-      expect(screen.getAllByText('Sin atención')).toHaveLength(5)
-      expect(screen.queryByLabelText(/hora de inicio/)).not.toBeInTheDocument()
+      expect(screen.getAllByText('Sin atención')).toHaveLength(3)
+      expect(screen.queryByRole('checkbox', { name: /^Lunes/ })).not.toBeInTheDocument()
     })
 
     it('avisa cuando todavía no hay horario', async () => {
       defaultApi([])
       await openProfile()
 
-      expect(await screen.findByText('Aún no has definido tu horario.')).toBeInTheDocument()
+      expect(await screen.findByText('No tienes días de atención activos.')).toBeInTheDocument()
     })
 
     it('edita el horario, lo guarda completo y vuelve a la vista de solo lectura', async () => {
@@ -192,38 +192,20 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
       await screen.findByText('09:00 – 13:00')
 
       await user.click(screen.getByRole('button', { name: 'Editar horario' }))
-      await user.click(screen.getByRole('button', { name: 'Quitar tramo 2 de Lunes' }))
-      await user.click(screen.getByRole('button', { name: 'Agregar tramo a Viernes' }))
-      fireEvent.change(screen.getByLabelText('Viernes: hora de inicio 1'), { target: { value: '10:00' } })
-      fireEvent.change(screen.getByLabelText('Viernes: hora de fin 1'), { target: { value: '13:30' } })
+      await user.click(screen.getByRole('checkbox', { name: /^Miércoles/ }))
+      await user.click(screen.getByRole('checkbox', { name: /^Viernes/ }))
       await user.click(screen.getByRole('button', { name: 'Guardar horario' }))
 
       expect(await screen.findByText('Horario guardado correctamente.')).toBeInTheDocument()
       expect(calls_('PUT', `/specialists/${OWN_ID}/schedules`)[0].body).toEqual({
         schedules: [
           { dayOfWeek: 1, startTime: '08:00', endTime: '12:00' },
-          { dayOfWeek: 3, startTime: '09:00', endTime: '13:00' },
-          { dayOfWeek: 5, startTime: '10:00', endTime: '13:30' },
+          { dayOfWeek: 1, startTime: '13:00', endTime: '15:00' },
+          { dayOfWeek: 5, startTime: '08:00', endTime: '15:00' },
         ],
       })
-      expect(screen.getByText('10:00 – 13:30')).toBeInTheDocument()
+      expect(screen.getByText('08:00 – 15:00')).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Guardar horario' })).not.toBeInTheDocument()
-    })
-
-    it('valida los tramos antes de enviar', async () => {
-      defaultApi()
-      const user = userEvent.setup({ delay: null })
-      await openProfile()
-      await screen.findByText('09:00 – 13:00')
-
-      await user.click(screen.getByRole('button', { name: 'Editar horario' }))
-      fireEvent.change(screen.getByLabelText('Lunes: hora de fin 1'), { target: { value: '07:00' } })
-      fireEvent.change(screen.getByLabelText('Lunes: hora de inicio 2'), { target: { value: '16:00' } })
-      fireEvent.change(screen.getByLabelText('Lunes: hora de fin 2'), { target: { value: '15:00' } })
-      await user.click(screen.getByRole('button', { name: 'Guardar horario' }))
-
-      expect(await screen.findByText('Lunes: La hora de inicio debe ser anterior a la hora de fin.')).toBeInTheDocument()
-      expect(calls_('PUT', `/specialists/${OWN_ID}/schedules`)).toHaveLength(0)
     })
 
     it('muestra el rechazo del servidor y conserva lo editado', async () => {
@@ -247,11 +229,11 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
       await screen.findByText('09:00 – 13:00')
 
       await user.click(screen.getByRole('button', { name: 'Editar horario' }))
-      await user.click(screen.getByRole('button', { name: 'Agregar tramo a Domingo' }))
+      await user.click(screen.getByRole('checkbox', { name: /^Jueves/ }))
       const form = screen.getByRole('button', { name: 'Guardar horario' }).closest('form') as HTMLElement
       await user.click(within(form).getByRole('button', { name: 'Cancelar' }))
 
-      expect(screen.getAllByText('Sin atención')).toHaveLength(5)
+      expect(screen.getAllByText('Sin atención')).toHaveLength(3)
       expect(calls_('PUT', `/specialists/${OWN_ID}/schedules`)).toHaveLength(0)
     })
 
@@ -304,8 +286,10 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
       await user.click(screen.getByRole('button', { name: 'Nuevo bloqueo' }))
       const dialog = await screen.findByRole('dialog')
       await user.selectOptions(within(dialog).getByLabelText('Tipo'), 'ABSENCE')
-      fireEvent.change(within(dialog).getByLabelText('Desde'), { target: { value: '2026-12-24T08:00' } })
-      fireEvent.change(within(dialog).getByLabelText('Hasta'), { target: { value: '2026-12-24T12:00' } })
+      fireEvent.change(within(dialog).getByLabelText('Desde'), { target: { value: '2026-12-24' } })
+      fireEvent.change(within(dialog).getByLabelText('Hora de inicio'), { target: { value: '08:00' } })
+      fireEvent.change(within(dialog).getByLabelText('Hasta'), { target: { value: '2026-12-24' } })
+      fireEvent.change(within(dialog).getByLabelText('Hora de fin'), { target: { value: '12:00' } })
       await user.type(within(dialog).getByLabelText('Motivo (opcional)'), 'Congreso')
       await user.click(within(dialog).getByRole('button', { name: 'Crear bloqueo' }))
 
@@ -330,11 +314,13 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
       const dialog = await screen.findByRole('dialog')
       await user.click(within(dialog).getByRole('button', { name: 'Crear bloqueo' }))
       expect(within(dialog).getByText('Elige el tipo de bloqueo.')).toBeInTheDocument()
-      expect(within(dialog).getByText('Ingresa la fecha y hora de inicio.')).toBeInTheDocument()
+      expect(within(dialog).getByText('Elige la fecha y la hora de inicio.')).toBeInTheDocument()
 
       await user.selectOptions(within(dialog).getByLabelText('Tipo'), 'OTHER')
-      fireEvent.change(within(dialog).getByLabelText('Desde'), { target: { value: '2026-12-24T12:00' } })
-      fireEvent.change(within(dialog).getByLabelText('Hasta'), { target: { value: '2026-12-24T08:00' } })
+      fireEvent.change(within(dialog).getByLabelText('Desde'), { target: { value: '2026-12-24' } })
+      fireEvent.change(within(dialog).getByLabelText('Hora de inicio'), { target: { value: '12:00' } })
+      fireEvent.change(within(dialog).getByLabelText('Hasta'), { target: { value: '2026-12-24' } })
+      fireEvent.change(within(dialog).getByLabelText('Hora de fin'), { target: { value: '08:00' } })
       await user.click(within(dialog).getByRole('button', { name: 'Crear bloqueo' }))
       expect(within(dialog).getByText('El fin debe ser posterior al inicio.')).toBeInTheDocument()
       expect(calls_('POST', `/specialists/${OWN_ID}/blocks`)).toHaveLength(0)
@@ -350,8 +336,10 @@ describe('Horario semanal y bloqueos del oftalmólogo en Electron Desktop (MEDP-
       await user.click(screen.getByRole('button', { name: 'Nuevo bloqueo' }))
       const dialog = await screen.findByRole('dialog')
       await user.selectOptions(within(dialog).getByLabelText('Tipo'), 'SURGERY')
-      fireEvent.change(within(dialog).getByLabelText('Desde'), { target: { value: '2026-12-20T09:00' } })
-      fireEvent.change(within(dialog).getByLabelText('Hasta'), { target: { value: '2026-12-20T10:00' } })
+      fireEvent.change(within(dialog).getByLabelText('Desde'), { target: { value: '2026-12-21' } })
+      fireEvent.change(within(dialog).getByLabelText('Hora de inicio'), { target: { value: '09:00' } })
+      fireEvent.change(within(dialog).getByLabelText('Hasta'), { target: { value: '2026-12-21' } })
+      fireEvent.change(within(dialog).getByLabelText('Hora de fin'), { target: { value: '10:00' } })
       await user.click(within(dialog).getByRole('button', { name: 'Crear bloqueo' }))
 
       expect(await within(dialog).findByText('Ese rango se cruza con otro bloqueo activo.')).toBeInTheDocument()

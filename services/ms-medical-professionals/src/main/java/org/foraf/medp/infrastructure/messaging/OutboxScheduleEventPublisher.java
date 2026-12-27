@@ -2,6 +2,7 @@ package org.foraf.medp.infrastructure.messaging;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 import org.foraf.medp.application.port.ScheduleEventPublisher;
 import org.foraf.medp.domain.ScheduleBlock;
@@ -29,19 +30,25 @@ public class OutboxScheduleEventPublisher implements ScheduleEventPublisher {
     @Override
     public void publishScheduleBlocked(ScheduleBlock block) {
         store(new ScheduleMessage(UUID.randomUUID(), "ScheduleBlocked", Instant.now().toString(),
-                block.specialistId(), block.id(), block.startAt().toString(), block.endAt().toString()));
+                block.specialistId(), block.id(), block.startAt().toString(), block.endAt().toString(), null));
     }
 
     @Override
     public void publishSpecialistDeactivated(UUID specialistId, Instant deactivatedAt) {
         store(new ScheduleMessage(UUID.randomUUID(), "SpecialistDeactivated", deactivatedAt.toString(),
-                specialistId, null, null, null));
+                specialistId, null, null, null, null));
+    }
+
+    @Override
+    public void publishDaysDeactivated(UUID specialistId, Set<Integer> days) {
+        store(new ScheduleMessage(UUID.randomUUID(), "DaysDeactivated", Instant.now().toString(),
+                specialistId, null, null, null, days));
     }
 
     @Override
     public void publishAvailabilityChanged(UUID specialistId) {
         store(new ScheduleMessage(UUID.randomUUID(), "AvailabilityChanged", Instant.now().toString(),
-                specialistId, null, null, null));
+                specialistId, null, null, null, null));
     }
 
     private void store(ScheduleMessage message) {
@@ -52,6 +59,6 @@ public class OutboxScheduleEventPublisher implements ScheduleEventPublisher {
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record ScheduleMessage(UUID eventId, String type, String occurredAt, UUID specialistId, UUID blockId,
-                           String startAt, String endAt) {
+                           String startAt, String endAt, Set<Integer> days) {
     }
 }

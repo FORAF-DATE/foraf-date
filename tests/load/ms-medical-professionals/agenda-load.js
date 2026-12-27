@@ -30,8 +30,8 @@ const slotsHotFailures = new Rate('medp_slots_hot_failures');
 
 const WEEKLY_SCHEDULE = JSON.stringify({
     schedules: [
-        { dayOfWeek: 1, startTime: '08:00', endTime: '13:00' },
-        { dayOfWeek: 1, startTime: '14:00', endTime: '17:00' },
+        { dayOfWeek: 1, startTime: '08:00', endTime: '12:00' },
+        { dayOfWeek: 1, startTime: '13:00', endTime: '15:00' },
         { dayOfWeek: 3, startTime: '09:00', endTime: '12:00' },
     ],
 });
@@ -149,8 +149,10 @@ export default function (data) {
     }
 
     // Block creation in a window unique to this specialist and iteration, followed by its release.
-    const startAt = new Date(BLOCKS_START + __ITER * 2 * HOUR_MS).toISOString();
-    const endAt = new Date(BLOCKS_START + (__ITER * 2 + 1) * HOUR_MS).toISOString();
+    // Blocks must fall in working hours: 08:00 to 09:00 of the clinic, one weekday per iteration.
+    const day = Math.floor(__ITER / 5) * 7 + (__ITER % 5);
+    const startAt = new Date(BLOCKS_START + (day * 24 + 13) * HOUR_MS).toISOString();
+    const endAt = new Date(BLOCKS_START + (day * 24 + 14) * HOUR_MS).toISOString();
     const created = http.post(
         specialistsUrl(`/${specialist.id}/blocks`),
         JSON.stringify({ startAt, endAt, blockType: 'OTHER', reason: 'k6 load test' }),

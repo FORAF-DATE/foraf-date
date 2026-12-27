@@ -71,14 +71,20 @@ class ScheduleCommandHandlerUnitTest {
         blocks = mock(ScheduleBlockRepository.class);
         cache = mock(AvailabilityCache.class);
         agendaNotifier = mock(AgendaUpdateNotifier.class);
+        eventPublisher = mock(ScheduleEventPublisher.class);
         handler = new ScheduleCommandHandler(specialists, schedules, blocks, cache, agendaNotifier,
-                TransactionOperations.withoutTransaction(), mock(ScheduleEventPublisher.class));
+                TransactionOperations.withoutTransaction(), eventPublisher,
+                java.time.ZoneId.of("America/Guayaquil"));
         ownerUserId = UUID.randomUUID();
         specialist = TestData.specialist(ownerUserId, SpecialistStatus.ACTIVE);
         admin = new Caller(UUID.randomUUID(), CallerRole.ADMIN);
         owner = new Caller(ownerUserId, CallerRole.OPHTHALMOLOGIST);
         when(specialists.findById(specialist.id())).thenReturn(Optional.of(specialist));
+        when(schedules.findBySpecialist(org.mockito.ArgumentMatchers.any())).thenReturn(WeeklySchedule.of(specialist.id(), List.of(
+                new SlotDefinition(2, LocalTime.parse("08:00"), LocalTime.parse("15:00")))));
     }
+
+    private ScheduleEventPublisher eventPublisher;
 
     private ReplaceWeeklyScheduleCommand replace(Caller caller, List<SlotDefinition> slots) {
         return new ReplaceWeeklyScheduleCommand(caller, specialist.id(), slots);
@@ -101,6 +107,13 @@ class ScheduleCommandHandlerUnitTest {
     }
 
     // --- weekly schedule
+
+    @Test
+    void announcesTheDaysThatAreNoLongerAttended() {
+        handler.replaceWeeklySchedule(replace(owner, mondayMorning()));
+
+        verify(eventPublisher).publishDaysDeactivated(specialist.id(), java.util.Set.of(2));
+    }
 
     @Test
     void theOwnerReplacesTheirSchedule() {
