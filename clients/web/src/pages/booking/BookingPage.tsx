@@ -5,10 +5,11 @@ import Button from '../../components/ui/Button'
 import FormError from '../../components/ui/FormError'
 import Notice from '../../components/ui/Notice'
 import OptionList from '../../components/ui/OptionList'
-import { useAvailabilityNotices } from '../../hooks/useAvailabilityNotices'
+import { useAvailabilityNotices, useServiceNotices } from '../../hooks/useAvailabilityNotices'
 import { useBooking } from '../../hooks/useBooking'
 import { useLoaded } from '../../hooks/useLoaded'
 import { usePatientProfile } from '../../hooks/usePatientProfile'
+import { useWithdrawnService } from '../../hooks/useWithdrawnService'
 import { getAvailability, getServices, getSpecialists } from '../../services/bookingService'
 import { addDays, todayInClinic } from '../../utils/clinicTime'
 import HoldSection from './HoldSection'
@@ -36,6 +37,10 @@ export default function BookingPage() {
   useAvailabilityNotices(() => {
     specialists.reload()
     slots.reload()
+  })
+  useServiceNotices(services.reload)
+  const withdrawal = useWithdrawnService(service, services.data, () => {
+    if (!hold && !booking.confirmed) booking.restart(null, null)
   })
 
   function content() {
@@ -77,6 +82,7 @@ export default function BookingPage() {
       return (
         <section className="profile-overview">
           <h2>1. Servicio</h2>
+          {withdrawal.withdrawn && <Notice>El servicio que elegiste ya no está disponible. Elige otro.</Notice>}
           {services.error && (
             <>
               <FormError message={services.error} />
@@ -87,7 +93,10 @@ export default function BookingPage() {
           {services.data && (
             <OptionList
               options={services.data.map(({ id, name, description }) => ({ id, label: name, detail: description }))}
-              onSelect={(id) => booking.restart(services.data?.find((item) => item.id === id) ?? null, null)}
+              onSelect={(id) => {
+                withdrawal.dismiss()
+                booking.restart(services.data?.find((item) => item.id === id) ?? null, null)
+              }}
             />
           )}
         </section>

@@ -33,6 +33,7 @@ public class SecurityConfig {
     private static final String COMPATIBILITY_PATH = "/api/v1/services/*/specialists";
     private static final String PRICE_PATH = "/api/v1/catalog/price";
     private static final String PRICE_STREAM_PATH = "/api/v1/catalog/price/stream";
+    private static final String SERVICES_STREAM_PATH = "/api/v1/services/stream";
     private static final String INTERNAL_PATH = "/internal/v1/**";
     private static final String INTERNAL_SERVICES_PATH = "/internal/v1/services/*/specialists";
     private static final String AUTH_ADMINISTRATOR_ROLE = "ADMINISTRATOR";
@@ -56,6 +57,8 @@ public class SecurityConfig {
                         .requestMatchers(PRICE_STREAM_PATH).hasAnyRole("ADMIN", "RECEPTIONIST", "OPHTHALMOLOGIST")
                         .requestMatchers(HttpMethod.GET, COMPATIBILITY_PATH)
                         .hasRole("ADMIN")
+                        // Patients follow it too while they book.
+                        .requestMatchers(SERVICES_STREAM_PATH).authenticated()
                         .requestMatchers(HttpMethod.GET, API_PATH).permitAll()
                         // Other services authenticate with a shared secret, checked by the controller.
                         .requestMatchers(HttpMethod.GET, INTERNAL_SERVICES_PATH).permitAll()

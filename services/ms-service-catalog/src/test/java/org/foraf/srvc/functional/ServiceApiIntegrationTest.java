@@ -66,6 +66,7 @@ class ServiceApiIntegrationTest extends AbstractApiIntegrationTest {
         call(HttpMethod.GET, SERVICES, signedOut, null).andExpect(status().isUnauthorized());
         call(HttpMethod.GET, "/api/v1/catalog/price", signedOut, null).andExpect(status().isUnauthorized());
         call(HttpMethod.GET, "/api/v1/catalog/price/stream", signedOut, null).andExpect(status().isUnauthorized());
+        call(HttpMethod.GET, "/api/v1/services/stream", signedOut, null).andExpect(status().isUnauthorized());
         call(HttpMethod.GET, SERVICES, adminToken, null).andExpect(status().isOk());
     }
 
