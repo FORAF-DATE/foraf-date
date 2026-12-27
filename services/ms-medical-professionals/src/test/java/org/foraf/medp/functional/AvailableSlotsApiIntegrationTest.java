@@ -109,8 +109,10 @@ class AvailableSlotsApiIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
-    void aSpecialistWithoutAScheduleHasNoSlots() throws Exception {
+    void aSpecialistWithEveryDayDeactivatedHasNoSlots() throws Exception {
         String specialistId = createSpecialistOf(retina).get("id").asText();
+        call(HttpMethod.PUT, SPECIALISTS + "/" + specialistId + "/schedules", adminToken, "{\"schedules\":[]}")
+                .andExpect(status().isOk());
 
         assertEquals(0, slots(adminToken, specialistId, serviceId).size());
     }

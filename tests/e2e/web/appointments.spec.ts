@@ -84,7 +84,8 @@ test('un paciente reprograma y cancela su cita', async ({ page }) => {
 test('pasado el plazo el paciente ya no puede cancelar', async ({ page }) => {
   const patient = await newPatient()
   // Reception can book a time that is only hours away, which is past the 24 hour deadline.
-  await book(reception, patient.id, specialist.id, service.id)
+  const { start } = await book(reception, patient.id, specialist.id, service.id)
+  test.skip(Date.parse(start) - Date.now() >= 24 * 3_600_000, 'No clinic time is left inside the deadline')
   await signIn(page, patient)
 
   await openAppointment(page)

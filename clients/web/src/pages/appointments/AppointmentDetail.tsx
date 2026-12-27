@@ -12,14 +12,15 @@ import RescheduleSection from './RescheduleSection'
 
 interface AppointmentDetailProps {
   appointment: Appointment
+  rescheduling: boolean
   onBack: () => void
   onChanged: (message: string) => void
   onSessionLost: () => void
 }
 
 /** One appointment with its check-in code and what can still be done with it. */
-export default function AppointmentDetail({ appointment, onBack, onChanged, onSessionLost }: AppointmentDetailProps) {
-  const [mode, setMode] = useState<'view' | 'cancel' | 'reschedule'>('view')
+export default function AppointmentDetail({ appointment, rescheduling, onBack, onChanged, onSessionLost }: AppointmentDetailProps) {
+  const [mode, setMode] = useState<'view' | 'cancel' | 'reschedule'>(rescheduling ? 'reschedule' : 'view')
   const [payNotice, setPayNotice] = useState(false)
   const change = useAppointmentChange((message) => { setMode('view'); onChanged(message) }, onSessionLost)
   const open = (next: typeof mode) => { change.setError(''); setMode(next) }

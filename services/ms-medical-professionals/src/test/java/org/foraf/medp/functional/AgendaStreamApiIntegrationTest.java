@@ -24,12 +24,16 @@ class AgendaStreamApiIntegrationTest extends AbstractApiIntegrationTest {
     void pushesAgendaChangesOnlyToTheClientsThatFollowThatSpecialist() throws Exception {
         String changed = createSpecialist(UUID.randomUUID()).get("id").asText();
         String other = createSpecialist(UUID.randomUUID()).get("id").asText();
+        call(HttpMethod.PUT, SPECIALISTS + "/" + changed + "/schedules", adminToken,
+                "{\"schedules\":[{\"dayOfWeek\":1,\"startTime\":\"08:00\",\"endTime\":\"15:00\"}]}");
         MockHttpServletResponse all = open(STREAM);
         MockHttpServletResponse following = open(STREAM + "?specialistId=" + changed);
         MockHttpServletResponse unrelated = open(STREAM + "?specialistId=" + other);
         assertTrue(all.getContentAsString().contains(":connected"));
 
-        Instant start = LocalDate.now().plusDays(7).atTime(10, 0).toInstant(ZoneOffset.UTC);
+        // A Monday at 10:00 of the clinic, inside its working hours.
+        Instant start = LocalDate.now().with(java.time.temporal.TemporalAdjusters.next(java.time.DayOfWeek.MONDAY))
+                .atTime(15, 0).toInstant(ZoneOffset.UTC);
         call(HttpMethod.POST, SPECIALISTS + "/" + changed + "/blocks", adminToken,
                 "{\"startAt\":\"%s\",\"endAt\":\"%s\",\"blockType\":\"ABSENCE\",\"reason\":\"Leave\"}"
                         .formatted(start, start.plus(Duration.ofHours(1))));

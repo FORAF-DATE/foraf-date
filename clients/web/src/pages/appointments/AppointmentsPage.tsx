@@ -20,6 +20,7 @@ export default function AppointmentsPage() {
     navigate(PATHS.signIn, { replace: true, state: { message: 'Inicia sesión para continuar.' } })
   }
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [rescheduling, setRescheduling] = useState(false)
   const [done, setDone] = useState('')
   const list = useLoaded('mine', getMyAppointments, onSessionLost)
   const detail = useLoaded(selectedId, () => getAppointment(selectedId ?? ''), onSessionLost)
@@ -30,8 +31,9 @@ export default function AppointmentsPage() {
   }
   useAvailabilityNotices(reload)
 
-  function select(id: string | null) {
+  function select(id: string | null, reschedule = false) {
     setDone('')
+    setRescheduling(reschedule)
     setSelectedId(id)
   }
 
@@ -39,7 +41,7 @@ export default function AppointmentsPage() {
     if (selectedId) {
       if (detail.data?.id === selectedId) {
         return (
-          <AppointmentDetail key={selectedId} appointment={detail.data} onBack={() => select(null)}
+          <AppointmentDetail key={selectedId} appointment={detail.data} rescheduling={rescheduling} onBack={() => select(null)}
             onChanged={(message) => { setDone(message); reload() }} onSessionLost={onSessionLost} />
         )
       }
@@ -63,9 +65,9 @@ export default function AppointmentsPage() {
     if (list.data.length === 0) return <p>Todavía no tienes citas.</p>
     return (
       <>
-        <AppointmentList title="Próximas" onSelect={select}
+        <AppointmentList title="Próximas" onSelect={select} onReschedule={(id) => select(id, true)}
           appointments={list.data.filter(isUpcoming).reverse()} />
-        <AppointmentList title="Anteriores" onSelect={select}
+        <AppointmentList title="Anteriores" onSelect={select} onReschedule={(id) => select(id, true)}
           appointments={list.data.filter((appointment) => !isUpcoming(appointment))} />
       </>
     )

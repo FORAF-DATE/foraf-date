@@ -25,8 +25,8 @@ import org.springframework.http.HttpMethod;
 class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
 
     private static final String MONDAY_SCHEDULE = """
-            {"schedules":[{"dayOfWeek":1,"startTime":"08:00","endTime":"13:00"},
-                          {"dayOfWeek":1,"startTime":"14:00","endTime":"17:00"}]}
+            {"schedules":[{"dayOfWeek":1,"startTime":"08:00","endTime":"12:00"},
+                          {"dayOfWeek":1,"startTime":"13:00","endTime":"15:00"}]}
             """;
 
     private UUID ownerAuthUser;
@@ -35,6 +35,10 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
     private String schedulesPath;
     private String blocksPath;
 
+    private static final String EVERY_WEEKDAY = "{\"schedules\":[" + java.util.stream.IntStream.rangeClosed(1, 5)
+            .mapToObj(day -> "{\"dayOfWeek\":%d,\"startTime\":\"08:00\",\"endTime\":\"15:00\"}".formatted(day))
+            .collect(java.util.stream.Collectors.joining(",")) + "]}";
+
     @BeforeEach
     void registerASpecialist() throws Exception {
         ownerAuthUser = UUID.randomUUID();
@@ -42,6 +46,7 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
         ownerToken = ownerToken(ownerAuthUser);
         schedulesPath = SPECIALISTS + "/" + specialistId + "/schedules";
         blocksPath = SPECIALISTS + "/" + specialistId + "/blocks";
+        call(HttpMethod.PUT, schedulesPath, adminToken, EVERY_WEEKDAY).andExpect(status().isOk());
     }
 
     private static String block(String startAt, String endAt, String blockType) {
@@ -65,7 +70,7 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
     @Test
     void requiresAuthenticationOnEveryAgendaEndpoint() throws Exception {
         call(HttpMethod.PUT, schedulesPath, null, MONDAY_SCHEDULE).andExpect(status().isUnauthorized());
-        call(HttpMethod.POST, blocksPath, null, block("2026-12-15T09:00:00Z", "2026-12-15T10:00:00Z", "OTHER"))
+        call(HttpMethod.POST, blocksPath, null, block("2026-12-15T14:00:00Z", "2026-12-15T15:00:00Z", "OTHER"))
                 .andExpect(status().isUnauthorized());
         call(HttpMethod.DELETE, blocksPath + "/" + UUID.randomUUID(), null, null)
                 .andExpect(status().isUnauthorized());
@@ -83,15 +88,15 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
     @Test
     void anotherOphthalmologistCannotManageTheAgendaAndNothingChanges() throws Exception {
         String stranger = TestJwtKeys.token(UUID.randomUUID(), "OPHTHALMOLOGIST");
-        JsonNode block = createBlock(ownerToken, "2026-12-15T09:00:00Z", "2026-12-15T10:00:00Z");
+        JsonNode block = createBlock(ownerToken, "2026-12-15T14:00:00Z", "2026-12-15T15:00:00Z");
 
         call(HttpMethod.PUT, schedulesPath, stranger, MONDAY_SCHEDULE).andExpect(status().isForbidden());
         call(HttpMethod.POST, blocksPath, stranger,
-                block("2026-12-16T09:00:00Z", "2026-12-16T10:00:00Z", "OTHER")).andExpect(status().isForbidden());
+                block("2026-12-16T14:00:00Z", "2026-12-16T15:00:00Z", "OTHER")).andExpect(status().isForbidden());
         call(HttpMethod.DELETE, blocksPath + "/" + block.get("id").asText(), stranger, null)
                 .andExpect(status().isForbidden());
 
-        assertEquals(0, storedSlots());
+        assertEquals(5, storedSlots());
         assertEquals("ACTIVE", jdbc.queryForObject("SELECT status FROM schedule_blocks WHERE id = ?::uuid",
                 String.class, block.get("id").asText()));
     }
@@ -102,7 +107,7 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
 
         call(HttpMethod.PUT, missing + "/schedules", adminToken, MONDAY_SCHEDULE).andExpect(status().isNotFound());
         call(HttpMethod.POST, missing + "/blocks", adminToken,
-                block("2026-12-15T09:00:00Z", "2026-12-15T10:00:00Z", "OTHER")).andExpect(status().isNotFound());
+                block("2026-12-15T14:00:00Z", "2026-12-15T15:00:00Z", "OTHER")).andExpect(status().isNotFound());
     }
 
     // --- weekly schedule
@@ -134,20 +139,19 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
 
     @Test
     void aDeactivatedSpecialistCanReadButNotChangeTheirAgendaUntilReactivated() throws Exception {
-        call(HttpMethod.PUT, schedulesPath, adminToken, MONDAY_SCHEDULE).andExpect(status().isOk());
         JsonNode created = read(call(HttpMethod.POST, blocksPath, ownerToken,
-                block("2026-12-15T09:00:00Z", "2026-12-15T10:00:00Z", "SURGERY")).andExpect(status().isCreated()));
+                block("2026-12-15T14:00:00Z", "2026-12-15T15:00:00Z", "SURGERY")).andExpect(status().isCreated()));
         call(HttpMethod.PATCH, SPECIALISTS + "/" + specialistId + "/status", adminToken,
                 "{\"status\":\"INACTIVE\"}").andExpect(status().isOk());
 
         call(HttpMethod.PUT, schedulesPath, ownerToken, "{\"schedules\":[]}").andExpect(status().isForbidden());
         call(HttpMethod.POST, blocksPath, ownerToken,
-                block("2026-12-16T09:00:00Z", "2026-12-16T10:00:00Z", "SURGERY")).andExpect(status().isForbidden());
+                block("2026-12-16T14:00:00Z", "2026-12-16T15:00:00Z", "SURGERY")).andExpect(status().isForbidden());
         call(HttpMethod.DELETE, blocksPath + "/" + created.get("id").asText(), ownerToken, null)
                 .andExpect(status().isForbidden());
         call(HttpMethod.GET, schedulesPath, ownerToken, null).andExpect(status().isOk());
         call(HttpMethod.GET, blocksPath, ownerToken, null).andExpect(status().isOk());
-        assertEquals(2, storedSlots());
+        assertEquals(5, storedSlots());
 
         call(HttpMethod.PUT, schedulesPath, adminToken, MONDAY_SCHEDULE).andExpect(status().isOk());
         call(HttpMethod.PATCH, SPECIALISTS + "/" + specialistId + "/status", adminToken,
@@ -180,8 +184,8 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
     @Test
     void touchingSlotsOnTheSameDayAreAccepted() throws Exception {
         call(HttpMethod.PUT, schedulesPath, adminToken, """
-                {"schedules":[{"dayOfWeek":4,"startTime":"08:00","endTime":"13:00"},
-                              {"dayOfWeek":4,"startTime":"13:00","endTime":"17:00"}]}
+                {"schedules":[{"dayOfWeek":4,"startTime":"08:00","endTime":"12:00"},
+                              {"dayOfWeek":4,"startTime":"13:00","endTime":"15:00"}]}
                 """).andExpect(status().isOk());
     }
 
@@ -206,20 +210,20 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
 
     @Test
     void anAdminCreatesABlockOnBehalfOfASpecialist() throws Exception {
-        call(HttpMethod.POST, blocksPath, adminToken, block("2026-12-16T09:00:00Z", "2026-12-16T10:00:00Z", "ABSENCE"))
+        call(HttpMethod.POST, blocksPath, adminToken, block("2026-12-16T14:00:00Z", "2026-12-16T15:00:00Z", "ABSENCE"))
                 .andExpect(status().isCreated());
     }
 
     @Test
     void overlappingActiveBlocksAreRejectedWhileTouchingOnesAreAccepted() throws Exception {
-        createBlock(ownerToken, "2026-12-15T09:00:00Z", "2026-12-15T12:00:00Z");
+        createBlock(ownerToken, "2026-12-15T14:00:00Z", "2026-12-15T17:00:00Z");
 
-        call(HttpMethod.POST, blocksPath, adminToken, block("2026-12-15T11:00:00Z", "2026-12-15T13:00:00Z", "OTHER"))
+        call(HttpMethod.POST, blocksPath, adminToken, block("2026-12-15T16:00:00Z", "2026-12-15T18:00:00Z", "OTHER"))
                 .andExpect(status().isConflict());
-        call(HttpMethod.POST, blocksPath, adminToken, block("2026-12-15T09:00:00Z", "2026-12-15T12:00:00Z", "OTHER"))
+        call(HttpMethod.POST, blocksPath, adminToken, block("2026-12-15T14:00:00Z", "2026-12-15T17:00:00Z", "OTHER"))
                 .andExpect(status().isConflict());
 
-        call(HttpMethod.POST, blocksPath, adminToken, block("2026-12-15T12:00:00Z", "2026-12-15T13:00:00Z", "TRAINING"))
+        call(HttpMethod.POST, blocksPath, adminToken, block("2026-12-15T17:00:00Z", "2026-12-15T18:00:00Z", "TRAINING"))
                 .andExpect(status().isCreated());
         assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM schedule_blocks WHERE specialist_id = ?::uuid",
                 Integer.class, specialistId));
@@ -227,23 +231,26 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
 
     @Test
     void blocksOfDifferentSpecialistsDoNotConflict() throws Exception {
-        createBlock(ownerToken, "2026-12-15T09:00:00Z", "2026-12-15T12:00:00Z");
+        createBlock(ownerToken, "2026-12-15T14:00:00Z", "2026-12-15T17:00:00Z");
         String other = createSpecialist(UUID.randomUUID()).get("id").asText();
 
+        call(HttpMethod.PUT, SPECIALISTS + "/" + other + "/schedules", adminToken, EVERY_WEEKDAY)
+                .andExpect(status().isOk());
+
         call(HttpMethod.POST, SPECIALISTS + "/" + other + "/blocks", adminToken,
-                block("2026-12-15T09:00:00Z", "2026-12-15T12:00:00Z", "OTHER")).andExpect(status().isCreated());
+                block("2026-12-15T14:00:00Z", "2026-12-15T17:00:00Z", "OTHER")).andExpect(status().isCreated());
     }
 
     @Test
     void invalidBlocksAreRejected() throws Exception {
-        call(HttpMethod.POST, blocksPath, adminToken, block("2026-12-15T12:00:00Z", "2026-12-15T12:00:00Z", "OTHER"))
+        call(HttpMethod.POST, blocksPath, adminToken, block("2026-12-15T17:00:00Z", "2026-12-15T17:00:00Z", "OTHER"))
                 .andExpect(status().isBadRequest());
-        call(HttpMethod.POST, blocksPath, adminToken, block("2026-12-15T13:00:00Z", "2026-12-15T12:00:00Z", "OTHER"))
+        call(HttpMethod.POST, blocksPath, adminToken, block("2026-12-15T18:00:00Z", "2026-12-15T17:00:00Z", "OTHER"))
                 .andExpect(status().isBadRequest());
-        call(HttpMethod.POST, blocksPath, adminToken, block("2026-12-15T09:00:00Z", "2026-12-15T10:00:00Z", "FOO"))
+        call(HttpMethod.POST, blocksPath, adminToken, block("2026-12-15T14:00:00Z", "2026-12-15T15:00:00Z", "FOO"))
                 .andExpect(status().isBadRequest());
         call(HttpMethod.POST, blocksPath, adminToken,
-                "{\"startAt\":\"2026-12-15T09:00:00Z\",\"endAt\":\"2026-12-15T10:00:00Z\"}")
+                "{\"startAt\":\"2026-12-15T14:00:00Z\",\"endAt\":\"2026-12-15T15:00:00Z\"}")
                 .andExpect(status().isBadRequest());
         call(HttpMethod.POST, blocksPath, adminToken, "{}").andExpect(status().isBadRequest());
         call(HttpMethod.POST, blocksPath, adminToken, "not json").andExpect(status().isBadRequest());
@@ -260,7 +267,7 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
             Callable<Integer> task = () -> {
                 barrier.await();
                 return call(HttpMethod.POST, blocksPath, adminToken, block(
-                        "2026-12-20T0" + (shift % 4) + ":00:00Z", "2026-12-20T09:00:00Z", "SURGERY"))
+                        "2026-12-18T1" + (3 + shift % 4) + ":00:00Z", "2026-12-18T20:00:00Z", "SURGERY"))
                         .andReturn().getResponse().getStatus();
             };
             results.add(pool.submit(task));
@@ -288,7 +295,7 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
 
     @Test
     void releasingABlockRecordsTheReleaseAndEvictsTheCache() throws Exception {
-        JsonNode block = createBlock(ownerToken, "2026-12-15T09:00:00Z", "2026-12-15T12:00:00Z");
+        JsonNode block = createBlock(ownerToken, "2026-12-15T14:00:00Z", "2026-12-15T17:00:00Z");
         putSlotsCacheKey(specialistId, "service-1:2026-12-15:2026-12-16");
 
         call(HttpMethod.DELETE, blocksPath + "/" + block.get("id").asText(), ownerToken, null)
@@ -303,7 +310,7 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
 
     @Test
     void releasingTwiceIsANoOpWithoutCacheEviction() throws Exception {
-        JsonNode block = createBlock(ownerToken, "2026-12-15T09:00:00Z", "2026-12-15T12:00:00Z");
+        JsonNode block = createBlock(ownerToken, "2026-12-15T14:00:00Z", "2026-12-15T17:00:00Z");
         String path = blocksPath + "/" + block.get("id").asText();
         call(HttpMethod.DELETE, path, ownerToken, null).andExpect(status().isOk());
         putSlotsCacheKey(specialistId, "service-1:kept");
@@ -317,16 +324,16 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
 
     @Test
     void aReleasedRangeCanBeBlockedAgain() throws Exception {
-        JsonNode block = createBlock(ownerToken, "2026-12-15T09:00:00Z", "2026-12-15T12:00:00Z");
+        JsonNode block = createBlock(ownerToken, "2026-12-15T14:00:00Z", "2026-12-15T17:00:00Z");
         call(HttpMethod.DELETE, blocksPath + "/" + block.get("id").asText(), ownerToken, null)
                 .andExpect(status().isOk());
 
-        createBlock(ownerToken, "2026-12-15T09:00:00Z", "2026-12-15T12:00:00Z");
+        createBlock(ownerToken, "2026-12-15T14:00:00Z", "2026-12-15T17:00:00Z");
     }
 
     @Test
     void anUnknownBlockOrOneOfAnotherSpecialistIsNotFound() throws Exception {
-        JsonNode block = createBlock(ownerToken, "2026-12-15T09:00:00Z", "2026-12-15T12:00:00Z");
+        JsonNode block = createBlock(ownerToken, "2026-12-15T14:00:00Z", "2026-12-15T17:00:00Z");
         String other = createSpecialist(UUID.randomUUID()).get("id").asText();
 
         call(HttpMethod.DELETE, blocksPath + "/" + UUID.randomUUID(), adminToken, null)
@@ -366,6 +373,7 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
 
     @Test
     void aSpecialistWithoutAgendaReturnsEmptyLists() throws Exception {
+        call(HttpMethod.PUT, schedulesPath, adminToken, "{\"schedules\":[]}").andExpect(status().isOk());
         call(HttpMethod.GET, schedulesPath, ownerToken, null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.specialistId").value(specialistId))
@@ -386,14 +394,14 @@ class ScheduleBlockApiIntegrationTest extends AbstractApiIntegrationTest {
                     .andExpect(jsonPath("$.schedules.length()").value(2))
                     .andExpect(jsonPath("$.schedules[0].dayOfWeek").value(1))
                     .andExpect(jsonPath("$.schedules[0].startTime").value("08:00:00"))
-                    .andExpect(jsonPath("$.schedules[1].startTime").value("14:00:00"));
+                    .andExpect(jsonPath("$.schedules[1].startTime").value("13:00:00"));
         }
     }
 
     @Test
     void blocksAreListedByStartDateAndFilteredByStatus() throws Exception {
-        JsonNode later = createBlock(ownerToken, "2026-12-17T09:00:00Z", "2026-12-17T10:00:00Z");
-        JsonNode earlier = createBlock(ownerToken, "2026-12-15T09:00:00Z", "2026-12-15T10:00:00Z");
+        JsonNode later = createBlock(ownerToken, "2026-12-17T14:00:00Z", "2026-12-17T15:00:00Z");
+        JsonNode earlier = createBlock(ownerToken, "2026-12-15T14:00:00Z", "2026-12-15T15:00:00Z");
         call(HttpMethod.DELETE, blocksPath + "/" + later.get("id").asText(), ownerToken, null)
                 .andExpect(status().isOk());
 

@@ -5,11 +5,13 @@ import { Loading, NoData, SuccessNotice } from '../../components/ui/Feedback'
 import LoadError from '../../components/ui/LoadError'
 import PageHeader from '../../components/ui/PageHeader'
 import { useBlocks } from '../../hooks/useBlocks'
+import type { Specialist } from '../../types/specialist'
 import BlockDialog from './BlockDialog'
 import ReleaseDialog from './ReleaseDialog'
 
 /** Temporary blocks of the agenda (surgery, absence, training…): created in a dialog and released after confirming. */
-export default function BlocksSection({ specialistId, version, readOnly }: { specialistId: string; version: number; readOnly: boolean }) {
+export default function BlocksSection({ specialist, version, readOnly }: { specialist: Specialist; version: number; readOnly: boolean }) {
+  const specialistId = specialist.id
   const blocks = useBlocks(specialistId, version, readOnly)
   const { state } = blocks
 
@@ -18,7 +20,7 @@ export default function BlocksSection({ specialistId, version, readOnly }: { spe
       <PageHeader
         sectionId="blocks-title"
         title="Bloqueos"
-        subtitle="Horas en las que no atiendes por una cirugía, una ausencia u otro motivo. Libéralos cuando ya no apliquen."
+        subtitle="Horas en las que no atiendes por una cirugía, una ausencia u otro motivo, de lunes a viernes entre las 08:00 y las 15:00. Libéralos cuando ya no apliquen."
         action={state.status === 'ready' && !readOnly && (
           <Button className="btn btn-primary" onClick={blocks.startCreating}>Nuevo bloqueo</Button>
         )}
@@ -40,7 +42,7 @@ export default function BlocksSection({ specialistId, version, readOnly }: { spe
       )}
 
       {blocks.creating && (
-        <BlockDialog specialistId={specialistId} onClose={blocks.stopCreating} onCreated={blocks.created} />
+        <BlockDialog specialist={specialist} onClose={blocks.stopCreating} onCreated={blocks.created} />
       )}
 
       {blocks.releasing && (

@@ -23,6 +23,15 @@ class WeeklyScheduleUnitTest {
     }
 
     @Test
+    void refusesWeekendsAndHoursOutsideTheClinic() {
+        for (SlotDefinition outside : List.of(slot(6, "08:00", "12:00"), slot(7, "08:00", "12:00"),
+                slot(1, "07:00", "12:00"), slot(1, "08:00", "15:30"))) {
+            WeeklySchedule schedule = WeeklySchedule.of(SPECIALIST, List.of(outside));
+            assertThrows(InvalidScheduleException.class, schedule::requireWorkingHours);
+        }
+    }
+
+    @Test
     void acceptsAnEmptyScheduleThatClearsTheAgenda() {
         assertTrue(WeeklySchedule.of(SPECIALIST, List.of()).slots().isEmpty());
     }
@@ -30,7 +39,7 @@ class WeeklyScheduleUnitTest {
     @Test
     void sortsSlotsByDayAndStartTime() {
         WeeklySchedule schedule = WeeklySchedule.of(SPECIALIST,
-                List.of(slot(2, "09:00", "10:00"), slot(1, "14:00", "17:00"), slot(1, "08:00", "13:00")));
+                List.of(slot(2, "09:00", "10:00"), slot(1, "13:00", "15:00"), slot(1, "08:00", "13:00")));
 
         assertEquals(List.of(1, 1, 2), schedule.slots().stream().map(WeeklyScheduleSlot::dayOfWeek).toList());
         assertEquals(LocalTime.parse("08:00"), schedule.slots().get(0).startTime());
@@ -39,7 +48,7 @@ class WeeklyScheduleUnitTest {
     @Test
     void allowsSlotsThatOnlyTouchOnTheSameDay() {
         assertEquals(2, WeeklySchedule.of(SPECIALIST,
-                List.of(slot(1, "08:00", "13:00"), slot(1, "13:00", "17:00"))).slots().size());
+                List.of(slot(1, "08:00", "13:00"), slot(1, "13:00", "15:00"))).slots().size());
     }
 
     @Test

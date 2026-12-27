@@ -1,4 +1,5 @@
 import type { BlockType, ScheduleBlockInput } from '../types/schedule'
+import { CLOSING, OPENING } from './scheduleForm'
 
 export const BLOCK_TYPES: ReadonlyArray<{ value: BlockType; label: string }> = [
   { value: 'SURGERY', label: 'Cirugía' },
@@ -26,12 +27,38 @@ export function emptyBlockForm(): BlockFormValues {
   return { blockType: '', startAt: '', endAt: '', reason: '' }
 }
 
+/**
+ * The hours a block can start or end at: where the patients' times fall, counting from the opening in steps of each
+ * service duration set by administration, plus the closing hour. Half hours while the durations are unknown.
+ */
+export function blockTimes(durations: number[]): string[] {
+  const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
+  const two = (value: number) => String(value).padStart(2, '0')
+  const times = new Set([minutes(CLOSING)])
+  for (const duration of durations.length > 0 ? durations : [30]) {
+    for (let at = minutes(OPENING); at < minutes(CLOSING); at += duration) times.add(at)
+  }
+  return [...times].sort((a, b) => a - b).map((at) => `${two(Math.floor(at / 60))}:${two(at % 60)}`)
+}
+
+/** `value` is `yyyy-MM-ddTHH:mm`, with either part empty until it is chosen. */
+function fieldError(value: string, moment: string): string | undefined {
+  const [date, time] = value.split('T')
+  if (!date || !time) return `Elige la fecha y la hora de ${moment}.`
+  const weekday = new Date(`${date}T12:00:00Z`).getUTCDay()
+  if (weekday === 0 || weekday === 6) return 'Elige un día de lunes a viernes.'
+  if (time < OPENING || time > CLOSING) return `Elige una hora entre las ${OPENING} y las ${CLOSING}.`
+  return undefined
+}
+
 export function validateBlockForm(values: BlockFormValues): BlockFormErrors {
   const errors: BlockFormErrors = {}
   if (values.blockType === '') errors.blockType = 'Elige el tipo de bloqueo.'
-  if (values.startAt === '') errors.startAt = 'Ingresa la fecha y hora de inicio.'
-  if (values.endAt === '') errors.endAt = 'Ingresa la fecha y hora de fin.'
-  if (values.startAt !== '' && values.endAt !== '' && new Date(values.startAt) >= new Date(values.endAt)) {
+  const startError = fieldError(values.startAt, 'inicio')
+  const endError = fieldError(values.endAt, 'fin')
+  if (startError) errors.startAt = startError
+  if (endError) errors.endAt = endError
+  if (!startError && !endError && new Date(values.startAt) >= new Date(values.endAt)) {
     errors.endAt = 'El fin debe ser posterior al inicio.'
   }
   if (values.reason.trim().length > REASON_MAX_LENGTH) {

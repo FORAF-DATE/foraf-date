@@ -3,10 +3,12 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 import {
-  blockSchedule, book, checkInHours, CLINIC_HOURS, clinicDate, daysFromToday, deactivate, generalService, newPatient, newSpecialist, openWeek, ownSpecialist, readRules,
+  blockSchedule, book, canCheckInNow, clinicDate, daysFromToday, deactivate, generalService, newPatient,
+  newSpecialist, ownSpecialist, readRules,
   saveRules, staffAccount, staffCookie, type Rules, type Service, type Specialist,
 } from '../support/appointments'
 
+const OUTSIDE_HOURS = 'Check-in only works around the clinic hours of a weekday'
 const DESKTOP_APP_DIR = process.env.E2E_DESKTOP_APP_DIR || path.resolve(__dirname, '../../../clients/desktop')
 
 let admin = ''
@@ -20,8 +22,8 @@ test.beforeAll(async () => {
   admin = await staffCookie('ADMIN')
   reception = await staffCookie('RECEPTIONIST')
   service = await generalService(admin)
-  specialist = await newSpecialist(admin, service.id, checkInHours())
-  ophthalmologist = await ownSpecialist(admin, service.id, checkInHours())
+  specialist = await newSpecialist(admin, service.id)
+  ophthalmologist = await ownSpecialist(admin, service.id)
   originalRules = await readRules(admin)
   // The widest check-in window, so that the next free time can always be checked in.
   await saveRules(admin, { ...originalRules, checkInOpensMinutes: 240 })
@@ -30,8 +32,6 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   if (originalRules) await saveRules(admin, originalRules)
   if (specialist) await deactivate(admin, specialist.id)
-  // This profile stays in the database, so it keeps the clinic's hours.
-  if (ophthalmologist) await openWeek(admin, ophthalmologist.id, CLINIC_HOURS)
 })
 
 let app: ElectronApplication
@@ -71,6 +71,7 @@ const section = (name: string) =>
 
 // FOR-262: the main journey.
 test('reception books a patient and checks them in', async () => {
+  test.skip(!canCheckInNow(), OUTSIDE_HOURS)
   const patient = await newPatient()
   await signIn('RECEPTIONIST')
   await section('Gestión de citas').click()
@@ -98,6 +99,7 @@ test('reception books a patient and checks them in', async () => {
 
 // FOR-262 and FOR-263: the open board follows a booking made elsewhere, found by the patient's name.
 test('a booking made elsewhere appears live and is found by name to check it in', async () => {
+  test.skip(!canCheckInNow(), OUTSIDE_HOURS)
   const patient = await newPatient()
   await signIn('RECEPTIONIST')
   await section('Gestión de citas').click()
@@ -146,6 +148,7 @@ test('the administrator cancels from the management section, and today is only t
 
 // FOR-263: the main journey.
 test('the waiting queue and the specialist follow a patient through the consultation', async () => {
+  test.skip(!canCheckInNow(), OUTSIDE_HOURS)
   const patient = await newPatient()
   const appointment = await book(reception, patient.id, ophthalmologist.id, service.id)
   const day = clinicDate(appointment.start)

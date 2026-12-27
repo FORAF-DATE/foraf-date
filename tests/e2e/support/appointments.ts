@@ -90,25 +90,23 @@ export async function newPatient(withProfile = true): Promise<Patient> {
   return patient
 }
 
-export interface Hours { startTime: string; endTime: string }
-
-export const CLINIC_HOURS: Hours = { startTime: '07:30', endTime: '15:00' }
+/** Every weekday of the clinic's working hours, so that a journey finds a time. */
+export const openWeek = (cookie: string, specialistId: string) =>
+  request(`${MEDP_URL}/specialists/${specialistId}/schedules`, 'PUT', cookie, {
+    schedules: [1, 2, 3, 4, 5].map((dayOfWeek) => ({ dayOfWeek, startTime: '08:00', endTime: '15:00' })),
+  })
 
 /**
- * Check-in needs an appointment a few hours away at most. The clinic's hours offer one from 04:00 to 13:00; a
- * journey that runs at any other time opens its specialist all day.
+ * Check-in needs an appointment a few hours away at most, and the clinic only attends on weekdays from 08:00 to
+ * 15:00: journeys that check in can run from 05:00 to 13:00 of a weekday, clinic time.
  */
-export function checkInHours(): Hours {
-  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Guayaquil', hour: '2-digit', hourCycle: 'h23' })
-    .format(new Date()))
-  return hour >= 4 && hour < 13 ? CLINIC_HOURS : { startTime: '00:00', endTime: '23:30' }
+export function canCheckInNow(): boolean {
+  const now = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Guayaquil', weekday: 'short', hour: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date())
+  const part = (type: string) => now.find((item) => item.type === type)?.value ?? ''
+  const hour = Number(part('hour'))
+  return !['Sat', 'Sun'].includes(part('weekday')) && hour >= 5 && hour < 13
 }
-
-/** The same hours every day, so that a journey finds a time whichever day it runs. */
-export const openWeek = (cookie: string, specialistId: string, hours: Hours) =>
-  request(`${MEDP_URL}/specialists/${specialistId}/schedules`, 'PUT', cookie, {
-    schedules: [1, 2, 3, 4, 5, 6, 7].map((dayOfWeek) => ({ dayOfWeek, ...hours })),
-  })
 
 /** The catalog learns about a new specialist through an event, so booking is possible a moment later. */
 async function awaitBookable(cookie: string, serviceId: string, specialistId: string) {
@@ -119,8 +117,7 @@ async function awaitBookable(cookie: string, serviceId: string, specialistId: st
 }
 
 /** A specialist of the journey's own. */
-export async function newSpecialist(adminCookie: string, serviceId: string,
-  hours = CLINIC_HOURS): Promise<Specialist> {
+export async function newSpecialist(adminCookie: string, serviceId: string): Promise<Specialist> {
   const fullName = uniqueName('Doctor')
   const specialist = await request<Specialist>(`${MEDP_URL}/specialists`, 'POST', adminCookie, {
     authUserId: randomUUID(),
@@ -128,13 +125,13 @@ export async function newSpecialist(adminCookie: string, serviceId: string,
     professionalLicenseNumber: `E2E-${randomUUID().slice(0, 12)}`,
     specialtyIds: [GENERAL_SPECIALTY_ID],
   })
-  await openWeek(adminCookie, specialist.id, hours)
+  await openWeek(adminCookie, specialist.id)
   await awaitBookable(adminCookie, serviceId, specialist.id)
   return { id: specialist.id, fullName }
 }
 
 /** The profile of the second seeded ophthalmologist, which no other journey edits. */
-export async function ownSpecialist(adminCookie: string, serviceId: string, hours: Hours): Promise<Specialist> {
+export async function ownSpecialist(adminCookie: string, serviceId: string): Promise<Specialist> {
   const cookie = await staffCookie('OPHTHALMOLOGIST_2')
   const me = await fetch(`${MEDP_URL}/specialists/me`, { headers: { Cookie: cookie } })
   const specialist = me.ok ? (await me.json()) as Specialist
@@ -143,7 +140,7 @@ export async function ownSpecialist(adminCookie: string, serviceId: string, hour
       professionalLicenseNumber: `E2E-${randomUUID().slice(0, 12)}`,
       specialtyIds: [GENERAL_SPECIALTY_ID],
     })
-  await openWeek(adminCookie, specialist.id, hours)
+  await openWeek(adminCookie, specialist.id)
   await awaitBookable(adminCookie, serviceId, specialist.id)
   return specialist
 }
@@ -162,7 +159,12 @@ export const blockSchedule = (adminCookie: string, specialistId: string, start: 
 export const clinicDate = (instant: string | number = Date.now()) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil' }).format(new Date(instant))
 
-export const daysFromToday = (days: number) => clinicDate(Date.now() + days * 86_400_000)
+/** The date that many days ahead, or the Monday after when it falls on a weekend. */
+export function daysFromToday(days: number): string {
+  let instant = Date.now() + days * 86_400_000
+  while ([0, 6].includes(new Date(`${clinicDate(instant)}T12:00:00Z`).getUTCDay())) instant += 86_400_000
+  return clinicDate(instant)
+}
 
 export function freeSlots(cookie: string, specialistId: string, serviceId: string, from: string, to: string) {
   return request<Slot[]>(
@@ -174,7 +176,7 @@ export function freeSlots(cookie: string, specialistId: string, serviceId: strin
 export async function book(cookie: string, patientId: string, specialistId: string, serviceId: string,
   daysAhead = 0) {
   const [slot] = await freeSlots(cookie, specialistId, serviceId, daysFromToday(daysAhead),
-    daysFromToday(daysAhead + 1))
+    daysFromToday(daysAhead + 4))
   if (!slot) throw new Error('No free time to book')
   const hold = await request<{ id: string }>(`${APPT_URL}/holds`, 'POST', cookie,
     { patientId, specialistId, serviceId, startAt: slot.start }, { 'Idempotency-Key': randomUUID() })
