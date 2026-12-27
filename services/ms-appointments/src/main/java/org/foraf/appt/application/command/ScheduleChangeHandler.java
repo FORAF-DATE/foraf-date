@@ -2,6 +2,8 @@ package org.foraf.appt.application.command;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.foraf.appt.application.port.AppointmentRepository;
 import org.foraf.appt.domain.ActorType;
@@ -42,8 +44,23 @@ public class ScheduleChangeHandler {
         }
     }
 
+    /** The appointments on those days of the week (1 is Monday) stay flagged even if the day is activated again. */
+    @Transactional
+    public void daysDeactivated(UUID eventId, UUID specialistId, Set<Integer> days) {
+        if (appointments.registerEvent(eventId)) {
+            affect(appointments.findUpcoming(specialistId, clock.instant(), NO_END).stream()
+                    .filter(found -> days.contains(found.slot().start().atZone(clock.getZone())
+                            .getDayOfWeek().getValue()))
+                    .toList(), "The specialist no longer attends that day");
+        }
+    }
+
     private void affect(UUID specialistId, Instant from, Instant to, String reason) {
-        for (Appointment found : appointments.findUpcoming(specialistId, from, to)) {
+        affect(appointments.findUpcoming(specialistId, from, to), reason);
+    }
+
+    private void affect(List<Appointment> affected, String reason) {
+        for (Appointment found : affected) {
             if (found.status() == AppointmentStatus.HELD) {
                 appointments.update(found,
                         found.cancel(ActorType.ADMINISTRATOR, reason, appointments.rules(), clock.instant()), null,

@@ -25,14 +25,23 @@ async function read<T>(url: string, options?: RequestInit): Promise<T> {
  * available, such as the bundled Android app, the times refresh only when the screen is opened again.
  */
 export function watchAvailability(onChange: () => void): () => void {
+  return watch(`${APPOINTMENTS}/availability/stream`, 'availability-changed', onChange)
+}
+
+/** Like `watchAvailability`, for the services administration activates or deactivates. */
+export function watchServices(onChange: () => void): () => void {
+  return watch('/api/v1/services/stream', 'service-update', onChange)
+}
+
+function watch(url: string, event: string, onChange: () => void): () => void {
   if (typeof EventSource === 'undefined') return () => undefined
-  const stream = new EventSource(`${APPOINTMENTS}/availability/stream`, { withCredentials: true })
+  const stream = new EventSource(url, { withCredentials: true })
   let connected = false
   stream.addEventListener('open', () => {
     if (connected) onChange()
     connected = true
   })
-  stream.addEventListener('availability-changed', onChange)
+  stream.addEventListener(event, onChange)
   return () => stream.close()
 }
 

@@ -18,7 +18,7 @@ export default function RulesPage() {
   const [open, setOpen] = useState<Open>(null)
   const [done, setDone] = useState<string | null>(null)
   const live = useLiveBoard()
-  const rules = useRemoteData(getRules)
+  const rules = useRemoteData(getRules, '', live.version)
   const flagged = useRemoteData(listFlagged, '', live.version)
 
   function finished(message: string) {

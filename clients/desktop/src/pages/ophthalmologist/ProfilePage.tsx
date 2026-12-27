@@ -56,7 +56,7 @@ export default function ProfilePage() {
       {profile && (
         <>
           <WeeklyScheduleSection specialistId={profile.id} version={screen.agendaVersion} readOnly={deactivated} />
-          <BlocksSection specialistId={profile.id} version={screen.agendaVersion} readOnly={deactivated} />
+          <BlocksSection specialist={profile} version={screen.agendaVersion} readOnly={deactivated} />
         </>
       )}
     </section>

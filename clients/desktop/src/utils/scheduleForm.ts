@@ -6,9 +6,11 @@ export const DAYS: ReadonlyArray<{ day: number; label: string }> = [
   { day: 3, label: 'Miércoles' },
   { day: 4, label: 'Jueves' },
   { day: 5, label: 'Viernes' },
-  { day: 6, label: 'Sábado' },
-  { day: 7, label: 'Domingo' },
 ]
+
+/** The clinic's working hours; the service refuses anything outside them. */
+export const OPENING = '08:00'
+export const CLOSING = '15:00'
 
 interface TimeRange {
   start: string
@@ -18,11 +20,23 @@ interface TimeRange {
 /** The ranges of each day, keyed by day number; a day without ranges has no attention. */
 export type DayRanges = Record<number, TimeRange[]>
 
-export const DEFAULT_RANGE: TimeRange = { start: '08:00', end: '12:00' }
+/** An attended day covers the whole working day; the hours off are blocked. */
+export const WORKING_DAY: TimeRange = { start: OPENING, end: CLOSING }
 
 /** The service answers `HH:mm:ss`; the time fields work with `HH:mm`. */
 function hourMinute(time: string): string {
   return time.slice(0, 5)
+}
+
+const shortDate = new Intl.DateTimeFormat('es-EC', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+
+/** The dates, Monday to Friday, of the week that holds `today` (`yyyy-MM-dd`); on a weekend, of the next one. */
+export function weekDates(today: string): Record<number, string> {
+  const date = new Date(`${today}T12:00:00Z`)
+  const weekday = date.getUTCDay()
+  const toMonday = weekday === 0 ? 1 : weekday === 6 ? 2 : 1 - weekday
+  return Object.fromEntries(DAYS.map(({ day }) =>
+    [day, shortDate.format(new Date(date.getTime() + (toMonday + day - 1) * 86_400_000))]))
 }
 
 export function emptyWeek(): DayRanges {
@@ -40,27 +54,6 @@ export function weekFromSlots(slots: ScheduleSlot[]): DayRanges {
 
 export function slotsFromWeek(week: DayRanges): ScheduleSlotInput[] {
   return DAYS.flatMap(({ day }) => (week[day] ?? []).map((range) => ({ dayOfWeek: day, startTime: range.start, endTime: range.end })))
-}
-
-/** One Spanish message per day with a problem: an empty or reversed range, or two ranges that cross. */
-export function validateWeek(week: DayRanges): Record<number, string> {
-  const errors: Record<number, string> = {}
-  for (const { day } of DAYS) {
-    const ranges = week[day] ?? []
-    if (ranges.some((range) => range.start === '' || range.end === '')) {
-      errors[day] = 'Completa la hora de inicio y de fin de cada tramo.'
-      continue
-    }
-    if (ranges.some((range) => range.start >= range.end)) {
-      errors[day] = 'La hora de inicio debe ser anterior a la hora de fin.'
-      continue
-    }
-    const sorted = [...ranges].sort((a, b) => a.start.localeCompare(b.start))
-    if (sorted.some((range, index) => index > 0 && range.start < sorted[index - 1].end)) {
-      errors[day] = 'Los tramos de este día se cruzan.'
-    }
-  }
-  return errors
 }
 
 /** A readable summary of one day, such as `08:00 – 12:00, 14:00 – 18:00`. */

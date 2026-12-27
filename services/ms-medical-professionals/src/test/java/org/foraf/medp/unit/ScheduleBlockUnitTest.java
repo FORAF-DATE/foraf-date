@@ -98,4 +98,40 @@ class ScheduleBlockUnitTest {
         assertThrows(InvalidBlockException.class, () -> new ScheduleBlock(id, specialist, BlockType.OTHER, START,
                 END, null, BlockStatus.RELEASED, creator, null, TestData.NOW, TestData.NOW));
     }
+
+    @Test
+    void onlyTakesTimeTheSpecialistAttends() {
+        java.time.ZoneId zone = java.time.ZoneId.of("America/Guayaquil");
+        var mondayMorning = org.foraf.medp.domain.WeeklySchedule.of(java.util.UUID.randomUUID(), java.util.List.of(
+                new org.foraf.medp.domain.WeeklySchedule.SlotDefinition(1, java.time.LocalTime.of(8, 0), java.time.LocalTime.of(12, 0))));
+        java.util.function.BiFunction<String, String, ScheduleBlock> block = (start, end) -> ScheduleBlock.create(
+                mondayMorning.specialistId(), org.foraf.medp.domain.BlockType.OTHER, java.time.Instant.parse(start),
+                java.time.Instant.parse(end), null, java.util.UUID.randomUUID(), java.time.Instant.now());
+
+        // Monday 09:00 to 10:00, and a range of days that includes that Monday.
+        block.apply("2026-12-28T14:00:00Z", "2026-12-28T15:00:00Z").requireAttendedTime(mondayMorning, zone);
+        block.apply("2026-12-26T14:00:00Z", "2026-12-30T15:00:00Z").requireAttendedTime(mondayMorning, zone);
+        // Monday after the range, and a Tuesday.
+        for (ScheduleBlock outside : java.util.List.of(block.apply("2026-12-28T17:00:00Z", "2026-12-28T18:00:00Z"),
+                block.apply("2026-12-29T14:00:00Z", "2026-12-29T15:00:00Z"))) {
+            org.junit.jupiter.api.Assertions.assertThrows(org.foraf.medp.domain.InvalidBlockException.class,
+                    () -> outside.requireAttendedTime(mondayMorning, zone));
+        }
+    }
+
+    @Test
+    void refusesABlockOutsideTheWorkingHoursOfTheClinic() {
+        java.time.ZoneId zone = java.time.ZoneId.of("America/Guayaquil");
+        // Starts at 07:00, ends at 15:30, and a Saturday.
+        for (String[] outside : new String[][] {
+                {"2026-12-15T12:00:00Z", "2026-12-15T14:00:00Z"},
+                {"2026-12-15T19:00:00Z", "2026-12-15T20:30:00Z"},
+                {"2026-12-19T14:00:00Z", "2026-12-19T15:00:00Z"}}) {
+            ScheduleBlock block = ScheduleBlock.create(java.util.UUID.randomUUID(), org.foraf.medp.domain.BlockType.OTHER,
+                    java.time.Instant.parse(outside[0]), java.time.Instant.parse(outside[1]), null,
+                    java.util.UUID.randomUUID(), java.time.Instant.now());
+            org.junit.jupiter.api.Assertions.assertThrows(org.foraf.medp.domain.InvalidBlockException.class,
+                    () -> block.requireWorkingHours(zone));
+        }
+    }
 }

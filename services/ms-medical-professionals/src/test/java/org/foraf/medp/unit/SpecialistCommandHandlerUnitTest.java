@@ -67,7 +67,8 @@ class SpecialistCommandHandlerUnitTest {
         notifier = mock(AgendaUpdateNotifier.class);
         offered = mock(SpecialtyServiceQueryHandler.class);
         handler = new SpecialistCommandHandler(specialists, specialties, cache, events, notifier,
-                TransactionOperations.withoutTransaction(), offered);
+                TransactionOperations.withoutTransaction(), offered,
+                mock(org.foraf.medp.application.port.WeeklyScheduleRepository.class));
         retina = new Specialty(UUID.randomUUID(), "Retina", true);
     }
 

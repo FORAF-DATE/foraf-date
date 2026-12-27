@@ -7,6 +7,7 @@ import TextField from './TextField'
 
 interface BlockFormProps {
   values: BlockFormValues
+  times: string[]
   errors: BlockFormErrors
   formError: string | null
   saving: boolean
@@ -15,7 +16,35 @@ interface BlockFormProps {
   onCancel: () => void
 }
 
-export default function BlockForm({ values, errors, formError, saving, onChange, onSubmit, onCancel }: BlockFormProps) {
+interface DateAndTimeProps {
+  id: string
+  label: string
+  timeLabel: string
+  value: string
+  times: string[]
+  error?: string
+  onChange: (value: string) => void
+}
+
+/** A day and one of the working hours, kept together as `yyyy-MM-ddTHH:mm`. */
+function DateAndTime({ id, label, timeLabel, value, times, error, onChange }: DateAndTimeProps) {
+  const [date = '', time = ''] = value.split('T')
+  return (
+    <>
+      <TextField id={id} label={label} type="date" value={date} error={error}
+        onChange={(event) => onChange(`${event.target.value}T${time}`)} />
+      <div className="field">
+        <label htmlFor={`${id}-time`}>{timeLabel}</label>
+        <select id={`${id}-time`} value={time} onChange={(event) => onChange(`${date}T${event.target.value}`)}>
+          <option value="">Elige una hora</option>
+          {times.map((option) => <option key={option} value={option}>{option}</option>)}
+        </select>
+      </div>
+    </>
+  )
+}
+
+export default function BlockForm({ values, times, errors, formError, saving, onChange, onSubmit, onCancel }: BlockFormProps) {
   return (
     <form onSubmit={onSubmit} noValidate>
       <FormError message={formError} />
@@ -30,10 +59,10 @@ export default function BlockForm({ values, errors, formError, saving, onChange,
         {errors.blockType && <p className="field-error" role="alert">{errors.blockType}</p>}
       </div>
 
-      <TextField id="block-start" label="Desde" type="datetime-local" value={values.startAt} error={errors.startAt}
-        onChange={(event) => onChange({ startAt: event.target.value })} />
-      <TextField id="block-end" label="Hasta" type="datetime-local" value={values.endAt} error={errors.endAt}
-        onChange={(event) => onChange({ endAt: event.target.value })} />
+      <DateAndTime id="block-start" label="Desde" timeLabel="Hora de inicio" value={values.startAt} times={times} error={errors.startAt}
+        onChange={(startAt) => onChange({ startAt })} />
+      <DateAndTime id="block-end" label="Hasta" timeLabel="Hora de fin" value={values.endAt} times={times} error={errors.endAt}
+        onChange={(endAt) => onChange({ endAt })} />
       <TextField id="block-reason" label="Motivo (opcional)" type="text" maxLength={REASON_MAX_LENGTH} value={values.reason}
         error={errors.reason} onChange={(event) => onChange({ reason: event.target.value })} />
 

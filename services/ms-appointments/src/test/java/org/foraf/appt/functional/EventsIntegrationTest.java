@@ -50,6 +50,18 @@ class EventsIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
+    void flagsTheAppointmentsOfADeactivatedDay() throws Exception {
+        Instant start = slotIn(Duration.ofDays(3));
+        UUID id = confirmed(start);
+        String event = objectMapper.writeValueAsString(Map.of("eventId", UUID.randomUUID(), "type", "DaysDeactivated",
+                "specialistId", specialistId, "days", List.of(clinicDate(start).getDayOfWeek().getValue())));
+        kafka.send("medp.schedule.events", event).get();
+        await(() -> get("/flagged", receptionist).body().size() == 1);
+
+        assertEquals(id.toString(), get("/flagged", receptionist).body().get(0).path("id").asText());
+    }
+
+    @Test
     void releasesTheHoldsOfADeactivatedSpecialist() throws Exception {
         UUID id = hold(patient, null, slotIn(Duration.ofDays(3))).id();
         String event = objectMapper.writeValueAsString(Map.of("eventId", UUID.randomUUID(),

@@ -1,6 +1,7 @@
 package org.foraf.srvc.infrastructure.adapter.in.stream;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.concurrent.CopyOnWriteArraySet;
 import org.foraf.srvc.domain.model.PriceUpdate;
 import org.slf4j.Logger;
@@ -22,6 +23,8 @@ public class PriceStreamHub {
     private static final Logger log = LoggerFactory.getLogger(PriceStreamHub.class);
 
     private final CopyOnWriteArraySet<SseEmitter> subscribers = new CopyOnWriteArraySet<>();
+    /** Screens that only follow the service list, such as a patient's: they never receive the price. */
+    private final CopyOnWriteArraySet<SseEmitter> serviceSubscribers = new CopyOnWriteArraySet<>();
     private final PriceStreamProperties properties;
 
     public PriceStreamHub(PriceStreamProperties properties) {
@@ -29,11 +32,19 @@ public class PriceStreamHub {
     }
 
     public SseEmitter subscribe() {
+        return register(subscribers);
+    }
+
+    public SseEmitter subscribeToServices() {
+        return register(serviceSubscribers);
+    }
+
+    private SseEmitter register(CopyOnWriteArraySet<SseEmitter> audience) {
         SseEmitter emitter = new SseEmitter(properties.timeout().toMillis());
-        emitter.onCompletion(() -> subscribers.remove(emitter));
+        emitter.onCompletion(() -> drop(emitter));
         emitter.onTimeout(emitter::complete);
-        emitter.onError(error -> subscribers.remove(emitter));
-        subscribers.add(emitter);
+        emitter.onError(error -> drop(emitter));
+        audience.add(emitter);
         // Sending right away commits the response headers, so the client knows the stream is open.
         send(emitter, SseEmitter.event().comment("connected"));
         return emitter;
@@ -47,16 +58,25 @@ public class PriceStreamHub {
 
     /** The event carries no data: each screen reads again what it is allowed to see. */
     public void broadcastServicesChanged() {
-        for (SseEmitter subscriber : subscribers) {
-            send(subscriber, SseEmitter.event().name(SERVICES_EVENT_NAME).data("{}"));
+        for (CopyOnWriteArraySet<SseEmitter> audience : List.of(subscribers, serviceSubscribers)) {
+            for (SseEmitter subscriber : audience) {
+                send(subscriber, SseEmitter.event().name(SERVICES_EVENT_NAME).data("{}"));
+            }
         }
     }
 
     @Scheduled(fixedDelayString = "${srvc.stream.heartbeat-interval:25s}")
     void heartbeat() {
-        for (SseEmitter subscriber : subscribers) {
-            send(subscriber, SseEmitter.event().comment("heartbeat"));
+        for (CopyOnWriteArraySet<SseEmitter> audience : List.of(subscribers, serviceSubscribers)) {
+            for (SseEmitter subscriber : audience) {
+                send(subscriber, SseEmitter.event().comment("heartbeat"));
+            }
         }
+    }
+
+    private void drop(SseEmitter subscriber) {
+        subscribers.remove(subscriber);
+        serviceSubscribers.remove(subscriber);
     }
 
     private void send(SseEmitter subscriber, SseEmitter.SseEventBuilder event) {
@@ -64,7 +84,7 @@ public class PriceStreamHub {
             subscriber.send(event);
         } catch (IOException | IllegalStateException failure) {
             // The client went away or the connection already completed.
-            subscribers.remove(subscriber);
+            drop(subscriber);
             log.debug("Dropping a price stream connection: {}", failure.getMessage());
         }
     }

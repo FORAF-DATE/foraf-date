@@ -23,6 +23,9 @@ export function describeApiError(error: unknown): DescribedError {
 
   switch (error.status) {
     case 400: {
+      if (/outside the hours the specialist attends/i.test(error.detail ?? '')) {
+        return { message: 'No atiendes en ese horario. El bloqueo debe caer dentro de tu horario semanal.' }
+      }
       if (/selected service/i.test(error.detail ?? '')) {
         return {
           message: 'Un servicio que marcaste no está disponible temporalmente. Revisa la lista y guarda de nuevo.',

@@ -1,6 +1,10 @@
 package org.foraf.medp.application.usecase;
 
 import java.time.Instant;
+import java.time.ZoneId;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 import java.util.UUID;
 import org.foraf.medp.application.port.AgendaUpdateNotifier;
 import org.foraf.medp.application.port.AvailabilityCache;
@@ -34,11 +38,12 @@ public class ScheduleCommandHandler {
     private final AgendaUpdateNotifier agendaNotifier;
     private final TransactionOperations transaction;
     private final ScheduleEventPublisher eventPublisher;
+    private final ZoneId clinicZone;
 
     public ScheduleCommandHandler(SpecialistRepository specialists, WeeklyScheduleRepository schedules,
                                   ScheduleBlockRepository blocks, AvailabilityCache availabilityCache,
                                   AgendaUpdateNotifier agendaNotifier, TransactionOperations transaction,
-                                  ScheduleEventPublisher eventPublisher) {
+                                  ScheduleEventPublisher eventPublisher, ZoneId clinicZone) {
         this.specialists = specialists;
         this.schedules = schedules;
         this.blocks = blocks;
@@ -46,15 +51,23 @@ public class ScheduleCommandHandler {
         this.agendaNotifier = agendaNotifier;
         this.transaction = transaction;
         this.eventPublisher = eventPublisher;
+        this.clinicZone = clinicZone;
     }
 
     /** Replaces the whole weekly schedule; an empty list clears it. */
     public WeeklySchedule replaceWeeklySchedule(ReplaceWeeklyScheduleCommand command) {
         authorize(command.caller(), command.specialistId());
-        WeeklySchedule schedule = WeeklySchedule.of(command.specialistId(), command.slots());
+        WeeklySchedule schedule = WeeklySchedule.of(command.specialistId(), command.slots())
+                .requireWorkingHours();
         transaction.executeWithoutResult(status -> {
+            Set<Integer> deactivated = days(schedules.findBySpecialist(schedule.specialistId()));
+            deactivated.removeAll(days(schedule));
             schedules.replace(schedule);
-            eventPublisher.publishAvailabilityChanged(schedule.specialistId());
+            if (deactivated.isEmpty()) {
+                eventPublisher.publishAvailabilityChanged(schedule.specialistId());
+            } else {
+                eventPublisher.publishDaysDeactivated(schedule.specialistId(), deactivated);
+            }
         });
         availabilityCache.evictSpecialist(schedule.specialistId());
         notifyClients(AgendaUpdateType.SCHEDULE_REPLACED, schedule.specialistId());
@@ -64,7 +77,9 @@ public class ScheduleCommandHandler {
     public ScheduleBlock createBlock(CreateScheduleBlockCommand command) {
         authorize(command.caller(), command.specialistId());
         ScheduleBlock block = ScheduleBlock.create(command.specialistId(), command.type(), command.startAt(),
-                command.endAt(), command.reason(), command.caller().userId(), Instant.now());
+                command.endAt(), command.reason(), command.caller().userId(), Instant.now())
+                .requireWorkingHours(clinicZone)
+                .requireAttendedTime(schedules.findBySpecialist(command.specialistId()), clinicZone);
         transaction.executeWithoutResult(status -> {
             blocks.create(block);
             eventPublisher.publishScheduleBlocked(block);
@@ -91,6 +106,10 @@ public class ScheduleCommandHandler {
         availabilityCache.evictSpecialist(released.specialistId());
         notifyClients(AgendaUpdateType.BLOCK_RELEASED, released.specialistId());
         return released;
+    }
+
+    private static Set<Integer> days(WeeklySchedule schedule) {
+        return schedule.slots().stream().map(slot -> slot.dayOfWeek()).collect(Collectors.toCollection(TreeSet::new));
     }
 
     private void notifyClients(AgendaUpdateType type, UUID specialistId) {

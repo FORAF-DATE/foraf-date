@@ -33,7 +33,10 @@ export default function RescheduleSection(props: RescheduleSectionProps) {
     () => getAvailability(appointment.serviceId, specialistId, from, addDays(from, DAYS_SHOWN - 1)),
     onSessionLost,
   )
-  useAvailabilityNotices(slots.reload)
+  useAvailabilityNotices(() => {
+    specialists.reload()
+    slots.reload()
+  })
   // A time that is no longer offered cannot stay chosen.
   const chosen = slots.data?.some((slot) => slot.start === startAt) ? startAt : ''
 
