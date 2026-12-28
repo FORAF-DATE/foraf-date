@@ -43,10 +43,6 @@ public class ClinicCommandHandler {
         return change(before, found -> found.checkIn(appointments.rules(), clock.instant()), actorId, null);
     }
 
-    public Appointment correctNoShow(UUID appointmentId, String reason, UUID actorId) {
-        return change(find(appointmentId), found -> found.correctNoShow(reason, clock.instant()), actorId, reason);
-    }
-
     public Appointment markNotAttended(UUID appointmentId, String reason, UUID actorId) {
         return change(find(appointmentId), found -> found.markNotAttended(reason), actorId, reason);
     }

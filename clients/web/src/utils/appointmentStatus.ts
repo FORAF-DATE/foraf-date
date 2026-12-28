@@ -6,7 +6,7 @@ const LABELS: Record<string, string> = {
   IN_CONSULTATION: 'En consulta',
   COMPLETED: 'Atendida',
   CANCELLED: 'Cancelada',
-  NO_SHOW: 'No asistió',
+  NO_SHOW: 'No asistió. Debe crear una nueva cita.',
   NOT_ATTENDED: 'No atendida',
 }
 

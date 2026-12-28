@@ -59,15 +59,15 @@ class ClinicApiIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
-    void marksNoShowsAndLetsReceptionCorrectThem() throws Exception {
+    void marksNoShowsThatCannotBeRecovered() throws Exception {
         UUID id = confirmed(slotIn(SOON));
         jdbc.update("UPDATE appointments SET start_at = now() - interval '1 hour', "
                 + "end_at = now() - interval '30 minutes' WHERE id = ?", id);
         noShows.closeMissed();
         assertEquals("NO_SHOW", statusOf(id));
 
-        Answer corrected = post("/" + id + "/no-show-correction", receptionist, Map.of("reason", "Was here"));
-        assertEquals("CHECKED_IN", corrected.text("status"));
+        assertEquals(409, post("/" + id + "/check-in", receptionist, null).status());
+        assertEquals("NO_SHOW", statusOf(id));
     }
 
     @Test
