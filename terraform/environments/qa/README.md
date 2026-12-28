@@ -9,17 +9,15 @@ The QA environment is defined in this folder (`terraform/environments/qa/`). It 
 | Component | Description |
 |-----------|-------------|
 | **VPC** | Single VPC in `us-east-1` with public and private subnets |
-| **RDS** | Four PostgreSQL 16.16 instances for `ms_auth`, `ms_patients`, `ms_medp` and `ms_srvc` |
-| **ECR** | Docker registries for the four backend service images and the RabbitMQ image |
-| **ECS Fargate** | One service per backend (`ms-auth`, `ms-patients`, `ms-medical-professionals`, `ms-service-catalog`), two tasks each, scaling between one and two |
-| **EC2** | RabbitMQ, n8n (optional) and Nginx (when published) instances |
+| **RDS** | Five PostgreSQL 16.16 instances for `ms_auth`, `ms_patients`, `ms_medp`, `ms_srvc` and `ms_appt` |
+| **ECR** | Docker registries for the five backend service images and the RabbitMQ and Kafka images |
+| **ECS Fargate** | One service per backend (`ms-auth`, `ms-patients`, `ms-medical-professionals`, `ms-service-catalog`, `ms-appointments`); two tasks each, scaling between one and two, except `ms-appointments` with one |
+| **EC2** | RabbitMQ, Kafka, n8n (optional) and Nginx (when published) instances |
 | **ElastiCache** | One Redis 7 node shared by the services that need it |
 | **ALB** | Internal Application Load Balancer with API routing and a frontend default target |
 | **API Gateway** | HTTPS REST API with VPC Link V2 for the frontend and APIs |
 | **WAF** | Web Application Firewall |
 | **S3** | Private versioned frontend artifacts and public native-client downloads |
-
-MS-Appointments and its Kafka are not part of this environment yet; they run only with Docker Compose.
 
 The application subnets are named `foraf-date-qa-private-app-subnet-1` and `foraf-date-qa-private-app-subnet-2`. Their route table has no internet route. RDS manages the master passwords in AWS Secrets Manager.
 
@@ -35,10 +33,10 @@ AWS assigns the API Gateway `execute-api` ID when the REST API is created; Terra
 
 Their target groups check `/actuator/health/liveness`, so a Redis or RabbitMQ outage does not make ECS replace their tasks. A healthy target therefore does not prove those connections; `/actuator/health` on the task does.
 
-`modules/shared` creates what both services use:
+`modules/shared` creates what both services use (and the Kafka broker, described below):
 
 - **Redis:** one `cache.t3.micro` ElastiCache node, reachable only from the services listed in `local.messaging_services`.
-- **RabbitMQ:** one `t3.micro` with a fixed private IP (Amazon MQ is not available in the lab). Its password is generated into the `foraf-date-qa/rabbitmq` secret. The private instances have no internet access, so `scripts/ci/publish-rabbitmq.sh` copies the image to ECR. Messages still queued are lost if the instance is replaced.
+- **RabbitMQ:** one `t3.micro` with a fixed private IP (Amazon MQ is not available in the lab). Its password is generated into the `foraf-date-qa/rabbitmq` secret. The private instances have no internet access, so `scripts/ci/publish-broker-image.sh` copies the image to ECR. Messages still queued are lost if the instance is replaced.
 
 The `/api/v1/medical-professionals/{proxy+}` API Gateway route streams responses (`response_transfer_mode = "STREAM"`) so the live availability stream is not buffered.
 
@@ -46,7 +44,15 @@ The `/api/v1/medical-professionals/{proxy+}` API Gateway route streams responses
 
 The QA API Gateway limits the requests per second, with a stricter limit on the sign-in routes. See [Rate limit](../../../docs/rate-limit.md).
 
-Besides the Fargate tasks, QA runs up to three EC2 instances: RabbitMQ, the web server and n8n (plus the administration instance when the directory is on).
+Besides the Fargate tasks, QA runs up to four EC2 instances: RabbitMQ, Kafka, the web server and n8n (plus the administration instance when the directory is on).
+
+## Appointments, Kafka and the calls between services
+
+`ms-appointments` (port `8084`, database `ms_appt`) runs **one** task: its live updates are kept in memory, so two tasks would not tell every screen about a change, and a deployment leaves it briefly with a second task that the open streams do not follow. Its `/api/v1/appointments/{proxy+}` route streams responses.
+
+Kafka is one `t3.small` with a fixed private IP (Amazon MSK is not allowed in the lab), without TLS or authentication: only the security groups of `ms-medical-professionals` and `ms-appointments` reach port `9092`. Messages still queued are lost if the instance is replaced. `MEDP_SCHEDULE_EVENTS_ENABLED` is on, so blocked days and hours reach the appointments.
+
+The services call each other on `/internal/v1` through the internal load balancer, with shared secrets that Terraform generates into `foraf-date-qa/internal`. API Gateway answers `404` to `/internal`.
 
 ## Frontend and Downloads
 
@@ -67,7 +73,7 @@ The module publishes during `terraform apply` when `backend_image_tags` is confi
 4. Uploads Android APK to `/downloads/android/app.apk`
 5. Uploads Windows installer to `/downloads/desktop/installer.exe`
 
-The APK and installer are required when native downloads are enabled. If either file is missing, the apply fails with build commands. Build them before publishing (see [README](../../../README.md#build-client-applications-locally)); set both VITE API variables and clear `CAPACITOR_SERVER_URL` before building the APK so it points at the deployed API Gateway URL.
+The APK and installer are required when native downloads are enabled. If either file is missing, the apply fails with build commands. Build them before publishing (see [README](../../../README.md#build-client-applications-locally)); set `CAPACITOR_SERVER_URL` to the deployed API Gateway URL before building the APK, which loads the web app from there, and the `VITE_*_API_BASE_URL` variables before building the installer.
 
 Set `frontend_upload_enabled = false` to create the buckets without publishing the web build or starting the frontend instance.
 
@@ -153,11 +159,11 @@ An apply replaces a backend task only when its task definition changes: a new im
 
 ### Backends on ECS Fargate
 
-The four backends run on ECS Fargate. `fargate.tf` creates the `foraf-date-qa-fargate` cluster and one `modules/fargate-service` per backend; ECS reads every secret at start, and the tasks register in the `ip` target groups of the ingress (`-ip-tg`, plus the gRPC group of the catalog). The tasks use `LabRole` as execution and task role. The signing key policy admits requests that come through this VPC (`aws:SourceVpc`), so the `ms-auth` task can read it. The private network has no NAT, so the VPC endpoints (`ecr.api`, `ecr.dkr`, `secretsmanager`, `logs` and S3) carry every call the tasks make. Logs go to `/ecs/foraf-date-qa-<service>` for seven days. RabbitMQ, n8n and the web server remain EC2 instances.
+The five backends run on ECS Fargate. `fargate.tf` creates the `foraf-date-qa-fargate` cluster and one `modules/fargate-service` per backend; ECS reads every secret at start, and the tasks register in the `ip` target groups of the ingress (`-ip-tg`, plus the gRPC group of the catalog). The tasks use `LabRole` as execution and task role. The signing key policy admits requests that come through this VPC (`aws:SourceVpc`), so the `ms-auth` task can read it. The private network has no NAT, so the VPC endpoints (`ecr.api`, `ecr.dkr`, `secretsmanager`, `logs` and S3) carry every call the tasks make. Logs go to `/ecs/foraf-date-qa-<service>` for seven days. RabbitMQ, n8n and the web server remain EC2 instances.
 
 #### Autoscaling
 
-The four backends scale on CPU with Application Auto Scaling (`modules/fargate-service/autoscaling.tf`): target tracking on `ECSServiceAverageCPUUtilization` at 70 %, between 1 and 2 tasks (`autoscaling_min_capacity` and `fargate_max_tasks` in `fargate.tf`), adding a task after 60 s and removing one after 300 s. A service is created with two tasks (`desired_count`) and scales in to one when it is idle, so at low load there is no spare task. The long gRPC connections of `ms-medical-professionals` to `ms-service-catalog` stay on the task they opened, so a new catalog task only receives new connections.
+All backends except `ms-appointments` scale on CPU with Application Auto Scaling (`modules/fargate-service/autoscaling.tf`): target tracking on `ECSServiceAverageCPUUtilization` at 70 %, between 1 and 2 tasks (`autoscaling_min_capacity` and `fargate_max_tasks` in `fargate.tf`), adding a task after 60 s and removing one after 300 s. Those services are created with two tasks (`desired_count`) and scales in to one when it is idle, so at low load there is no spare task. The long gRPC connections of `ms-medical-professionals` to `ms-service-catalog` stay on the task they opened, so a new catalog task only receives new connections.
 
 - The service ignores `desired_count` after creation, so `terraform apply` does not reset the task count. To change the fixed count of a service, change it in the console or temporarily remove the lifecycle rule.
 - Set `autoscaling_max_capacity` to 0 on a service to turn scaling off for it; it then keeps `desired_count` tasks.
@@ -180,7 +186,7 @@ The listener needs a certificate: Terraform creates a self-signed one for `ms-se
 
 ## Alarms
 
-`alarms.tf` creates the `foraf-date-qa-alerts` SNS topic and a low storage alarm for each database (below 2 GiB). Each backend runs two tasks (`desired_count`), spread over both availability zones, with CPU scaling between 1 and 2 tasks (see Autoscaling above); alarms notify the topic instead: ECS CPU above 80 % and memory above 85 % (5 minutes), no healthy target for 3 minutes (every task is stopped or failing its health check), fewer healthy targets than tasks for 5 minutes (`degraded`: a spare is missing, and the delay keeps a rolling deployment from raising it), and ten or more `5xx` responses from the task in 5 minutes. The catalog also alarms when its gRPC target group has no healthy target, and the ALB alarms on ten or more `5xx` generated by the load balancer itself. Container Insights is off, so a stopped task shows up as the missing healthy target and not as a running-task count.
+`alarms.tf` creates the `foraf-date-qa-alerts` SNS topic and a low storage alarm for each database (below 2 GiB). Each backend except `ms-appointments` runs two tasks (`desired_count`), spread over both availability zones, with CPU scaling between 1 and 2 tasks (see Autoscaling above); alarms notify the topic instead: ECS CPU above 80 % and memory above 85 % (5 minutes), no healthy target for 3 minutes (every task is stopped or failing its health check), fewer healthy targets than tasks for 5 minutes (`degraded`: a spare is missing, and the delay keeps a rolling deployment from raising it), and ten or more `5xx` responses from the task in 5 minutes. The catalog also alarms when its gRPC target group has no healthy target, and the ALB alarms on ten or more `5xx` generated by the load balancer itself. Container Insights is off, so a stopped task shows up as the missing healthy target and not as a running-task count.
 
 Set the `ALARM_EMAIL` variable in the GitHub `QA` environment (`alarm_email` for a manual apply) to subscribe an address, then accept the confirmation message that AWS sends. Without it the topic has no subscribers.
 
@@ -195,7 +201,7 @@ Everything next to `modules/` and `scripts/` is the root of the QA stack: Terraf
 | Base | `outputs.tf` | The values printed after an apply and read by the workflow |
 | Infrastructure | `main.tf` | The calls to the `network`, `database`, `shared`, `n8n`, `frontend`, `directory` and `directory_events` modules |
 | Infrastructure | `ingress.tf` | The call to the `ingress` module (load balancers and API Gateway routes) |
-| Backends | `fargate.tf` | The ECS cluster and the four backend services on Fargate (`fargate_service` module) |
+| Backends | `fargate.tf` | The ECS cluster and the five backend services on Fargate (`fargate_service` module) |
 | Backends | `jwt.tf` | The policy that lets the services read the JWT signing key secret (the key itself is created by `scripts/ci/configure-qa-jwt.sh`) |
 | Operation | `alarms.tf` | The alerts topic and the CloudWatch alarms |
 | Operation | `moved.tf` | `moved` blocks that keep the state valid after a resource changed address |
@@ -208,7 +214,7 @@ The scripts live in two folders, so it is clear who runs what:
 
 | Folder | Who runs it | Scripts |
 |--------|-------------|---------|
-| `scripts/ci/` | The `Deploy QA` workflow, and you when you reproduce a step by hand | `trim-aws-credentials.sh`, `trim-env.sh`, `resolve-names.sh`, `lab-env.sh`, `init-backend.sh`, `ensure-bucket.sh`, `configure-qa-jwt.sh`, `configure-qa-staff.sh`, `check-qa-vpc.sh`, `images.sh`, `publish-rabbitmq.sh`, `verify-qa.sh`, `session_cookies.py` |
+| `scripts/ci/` | The `Deploy QA` workflow, and you when you reproduce a step by hand | `trim-aws-credentials.sh`, `trim-env.sh`, `resolve-names.sh`, `lab-env.sh`, `init-backend.sh`, `ensure-bucket.sh`, `configure-qa-jwt.sh`, `configure-qa-staff.sh`, `check-qa-vpc.sh`, `images.sh`, `publish-broker-image.sh`, `verify-qa.sh`, `session_cookies.py` |
 | `scripts/local/` | Only you, from your machine | `start.sh`, `destroy.sh`, `empty-frontend.sh`, `publish-frontend.ps1` |
 
 The local scripts call the shared ones in `scripts/ci/` (`lab-env.sh` and `init-backend.sh`), so a local run and the workflow use the same state bucket and the same names. The n8n module reads its files from `integrations/n8n/`, which the local Docker Compose setup also uses, so that folder stays outside `terraform/`.
@@ -297,7 +303,7 @@ The following sections show the equivalent manual commands in PowerShell.
 
 ## 1. Set up PowerShell
 
-Change to the QA environment directory. Use your configured AWS CLI profile and verify that the account is `590183758160`.
+Change to the QA environment directory. Use your configured AWS CLI profile and check which account it points to.
 
 ```powershell
 Set-Location '.\terraform\environments\qa'
@@ -321,7 +327,7 @@ If the query returns no options, verify a compatible class and pass `"-var=db_in
 terraform plan "-out=qa.tfplan"
 ```
 
-With empty state and backend compute disabled, the first plan should add the VPC, six subnets, five ECR repositories, four RDS instances with `publicly_accessible = false`, and the frontend artifact and download buckets. The web artifact bucket is private; no S3 website endpoint is created. `start.sh` ignores configured image tags during this bootstrap; a manual plan with `backend.auto.tfvars` must override `backend_image_tags`, `backend_image_tag`, and `n8n_enabled`. If QA already contains the original VPC and RDS resources in Terraform state, verify that the plan adds the missing resources without replacing the existing ones. If the plan matches, apply the saved plan.
+With empty state and backend compute disabled, the first plan should add the VPC, six subnets, seven ECR repositories, five RDS instances with `publicly_accessible = false`, and the frontend artifact and download buckets. The web artifact bucket is private; no S3 website endpoint is created. `start.sh` ignores configured image tags during this bootstrap; a manual plan with `backend.auto.tfvars` must override `backend_image_tags`, `backend_image_tag`, and `n8n_enabled`. If QA already contains the original VPC and RDS resources in Terraform state, verify that the plan adds the missing resources without replacing the existing ones. If the plan matches, apply the saved plan.
 
 ```powershell
 terraform apply "qa.tfplan"
@@ -342,7 +348,9 @@ bash terraform/environments/qa/scripts/ci/images.sh ms-auth qa-v1 --write-tfvars
 bash terraform/environments/qa/scripts/ci/images.sh ms-patients qa-v2 --write-tfvars
 bash terraform/environments/qa/scripts/ci/images.sh ms-medical-professionals qa-v1 --write-tfvars
 bash terraform/environments/qa/scripts/ci/images.sh ms-service-catalog qa-v1 --write-tfvars
-bash terraform/environments/qa/scripts/ci/publish-rabbitmq.sh 3.13-alpine
+bash terraform/environments/qa/scripts/ci/images.sh ms-appointments qa-v1 --write-tfvars
+bash terraform/environments/qa/scripts/ci/publish-broker-image.sh rabbitmq foraf-date-qa-rabbitmq 3.13-alpine
+bash terraform/environments/qa/scripts/ci/publish-broker-image.sh apache/kafka foraf-date-qa-kafka 3.9.1
 ```
 
 Each tag is required and must be new for every build because the repositories use immutable tags. `--write-tfvars` updates only that service's entry in the `backend_image_tags` block in `terraform/environments/qa/backend.auto.tfvars`, preserving the other service tags, CORS, n8n, and other settings; after all entries exist, this enables the backend services and the ALB. Without it, the image is pushed but the backend and ingress modules stay disabled. Adding a new microservice also requires its port in `local.backend_ports`, its security-group/route entries in the network module, and an ALB listener/path rule in the ingress module; `images.sh` discovers the Dockerfile by service name, but Terraform still needs those mappings.

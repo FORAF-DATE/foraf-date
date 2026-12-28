@@ -87,7 +87,7 @@ foraf-date/
 │   ├── ms-patients/              # Patient profiles
 │   ├── ms-medical-professionals/ # Medical staff and availability
 │   ├── ms-service-catalog/       # Ophthalmic services and standard price
-│   └── ms-appointments/          # Agenda and appointments (not deployed to QA yet)
+│   └── ms-appointments/          # Agenda and appointments
 ├── terraform/
 │   ├── environments/qa/  # QA configuration, modules, and publication scripts
 │   └── README.md         # Infrastructure and deployment guide
@@ -173,7 +173,7 @@ The static site is generated in `clients\web\dist\`.
 
 ### Android standalone QA APK
 
-This builds an APK with the web assets bundled locally. Clear `CAPACITOR_SERVER_URL` before syncing; if it is set, the APK will instead load the web app from that URL. JDK 21 and Android SDK 36 are required.
+This builds an APK with the web assets bundled locally; the QA pipeline instead builds it with `CAPACITOR_SERVER_URL` set to the QA web address. Clear `CAPACITOR_SERVER_URL` before syncing; if it is set, the APK will instead load the web app from that URL. JDK 21 and Android SDK 36 are required.
 
 ```powershell
 $env:ANDROID_HOME = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
@@ -214,7 +214,7 @@ The QA workflow stores the web build in a private S3 artifact bucket and serves 
 
 ### Android Application (Capacitor)
 - **APK Download:** [https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/android/app.apk](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/android/app.apk)
-- **Type:** Debug APK for QA testing
+- **Type:** Debug APK for QA testing. It loads the web app from the QA web address, so it does not open while QA is down
 - **Installation:** Download and install on Android devices
 
 ### Desktop Application (Electron)
@@ -319,7 +319,7 @@ Available slots are cached for ten minutes. MS-MedicalProfessionals consumes `ca
 
 ## MS-Appointments
 
-MS-Appointments (`services/ms-appointments`, port `8084`, database `appt`) books, reschedules and cancels appointments and follows each one on its day. It uses Java 21, PostgreSQL 16 and Kafka, and runs only locally: it is not deployed to QA yet.
+MS-Appointments (`services/ms-appointments`, port `8084`, database `appt`) books, reschedules and cancels appointments and follows each one on its day. It uses Java 21, PostgreSQL 16 and Kafka. In QA it runs as one ECS Fargate task with its own RDS database and a Kafka broker on EC2; see the [Terraform guide](terraform/environments/qa/README.md#appointments-kafka-and-the-calls-between-services).
 
 It asks MS-Service-Catalog which specialists attend a service, MS-MedicalProfessionals for their working hours and names, and MS-Patients for patient profiles. It receives schedule changes from the Kafka topic `medp.schedule.events` and publishes `appointments.events`, which no service consumes yet.
 
@@ -736,7 +736,7 @@ The React client is also installable as a PWA: `clients/web/public/manifest.webm
 
 Use the same origin for the PWA and both API paths. In QA, open `frontend_site_url` from Terraform. It provides HTTPS and supports the service worker. Use the API Gateway URL for native packages.
 
-The Capacitor app in `clients/android/` bundles the Web/PWA assets. With bundled assets, the Android emulator defaults to Auth at `http://10.0.2.2:8080` and Patients at `http://10.0.2.2:8081`. When the app loads the web from a server (`CAPACITOR_SERVER_URL`, as on a physical device), it sends the API requests to that same server. The QA APK uses the HTTPS API Gateway URL for both services. Capacitor HTTP uses the Android cookie store.
+The Capacitor app in `clients/android/` bundles the Web/PWA assets. With bundled assets, the Android emulator defaults to Auth at `http://10.0.2.2:8080` and Patients at `http://10.0.2.2:8081`. When the app loads the web from a server (`CAPACITOR_SERVER_URL`, as on a physical device), it sends the API requests to that same server. The QA APK loads the web app from the HTTPS API Gateway URL, so every service and live update comes from that origin; it does not open while the QA web is down. Capacitor HTTP uses the Android cookie store.
 
 Run these from `clients/android`:
 
