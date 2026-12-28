@@ -362,35 +362,33 @@ n8n is disabled by default. To enable it, first configure `backend_image_tags` a
 n8n_enabled            = true
 n8n_gmail_sender_email = "your-sender@gmail.com"
 n8n_gmail_app_password = "your-gmail-app-password"
-# optional sender selection (defaults to gmail)
-# n8n_welcome_email_provider = "outlook"
-# n8n_outlook_credential_id  = "<n8n-credential-id>"
+n8n_hotmail_outlook_sender_email = "your-sender@hotmail.com"
 ```
 
 The plan adds a `t3.small` EC2 instance with a public IPv4 address in a public subnet, so it can pull the n8n image and reach mail providers (Gmail SMTP `465` or Microsoft Graph over HTTPS). Its security group has **no internet-facing ingress**: TCP `5678` is accepted only from `ms-patients`, and egress is limited to HTTPS `443` and SMTP `465`. The n8n editor is not exposed publicly (access it via Session Manager port forwarding when needed). Terraform uses the existing `LabInstanceProfile`, which must permit `secretsmanager:GetSecretValue` for the n8n runtime secret.
 
-Terraform writes the Gmail app password (when used) and a generated webhook token to Secrets Manager using a write-only argument. Protect the local tfvars file, which contains the Gmail app password. Increment `n8n_credentials_version` when rotating Gmail/webhook credentials. This also rotates the webhook token and replaces the QA backend and n8n instances so they reload matching values.
+Terraform writes the Gmail app password and a generated webhook token to Secrets Manager using a write-only argument. Protect the local tfvars file, which contains the Gmail app password. Increment `n8n_credentials_version` when rotating Gmail/webhook credentials. This also rotates the webhook token and replaces the QA backend and n8n instances so they reload matching values.
 
 n8n stores its database and encryption key on a separate encrypted EBS volume. Use a Nitro-based EC2 instance type, such as the default `t3.small`, so boot can identify the volume by its NVMe serial. Before the first apply against an existing QA instance, back up its n8n data directory if you need to preserve existing credentials or history. The first apply replaces the original instance and starts with a fresh volume. Later instance replacements reattach that volume. Disabling `n8n_enabled` or destroying QA deletes the volume. The volume takes its availability zone from the `public_subnet_azs` output rather than from a subnet data source, so a subnet change in the same apply no longer appears as an availability-zone change and does not replace the volume. Because the attachment uses `skip_destroy`, Terraform can drop it from state without detaching the volume; the QA deploy workflow detaches a volume that is still attached to an instance but no longer tracked in state before each apply.
 
-#### Enable a Microsoft sender in QA
+#### Seed the Microsoft sender in QA
 
-Authorize the Microsoft credential once in the local Compose n8n editor, then seed it into QA without opening the QA editor:
+Gmail and Outlook/Hotmail are both configured; the workflow picks one by the recipient's domain. Authorize the Microsoft credential once in the local Compose n8n editor, then seed it into QA without opening the QA editor:
 
-1. In the local Compose n8n editor, connect a **Microsoft Outlook OAuth2 API** credential (scopes `openid offline_access Mail.Send`) and note its credential ID.
+1. In the local Compose n8n editor, connect a **Microsoft Outlook OAuth2 API** credential (scopes `openid offline_access Mail.Send`).
 2. Publish the decrypted credential to the `QA` GitHub environment:
 
    ```powershell
-   .\scripts\publish-qa-outlook-credential.ps1 -Repository <org>/<repo> -CredentialId <id>
+   .\scripts\publish-qa-outlook-credential.ps1 -Repository <org>/<repo>
    ```
 
-   The script stores the credential as the `N8N_OUTLOOK_BOOTSTRAP_CREDENTIAL` secret. The Deploy QA workflow derives the runtime secret version from a hash of the n8n credential inputs, so the next deploy rewrites the secret and replaces the n8n and MS-Patients instances only when one of those inputs changed.
-3. Set the GitHub Actions variables for `QA`: `N8N_ENABLED=true`, `N8N_WELCOME_EMAIL_PROVIDER=outlook`, and `N8N_OUTLOOK_CREDENTIAL_ID=<id>`. Keep the Gmail secrets configured as a fallback.
-4. Run **Deploy QA**. The new instance imports the credential into n8n and the workflow uses the Outlook send node. Confirm the workflow is active and run the QA welcome smoke test to verify delivery.
+   The script stores the credential as the `N8N_OUTLOOK_HOTMAIL_BOOTSTRAP_CREDENTIAL` secret. The Deploy QA workflow derives the runtime secret version from a hash of the n8n credential inputs, so the next deploy rewrites the secret and replaces the n8n and MS-Patients instances only when one of those inputs changed.
+3. Set the rest in the `QA` environment: the `N8N_GMAIL_BOOTSTRAP_CREDENTIAL`, `N8N_GMAIL_SENDER_EMAIL` and `N8N_HOTMAIL_OUTLOOK_SENDER_EMAIL` secrets and the `N8N_ENABLED=true` variable.
+4. Run **Deploy QA**, confirm the workflow is active and run the QA welcome smoke test to verify delivery.
 
-The credential is imported only when n8n does not already have it. Later deploys, instance replacements, and container restarts leave the stored credential alone, so a token that n8n refreshes is never overwritten. For a direct Terraform deployment, set `n8n_outlook_bootstrap_credential` (the exported JSON), `n8n_outlook_credential_id`, and `n8n_welcome_email_provider`.
+The credential is imported only when n8n does not already have it. Later deploys, instance replacements, and container restarts leave the stored credential alone, so a token that n8n refreshes is never overwritten. For a direct Terraform deployment, set `n8n_outlook_bootstrap_credential` to the exported JSON.
 
-To revert the sender, set `N8N_WELCOME_EMAIL_PROVIDER=gmail` and deploy with the Gmail secrets still configured. The n8n instance, public IPv4 address, EBS storage, Secrets Manager secret and outbound data can incur charges.
+The n8n instance, public IPv4 address, EBS storage, Secrets Manager secret and outbound data can incur charges.
 
 View the public API address and the target groups:
 
