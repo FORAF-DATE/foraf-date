@@ -87,7 +87,8 @@ foraf-date/
 │   ├── ms-patients/              # Patient profiles
 │   ├── ms-medical-professionals/ # Medical staff and availability
 │   ├── ms-service-catalog/       # Ophthalmic services and standard price
-│   └── ms-appointments/          # Agenda and appointments
+│   ├── ms-appointments/          # Agenda and appointments
+│   └── ms-payments/              # Payments, refunds and receipts
 ├── terraform/
 │   ├── environments/qa/  # QA configuration, modules, and publication scripts
 │   └── README.md         # Infrastructure and deployment guide
@@ -925,7 +926,7 @@ cd services/ms-auth
 
 On Windows use `mvnw.cmd compile`. The root `pom.xml` remains the monorepo aggregator for builds with Maven installed.
 
-Its modules are `ms-auth`, `ms-patients`, `ms-medical-professionals`, `ms-service-catalog` and `ms-appointments`.
+Its modules are `ms-auth`, `ms-patients`, `ms-medical-professionals`, `ms-service-catalog`, `ms-appointments` and `ms-payments`.
 
 ## MS-Auth: Docker Compose, PostgreSQL, Flyway, and Health Check
 

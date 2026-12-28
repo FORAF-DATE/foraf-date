@@ -1,0 +1,23 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/pom.xml"]
+    },
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/pom.xml"],
+      "outputs": [
+        "target/surefire-reports/**",
+        "target/failsafe-reports/**"
+      ]
+    },
+    "test:unit": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/pom.xml"],
+      "outputs": ["target/surefire-reports/**"]
+    },
+    "verify": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/pom.xml"]
+    }
+  }
+}
