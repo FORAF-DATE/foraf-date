@@ -52,6 +52,7 @@ public class AppointmentCommandHandler {
                                   UUID callerId, ActorType actor) {
         Appointment before = queries.require(appointmentId, callerId, actor);
         UUID target = specialistId == null ? before.specialistId() : specialistId;
+        before.requireReschedulable(actor, reason, appointments.rules(), clock.instant());
         TimeSlot slot = availability.offeredSlot(target, before.serviceId(), startAt);
         Appointment after = before.reschedule(target, slot, actor, reason, appointments.rules(), clock.instant());
         appointments.update(before, after, callerId, reason);

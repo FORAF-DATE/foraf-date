@@ -1,4 +1,5 @@
 import type { StaffSignInField } from '../types/staff'
+import { BUSY_MESSAGE, UNAVAILABLE_MESSAGE } from './errors'
 
 export type SignInValues = Record<StaffSignInField, string>
 export type SignInErrors = Partial<Record<StaffSignInField, string>>
@@ -20,6 +21,13 @@ export function describeSignInError(code: string, field: string | undefined): { 
     case 'REQUIRED':
       if (field === 'username' || field === 'password') return { field, message: REQUIRED[field] }
       return { message: 'Revisa los datos e inténtalo de nuevo.' }
+    case 'TOO_MANY_REQUESTS':
+      return { message: BUSY_MESSAGE }
+    case 'SESSION_UNAVAILABLE':
+    case 'SERVICE_UNAVAILABLE':
+      return { message: UNAVAILABLE_MESSAGE }
+    case 'DIRECTORY_UNAVAILABLE':
+      return { message: 'El directorio del personal no está disponible en este momento. Inténtalo de nuevo más tarde.' }
     case 'INVALID_CREDENTIALS':
       return { message: 'El usuario o la contraseña no son correctos.' }
     case 'ACCOUNT_INACTIVE':

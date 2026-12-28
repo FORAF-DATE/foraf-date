@@ -1,6 +1,6 @@
 # Rate limit
 
-The API Gateway stage throttles requests. A request over the limit receives HTTP `429`, and the clients show their usual connection error. API Gateway counts the total traffic of each method, not the traffic of each client or IP, so the limits protect the backend as a whole and slow down password guessing, but they do not block one abusive address.
+The API Gateway stage throttles requests. A request over the limit receives HTTP `429`, and the clients say there are too many requests and ask to try again. API Gateway counts the total traffic of each method, not the traffic of each client or IP, so the limits protect the backend as a whole and slow down password guessing, but they do not block one abusive address.
 
 | Limit | Applies to | Requests per second | Burst | Variables |
 | --- | --- | --- | --- | --- |

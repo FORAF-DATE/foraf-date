@@ -2,21 +2,21 @@ import type { StaffOperation, StaffSignInRequest } from '../../shared/bridge'
 import type { StaffSignInResponse } from '../types/staff'
 import { getApiBaseUrl } from '../config/api'
 import { exchange } from './apiClient'
-import { ApiRequestError } from '../utils/errors'
+import { ApiRequestError, codeForStatus } from '../utils/errors'
 
 async function parseErrorResponse(response: Response): Promise<ApiRequestError> {
   try {
     const data: unknown = await response.json()
     if (data !== null && typeof data === 'object') {
       const record = data as Record<string, unknown>
-      const code = typeof record.code === 'string' ? record.code : 'MALFORMED_REQUEST'
+      const code = typeof record.code === 'string' ? record.code : codeForStatus(response.status)
       const field = typeof record.field === 'string' ? record.field : undefined
       return new ApiRequestError(code, field)
     }
   } catch {
-    return new ApiRequestError('MALFORMED_REQUEST')
+    return new ApiRequestError(codeForStatus(response.status))
   }
-  return new ApiRequestError('MALFORMED_REQUEST')
+  return new ApiRequestError(codeForStatus(response.status))
 }
 
 function requestStaff(operation: StaffOperation, payload?: StaffSignInRequest): Promise<Response> {

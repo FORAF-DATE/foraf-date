@@ -1,4 +1,4 @@
-import { ApiConnectionError, ApiProblemError } from './errors'
+import { ApiConnectionError, ApiProblemError, BUSY_MESSAGE, UNAVAILABLE_MESSAGE } from './errors'
 import { GENERIC_ERROR_MESSAGE } from './apiErrors'
 
 interface StaffAccountError {
@@ -35,6 +35,8 @@ export function describeStaffAccountError(error: unknown): StaffAccountError {
       break
   }
   if (error.status === 401) return { message: 'Tu sesión terminó. Inicia sesión de nuevo.', sessionExpired: true }
+  if (error.status === 429) return { message: BUSY_MESSAGE }
+  if (error.status === 503) return { message: UNAVAILABLE_MESSAGE }
   if (error.status === 403) return { message: 'No tienes permiso para realizar esta acción.' }
   return { message: GENERIC_ERROR_MESSAGE }
 }

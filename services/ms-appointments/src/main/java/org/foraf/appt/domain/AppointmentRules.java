@@ -11,25 +11,31 @@ public record AppointmentRules(Duration hold, Duration minimumNotice, Duration b
     /** Staff can book any slot that has not started; patients also need the minimum notice. */
     public void requireBookable(TimeSlot slot, ActorType actor, Instant now) {
         if (!slot.start().isAfter(now)) {
-            throw new RuleViolationException("The slot has already started");
+            throw new RuleViolationException(RuleViolationException.Code.TOO_SOON, "The slot has already started");
         }
         if (actor == ActorType.PATIENT && slot.start().isBefore(now.plus(minimumNotice))) {
-            throw new RuleViolationException("The slot does not give the minimum notice");
+            throw new RuleViolationException(RuleViolationException.Code.TOO_SOON,
+                    "The slot does not give the minimum notice");
         }
         if (slot.start().isAfter(now.plus(bookingHorizon))) {
-            throw new RuleViolationException("The slot is beyond the booking horizon");
+            throw new RuleViolationException(RuleViolationException.Code.BEYOND_HORIZON,
+                    "The slot is beyond the booking horizon");
         }
     }
 
     /** Past the deadline only an administrator can change an appointment, and has to say why. */
     public void requireChangeable(Instant start, ActorType actor, String reason, Instant now) {
-        if (!now.isAfter(start.minus(changeDeadline))) {
+        if (!deadlinePassed(start, now)) {
             return;
         }
         if (actor != ActorType.ADMINISTRATOR || reason == null || reason.isBlank()) {
             throw new RuleViolationException(RuleViolationException.Code.DEADLINE_PASSED,
                     "The deadline to change this appointment has passed");
         }
+    }
+
+    public boolean deadlinePassed(Instant start, Instant now) {
+        return now.isAfter(start.minus(changeDeadline));
     }
 
     public boolean checkInIsOpen(Instant start, Instant now) {

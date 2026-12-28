@@ -3,6 +3,8 @@ package org.foraf.appt.infrastructure.web;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.net.URI;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -50,13 +52,15 @@ public class AppointmentController {
 
     private final AppointmentCommandHandler commands;
     private final AppointmentQueryHandler queries;
+    private final Clock clock;
 
     public AppointmentController(AvailabilityQueryHandler availability, HoldCommandHandler holds,
-                                 AppointmentCommandHandler commands, AppointmentQueryHandler queries) {
+                                 AppointmentCommandHandler commands, AppointmentQueryHandler queries, Clock clock) {
         this.availability = availability;
         this.holds = holds;
         this.commands = commands;
         this.queries = queries;
+        this.clock = clock;
     }
 
     @GetMapping("/specialists")
@@ -98,7 +102,7 @@ public class AppointmentController {
         }
         HoldCommandHandler.Result result = holds.hold(new HoldCommandHandler.Request(patientId,
                 request.specialistId(), request.serviceId(), request.startAt()), callerId, actor, key);
-        HoldView view = HoldView.from(result.appointment());
+        HoldView view = HoldView.from(result.appointment(), clock.instant());
         return result.created()
                 ? ResponseEntity.created(URI.create("/api/v1/appointments/" + view.id())).body(view)
                 : ResponseEntity.ok(view);
@@ -173,12 +177,14 @@ public class AppointmentController {
     }
 
     public record HoldView(UUID id, UUID patientId, UUID specialistId, UUID serviceId, Instant startAt, Instant endAt,
-                           String status, Instant holdExpiresAt) {
+                           String status, Instant holdExpiresAt, long secondsToConfirm) {
 
-        static HoldView from(Appointment appointment) {
+        /** The seconds left do not depend on the clock of the device that counts them down. */
+        static HoldView from(Appointment appointment, Instant now) {
             return new HoldView(appointment.id(), appointment.patientId(), appointment.specialistId(),
                     appointment.serviceId(), appointment.slot().start(), appointment.slot().end(),
-                    appointment.status().name(), appointment.holdExpiresAt());
+                    appointment.status().name(), appointment.holdExpiresAt(),
+                    Math.max(0, Duration.between(now, appointment.holdExpiresAt()).toSeconds()));
         }
     }
 
@@ -191,14 +197,16 @@ public class AppointmentController {
     public record AppointmentView(UUID id, UUID patientId, UUID specialistId, String specialistName, UUID serviceId,
                                   String serviceName, Instant startAt, Instant endAt, String status,
                                   String paymentStatus, boolean needsReschedule, int rescheduleCount,
-                                  UUID checkInToken) {
+                                  int changeDeadlineHours, boolean deadlinePassed,
+                                  boolean reschedulesExhausted, UUID checkInToken) {
 
         static AppointmentView from(AppointmentQueryHandler.Named named, boolean withToken) {
             Appointment appointment = named.appointment();
             return new AppointmentView(appointment.id(), appointment.patientId(), appointment.specialistId(),
                     named.specialistName(), appointment.serviceId(), named.serviceName(), appointment.slot().start(),
                     appointment.slot().end(), appointment.status().name(), "PENDING", appointment.needsReschedule(),
-                    appointment.rescheduleCount(), withToken ? appointment.checkInToken() : null);
+                    appointment.rescheduleCount(), named.changeDeadlineHours(), named.deadlinePassed(),
+                    named.reschedulesExhausted(), withToken ? appointment.checkInToken() : null);
         }
     }
 }
