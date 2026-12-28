@@ -345,18 +345,22 @@ resending, covering the case where SMTP succeeded but the HTTP response was lost
 
 Docker Compose starts n8n with the `patients` profile. On first start it imports
 `integrations/n8n/patient-welcome-email-workflow.json`, configures the Header Auth
-credential and the selected sender, publishes the workflow, and serves the UI on
+credential and both senders, publishes the workflow, and serves the UI on
 `http://localhost:5678`.
 
 Set `PATIENTS_WEBHOOK_ENABLED=true`,
 `PATIENTS_WEBHOOK_URL=http://n8n:5678/webhook/welcome`, and
-`PATIENTS_WEBHOOK_TOKEN`. Choose a sender with `N8N_WELCOME_EMAIL_PROVIDER`:
+`PATIENTS_WEBHOOK_TOKEN`. The workflow picks the sender by the recipient's domain:
 
-- `gmail` (default): set `GMAIL_SENDER_EMAIL` and `GMAIL_APP_PASSWORD`. The
-  entrypoint creates the SMTP credential.
-- `outlook`: connect a **Microsoft Outlook OAuth2 API** credential in n8n
-  (scopes `openid offline_access Mail.Send`), copy its credential ID, and set
-  `N8N_OUTLOOK_CREDENTIAL_ID`. Store the OAuth client secret in n8n.
+| Recipient | Sender | Settings |
+| --- | --- | --- |
+| `gmail.com` | Gmail | `N8N_GMAIL_SENDER_EMAIL` and `N8N_GMAIL_BOOTSTRAP_CREDENTIAL` (app password) |
+| `outlook.com`, `hotmail.com` | Outlook/Hotmail | `N8N_HOTMAIL_OUTLOOK_SENDER_EMAIL` and a **Microsoft Outlook OAuth2 API** credential |
+| Any other | None; the event is acknowledged | |
+
+Connect the Outlook mailbox once in the n8n editor: open the `FORAF Outlook
+OAuth2` credential that the first start creates (scopes `openid offline_access
+Mail.Send`; store the OAuth client secret in n8n).
 
 The recipient is the patient's `contactEmail`; the workflow does not read `$env`.
 
@@ -364,10 +368,9 @@ For a local JVM instead of Compose, set
 `PATIENTS_WEBHOOK_URL=http://localhost:5678/webhook/welcome`, run
 `.\scripts\start-n8n-local.ps1`, and configure the workflow/credentials manually in
 the UI. For Gmail use Header Auth (`Authorization: Bearer <PATIENTS_WEBHOOK_TOKEN>`)
-and SMTP (`smtp.gmail.com`, port `465`, SSL/TLS, `GMAIL_SENDER_EMAIL` +
-`GMAIL_APP_PASSWORD`). For Outlook create/connect a **Microsoft Outlook OAuth2 API**
-credential (scopes `openid offline_access Mail.Send`) and set
-`N8N_WELCOME_EMAIL_PROVIDER=outlook` and `N8N_OUTLOOK_CREDENTIAL_ID` before import.
+and SMTP (`smtp.gmail.com`, port `465`, SSL/TLS, the sender address and app
+password). For Outlook create/connect a **Microsoft Outlook OAuth2 API**
+credential (scopes `openid offline_access Mail.Send`).
 In n8n 2.x activate the workflow and publish the production version.
 
 Create a patient profile with a valid contact email and verify that the welcome
@@ -377,21 +380,19 @@ receipt.
 
 #### QA welcome email configuration
 
-QA defaults to Gmail. In the GitHub `QA` environment set `N8N_ENABLED=true` and
-provide `N8N_GMAIL_SENDER_EMAIL` and `N8N_GMAIL_APP_PASSWORD` as secrets.
+In the GitHub `QA` environment set `N8N_ENABLED=true` and:
 
-To use a Microsoft (Outlook/Hotmail) sender, authorize the credential once in
-the local Compose n8n editor. Then publish it to QA without opening the QA
-editor:
+| Kind | Name |
+| --- | --- |
+| Secret | `N8N_GMAIL_SENDER_EMAIL` |
+| Secret | `N8N_HOTMAIL_OUTLOOK_SENDER_EMAIL` |
+| Secret | `N8N_GMAIL_BOOTSTRAP_CREDENTIAL` (Gmail app password) |
+| Secret | `N8N_OUTLOOK_HOTMAIL_BOOTSTRAP_CREDENTIAL` |
 
-1. Connect a **Microsoft Outlook OAuth2 API** credential locally (scopes
-   `openid offline_access Mail.Send`) and note its credential ID.
-2. Run `.\scripts\publish-qa-outlook-credential.ps1 -Repository <org>/<repo>
-   -CredentialId <id>`. It exports the decrypted credential, stores it as the
-   `N8N_OUTLOOK_BOOTSTRAP_CREDENTIAL` secret in the `QA` environment. The next
-   deploy detects the new credential and rewrites the n8n runtime secret.
-3. Set `N8N_WELCOME_EMAIL_PROVIDER=outlook` and
-   `N8N_OUTLOOK_CREDENTIAL_ID=<id>` in the `QA` environment, then deploy.
+For the last one, connect the Outlook credential in the local Compose n8n editor
+and run `.\scripts\publish-qa-outlook-credential.ps1 -Repository <org>/<repo>`.
+It exports the decrypted credential and stores the secret; the next deploy
+detects it and rewrites the n8n runtime secret.
 
 On first boot QA imports the credential and points the workflow at it. Later
 deploys and container restarts keep the credential already stored in n8n, so a
@@ -460,7 +461,7 @@ registration and login are not included in the measured request metrics.
 The separate `welcome-smoke` mode creates one profile and queues exactly one
 welcome event to the configured Gmail address. It uses the regular n8n webhook,
 not the no-email sink. Confirm `PATIENTS_WEBHOOK_ENABLED=true`, the n8n/Gmail
-configuration (`GMAIL_SENDER_EMAIL` and `GMAIL_APP_PASSWORD`), and the dedicated
+configuration (`N8N_GMAIL_SENDER_EMAIL` and `N8N_GMAIL_BOOTSTRAP_CREDENTIAL`), and the dedicated
 test inbox above. Run with the regular n8n webhook:
 
 ```powershell

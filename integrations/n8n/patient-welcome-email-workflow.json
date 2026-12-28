@@ -27,7 +27,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const event = $json.body;\nif (!event || typeof event.eventId !== 'string' || !event.eventId\n    || typeof event.name !== 'string' || !event.name\n    || typeof event.contactEmail !== 'string' || !event.contactEmail) {\n  throw new Error('Invalid welcome event');\n}\nconst data = $getWorkflowStaticData('global');\ndata.sentEvents ||= {};\n        return [{ json: { ...event, alreadySent: data.sentEvents[event.eventId] ? 'true' : 'false' } }];"
+        "jsCode": "const event = $json.body;\nif (!event || typeof event.eventId !== 'string' || !event.eventId\n    || typeof event.name !== 'string' || !event.name\n    || typeof event.contactEmail !== 'string' || !event.contactEmail) {\n  throw new Error('Invalid welcome event');\n}\nconst data = $getWorkflowStaticData('global');\ndata.sentEvents ||= {};\n        const domain = event.contactEmail.trim().toLowerCase().split('@').pop();\nconst sender = { 'gmail.com': 'gmail', 'outlook.com': 'outlook', 'hotmail.com': 'outlook' }[domain] || 'none';\nreturn [{ json: { ...event, sender, alreadySent: data.sentEvents[event.eventId] ? 'true' : 'false' } }];"
       },
       "id": "check-delivery-state",
       "name": "Check delivery state",
@@ -75,18 +75,18 @@
       "parameters": {
         "jsCode": "return [{ json: { eventId: $json.eventId, status: 'SENT' } }];"
       },
-      "id": "prepare-duplicate-ack",
-      "name": "Prepare duplicate acknowledgment",
+      "id": "acknowledge-without-sending",
+      "name": "Acknowledge without sending",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        740,
+        1000,
         -160
       ]
     },
     {
       "parameters": {
-        "fromEmail": "javiesaransig2@gmail.com",
+        "fromEmail": "",
         "toEmail": "={{ $json.contactEmail }}",
         "subject": "=Bienvenido a FORAF-DATE - {{ $json.name }}",
         "emailFormat": "html",
@@ -94,12 +94,12 @@
         "options": {}
       },
       "id": "send-welcome-email",
-      "name": "Send Welcome Email",
+      "name": "Send with Gmail",
       "type": "n8n-nodes-base.emailSend",
       "typeVersion": 2.1,
       "position": [
-        520,
-        0
+        1000,
+        40
       ],
       "credentials": {
         "smtp": {
@@ -117,8 +117,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        760,
-        100
+        1260,
+        140
       ]
     },
     {
@@ -134,9 +134,101 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        1000,
+        1500,
         0
       ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "gmail-recipient",
+              "leftValue": "={{ $json.sender }}",
+              "rightValue": "gmail",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "gmail-recipient",
+      "name": "Gmail recipient?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        740,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "outlook-recipient",
+              "leftValue": "={{ $json.sender }}",
+              "rightValue": "outlook",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "outlook-recipient",
+      "name": "Outlook or Hotmail recipient?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        740,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "toRecipients": "={{ $json.contactEmail }}",
+        "subject": "",
+        "bodyContent": "",
+        "additionalFields": {
+          "bodyContentType": "html"
+        }
+      },
+      "id": "send-with-outlook",
+      "name": "Send with Outlook",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        240
+      ],
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "forafOutlookOid1",
+          "name": "FORAF Outlook OAuth2"
+        }
+      }
     }
   ],
   "pinData": {},
@@ -167,36 +259,14 @@
       "main": [
         [
           {
-            "node": "Prepare duplicate acknowledgment",
+            "node": "Acknowledge without sending",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "Send Welcome Email",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Prepare duplicate acknowledgment": {
-      "main": [
-        [
-          {
-            "node": "Respond to Webhook",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Send Welcome Email": {
-      "main": [
-        [
-          {
-            "node": "Mark delivered",
+            "node": "Gmail recipient?",
             "type": "main",
             "index": 0
           }
@@ -208,6 +278,75 @@
         [
           {
             "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail recipient?": {
+      "main": [
+        [
+          {
+            "node": "Send with Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Outlook or Hotmail recipient?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outlook or Hotmail recipient?": {
+      "main": [
+        [
+          {
+            "node": "Send with Outlook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Acknowledge without sending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Acknowledge without sending": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send with Outlook": {
+      "main": [
+        [
+          {
+            "node": "Mark delivered",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send with Gmail": {
+      "main": [
+        [
+          {
+            "node": "Mark delivered",
             "type": "main",
             "index": 0
           }

@@ -122,8 +122,7 @@ module "n8n" {
   ms_patients_security_group_id   = module.network.application_security_group_ids["ms-patients"]
   gmail_sender_email              = var.n8n_gmail_sender_email
   gmail_app_password              = var.n8n_gmail_app_password
-  welcome_email_provider          = var.n8n_welcome_email_provider
-  outlook_credential_id           = var.n8n_outlook_credential_id
+  outlook_sender_email            = var.n8n_hotmail_outlook_sender_email
   outlook_bootstrap_credential    = var.n8n_outlook_bootstrap_credential
   credentials_version             = var.n8n_credentials_version
 

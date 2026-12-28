@@ -6,25 +6,11 @@ if [ -z "${PATIENTS_WEBHOOK_TOKEN:-}" ]; then
   exit 1
 fi
 
-export N8N_WELCOME_EMAIL_PROVIDER="${N8N_WELCOME_EMAIL_PROVIDER:-gmail}"
-case "$N8N_WELCOME_EMAIL_PROVIDER" in
-  gmail)
-    if [ -z "${GMAIL_SENDER_EMAIL:-}" ] || [ -z "${GMAIL_APP_PASSWORD:-}" ]; then
-      echo "GMAIL_SENDER_EMAIL and GMAIL_APP_PASSWORD are required for Gmail" >&2
-      exit 1
-    fi
-    ;;
-  outlook)
-    if [ -z "${N8N_OUTLOOK_CREDENTIAL_ID:-}" ]; then
-      echo "N8N_OUTLOOK_CREDENTIAL_ID must identify a connected n8n Outlook credential" >&2
-      exit 1
-    fi
-    ;;
-  *)
-    echo "N8N_WELCOME_EMAIL_PROVIDER must be gmail or outlook" >&2
-    exit 1
-    ;;
-esac
+# Both senders are always configured; the workflow picks one by the recipient's domain.
+if [ -z "${GMAIL_SENDER_EMAIL:-}" ] || [ -z "${GMAIL_APP_PASSWORD:-}" ] || [ -z "${OUTLOOK_SENDER_EMAIL:-}" ]; then
+  echo "N8N_GMAIL_SENDER_EMAIL, N8N_GMAIL_BOOTSTRAP_CREDENTIAL and N8N_HOTMAIL_OUTLOOK_SENDER_EMAIL are required" >&2
+  exit 1
+fi
 
 node -e '
 const fs = require("fs");
@@ -39,102 +25,96 @@ const credentials = [
     },
   },
 ];
-if (process.env.N8N_WELCOME_EMAIL_PROVIDER === "gmail") {
-  credentials.push({
-    id: "forafGmailSmtp1",
-    name: "FORAF Gmail SMTP",
-    type: "smtp",
-    data: {
-      host: "smtp.gmail.com",
-      port: 465,
-      secure: true,
-      user: process.env.GMAIL_SENDER_EMAIL,
-      password: process.env.GMAIL_APP_PASSWORD,
-    },
-  });
-}
+credentials.push({
+  id: "forafGmailSmtp1",
+  name: "FORAF Gmail SMTP",
+  type: "smtp",
+  data: {
+    host: "smtp.gmail.com",
+    port: 465,
+    secure: true,
+    user: process.env.GMAIL_SENDER_EMAIL,
+    password: process.env.GMAIL_APP_PASSWORD,
+  },
+});
 fs.writeFileSync("/tmp/foraf-credentials.json", JSON.stringify(credentials));
 '
 
 n8n import:credentials --input=/tmp/foraf-credentials.json
 rm -f /tmp/foraf-credentials.json
 
-if [ "$N8N_WELCOME_EMAIL_PROVIDER" = "outlook" ]; then
-  outlook_import=$(mktemp /dev/shm/foraf-outlook.XXXXXX)
-  trap 'rm -f -- "$outlook_import"' EXIT
-  node -e '
+outlook_import=$(mktemp /dev/shm/foraf-outlook.XXXXXX)
+outlook_id_file=$(mktemp /dev/shm/foraf-outlook-id.XXXXXX)
+trap 'rm -f -- "$outlook_import" "$outlook_id_file"' EXIT
+# The Outlook credential ID comes from the bootstrap credential or from the one already stored in n8n.
+OUTLOOK_ID_FILE="$outlook_id_file" node -e '
 const fs = require("node:fs");
 const { DatabaseSync } = require("node:sqlite");
-const id = process.env.N8N_OUTLOOK_CREDENTIAL_ID;
-let existing;
+const type = "microsoftOutlookOAuth2Api";
+let stored = [];
 try {
   const db = new DatabaseSync("/home/node/.n8n/database.sqlite", { readOnly: true });
-  existing = db.prepare("SELECT type FROM credentials_entity WHERE id = ?").get(id);
+  stored = db.prepare("SELECT id FROM credentials_entity WHERE type = ? ORDER BY updatedAt DESC").all(type);
   db.close();
 } catch (error) {
-  if (error.code !== "ENOENT") throw error;
+  if (error.code !== "ENOENT" && !/no such table/.test(error.message)) throw error;
 }
-// An existing credential may already hold a refreshed token; never overwrite it.
-if (existing?.type === "microsoftOutlookOAuth2Api") process.exit(0);
-if (existing) {
-  console.error("The configured n8n credential ID is already used by a different credential type.");
-  process.exit(1);
-}
+const placeholderId = "forafOutlookOid1";
+const useId = (id) => fs.writeFileSync(process.env.OUTLOOK_ID_FILE, id);
 const bootstrapFile = "/n8n-bootstrap/outlook.json";
-if (!fs.existsSync(bootstrapFile)) {
-  if (!fs.existsSync("/n8n-bootstrap")) {
-    // Local Compose mounts no bootstrap directory; connect the credential in the editor.
-    console.error("No Outlook bootstrap is mounted; connect the credential in the n8n editor.");
-    process.exit(0);
+let credential;
+if (fs.existsSync(bootstrapFile)) {
+  try {
+    credential = JSON.parse(fs.readFileSync(bootstrapFile, "utf8"));
+    if (!/^[A-Za-z0-9_-]+$/.test(credential.id) || credential.type !== type ||
+        !credential.data?.oauthTokenData?.refresh_token) throw new Error();
+  } catch {
+    console.error("The Outlook bootstrap credential is not a connected Outlook credential.");
+    process.exit(1);
   }
-  console.error("The Outlook bootstrap credential is missing. Publish N8N_OUTLOOK_BOOTSTRAP_CREDENTIAL and deploy.");
-  process.exit(1);
 }
-try {
-  const credential = JSON.parse(fs.readFileSync(bootstrapFile, "utf8"));
-  if (credential.id !== id || credential.type !== "microsoftOutlookOAuth2Api" ||
-      !credential.data?.oauthTokenData?.refresh_token) throw new Error();
-  process.stdout.write(JSON.stringify([credential]));
-} catch {
-  console.error("Import a connected Outlook credential with a matching ID before using Outlook.");
+if (credential) {
+  useId(credential.id);
+  // An existing credential may already hold a refreshed token; never overwrite it.
+  if (!stored.some((row) => row.id === credential.id)) process.stdout.write(JSON.stringify([credential]));
+} else if (stored.some((row) => row.id !== placeholderId)) {
+  useId(stored.find((row) => row.id !== placeholderId).id);
+} else if (fs.existsSync("/n8n-bootstrap") && !stored.length) {
+  console.error("The Outlook credential is missing. Publish N8N_OUTLOOK_HOTMAIL_BOOTSTRAP_CREDENTIAL and deploy.");
   process.exit(1);
+} else {
+  // Local Compose mounts no bootstrap directory: n8n needs a credential to publish the workflow, so an
+  // empty one is created for the mailbox to be connected in the editor.
+  useId(placeholderId);
+  if (!stored.length) {
+    process.stdout.write(JSON.stringify([{ id: placeholderId, name: "FORAF Outlook OAuth2", type, data: {} }]));
+  }
 }
 ' > "$outlook_import"
-  if [ -s "$outlook_import" ]; then
-    n8n import:credentials --input="$outlook_import"
-  fi
-  rm -f -- "$outlook_import"
-  trap - EXIT
+if [ -s "$outlook_import" ]; then
+  n8n import:credentials --input="$outlook_import"
 fi
+OUTLOOK_CREDENTIAL_ID=$(cat "$outlook_id_file")
+export OUTLOOK_CREDENTIAL_ID
+rm -f -- "$outlook_import" "$outlook_id_file"
+trap - EXIT
 
 node -e '
 const fs = require("fs");
 const workflow = JSON.parse(fs.readFileSync("/n8n-import/patient-welcome-email-workflow.json", "utf8"));
-const emailNode = workflow.nodes.find((node) => node.id === "send-welcome-email");
-if (!emailNode) {
-  throw new Error("The n8n welcome workflow has no send-welcome-email node");
-}
-if (process.env.N8N_WELCOME_EMAIL_PROVIDER === "outlook") {
-  const { toEmail, subject, html } = emailNode.parameters;
-  emailNode.type = "n8n-nodes-base.microsoftOutlook";
-  emailNode.typeVersion = 2;
-  emailNode.parameters = {
-    resource: "message",
-    operation: "send",
-    toRecipients: toEmail,
-    subject,
-    bodyContent: html,
-    additionalFields: { bodyContentType: "html" },
-  };
-  emailNode.credentials = {
-    microsoftOutlookOAuth2Api: {
-      id: process.env.N8N_OUTLOOK_CREDENTIAL_ID,
-      name: "FORAF Outlook OAuth2",
-    },
-  };
-} else {
-  emailNode.parameters.fromEmail = process.env.GMAIL_SENDER_EMAIL;
-}
+const node = (id) => {
+  const found = workflow.nodes.find((candidate) => candidate.id === id);
+  if (!found) throw new Error("The n8n welcome workflow has no " + id + " node");
+  return found;
+};
+const gmail = node("send-welcome-email");
+const outlook = node("send-with-outlook");
+gmail.parameters.fromEmail = process.env.GMAIL_SENDER_EMAIL;
+// The message is written once, in the Gmail node.
+outlook.parameters.subject = gmail.parameters.subject;
+outlook.parameters.bodyContent = gmail.parameters.html;
+outlook.parameters.additionalFields.from = process.env.OUTLOOK_SENDER_EMAIL;
+outlook.credentials.microsoftOutlookOAuth2Api.id = process.env.OUTLOOK_CREDENTIAL_ID;
 fs.writeFileSync("/tmp/foraf-patient-welcome-email-workflow.json", JSON.stringify(workflow));
 '
 
