@@ -41,7 +41,7 @@ export default function AppointmentDetail({ appointment, rescheduling, onBack, o
       <p>{formatDay(appointment.startAt)}, {formatTime(appointment.startAt)}</p>
       <p>Estado: {statusLabel(appointment.status)}</p>
       {appointment.needsReschedule && confirmed && (
-        <Notice>Tu cita necesita reprogramarse por un cambio en la agenda.</Notice>
+        <p className="reschedule-warning">Tu cita necesita reprogramarse por un cambio en la agenda.</p>
       )}
       {confirmed && !appointment.needsReschedule && appointment.checkInToken && (
         <div className="appointment-qr">

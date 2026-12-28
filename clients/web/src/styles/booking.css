@@ -89,3 +89,14 @@
   width: auto;
   margin-top: 18px;
 }
+
+.reschedule-warning {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--color-teal);
+  border-radius: 8px;
+  background: var(--color-teal-wash);
+  color: var(--color-text);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}

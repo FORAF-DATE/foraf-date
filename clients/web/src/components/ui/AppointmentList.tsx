@@ -1,5 +1,4 @@
 import Button from './Button'
-import Notice from './Notice'
 import { isUpcoming, statusLabel } from '../../utils/appointmentStatus'
 import { formatDay, formatTime } from '../../utils/clinicTime'
 import type { Appointment } from '../../types/booking'
@@ -26,7 +25,7 @@ export default function AppointmentList({ title, appointments, onSelect, onResch
             </Button>
             {appointment.needsReschedule && appointment.status === 'CONFIRMED' && isUpcoming(appointment) && (
               <>
-                <Notice>Tu cita necesita reprogramarse por un cambio en la agenda.</Notice>
+                <p className="reschedule-warning">Tu cita necesita reprogramarse por un cambio en la agenda.</p>
                 <Button onClick={() => onReschedule(appointment.id)}>Reprogramar</Button>
               </>
             )}
