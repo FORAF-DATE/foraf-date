@@ -209,7 +209,7 @@ describe('Directorio de especialistas en Electron Desktop (MEDP-FE-01)', () => {
     const user = userEvent.setup({ delay: null })
     await openDirectory()
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('El directorio de especialistas no está disponible')
+    expect(await screen.findByRole('alert')).toHaveTextContent('El servicio no está disponible temporalmente')
     on('GET', '/api/v1/medical-professionals/specialists', apiResponse(200, SPECIALISTS))
     await user.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(await screen.findByRole('table', { name: 'Especialistas' })).toBeInTheDocument()

@@ -90,8 +90,8 @@ test('pasado el plazo el paciente ya no puede cancelar', async ({ page }) => {
 
   await openAppointment(page)
   await page.getByRole('button', { name: 'Cancelar cita' }).click()
-  await page.getByRole('button', { name: 'Sí, cancelar' }).click()
-  await expect(page.getByText('Ya no puedes cambiar esta cita. Comunícate con la clínica.')).toBeVisible()
+  await expect(page.getByText(/el plazo vence 24 horas antes de la cita/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sí, cancelar' })).toHaveCount(0)
 })
 
 // FOR-261: denied case.

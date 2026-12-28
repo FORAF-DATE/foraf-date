@@ -1,4 +1,4 @@
-import { ApiConnectionError, ApiProblemError } from './errors'
+import { ApiConnectionError, ApiProblemError, BUSY_MESSAGE, UNAVAILABLE_MESSAGE } from './errors'
 
 type ErrorField = 'price' | 'fullName' | 'professionalLicenseNumber' | 'specialtyIds'
 
@@ -32,6 +32,9 @@ export function describeApiError(error: unknown): DescribedError {
           servicesOutdated: true,
         }
       }
+      if (/within working hours/i.test(error.detail ?? '')) {
+        return { message: 'El horario debe estar entre lunes y viernes, de 08:00 a 15:00.' }
+      }
       const rejected = /^(\w+) /.exec(error.detail ?? '')?.[1]
       const field = rejected && ERROR_FIELDS.includes(rejected) ? (rejected as ErrorField) : undefined
       return { message: 'Revisa los datos e inténtalo de nuevo.', field }
@@ -39,6 +42,9 @@ export function describeApiError(error: unknown): DescribedError {
     case 401:
       return { message: 'Tu sesión terminó. Inicia sesión de nuevo.', sessionExpired: true }
     case 403:
+      if (/is deactivated/i.test(error.detail ?? '')) {
+        return { message: 'El perfil está desactivado. Un administrador debe reactivarlo.' }
+      }
       return { message: 'No tienes permiso para realizar esta acción.' }
     case 404:
       return { message: 'No encontramos la información. Actualiza la lista e inténtalo de nuevo.' }
@@ -52,9 +58,20 @@ export function describeApiError(error: unknown): DescribedError {
       if (/license number/i.test(error.detail ?? '')) {
         return { message: 'Ese número de licencia ya pertenece a otro especialista.', field: 'professionalLicenseNumber' }
       }
-      return { message: 'Ya existe un perfil registrado para esta cuenta.' }
+      if (/already registered/i.test(error.detail ?? '')) {
+        return { message: 'Ya existe un perfil registrado para esta cuenta.' }
+      }
+      return { message: 'La información cambió o se cruza con otra. Actualiza la pantalla e inténtalo de nuevo.' }
+    case 429:
+      return { message: BUSY_MESSAGE }
     case 503:
-      return { message: 'El directorio de especialistas no está disponible en este momento. Inténtalo de nuevo más tarde.' }
+      if (/specialist directory/i.test(error.detail ?? '')) {
+        return { message: 'El directorio de especialistas no está disponible en este momento. Inténtalo de nuevo más tarde.' }
+      }
+      if (/ServiceCatalog/i.test(error.detail ?? '')) {
+        return { message: 'El catálogo de servicios no está disponible en este momento. Inténtalo de nuevo más tarde.' }
+      }
+      return { message: UNAVAILABLE_MESSAGE }
     default:
       return { message: GENERIC_ERROR_MESSAGE }
   }

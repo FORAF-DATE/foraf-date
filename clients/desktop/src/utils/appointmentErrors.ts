@@ -1,4 +1,4 @@
-import { ApiConnectionError, ApiProblemError } from './errors'
+import { ApiConnectionError, ApiProblemError, BUSY_MESSAGE, UNAVAILABLE_MESSAGE } from './errors'
 
 const CONNECTION = 'No pudimos conectar. Inténtalo nuevamente.'
 const WINDOW = 'El check-in está disponible desde 30 minutos antes hasta 15 minutos después de la cita.'
@@ -13,11 +13,15 @@ export function receptionMessage(error: unknown, action: ReceptionAction): strin
   if (error.status === 401) return 'Tu sesión terminó. Inicia sesión de nuevo.'
   if (error.status === 403) return 'No tienes permiso para realizar esta acción.'
   if (action === 'code' && [400, 404, 409].includes(error.status)) return BAD_CODE
+  if (error.status === 429) return BUSY_MESSAGE
+  if (error.status >= 500) return UNAVAILABLE_MESSAGE
+  if (error.status === 404) return 'No encontramos la cita, el servicio o el especialista. Actualiza la agenda.'
   if (error.status === 409) {
     if (error.code === 'PATIENT_OVERLAP') return 'El paciente ya tiene una cita en ese horario.'
     if (error.code === 'ALREADY_HOLDING') return 'El paciente tiene un horario apartado. Espera unos minutos.'
     if (error.code === 'NOT_OFFERED') return 'El especialista ya no atiende en ese horario. Elige otro.'
     if (error.code === 'DUPLICATE_REQUEST') return 'La solicitud ya se está procesando. Espera un momento.'
+    if (error.code === 'APPOINTMENT_CHANGED') return 'La cita cambió mientras la revisabas. Actualiza la agenda.'
     if (error.code === 'SLOT_TAKEN') return 'Ese horario acaba de ser ocupado. Elige otro.'
     return 'La cita no permite esta acción.'
   }

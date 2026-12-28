@@ -61,7 +61,8 @@ public class HoldCommandHandler {
     public void release(UUID appointmentId, UUID callerId, ActorType actor) {
         Appointment before = queries.require(appointmentId, callerId, actor);
         if (before.status() != AppointmentStatus.HELD) {
-            throw new SlotUnavailableException("The appointment is not on hold");
+            throw new SlotUnavailableException(SlotUnavailableException.Code.APPOINTMENT_CHANGED,
+                    "The appointment is not on hold");
         }
         appointments.update(before, before.cancel(actor, null, appointments.rules(), clock.instant()), callerId,
                 null);

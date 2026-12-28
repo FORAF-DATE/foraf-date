@@ -1,3 +1,5 @@
+import { BUSY_MESSAGE, UNAVAILABLE_MESSAGE } from './apiErrors'
+
 /** A booking request the server refused; `status` 0 means it could not be reached. */
 export class BookingError extends Error {
   readonly status: number
@@ -17,6 +19,7 @@ const CONFLICTS: Record<string, string> = {
   ALREADY_HOLDING: 'Ese horario ya se encuentra apartado. Espera unos minutos e inténtalo nuevamente.',
   DUPLICATE_REQUEST: 'Tu solicitud ya se está procesando. Espera un momento.',
   NOT_OFFERED: 'El especialista ya no atiende en ese horario. Elige otro.',
+  APPOINTMENT_CHANGED: 'La cita cambió mientras la revisabas. Vuelve a abrirla.',
 }
 
 export const MAX_RESCHEDULES_MESSAGE = 'Alcanzaste el máximo de reprogramaciones. Comunícate con la clínica.'
@@ -37,7 +40,15 @@ const RULES: Record<string, string> = {
 export function bookingMessage(error: unknown, step: 'load' | 'hold' | 'confirm' | 'change',
   deadlineHours?: number): string {
   if (!(error instanceof BookingError)) return CONNECTION
-  if (error.status === 404) return 'No encontramos la cita.'
+  if (error.status === 429) return BUSY_MESSAGE
+  if (error.status >= 500) return UNAVAILABLE_MESSAGE
+  if (error.status === 404) {
+    return step === 'load' || step === 'hold'
+      ? 'El servicio o el especialista ya no está disponible. Elige otro.'
+      : 'No encontramos la cita.'
+  }
+  // The server already released a hold that can no longer be confirmed.
+  if (step === 'confirm' && error.status === 409 && !error.code) return RULES.HOLD_EXPIRED
   // Without a code, a conflict on an existing appointment is about its status.
   if (step === 'change' && error.status === 409 && !error.code) return 'Esta cita ya no se puede modificar.'
   if (error.code === 'DEADLINE_PASSED') return deadlineMessage(deadlineHours)

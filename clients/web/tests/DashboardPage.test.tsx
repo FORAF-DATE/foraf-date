@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CONNECTION_ERROR_MESSAGE } from '../src/utils/apiErrors'
+import { CONNECTION_ERROR_MESSAGE, UNAVAILABLE_MESSAGE } from '../src/utils/apiErrors'
 import AppRouter from '../src/routes/AppRouter'
 
 const fetchMock = vi.fn()
@@ -185,7 +185,7 @@ describe('Vista privada del paciente', () => {
     const user = userEvent.setup({ delay: null })
     renderApp()
     await user.click(await screen.findByRole('button', { name: 'Mis datos' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(CONNECTION_ERROR_MESSAGE)
+    expect(await screen.findByRole('alert')).toHaveTextContent(UNAVAILABLE_MESSAGE)
     expect(screen.queryByRole('button', { name: 'Completar mis datos' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(await screen.findByRole('button', { name: 'Completar mis datos' })).toBeInTheDocument()
