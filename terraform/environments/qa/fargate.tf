@@ -9,8 +9,15 @@ locals {
   fargate_auth_cors     = distinct(concat(var.auth_cors_allowed_origins, [local.fargate_api_origin]))
   fargate_patients_cors = distinct(concat(var.patients_cors_allowed_origins, [local.fargate_api_origin]))
 
+  # A database added to local.databases is not in the state until it is applied, and "terraform console", which the
+  # deploy workflow runs before that, fails on a missing key.
+  database = {
+    for service in keys(local.databases) :
+    service => try(module.database.databases[service], { host = "", master_secret_arn = "" })
+  }
+
   fargate_database_url = {
-    for service, database in module.database.databases :
+    for service, database in local.database :
     service => "jdbc:postgresql://${database.host}:5432/${local.databases[service]}?sslmode=require"
   }
 
@@ -61,7 +68,7 @@ locals {
     })
 
     ms-medical-professionals = merge(local.fargate_java, {
-      MEDP_DB_HOST                      = module.database.databases["ms-medical-professionals"].host
+      MEDP_DB_HOST                      = local.database["ms-medical-professionals"].host
       MEDP_DB_PORT                      = "5432"
       MEDP_DB_NAME                      = local.databases["ms-medical-professionals"]
       SPRING_DATASOURCE_URL             = local.fargate_database_url["ms-medical-professionals"]
@@ -83,7 +90,7 @@ locals {
     })
 
     ms-service-catalog = merge(local.fargate_java, {
-      SRVC_DB_HOST            = module.database.databases["ms-service-catalog"].host
+      SRVC_DB_HOST            = local.database["ms-service-catalog"].host
       SRVC_DB_PORT            = "5432"
       SRVC_DB_NAME            = local.databases["ms-service-catalog"]
       SPRING_DATASOURCE_URL   = local.fargate_database_url["ms-service-catalog"]
@@ -99,7 +106,7 @@ locals {
     })
 
     ms-appointments = merge(local.fargate_java, {
-      APPT_DB_HOST                 = module.database.databases["ms-appointments"].host
+      APPT_DB_HOST                 = local.database["ms-appointments"].host
       APPT_DB_PORT                 = "5432"
       APPT_DB_NAME                 = local.databases["ms-appointments"]
       SPRING_DATASOURCE_URL        = local.fargate_database_url["ms-appointments"]
@@ -117,8 +124,8 @@ locals {
 
   fargate_secrets = {
     ms-auth = merge({
-      SPRING_DATASOURCE_USERNAME = "${module.database.databases["ms-auth"].master_secret_arn}:username::"
-      SPRING_DATASOURCE_PASSWORD = "${module.database.databases["ms-auth"].master_secret_arn}:password::"
+      SPRING_DATASOURCE_USERNAME = "${local.database["ms-auth"].master_secret_arn}:username::"
+      SPRING_DATASOURCE_PASSWORD = "${local.database["ms-auth"].master_secret_arn}:password::"
       AUTH_JWT_PRIVATE_KEY_B64   = try(var.jwt.private_key_secret_arn, "")
       },
       # The read-only directory account and the secret of the directory notices; without them MS-Auth neither
@@ -130,8 +137,8 @@ locals {
     } : {})
 
     ms-patients = merge({
-      SPRING_DATASOURCE_USERNAME = "${module.database.databases["ms-patients"].master_secret_arn}:username::"
-      SPRING_DATASOURCE_PASSWORD = "${module.database.databases["ms-patients"].master_secret_arn}:password::"
+      SPRING_DATASOURCE_USERNAME = "${local.database["ms-patients"].master_secret_arn}:username::"
+      SPRING_DATASOURCE_PASSWORD = "${local.database["ms-patients"].master_secret_arn}:password::"
 
       PATIENTS_INTERNAL_SHARED_SECRET = "${aws_secretsmanager_secret.internal.arn}:patients::"
       },
@@ -140,8 +147,8 @@ locals {
     } : {})
 
     ms-medical-professionals = {
-      MEDP_DB_USER           = "${module.database.databases["ms-medical-professionals"].master_secret_arn}:username::"
-      MEDP_DB_PASSWORD       = "${module.database.databases["ms-medical-professionals"].master_secret_arn}:password::"
+      MEDP_DB_USER           = "${local.database["ms-medical-professionals"].master_secret_arn}:username::"
+      MEDP_DB_PASSWORD       = "${local.database["ms-medical-professionals"].master_secret_arn}:password::"
       MEDP_RABBITMQ_USER     = "${try(module.shared[0].rabbitmq_secret_arn, "")}:username::"
       MEDP_RABBITMQ_PASSWORD = "${try(module.shared[0].rabbitmq_secret_arn, "")}:password::"
 
@@ -149,8 +156,8 @@ locals {
     }
 
     ms-service-catalog = {
-      SRVC_DB_USER           = "${module.database.databases["ms-service-catalog"].master_secret_arn}:username::"
-      SRVC_DB_PASSWORD       = "${module.database.databases["ms-service-catalog"].master_secret_arn}:password::"
+      SRVC_DB_USER           = "${local.database["ms-service-catalog"].master_secret_arn}:username::"
+      SRVC_DB_PASSWORD       = "${local.database["ms-service-catalog"].master_secret_arn}:password::"
       SRVC_RABBITMQ_USER     = "${try(module.shared[0].rabbitmq_secret_arn, "")}:username::"
       SRVC_RABBITMQ_PASSWORD = "${try(module.shared[0].rabbitmq_secret_arn, "")}:password::"
 
@@ -159,8 +166,8 @@ locals {
     }
 
     ms-appointments = {
-      APPT_DB_USER     = "${module.database.databases["ms-appointments"].master_secret_arn}:username::"
-      APPT_DB_PASSWORD = "${module.database.databases["ms-appointments"].master_secret_arn}:password::"
+      APPT_DB_USER     = "${local.database["ms-appointments"].master_secret_arn}:username::"
+      APPT_DB_PASSWORD = "${local.database["ms-appointments"].master_secret_arn}:password::"
 
       SRVC_INTERNAL_SHARED_SECRET     = "${aws_secretsmanager_secret.internal.arn}:srvc::"
       MEDP_INTERNAL_SHARED_SECRET     = "${aws_secretsmanager_secret.internal.arn}:medp::"
