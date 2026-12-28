@@ -73,8 +73,11 @@ abstract class AbstractApiIntegrationTest {
         RABBIT.start();
     }
 
+    static final String INTERNAL_SECRET = "srvc-internal-test-secret";
+
     @DynamicPropertySource
     static void configureInfrastructure(DynamicPropertyRegistry registry) {
+        registry.add("srvc.internal.shared-secret", () -> INTERNAL_SECRET);
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);

@@ -18,6 +18,7 @@ import org.foraf.srvc.testsupport.AuthStub;
 import org.foraf.srvc.testsupport.TestJwtKeys;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 class ServiceApiIntegrationTest extends AbstractApiIntegrationTest {
 
@@ -110,6 +111,20 @@ class ServiceApiIntegrationTest extends AbstractApiIntegrationTest {
                 .andExpect(jsonPath("$.active").value(false));
         call(HttpMethod.GET, SERVICES + "/" + UUID.randomUUID(), null, null).andExpect(status().isNotFound());
         call(HttpMethod.GET, SERVICES + "/not-a-uuid", null, null).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void anotherServiceReadsADeactivatedServiceWithTheSharedSecretOnly() throws Exception {
+        String id = createService(RETINA, null).get("id").asText();
+        setServiceActive(id, false);
+        String internal = "/internal/v1/services/" + id;
+
+        mockMvc.perform(get(internal).header("X-Internal-Secret", INTERNAL_SECRET))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
+        mockMvc.perform(get(internal)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(internal).header("X-Internal-Secret", "wrong")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/internal/v1/services/" + UUID.randomUUID()).header("X-Internal-Secret", INTERNAL_SECRET))
+                .andExpect(status().isNotFound());
     }
 
     @Test
