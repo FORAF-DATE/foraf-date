@@ -343,7 +343,7 @@ Each specialist attends Monday to Friday from 08:00 to 15:00 and can deactivate 
 | `GET /specialists`, `GET /availability` | Who attends a service and the free times |
 | `POST /holds`, `DELETE /holds/{id}`, `POST /{id}/confirm` | Hold a time (with `Idempotency-Key`), release it and confirm it |
 | `GET /me`, `GET /{id}`, `POST /{id}/cancel`, `PATCH /{id}/schedule` | Read, cancel and reschedule |
-| `POST /check-in`, `POST /{id}/check-in`, `/no-show-correction`, `/not-attended`, `/start`, `/complete` | What happens on the day |
+| `POST /check-in`, `POST /{id}/check-in`, `/not-attended`, `/start`, `/complete` | What happens on the day |
 | `GET` and `PUT /settings`, `GET /flagged`, `GET /patients` | Rules, appointments to move and patient search |
 | `POST /graphql` | `dayBoard` and `waitingQueue` |
 | `GET /stream`, `GET /availability/stream` | Live updates (server-sent events) |

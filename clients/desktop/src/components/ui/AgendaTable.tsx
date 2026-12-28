@@ -3,13 +3,12 @@ import { appointmentStatusLabel } from '../../utils/appointmentStatus'
 import { formatTime } from '../../utils/clinicTime'
 import Button from './Button'
 
-export type AgendaAction = 'checkIn' | 'reschedule' | 'correct' | 'notAttended' | 'start' | 'complete' | 'cancel'
+export type AgendaAction = 'checkIn' | 'reschedule' | 'notAttended' | 'start' | 'complete' | 'cancel'
 
 type Actions = Record<string, [AgendaAction, string][]>
 
 const RECEPTION: Actions = {
   CONFIRMED: [['checkIn', 'Check-in'], ['reschedule', 'Reprogramar']],
-  NO_SHOW: [['correct', 'Corregir inasistencia']],
   CHECKED_IN: [['notAttended', 'No atendida']],
   NOT_ATTENDED: [['reschedule', 'Reprogramar']],
 }
@@ -56,6 +55,7 @@ export default function AgendaTable({ appointments, busy, onAction, actions = RE
               <td>{appointment.serviceName ?? '—'}</td>
               <td>
                 {appointmentStatusLabel(appointment.status)}
+                {appointment.status === 'NO_SHOW' && '. Debe crear una nueva cita.'}
                 {appointment.needsReschedule && ' · Requiere reprogramación'}
               </td>
               <td className="row-actions">

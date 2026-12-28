@@ -45,14 +45,6 @@ public class ClinicController {
         return view(commands.checkInByToken(request.token(), callerId(caller)));
     }
 
-    @PostMapping("/{id}/no-show-correction")
-    @PreAuthorize(RECEPTION)
-    public AppointmentController.AppointmentView correctNoShow(@PathVariable UUID id,
-                                                               @Valid @RequestBody ReasonRequest request,
-                                                               JwtAuthenticationToken caller) {
-        return view(commands.correctNoShow(id, request.reason(), callerId(caller)));
-    }
-
     @PostMapping("/{id}/not-attended")
     @PreAuthorize(RECEPTION)
     public AppointmentController.AppointmentView notAttended(@PathVariable UUID id,

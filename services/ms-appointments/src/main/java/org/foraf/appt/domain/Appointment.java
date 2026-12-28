@@ -121,14 +121,6 @@ public record Appointment(UUID id, UUID patientId, UUID specialistId, UUID servi
         return with(AppointmentStatus.CANCELLED, null, checkInToken, null);
     }
 
-    public Appointment correctNoShow(String reason, Instant now) {
-        if (status != AppointmentStatus.NO_SHOW) {
-            throw new InvalidTransitionException(status, AppointmentStatus.CHECKED_IN);
-        }
-        requireReason(reason);
-        return with(AppointmentStatus.CHECKED_IN, null, checkInToken, now);
-    }
-
     public Appointment markNotAttended(String reason) {
         requireTransition(AppointmentStatus.NOT_ATTENDED);
         requireReason(reason);

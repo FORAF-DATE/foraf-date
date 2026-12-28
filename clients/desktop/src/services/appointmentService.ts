@@ -61,10 +61,6 @@ export function checkInByCode(token: string): Promise<unknown> {
   return apiRequest({ service, method: 'POST', path: 'check-in', body: { token } })
 }
 
-export function correctNoShow(id: string, reason: string): Promise<unknown> {
-  return apiRequest({ service, method: 'POST', path: `${id}/no-show-correction`, body: { reason } })
-}
-
 export function markNotAttended(id: string, reason: string): Promise<unknown> {
   return apiRequest({ service, method: 'POST', path: `${id}/not-attended`, body: { reason } })
 }

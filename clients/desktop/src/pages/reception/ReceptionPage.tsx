@@ -8,10 +8,11 @@ import LoadError from '../../components/ui/LoadError'
 import PageHeader from '../../components/ui/PageHeader'
 import TextField from '../../components/ui/TextField'
 import { useAgendaVersion } from '../../hooks/useAgendaVersion'
+import { useClinicClosed } from '../../hooks/useClinicClosed'
 import { useReceptionAction } from '../../hooks/useReceptionAction'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import {
-  cancelAppointment, checkInByCode, checkInById, correctNoShow, listDayBoard, markNotAttended,
+  cancelAppointment, checkInByCode, checkInById, listDayBoard, markNotAttended,
 } from '../../services/appointmentService'
 import type { BoardAppointment } from '../../types/appointment'
 import type { StaffSignInResponse } from '../../types/staff'
@@ -39,6 +40,9 @@ export default function ReceptionPage() {
   const liveVersion = useAgendaVersion(BOARD_STREAM, true)
   const board = useRemoteData(() => listDayBoard(date), date, liveVersion)
   const action = useReceptionAction()
+  const closed = useClinicClosed()
+  const pendingReschedules = !exceptions && closed && date === todayInClinic()
+    && board.state.status === 'ready' && board.state.data.some((item) => item.status === 'NOT_ATTENDED')
 
   async function checkIn(kind: 'checkIn' | 'code', work: () => Promise<unknown>) {
     setSaved(null)
@@ -91,6 +95,7 @@ export default function ReceptionPage() {
       </div>
 
       <SuccessNotice message={action.notice || saved} />
+      <SuccessNotice message={pendingReschedules ? 'Tienes citas pendientes por reprogramar.' : null} />
       <FormError message={action.error} />
 
       {board.state.status === 'loading' && <Loading />}
@@ -109,10 +114,10 @@ export default function ReceptionPage() {
         <ReasonDialog title="Cancelar cita" save={(reason) => cancelAppointment(open.appointment.id, reason)}
           onClose={close} onSaved={() => done('Cita cancelada.')} />
       )}
-      {(open?.kind === 'correct' || open?.kind === 'notAttended') && (
+      {open?.kind === 'notAttended' && (
         <ReasonDialog
-          title={open.kind === 'correct' ? 'Corregir inasistencia' : 'Marcar como no atendida'}
-          save={(reason) => (open.kind === 'correct' ? correctNoShow : markNotAttended)(open.appointment.id, reason)}
+          title="Marcar como no atendida"
+          save={(reason) => markNotAttended(open.appointment.id, reason)}
           onClose={close} onSaved={() => done('Cambio registrado.')} />
       )}
     </section>
