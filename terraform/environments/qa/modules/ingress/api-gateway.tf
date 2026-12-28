@@ -269,6 +269,68 @@ resource "aws_api_gateway_integration" "appointments_proxy" {
   depends_on = [aws_lb_listener_rule.appointments]
 }
 
+# The two live streams that sit under the shared /api proxy, which buffers and would answer 504. Only the stream paths
+# get their own integration: the other requests under these paths keep falling back to /api/{proxy+}.
+resource "aws_api_gateway_resource" "services" {
+  rest_api_id = aws_api_gateway_rest_api.qa.id
+  parent_id   = aws_api_gateway_resource.v1.id
+  path_part   = "services"
+}
+
+resource "aws_api_gateway_resource" "staff_session" {
+  rest_api_id = aws_api_gateway_rest_api.qa.id
+  parent_id   = aws_api_gateway_resource.auth_staff.id
+  path_part   = "session"
+}
+
+locals {
+  streams = {
+    services = {
+      parent_id = aws_api_gateway_resource.services.id
+      path      = "/api/v1/services/stream"
+    }
+    staff_session = {
+      parent_id = aws_api_gateway_resource.staff_session.id
+      path      = "/api/auth/staff/session/stream"
+    }
+  }
+}
+
+resource "aws_api_gateway_resource" "stream" {
+  for_each = local.streams
+
+  rest_api_id = aws_api_gateway_rest_api.qa.id
+  parent_id   = each.value.parent_id
+  path_part   = "stream"
+}
+
+resource "aws_api_gateway_method" "stream" {
+  for_each = local.streams
+
+  rest_api_id   = aws_api_gateway_rest_api.qa.id
+  resource_id   = aws_api_gateway_resource.stream[each.key].id
+  http_method   = "ANY"
+  authorization = "NONE"
+}
+
+resource "aws_api_gateway_integration" "stream" {
+  for_each = local.streams
+
+  rest_api_id             = aws_api_gateway_rest_api.qa.id
+  resource_id             = aws_api_gateway_resource.stream[each.key].id
+  http_method             = aws_api_gateway_method.stream[each.key].http_method
+  integration_http_method = "ANY"
+  type                    = "HTTP_PROXY"
+  connection_type         = "VPC_LINK"
+  connection_id           = aws_apigatewayv2_vpc_link.qa.id
+  integration_target      = aws_lb.alb.arn
+  uri                     = "http://${aws_lb.alb.dns_name}${each.value.path}"
+  response_transfer_mode  = "STREAM"
+  timeout_milliseconds    = 900000
+
+  depends_on = [aws_lb_listener_rule.auth, aws_lb_listener_rule.service_catalog]
+}
+
 # The paths between services must not be public: without this the frontend proxy would forward them to the
 # load balancer.
 resource "aws_api_gateway_resource" "internal" {
@@ -343,6 +405,9 @@ resource "aws_api_gateway_deployment" "qa" {
       aws_api_gateway_method.internal_proxy,
       aws_api_gateway_integration.internal_proxy,
       aws_api_gateway_integration_response.internal_proxy,
+      aws_api_gateway_resource.stream,
+      aws_api_gateway_method.stream,
+      aws_api_gateway_integration.stream,
       aws_api_gateway_method.login,
       aws_api_gateway_integration.login,
     ]))
