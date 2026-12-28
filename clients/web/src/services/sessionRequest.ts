@@ -7,6 +7,8 @@ export async function sessionRequest(url: string, options: RequestInit = {}): Pr
   if (!Capacitor.isNativePlatform()) {
     return fetch(url, { ...options, headers: Object.fromEntries(headers.entries()), credentials: 'include' })
   }
+  // Without it Android labels a request that has no body as a form, which the services reject.
+  if (options.method && options.method !== 'GET') headers.set('Content-Type', 'application/json')
   const result = await CapacitorHttp.request({
     url: new URL(url, resolveNativeApiBase(url)).toString(),
     method: options.method ?? 'GET',
