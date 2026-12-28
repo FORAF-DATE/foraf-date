@@ -29,5 +29,6 @@
         <module>services/ms-medical-professionals</module>
         <module>services/ms-service-catalog</module>
         <module>services/ms-appointments</module>
+        <module>services/ms-payments</module>
     </modules>
 </project>
