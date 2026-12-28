@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+region='${region}'
+image='${image}'
+
+retry() {
+    local attempt
+    for attempt in {1..12}; do
+        if "$@"; then return 0; fi
+        sleep 10
+    done
+    return 1
+}
+
+retry dnf -y install docker
+systemctl enable --now docker
+
+work_dir=$(mktemp -d)
+trap 'rm -f -- "$work_dir/config.json"; rmdir -- "$work_dir"' EXIT
+export DOCKER_CONFIG="$work_dir"
+
+ecr_login() {
+    aws ecr get-login-password --region "$region" |
+        docker login --username AWS --password-stdin '${registry}'
+}
+
+retry ecr_login
+retry docker pull "$image"
+
+docker run --detach --restart unless-stopped --name kafka --hostname kafka \
+    --memory 1536m --publish 9092:9092 \
+    --env KAFKA_HEAP_OPTS='-Xms512m -Xmx1g' \
+    --env KAFKA_NODE_ID=1 \
+    --env KAFKA_PROCESS_ROLES=broker,controller \
+    --env KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093 \
+    --env KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER \
+    --env KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093 \
+    --env KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://${private_ip}:9092 \
+    --env KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT \
+    --env KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1 \
+    --env KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1 \
+    --env KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1 \
+    --env KAFKA_LOG_DIRS=/var/lib/kafka/data \
+    --volume kafka-data:/var/lib/kafka/data "$image"
+
+if retry docker exec kafka /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null; then
+    printf '%s\n' 'QA Kafka is healthy.' | tee /dev/console
+else
+    printf '%s\n' 'QA Kafka did not become healthy.' | tee /dev/console >&2
+    exit 1
+fi

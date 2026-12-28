@@ -7,6 +7,7 @@ locals {
 
     ms-medical-professionals = "ms_medp"
     ms-service-catalog       = "ms_srvc"
+    ms-appointments          = "ms_appt"
   }
 
   backend_ports = {
@@ -15,12 +16,17 @@ locals {
 
     ms-medical-professionals = 8082
     ms-service-catalog       = 8083
+    ms-appointments          = 8084
   }
 
   # Services that use the shared Redis node and RabbitMQ broker.
   messaging_services = toset(["ms-medical-professionals", "ms-service-catalog"])
 
   rabbitmq_image_tag = "3.13-alpine"
+
+  # MS-MedicalProfessionals publishes schedule changes to Kafka and MS-Appointments reads them.
+  kafka_clients   = toset(["ms-medical-professionals", "ms-appointments"])
+  kafka_image_tag = "3.9.1"
 
   backend_image_tags = var.backend_image_tags != null ? var.backend_image_tags : (
     var.backend_image_tag == null ? null : {
@@ -38,7 +44,7 @@ module "network" {
 
   name                 = local.name
   vpc_cidr             = "10.42.0.0/16"
-  application_services = toset(concat(keys(local.databases), ["rabbitmq"]))
+  application_services = toset(concat(keys(local.databases), ["rabbitmq", "kafka"]))
 
   # The directory administration instance reaches SSM through these endpoints.
   extra_interface_endpoints = var.enable_directory ? ["ssm", "ssmmessages", "ec2messages"] : []
@@ -86,6 +92,23 @@ data "aws_ecr_image" "rabbitmq" {
   image_tag       = local.rabbitmq_image_tag
 }
 
+resource "aws_ecr_repository" "kafka" {
+  name                 = "${local.name}-kafka"
+  image_tag_mutability = "IMMUTABLE"
+  force_delete         = true
+
+  tags = {
+    Name = "${local.name}-kafka-ecr"
+  }
+}
+
+data "aws_ecr_image" "kafka" {
+  count = local.backend_image_tags == null ? 0 : 1
+
+  repository_name = aws_ecr_repository.kafka.name
+  image_tag       = local.kafka_image_tag
+}
+
 module "shared" {
   count  = local.backend_image_tags == null ? 0 : 1
   source = "./modules/shared"
@@ -103,6 +126,13 @@ module "shared" {
   rabbitmq_private_ip        = cidrhost(module.network.application_subnet_cidrs[0], 10)
   rabbitmq_image             = "${aws_ecr_repository.rabbitmq.repository_url}@${data.aws_ecr_image.rabbitmq[0].image_digest}"
   instance_profile_name      = var.backend_instance_profile_name
+
+  kafka_client_security_group_ids = {
+    for service in local.kafka_clients : service => module.network.application_security_group_ids[service]
+  }
+  kafka_security_group_id = module.network.application_security_group_ids["kafka"]
+  kafka_private_ip        = cidrhost(module.network.application_subnet_cidrs[0], 11)
+  kafka_image             = "${aws_ecr_repository.kafka.repository_url}@${data.aws_ecr_image.kafka[0].image_digest}"
 
   depends_on = [module.network]
 }
@@ -178,6 +208,20 @@ resource "aws_vpc_security_group_egress_rule" "service_catalog_to_internal_alb" 
   }
 }
 
+resource "aws_vpc_security_group_egress_rule" "appointments_to_internal_alb" {
+  count = local.backend_image_tags == null ? 0 : 1
+
+  security_group_id            = module.network.application_security_group_ids["ms-appointments"]
+  referenced_security_group_id = module.ingress[0].alb_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+
+  tags = {
+    Name = "${local.name}-appt-to-internal-alb"
+  }
+}
+
 resource "aws_vpc_security_group_egress_rule" "patients_to_n8n" {
   count = var.n8n_enabled ? 1 : 0
 
@@ -220,6 +264,9 @@ module "frontend" {
 
   api_base_url          = "/qa/api/auth"
   patients_api_base_url = "/qa/api/patients"
+
+  catalog_api_base_url      = "/qa/api/v1"
+  appointments_api_base_url = "/qa/api/v1/appointments"
 
   upload_android_apk       = var.frontend_native_downloads_enabled
   upload_desktop_installer = var.frontend_native_downloads_enabled

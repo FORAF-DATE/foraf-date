@@ -14,6 +14,14 @@ output "rabbitmq_secret_arn" {
   value = aws_secretsmanager_secret.rabbitmq.arn
 }
 
+output "kafka_bootstrap_servers" {
+  value = "${aws_instance.kafka.private_ip}:9092"
+}
+
+output "kafka_instance_id" {
+  value = aws_instance.kafka.id
+}
+
 output "rabbitmq_instance_id" {
   value = aws_instance.rabbitmq.id
 }

@@ -53,12 +53,12 @@ resource "aws_cloudwatch_metric_alarm" "alb_5xx" {
   alarm_actions = [aws_sns_topic.alerts.arn]
 }
 
-# ECS replaces a failed backend task. RabbitMQ, the web server and n8n are single
+# ECS replaces a failed backend task. RabbitMQ, Kafka, the web server and n8n are single
 # instances, so CloudWatch recovers them: a failed system check moves the instance to healthy
 # hardware, and a failed instance check reboots it.
 locals {
   standalone_instances = merge(
-    local.backend_image_tags == null ? {} : { rabbitmq = module.shared[0].rabbitmq_instance_id },
+    local.backend_image_tags == null ? {} : { rabbitmq = module.shared[0].rabbitmq_instance_id, kafka = module.shared[0].kafka_instance_id },
     local.backend_image_tags != null && var.frontend_upload_enabled ? { frontend = module.ingress[0].frontend_instance_id } : {},
     var.n8n_enabled ? { n8n = module.n8n[0].instance_id } : {},
   )

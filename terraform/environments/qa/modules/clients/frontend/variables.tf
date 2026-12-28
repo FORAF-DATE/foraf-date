@@ -44,6 +44,18 @@ variable "api_base_url" {
   }
 }
 
+variable "catalog_api_base_url" {
+  description = "Relative path or absolute URL of the /api/v1 base of the catalog, baked into the web build as VITE_CATALOG_API_BASE_URL."
+  type        = string
+  default     = ""
+}
+
+variable "appointments_api_base_url" {
+  description = "Relative path or absolute URL of the appointments API, baked into the web build as VITE_APPOINTMENTS_API_BASE_URL."
+  type        = string
+  default     = ""
+}
+
 variable "patients_api_base_url" {
   description = "Relative path or absolute URL of the patients API, baked into the web build as VITE_PATIENTS_API_BASE_URL."
   type        = string
