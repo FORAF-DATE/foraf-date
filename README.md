@@ -361,6 +361,16 @@ docker compose --profile patients --profile medp --profile srvc --profile appt u
 
 Services can take a few minutes to become healthy the first time; if the command stops on an unhealthy one, run it again. Check `http://localhost:8084/actuator/health`.
 
+## MS-Payments
+
+MS-Payments (`services/ms-payments`, port `8085`) is being built for online and counter payments, refunds and receipts. It uses Java 21 and Amazon DynamoDB, and is not deployed yet.
+
+Run it with DynamoDB Local; the service creates its tables at startup (`PAY_DYNAMODB_CREATE_TABLES`):
+
+```bash
+docker compose --profile pay up -d --build
+```
+
 ## MS-Patients
 
 MS-Patients uses Java 21, Spring MVC, and PostgreSQL 16. Flyway creates `public.patient_profiles` and `public.outbox` in the `ms_patients` database. The account reference is a UUID matching `ms_auth.users.id` and is unique per profile. Each Ecuadorian cédula is stored as text, checked with modulo 10, unique, and immutable. The profile requires a name, birth date, normalized Ecuadorian mobile number (`+5939XXXXXXXX`), and a Gmail, Hotmail or Outlook contact email. Address is optional.
