@@ -157,11 +157,11 @@ class AppointmentUnitTest {
     }
 
     @Test
-    void correctingANoShowNeedsAReason() {
+    void aNoShowCannotBeRecovered() {
         Appointment absent = confirmed().markNoShow(rules, ABSENT);
-        assertThrows(RuleViolationException.class, () -> absent.correctNoShow(" ", ABSENT));
-        assertEquals(AppointmentStatus.CHECKED_IN, absent.correctNoShow("Arrived on time", ABSENT).status());
-        assertThrows(InvalidTransitionException.class, () -> confirmed().correctNoShow("Arrived", ABSENT));
+        assertThrows(InvalidTransitionException.class, () -> absent.checkIn(rules, START));
+        assertThrows(InvalidTransitionException.class,
+                () -> absent.requireReschedulable(ActorType.ADMINISTRATOR, "Asked", rules, ABSENT));
     }
 
     @Test

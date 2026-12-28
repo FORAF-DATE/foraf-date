@@ -22,7 +22,7 @@ class AppointmentStatusUnitTest {
     private static final Map<AppointmentStatus, Set<AppointmentStatus>> ALLOWED = Map.of(
             HELD, Set.of(CONFIRMED, EXPIRED, CANCELLED),
             CONFIRMED, Set.of(CHECKED_IN, CANCELLED, NO_SHOW),
-            NO_SHOW, Set.of(CHECKED_IN),
+            NO_SHOW, Set.of(),
             CHECKED_IN, Set.of(IN_CONSULTATION, NOT_ATTENDED),
             IN_CONSULTATION, Set.of(COMPLETED),
             COMPLETED, Set.of(),
