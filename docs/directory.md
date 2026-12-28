@@ -2,7 +2,7 @@
 
 How the FORAF-DATE staff (administrators, receptionists and ophthalmologists) sign in with Active Directory,
 how the directory is built in AWS, and what to do when something fails. Patients are not part of this: they keep
-their accounts in `ms-auth` and will move to Cognito later.
+their accounts in `ms-auth`.
 
 Jira: FOR-137 (`INFRA-DIR-01`) with FOR-226 (directory), FOR-227 (administration instance and seed script) and
 FOR-228 (`ms-auth` against the directory).

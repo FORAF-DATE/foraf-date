@@ -31,6 +31,9 @@ docker compose up --build -d --wait
 docker compose --profile patients up --build -d --wait
 docker compose --profile medp --profile srvc up --build -d --wait
 
+# Everything, including appointments (booking needs the four profiles)
+docker compose --profile patients --profile medp --profile srvc --profile appt up --build -d --wait
+
 # Run the optional MS-Auth k6 login test (configure AUTH_LOAD_* in .env); each k6 service is built from tests/load/Dockerfile
 docker compose --profile load-test run --rm ms-auth-k6
 
@@ -47,6 +50,7 @@ docker compose --profile patients --profile load-test run --rm ms-patients-k6
 - [Build client applications locally](#build-client-applications-locally)
 - [MS-MedicalProfessionals](#ms-medicalprofessionals)
 - [MS-Service-Catalog](#ms-service-catalog)
+- [MS-Appointments](#ms-appointments)
 - [MS-Patients](#ms-patients)
 - [React Web Client](#react-web-client)
 - [Electron Desktop Client](#electron-desktop-client)
@@ -83,7 +87,7 @@ foraf-date/
 │   ├── ms-patients/              # Patient profiles
 │   ├── ms-medical-professionals/ # Medical staff and availability
 │   ├── ms-service-catalog/       # Ophthalmic services and standard price
-│   └── ms-appointments/          # Agenda and appointments (in development)
+│   └── ms-appointments/          # Agenda and appointments (not deployed to QA yet)
 ├── terraform/
 │   ├── environments/qa/  # QA configuration, modules, and publication scripts
 │   └── README.md         # Infrastructure and deployment guide
@@ -94,7 +98,7 @@ foraf-date/
 │   └── compose.ci.yml # Compose override used by the CI test runs
 ├── artifacts/         # Generated outputs (QR codes, load reports, backups); ignored by Git
 ├── docs/
-│   ├── README.md      # Test guide
+│   ├── guias/         # Endpoint testing guides and test data
 │   └── turborepo.md   # Monorepo pipeline, cache and troubleshooting
 ├── .env               # Local configuration; ignored by Git
 ├── .env.example       # Tracked example; not loaded by the QA workflow
@@ -144,12 +148,12 @@ npx turbo run cap:sync --filter=foraf-date-android
 | Lockfiles | Removed `clients/*/package-lock.json`; the root lockfile is now the only one. |
 | Cache hygiene | Added `.turbo/` to `.gitignore`/`.dockerignore` and declared task outputs (`dist/**`, `dist-electron/**`, `release/**`, `target/**`, Capacitor assets). |
 | Docker | `clients/web/Dockerfile` now installs from the root workspaces instead of a per-client lockfile. |
-| CI | `ci.yml` runs `npx turbo run typecheck test:unit build` with `.turbo/cache`; deploy and E2E workflows install from the root. |
+| CI | `ci.yml` runs `npx turbo run lint typecheck test:unit build` with `.turbo/cache`; deploy and E2E workflows install from the root. |
 | Compatibility | Electron is pinned to an exact `35.7.5` (electron-builder cannot resolve a hoisted range) and `capacitor.settings.gradle` points to the hoisted `../../node_modules`. |
 
 Measured locally: `turbo run build` and `turbo run test:unit` reach
 `>>> FULL TURBO` on repeat, editing one Java service only invalidates that
-service, and the full CI pipeline (`typecheck test:unit build`) is
+service, and the full CI pipeline (`lint typecheck test:unit build`) is
 `10 cached, 10 total`. The task table, cache inputs/outputs, CI integration and
 troubleshooting live in [docs/turborepo.md](docs/turborepo.md).
 
@@ -275,9 +279,9 @@ MS-Service-Catalog (`services/ms-service-catalog`, package `org.foraf.srvc`) own
 - `service_compatible_specialties` has the composite key `(service_id, specialty_id)`; its rows are removed with the service.
 - There are no foreign keys or other coupling to the MS-MedicalProfessionals database.
 
-`V2__seed_base_specialties.sql` seeds five specialties (`GENERAL`, `RETINA`, `GLAUCOMA`, `CORNEA`, `PEDIATRIC`) with fixed ids, so other microservices can reference them by id. The domain layer (`OphthalmicService`, `ServiceAuditPolicy`) rejects invalid data before it reaches the database: codes are stored trimmed and uppercase, and each effective create, update, and status change writes its `service_audit_log` entries in the same transaction as the change. Repeating an unchanged update or status is a no-op and creates no audit entry.
+`V2__seed_base_specialties.sql` seeds five specialties (`GENERAL`, `RETINA`, `GLAUCOMA`, `CORNEA`, `PEDIATRIC`) with fixed ids, so other microservices can reference them by id. The domain layer (`OphthalmicService`) rejects invalid data before it reaches the database: codes are stored trimmed and uppercase, and repeating an unchanged update or status is a no-op.
 
-Security validates MS-Auth RS256 JWTs locally from the header or the session cookie, and then asks MS-Auth at `SRVC_AUTH_BASE_URL` (`GET /api/auth/session`, answers are remembered for `SRVC_AUTH_SESSION_CACHE_TTL`, 3 seconds by default) whether the session is still active, so a signed-out token gets `401` on REST endpoints, streams and gRPC calls; if MS-Auth cannot answer, REST calls get `503` and no token is accepted (internal service tokens belong to no session and are not checked). The `ADMINISTRATOR` role is exposed as `ROLE_ADMIN`; `RECEPTIONIST` is read-only for services (a receptionist only manages the standard price, see below); requests without a token are `PUBLIC` and can only read `GET /api/v1/**`; any other `/api/v1/**` call needs `ADMIN`, and `/internal/v1/**` needs `INTERNAL_SERVICE` (MS-Auth does not issue that role yet). `X-Correlation-Id` is propagated to the logs and echoed in the response.
+Security validates MS-Auth RS256 JWTs locally from the header or the session cookie, and then asks MS-Auth at `SRVC_AUTH_BASE_URL` (`GET /api/auth/session`, answers are remembered for `SRVC_AUTH_SESSION_CACHE_TTL`, 3 seconds by default) whether the session is still active, so a signed-out token gets `401` on REST endpoints, streams and gRPC calls; if MS-Auth cannot answer, REST calls get `503` and no token is accepted (internal service tokens belong to no session and are not checked). The `ADMINISTRATOR` role is exposed as `ROLE_ADMIN`; `RECEPTIONIST` is read-only for services (a receptionist only manages the standard price, see below); requests without a token are `PUBLIC` and can only read `GET /api/v1/**`; any other `/api/v1/**` call needs `ADMIN`. The `/internal/v1/services/...` calls of other services take the shared secret, and the rest of `/internal/v1/**` needs `INTERNAL_SERVICE` (MS-Auth does not issue that role yet). `X-Correlation-Id` is propagated to the logs and echoed in the response.
 
 Copy the `SRVC_*` names from `.env.example` to your local `.env` and fill in the values (set `SRVC_JWT_PUBLIC_KEY_B64` to the same value as `AUTH_JWT_PUBLIC_KEY_B64`), then start the dependencies and the service from the repository root with the same values exported in the launch terminal:
 
@@ -313,13 +317,52 @@ Other services of the platform read `GET /internal/v1/medical-professionals/spec
 
 Available slots are cached for ten minutes. MS-MedicalProfessionals consumes `catalog.service.status-changed` from `ophthalmology.catalog.events`, so a changed service drops its cached slots for every specialist, and the service data kept for catalog outages, without waiting for that expiry. The slots go through the durable queue `medp.catalog-events` (`MEDP_CATALOG_EVENTS_QUEUE`), which keeps the events while the service is down; each instance also has a temporary queue of its own for the data it holds in memory. A RabbitMQ outage does not fail the slots endpoint, it only delays the refresh.
 
-MS-Appointments (`services/ms-appointments`, package `org.foraf.appt`) is in development: Java 21, Spring Boot, hexagonal layout, port `8084` (`APPT_PORT`). Flyway creates `appointments`, `appointment_history`, `appointment_settings` and `outbox_events`, and the database rejects overlapping appointments of a specialist or a patient. It needs PostgreSQL (`APPT_DB_HOST`, `APPT_DB_PORT`, `APPT_DB_NAME`, `APPT_DB_USER`, `APPT_DB_PASSWORD`) and Kafka (`APPT_KAFKA_BOOTSTRAP_SERVERS`), validates MS-Auth sessions like the other services (`APPT_JWT_PUBLIC_KEY_B64`, `APPT_AUTH_BASE_URL`) and for now only exposes `/actuator/health`. Start it with `docker compose --profile appt up --build -d --wait`; build it with `npm run build -- --filter=@foraf-date/ms-appointments`.
+## MS-Appointments
+
+MS-Appointments (`services/ms-appointments`, port `8084`, database `appt`) books, reschedules and cancels appointments and follows each one on its day. It uses Java 21, PostgreSQL 16 and Kafka, and runs only locally: it is not deployed to QA yet.
+
+It asks MS-Service-Catalog which specialists attend a service, MS-MedicalProfessionals for their working hours and names, and MS-Patients for patient profiles. It receives schedule changes from the Kafka topic `medp.schedule.events` and publishes `appointments.events`, which no service consumes yet.
+
+### Screens
+
+| Client | Role | Screen | What it does |
+| --- | --- | --- | --- |
+| Web and Android | Patient | `Reservar cita` | Book step by step: service, specialist and time. The time is held for a few minutes until it is confirmed |
+| Web and Android | Patient | `Mis citas` | See the code of an appointment, reschedule it or cancel it |
+| Desktop | Receptionist, administrator | `Gestión de citas` | Reception books, checks in (by patient name or code) and reschedules; the administrator handles the changes past the deadline |
+| Desktop | Receptionist, administrator | `Agenda del día` | Today's appointments and waiting queue, live and read only |
+| Desktop | Ophthalmologist | `Mi agenda` | Their own appointments; start and finish each consultation |
+| Desktop | Administrator | `Reglas de citas` | Hold time, notice, booking horizon, change deadline, reschedules and check-in window |
+
+Each specialist attends Monday to Friday from 08:00 to 15:00 and can deactivate days or block hours. Booked appointments affected by that change, or by a deactivated specialist, are flagged so they can be rescheduled. An appointment keeps the name of its service after the service is deactivated.
+
+### API
+
+| Path under `/api/v1/appointments` | Use |
+| --- | --- |
+| `GET /specialists`, `GET /availability` | Who attends a service and the free times |
+| `POST /holds`, `DELETE /holds/{id}`, `POST /{id}/confirm` | Hold a time (with `Idempotency-Key`), release it and confirm it |
+| `GET /me`, `GET /{id}`, `POST /{id}/cancel`, `PATCH /{id}/schedule` | Read, cancel and reschedule |
+| `POST /check-in`, `POST /{id}/check-in`, `/no-show-correction`, `/not-attended`, `/start`, `/complete` | What happens on the day |
+| `GET` and `PUT /settings`, `GET /flagged`, `GET /patients` | Rules, appointments to move and patient search |
+| `POST /graphql` | `dayBoard` and `waitingQueue` |
+| `GET /stream`, `GET /availability/stream` | Live updates (server-sent events) |
+
+A missing check-in becomes a no-show on its own, and a flagged appointment that nobody moves is cancelled 15 minutes after its time. Confirming, cancelling and rescheduling publish an event with identifiers only, through an outbox that keeps it while Kafka is down.
+
+### Run it locally
+
+Fill the `APPT_*` names and the shared secrets `SRVC_INTERNAL_SHARED_SECRET`, `MEDP_INTERNAL_SHARED_SECRET` and `PATIENTS_INTERNAL_SHARED_SECRET` in `.env`, and set `MEDP_SCHEDULE_EVENTS_ENABLED=true` so that blocked days and hours reach the appointments. Then start the four profiles:
+
+```powershell
+docker compose --profile patients --profile medp --profile srvc --profile appt up --build -d --wait
+```
+
+Services can take a few minutes to become healthy the first time; if the command stops on an unhealthy one, run it again. Check `http://localhost:8084/actuator/health`.
 
 ## MS-Patients
 
-MS-Appointments offers, under `/api/v1/appointments`, the specialists of a service (`GET /specialists?serviceId=`), their free slots (`GET /availability`, at most 31 days) and a temporary hold (`POST /holds` with an `Idempotency-Key`, `DELETE /holds/{id}`). An appointment is confirmed, cancelled and moved with `POST /{id}/confirm`, `POST /{id}/cancel` and `PATCH /{id}/schedule`, and read with `GET /me` and `GET /{id}`; reception searches patients with `GET /patients?term=`. On the day, reception uses `POST /{id}/check-in` (or `POST /check-in` with the QR code), `POST /{id}/no-show-correction` and `POST /{id}/not-attended`; the ophthalmologist uses `POST /{id}/start` and `POST /{id}/complete`. A missing check-in becomes a no-show on its own. The day board and the waiting queue are read with GraphQL at `/graphql` (`dayBoard`, `waitingQueue`), and `GET /stream` sends a server event when they change. The administrator reads and changes the rules with `GET` and `PUT /settings`. A blocked schedule or a deactivated specialist, received from Kafka (`MEDP_SCHEDULE_EVENTS_ENABLED=true`), flags the affected appointments, listed by `GET /flagged`; one nobody moves is cancelled 15 minutes after its time. Confirming, cancelling and rescheduling publish an event with identifiers only to the Kafka topic `appointments.events`, through an outbox that keeps it while Kafka is down. It reads the catalog, medical professionals and patients with their internal secrets, so those three must be running. While a patient is choosing a time, `GET /availability/stream` (server-sent events, `availability-changed`, no data) tells the screen to read the free slots again.
-
-MS-Patients uses Java 21, Spring MVC, and PostgreSQL 16. Flyway creates `public.patient_profiles` and `public.outbox` in the `ms_patients` database. The account reference is a UUID matching `ms_auth.users.id` and is unique per profile. Each Ecuadorian cédula is stored as text, checked with modulo 10, unique, and immutable. The profile requires a name, birth date, normalized Ecuadorian mobile number (`+5939XXXXXXXX`), and a Gmail contact email. Address is optional.
+MS-Patients uses Java 21, Spring MVC, and PostgreSQL 16. Flyway creates `public.patient_profiles` and `public.outbox` in the `ms_patients` database. The account reference is a UUID matching `ms_auth.users.id` and is unique per profile. Each Ecuadorian cédula is stored as text, checked with modulo 10, unique, and immutable. The profile requires a name, birth date, normalized Ecuadorian mobile number (`+5939XXXXXXXX`), and a Gmail, Hotmail or Outlook contact email. Address is optional.
 
 For other services it offers `GET /internal/v1/patients/search?term=` (whole cédula or part of the name, at most 10) and `GET /internal/v1/patients/names?ids=`, both with the `X-Internal-Secret` header (`PATIENTS_INTERNAL_SHARED_SECRET`; empty turns them off). The `patientId` they return is the patient's account id.
 
@@ -399,7 +442,7 @@ deploys and container restarts keep the credential already stored in n8n, so a
 token that n8n refreshes is never overwritten; the secret is only read when the
 credential is missing. The welcome email is sent to the patient's registered
 `contactEmail`. See the
-[Terraform README](terraform/environments/qa/README.md#enable-a-microsoft-sender-in-qa) for the
+[Terraform README](terraform/environments/qa/README.md#seed-the-microsoft-sender-in-qa) for the
 direct Terraform flow.
 
 ### MS-Patients k6 tests
@@ -538,7 +581,7 @@ java -jar target/ms-patients-1.0.0-SNAPSHOT.jar
 
 ### Health checks
 
-On the first startup with an empty database, Flyway applies migrations `V1` to `V5`. In a second terminal, run `curl -i http://localhost:8081/actuator/health` (use `curl.exe` in Windows PowerShell). Expect HTTP `200` with both `status` and `components.db.status` set to `UP`.
+On the first startup with an empty database, Flyway applies migrations `V1` to `V6`. In a second terminal, run `curl -i http://localhost:8081/actuator/health` (use `curl.exe` in Windows PowerShell). Expect HTTP `200` with both `status` and `components.db.status` set to `UP`.
 
 | Endpoint | Checks |
 |---|---|
@@ -578,7 +621,7 @@ Send `POST /api/patients` with the session cookie, `X-Session-Request: 1` and `C
 }
 ```
 
-A Gmail contact email is required when the profile is created; address is optional. The cédula keeps leading zeros and must pass the check digit validation. Enter the mobile number as `09XXXXXXXX` or `+5939XXXXXXXX`. Both are stored as `+5939XXXXXXXX`. The validated token provides the owner. On success, the API returns `201 Created` with `{"fullName":"Ana María Vera","welcomeStatus":"PENDING"}` and `Location: /api/patients/me`.
+A Gmail, Hotmail or Outlook contact email is required when the profile is created; address is optional. The cédula keeps leading zeros and must pass the check digit validation. Enter the mobile number as `09XXXXXXXX` or `+5939XXXXXXXX`. Both are stored as `+5939XXXXXXXX`. The validated token provides the owner. On success, the API returns `201 Created` with `{"fullName":"Ana María Vera","welcomeStatus":"PENDING"}` and `Location: /api/patients/me`.
 
 | Response | Meaning |
 |---|---|
@@ -587,7 +630,7 @@ A Gmail contact email is required when the profile is created; address is option
 | `409 PROFILE_EXISTS` | The account already has a profile |
 | `409 ID_ALREADY_USED` | A profile already uses the cédula |
 
-The profile and its pending welcome event are written atomically. The event contains the name and Gmail contact email. A dispatcher delivers it to n8n after commit. The profile keeps its mobile number for application purposes, but it is not used in the welcome-email event.
+The profile and its pending welcome event are written atomically. The event contains the name and the contact email. A dispatcher delivers it to n8n after commit. The profile keeps its mobile number for application purposes, but it is not used in the welcome-email event.
 
 ### Edit the current patient profile
 
@@ -623,11 +666,11 @@ Register and sign in on `localhost:8080`, then use the same cookie jar for Patie
 
 ### Complete a profile in the patient app
 
-Start the stack with the `patients` profile and the MS-Auth JWT key pair configured. Sign in on Web or Android with a test patient who has no profile. **Completar mi perfil** appears after MS-Patients reports `PROFILE_NOT_FOUND`. Fill the form and select **Guardar mi perfil**. A confirmed save hides the banner, including when the welcome is pending. Reload the page to check that the banner stays hidden. Field errors appear beside their inputs, and connection errors keep the draft available for retry.
+Start the stack with the `patients` profile and the MS-Auth JWT key pair configured. Sign in on Web or Android with a test patient who has no profile and open **Mis datos**. **Completa tu perfil** appears after MS-Patients reports `PROFILE_NOT_FOUND`. Fill the form and select **Guardar mi perfil**; reload the page to check that the saved data is shown. Field errors appear beside their inputs, and connection errors keep the draft available for retry.
 
 ## React Web Client
 
-`clients/web/` is a Vite + React + TypeScript patient client for MS-Auth and MS-Patients. Node 20.19+ and npm are required. The interface is in Spanish; code identifiers and API field names stay in English. Where each kind of file goes is described in [`clients/README.md`](clients/README.md); unit tests are in `clients/web/tests/` and browser tests in `tests/e2e/web/`.
+`clients/web/` is a Vite + React + TypeScript patient client: account, profile, booking (`/bienvenida/reservar`) and the patient's appointments (`/bienvenida/mis-citas`). Node 20.19+ and npm are required. The interface is in Spanish; code identifiers and API field names stay in English. Where each kind of file goes is described in [`clients/README.md`](clients/README.md); unit tests are in `clients/web/tests/` and browser tests in `tests/e2e/web/`.
 
 ```bash
 npm ci
@@ -711,7 +754,7 @@ From PowerShell in the repository root, with Docker, JDK 21, Android SDK 36 and 
 .\scripts\start-mobile.ps1
 ```
 
-The script detects the LAN IPv4, starts Compose with the `patients` profile, and reads the published Web port to set `CAPACITOR_SERVER_URL`. It syncs Capacitor, builds `app-debug.apk`, serves it on port `8000`, generates the QR at `artifacts/app-qr.png` and opens it. If that port already serves the APK, the script reuses it. If another service occupies the port, specify a different one with `-ApkPort`. Keep the Android phone on the same Wi-Fi, scan the QR to download the APK, and allow installation from unknown sources. Stop the local stack with `docker compose --profile patients down`. Stop the APK server with `Stop-Process -Id <PID>` where `<PID>` comes from `Get-NetTCPConnection -LocalPort 8000 -State Listen`.
+The script detects the LAN IPv4, starts Compose with the `patients` profile (to book from the phone, start the four profiles first and add `-NoCompose`), and reads the published Web port to set `CAPACITOR_SERVER_URL`. It syncs Capacitor, builds `app-debug.apk`, serves it on port `8000`, generates the QR at `artifacts/app-qr.png` and opens it. If that port already serves the APK, the script reuses it. If another service occupies the port, specify a different one with `-ApkPort`. Keep the Android phone on the same Wi-Fi, scan the QR to download the APK, and allow installation from unknown sources. Stop the local stack with `docker compose --profile patients down`. Stop the APK server with `Stop-Process -Id <PID>` where `<PID>` comes from `Get-NetTCPConnection -LocalPort 8000 -State Listen`.
 
 From the phone, never use `http://localhost:...`: `localhost` is the phone itself, not the PC running Compose. Use the LAN IP printed by the script or an HTTPS domain instead. `10.0.2.2` only applies to the Android emulator. The generated `artifacts/` directory is ignored by Git, so `app-qr.png` is not committed.
 
@@ -788,13 +831,14 @@ The client reads environment configuration through `VITE_API_BASE_URL`.
 - By environment: set `VITE_API_BASE_URL` in root `.env` or in `clients/desktop` to point to any institutional MS-Auth deployment (e.g. `http://localhost:8080/api/auth` or `https://api.forafdate.org/api/auth`).
 - Relative paths are automatically resolved to `http://localhost:8080/api/auth` when packaged under the Electron `file://` protocol.
 - `VITE_CATALOG_API_BASE_URL` points to MS-Service-Catalog (default `http://localhost:8083/api/v1`). The build writes it to `dist/catalog-api.json`; under the Vite dev server `/api/v1/services`, `/api/v1/specialties` and `/api/v1/catalog` are proxied to port `8083`.
+- `VITE_APPOINTMENTS_API_BASE_URL` points to MS-Appointments (default `http://localhost:8084/api/v1/appointments`).
 - `VITE_MEDP_API_BASE_URL` points to MS-MedicalProfessionals (default `http://localhost:8082/api/v1/medical-professionals`). The build writes it to `dist/medp-api.json`; under the Vite dev server `/api/v1/medical-professionals` is proxied to port `8082`.
 
 ### Signed-in shell and API access
 
-Every signed-in page (`/panel`, `/catalogo`, `/precio`, `/especialistas`, `/personal`, `/perfil`) renders inside `AppShell`: a full-width layout with a sidebar whose entries depend on the role (`src/utils/roles.ts`), a top bar with the account and `Cerrar sesión`, and the page content. `StaffLayout` loads the session once (`GET /api/auth/staff/me`) and shares it with the pages through `useStaffSession()`; without a session it redirects to `/iniciar-sesion`.
+Every signed-in page (`/panel`, `/gestion-de-citas`, `/agenda`, `/catalogo`, `/precio`, `/reglas-de-citas`, `/especialistas`, `/personal`, `/perfil`) renders inside `AppShell`: a full-width layout with a sidebar whose entries depend on the role (`src/utils/roles.ts`), a top bar with the account and `Cerrar sesión`, and the page content. `StaffLayout` loads the session once (`GET /api/auth/staff/me`) and shares it with the pages through `useStaffSession()`; without a session it redirects to `/iniciar-sesion`.
 
-Calls to other microservices go through the Electron main process, like the staff sign-in, so the session cookie never reaches the renderer. `electron/apiRoutes.ts` lists the only calls the renderer may make (`catalog`: `GET /services`, `PATCH /services/{id}/status`, `GET /services/{id}/specialists`, `GET /specialties`, `GET`/`PUT /catalog/price`); the main process also checks the sender, requires HTTPS outside `localhost`, and times out after 15 seconds. In the browser (Vite dev server) the same client falls back to `fetch` with the cookie. `src/services/apiClient.ts` turns the `ProblemDetail` error bodies of the services into `ApiProblemError`, and `src/utils/apiErrors.ts` maps `400`, `401`, `403`, `404`, `409`, `503`, and connection failures to Spanish messages (a `401` sends the user back to sign in). To expose another microservice, add it to `ApiService`, its allow-list, and its base URL in `main.ts` and `vite.config.ts`.
+Calls to other microservices go through the Electron main process, like the staff sign-in, so the session cookie never reaches the renderer. `electron/apiRoutes.ts` lists the only calls the renderer may make to each service (`auth`, `catalog`, `medp` and `appointments`); the main process also checks the sender, requires HTTPS outside `localhost`, and times out after 15 seconds. In the browser (Vite dev server) the same client falls back to `fetch` with the cookie. `src/services/apiClient.ts` turns the `ProblemDetail` error bodies of the services into `ApiProblemError`, and `src/utils/apiErrors.ts` maps `400`, `401`, `403`, `404`, `409`, `503`, and connection failures to Spanish messages (a `401` sends the user back to sign in). To expose another microservice, add it to `ApiService`, its allow-list, and its base URL in `main.ts` and `vite.config.ts`.
 
 ### Catalog and standard price (`/catalogo`, `/precio`)
 
@@ -810,12 +854,12 @@ Every successful change replaces the row locally, so the list never shows stale 
 The two screens split by role and talk to MS-MedicalProfessionals (`medp` in `electron/apiRoutes.ts`: `GET /specialists`, `GET /specialists/me`, `POST /specialists`, `PUT /specialists/{id}`, `PATCH /specialists/{id}/status`). Other roles see `No tienes acceso a esta sección.` and the pages make no API calls.
 
 - **Directory (`/especialistas`, `ADMINISTRATOR`):** lists every profile the ophthalmologists registered (search by name or license ignoring accents, specialty and status filters) and activates or deactivates them after a confirmation. The administrator does not create or edit profiles: registering needs the ophthalmologist's account id, so each ophthalmologist fills in their own.
-- **Profile (`/perfil`, `OPHTHALMOLOGIST`):** the sidebar of an ophthalmologist only shows `Inicio` and `Perfil`. The form loads their own profile with `GET /specialists/me` (a `404` just means it was not registered yet), registers it the first time; once saved, the profile is shown read-only with an `Editar perfil` button at the right of the title (the form comes back on demand and `Cancelar` restores what was saved): full name, license number and the specialties, which come from the catalog list (`GET /specialties`); the form has no email field and an edit sends back the one already stored. The form uses two columns (data on the left, specialties on the right) and leaves room for the weekly schedule (`MEDP-FE-01-02`). A duplicate license (`409`) is shown next to its field. They never see another specialist.
+- **Profile (`/perfil`, `OPHTHALMOLOGIST`):** the sidebar of an ophthalmologist shows `Inicio`, `Mi agenda` and `Perfil`. The form loads their own profile with `GET /specialists/me` (a `404` just means it was not registered yet), registers it the first time; once saved, the profile is shown read-only with an `Editar perfil` button at the right of the title (the form comes back on demand and `Cancelar` restores what was saved): full name, license number and the specialties, which come from the catalog list (`GET /specialties`); the form has no email field and an edit sends back the one already stored. The form uses two columns (data on the left, specialties on the right) and leaves room for the weekly schedule (`MEDP-FE-01-02`). A duplicate license (`409`) is shown next to its field. They never see another specialist.
 
 Under the saved profile, `Perfil` also holds two sections (calls through `medp`: `GET`/`PUT /specialists/{id}/schedules`, `GET`/`POST /specialists/{id}/blocks`, `DELETE /specialists/{id}/blocks/{blockId}`):
 
-- **Weekly schedule:** shown read-only per day (`08:00 – 12:00, 14:00 – 18:00` or `Sin atención`) with an `Editar horario` button. The editor has one box per day with any number of time ranges; ranges must start before they end and must not cross on the same day. `Guardar horario` replaces the whole schedule (`409` for crossing ranges is shown as a message).
-- **Blocks:** a table with the `Estado` filter (`Activos` by default, `Liberados`, `Todos`), `Nuevo bloqueo` (type: surgery, absence, training or other; start and end as local date and time, sent as UTC; optional reason up to 300 characters; `409` when it crosses an active block) and `Liberar` after a confirmation, which keeps the block in the history as released.
+- **Weekly schedule:** every specialist attends Monday to Friday from 08:00 to 15:00. The section shows the week, and `Editar horario` only activates or deactivates days; appointments already booked on a deactivated day are flagged for rescheduling.
+- **Blocks:** a table with the `Estado` filter (`Activos` by default, `Liberados`, `Todos`), `Nuevo bloqueo` (type: surgery, absence, training or other; start and end as local date and time within the attention hours, sent as UTC; optional reason up to 300 characters; `409` when it crosses an active block) and `Liberar` after a confirmation, which keeps the block in the history as released.
 
 Both sections update live: while `Perfil` is open, the Electron main process keeps `GET /specialists/availability-stream?specialistId={id}` (Server-Sent Events) open with the session cookie and tells the screen to reload them on each `agenda-update`. An edit in progress is never overwritten; the form only warns that the schedule changed elsewhere. A dropped or silent (60 s) stream reconnects with a growing delay (1 s to 30 s) and reloads, a `401`/`403` stops it, and leaving `Perfil` closes it. The browser development mode (`npm run dev` without Electron) has no live updates.
 
@@ -881,7 +925,7 @@ cd services/ms-auth
 
 On Windows use `mvnw.cmd compile`. The root `pom.xml` remains the monorepo aggregator for builds with Maven installed.
 
-Its modules are `ms-auth`, `ms-patients`, `ms-medical-professionals` and `ms-service-catalog`.
+Its modules are `ms-auth`, `ms-patients`, `ms-medical-professionals`, `ms-service-catalog` and `ms-appointments`.
 
 ## MS-Auth: Docker Compose, PostgreSQL, Flyway, and Health Check
 
@@ -965,7 +1009,7 @@ Commit only the empty key placeholders in `.env.example`. Compose shares the iss
 
 ### Flyway Verification
 
-- With an empty database, Flyway applies `V1__init_auth_schema.sql` and `V2__drop_staff_display_name.sql` and registers them in `flyway_schema_history`.
+- With an empty database, Flyway applies `V1__init_auth_schema.sql`, `V2__drop_staff_display_name.sql` and `V3__staff_authenticate_against_directory.sql` and registers them in `flyway_schema_history`.
 - When restarting the service with the same Docker volume, Flyway detects the applied migrations and startup continues normally.
 - The configuration uses `spring.jpa.hibernate.ddl-auto=validate`; Hibernate does not create or modify the schema.
 
@@ -1168,7 +1212,7 @@ Internal staff accounts are created outside this endpoint; locally you can use t
 ```bash
 curl -i -X POST http://localhost:8080/api/auth/staff/login -c foraf.cookies -H "X-Session-Request: 1" \
   -H "Content-Type: application/json" \
-  -d '{"username":"lucia.torres","password":"Example password 42"}'
+  -d '{"username":"receptionist.test","password":"<local-password>"}'
 ```
 
 `200 OK`:

@@ -11,13 +11,15 @@ The QA environment is defined in this folder (`terraform/environments/qa/`). It 
 | **VPC** | Single VPC in `us-east-1` with public and private subnets |
 | **RDS** | Four PostgreSQL 16.16 instances for `ms_auth`, `ms_patients`, `ms_medp` and `ms_srvc` |
 | **ECR** | Docker registries for the four backend service images and the RabbitMQ image |
-| **ECS Fargate** | One service per backend (`ms-auth`, `ms-patients`, `ms-medical-professionals`, `ms-service-catalog`), one task each |
+| **ECS Fargate** | One service per backend (`ms-auth`, `ms-patients`, `ms-medical-professionals`, `ms-service-catalog`), two tasks each, scaling between one and two |
 | **EC2** | RabbitMQ, n8n (optional) and Nginx (when published) instances |
 | **ElastiCache** | One Redis 7 node shared by the services that need it |
 | **ALB** | Internal Application Load Balancer with API routing and a frontend default target |
 | **API Gateway** | HTTPS REST API with VPC Link V2 for the frontend and APIs |
 | **WAF** | Web Application Firewall |
 | **S3** | Private versioned frontend artifacts and public native-client downloads |
+
+MS-Appointments and its Kafka are not part of this environment yet; they run only with Docker Compose.
 
 The application subnets are named `foraf-date-qa-private-app-subnet-1` and `foraf-date-qa-private-app-subnet-2`. Their route table has no internet route. RDS manages the master passwords in AWS Secrets Manager.
 
@@ -27,9 +29,9 @@ AWS assigns the API Gateway `execute-api` ID when the REST API is created; Terra
 
 ## MedicalProfessionals, ServiceCatalog and shared messaging
 
-`ms-medical-professionals` has its own ECR repository, RDS instance, target group (`foraf-date-qa-ms-medp-tg`, shortened because of the 32-character limit) and listener rule, like the other services. Every backend, including `ms-auth` and `ms-patients`, runs two Fargate tasks (1 vCPU, 2 GB each; Fargate requires at least 2 GB with 1 vCPU): a failed task is replaced, but the service is down until the new one is healthy, and so it is during a deployment (minimum healthy percent 0).
+`ms-medical-professionals` has its own ECR repository, RDS instance, target group (`foraf-date-qa-ms-medp-tg`, shortened because of the 32-character limit) and listener rule, like the other services. Every backend, including `ms-auth` and `ms-patients`, runs two Fargate tasks (1 vCPU, 2 GB each; Fargate requires at least 2 GB with 1 vCPU): a failed task is replaced while the other one keeps serving, and a deployment starts the new tasks before it stops the old ones (minimum healthy percent 100, maximum 200).
 
-`ms-service-catalog` is set up the same way (`foraf-date-qa-ms-srvc-tg`, one instance, its own RDS). The two services call each other through the internal ALB; the catalog gRPC port and `/actuator/prometheus` are not routed. The catalog migrations load the eleven initial services, and the standard price starts at 0.00.
+`ms-service-catalog` is set up the same way (`foraf-date-qa-ms-srvc-tg`, its own RDS). The two services call each other through the internal ALB; the catalog gRPC port and `/actuator/prometheus` are not routed. The catalog migrations load the eleven initial services, and the standard price starts at 0.00.
 
 Their target groups check `/actuator/health/liveness`, so a Redis or RabbitMQ outage does not make ECS replace their tasks. A healthy target therefore does not prove those connections; `/actuator/health` on the task does.
 
@@ -44,7 +46,7 @@ The `/api/v1/medical-professionals/{proxy+}` API Gateway route streams responses
 
 The QA API Gateway limits the requests per second, with a stricter limit on the sign-in routes. See [Rate limit](../../../docs/rate-limit.md).
 
-With these resources QA runs seven EC2 instances: auth, patients, medical professionals, service catalog, RabbitMQ, web and n8n, one each.
+Besides the Fargate tasks, QA runs up to three EC2 instances: RabbitMQ, the web server and n8n (plus the administration instance when the directory is on).
 
 ## Frontend and Downloads
 
@@ -343,7 +345,7 @@ bash terraform/environments/qa/scripts/ci/images.sh ms-service-catalog qa-v1 --w
 bash terraform/environments/qa/scripts/ci/publish-rabbitmq.sh 3.13-alpine
 ```
 
-Each tag is required and must be new for every build because the repositories use immutable tags. `--write-tfvars` updates only that service's entry in the `backend_image_tags` block in `terraform/environments/qa/backend.auto.tfvars`, preserving the other service tags, CORS, n8n, and other settings; after all entries exist, this enables the EC2 instances and the ALB. Without it, the image is pushed but the backend and ingress modules stay disabled. Adding a new microservice also requires its port in `local.backend_ports`, its security-group/route entries in the network module, and an ALB listener/path rule in the ingress module; `images.sh` discovers the Dockerfile by service name, but Terraform still needs those mappings.
+Each tag is required and must be new for every build because the repositories use immutable tags. `--write-tfvars` updates only that service's entry in the `backend_image_tags` block in `terraform/environments/qa/backend.auto.tfvars`, preserving the other service tags, CORS, n8n, and other settings; after all entries exist, this enables the backend services and the ALB. Without it, the image is pushed but the backend and ingress modules stay disabled. Adding a new microservice also requires its port in `local.backend_ports`, its security-group/route entries in the network module, and an ALB listener/path rule in the ingress module; `images.sh` discovers the Dockerfile by service name, but Terraform still needs those mappings.
 
 Review and apply the backend plan:
 
@@ -352,7 +354,7 @@ terraform -chdir=terraform/environments/qa plan -out=backend.tfplan
 terraform -chdir=terraform/environments/qa apply backend.tfplan
 ```
 
-The plan should add one ECS Fargate service of one task per service in the existing private application subnets, the private VPC endpoints, Redis, RabbitMQ, the internal ALB with one target group per service, WAF, and the API Gateway REST API with VPC Link V2. Tasks use the existing `LabRole`; Terraform does not create IAM roles. If the Learner Lab identity cannot create the internet gateway, load balancer, or WAF, Terraform stops; there is no partial fallback.
+The plan should add one ECS Fargate service per backend in the existing private application subnets, the private VPC endpoints, Redis, RabbitMQ, the internal ALB with one target group per service, WAF, and the API Gateway REST API with VPC Link V2. Tasks use the existing `LabRole`; Terraform does not create IAM roles. If the Learner Lab identity cannot create the internet gateway, load balancer, or WAF, Terraform stops; there is no partial fallback.
 
 ### Optional n8n welcome-email integration
 
@@ -367,7 +369,7 @@ n8n_hotmail_outlook_sender_email = "your-sender@hotmail.com"
 
 The plan adds a `t3.small` EC2 instance with a public IPv4 address in a public subnet, so it can pull the n8n image and reach mail providers (Gmail SMTP `465` or Microsoft Graph over HTTPS). Its security group has **no internet-facing ingress**: TCP `5678` is accepted only from `ms-patients`, and egress is limited to HTTPS `443` and SMTP `465`. The n8n editor is not exposed publicly (access it via Session Manager port forwarding when needed). Terraform uses the existing `LabInstanceProfile`, which must permit `secretsmanager:GetSecretValue` for the n8n runtime secret.
 
-Terraform writes the Gmail app password and a generated webhook token to Secrets Manager using a write-only argument. Protect the local tfvars file, which contains the Gmail app password. Increment `n8n_credentials_version` when rotating Gmail/webhook credentials. This also rotates the webhook token and replaces the QA backend and n8n instances so they reload matching values.
+Terraform writes the Gmail app password and a generated webhook token to Secrets Manager using a write-only argument. Protect the local tfvars file, which contains the Gmail app password. Increment `n8n_credentials_version` when rotating Gmail/webhook credentials. This also rotates the webhook token and replaces the backend tasks and the n8n instance so they reload matching values.
 
 n8n stores its database and encryption key on a separate encrypted EBS volume. Use a Nitro-based EC2 instance type, such as the default `t3.small`, so boot can identify the volume by its NVMe serial. Before the first apply against an existing QA instance, back up its n8n data directory if you need to preserve existing credentials or history. The first apply replaces the original instance and starts with a fresh volume. Later instance replacements reattach that volume. Disabling `n8n_enabled` or destroying QA deletes the volume. The volume takes its availability zone from the `public_subnet_azs` output rather than from a subnet data source, so a subnet change in the same apply no longer appears as an availability-zone change and does not replace the volume. Because the attachment uses `skip_destroy`, Terraform can drop it from state without detaching the volume; the QA deploy workflow detaches a volume that is still attached to an instance but no longer tracked in state before each apply.
 
@@ -382,7 +384,7 @@ Gmail and Outlook/Hotmail are both configured; the workflow picks one by the rec
    .\scripts\publish-qa-outlook-credential.ps1 -Repository <org>/<repo>
    ```
 
-   The script stores the credential as the `N8N_OUTLOOK_HOTMAIL_BOOTSTRAP_CREDENTIAL` secret. The Deploy QA workflow derives the runtime secret version from a hash of the n8n credential inputs, so the next deploy rewrites the secret and replaces the n8n and MS-Patients instances only when one of those inputs changed.
+   The script stores the credential as the `N8N_OUTLOOK_HOTMAIL_BOOTSTRAP_CREDENTIAL` secret. The Deploy QA workflow derives the runtime secret version from a hash of the n8n credential inputs, so the next deploy rewrites the secret and replaces the n8n instance and the MS-Patients tasks only when one of those inputs changed.
 3. Set the rest in the `QA` environment: the `N8N_GMAIL_BOOTSTRAP_CREDENTIAL`, `N8N_GMAIL_SENDER_EMAIL` and `N8N_HOTMAIL_OUTLOOK_SENDER_EMAIL` secrets and the `N8N_ENABLED=true` variable.
 4. Run **Deploy QA**, confirm the workflow is active and run the QA welcome smoke test to verify delivery.
 
@@ -437,48 +439,13 @@ The runner generates a 2048-bit RSA pair and stores the Base64 PKCS#8 private PE
 
 For Terraform runs outside GitHub Actions, supply the same values to the `jwt` input object as `private_key_secret_arn`, `public_key_b64`, `key_id`, `issuer`, and `audience`. This object is required once backend image tags are enabled.
 
-Creating the pair needs Secrets Manager `DescribeSecret`, `CreateSecret`, `PutResourcePolicy`, and `PutSecretValue`, and Parameter Store `GetParameter` and `PutParameter`. If initialization stopped after storing the private key, recovery may also need `GetSecretValue` before the final policy is applied. Initialization blocks EC2 access before uploading the private key. Terraform replaces that initial policy before starting the instances and also needs `GetResourcePolicy`. The shared instance role needs `GetSecretValue`, and the final resource policy denies reads unless the EC2 credentials were delivered to the configured Auth private IP in the QA VPC. MS-Auth reads the secret at startup and checks that it matches the configured public key. MS-Patients receives the public key and validates JWTs locally. Its Auth URL remains in the bootstrap health check. Terraform retains the legacy shared secret during the migration so it remains available if the deployment is rolled back.
+Creating the pair needs Secrets Manager `DescribeSecret`, `CreateSecret`, `PutResourcePolicy`, and `PutSecretValue`, and Parameter Store `GetParameter` and `PutParameter`. If initialization stopped after storing the private key, recovery may also need `GetSecretValue` before the final policy is applied. Initialization blocks EC2 access before uploading the private key. Terraform replaces that initial policy and also needs `GetResourcePolicy`. MS-Auth reads the secret at startup and checks that it matches the configured public key. The other services receive the public key and validate JWTs locally.
 
-Review the Terraform plan before approving the first QA deployment. The bootstrap change replaces the backend instances. Once deployed, confirm that MS-Auth can start and an attempt from MS-Patients to retrieve the signing secret returns `AccessDenied`, without outputting the secret value. Verify patient and staff sign-in, both patient `/me` endpoints with a patient who has a profile, and the staff role restrictions. After logout, Auth and Patients should return `401` for the revoked JWT. Both should reject expired and invalid JWTs.
+Review the Terraform plan before approving the first QA deployment. Verify patient and staff sign-in, both patient `/me` endpoints with a patient who has a profile, and the staff role restrictions. After logout, Auth and Patients should return `401` for the revoked JWT. Both should reject expired and invalid JWTs.
 
-### Optional QA staff accounts
+### QA staff accounts
 
-Desktop sign-in uses staff accounts in QA RDS. The seed settings in the root `.env` apply to local development. To enable the QA seed, create the `foraf-date-qa/staff-seed` secret in AWS Secrets Manager in `us-east-1`. Use a JSON object with a different QA-only password for each key.
-
-| Role | Secret keys |
-| --- | --- |
-| `ADMINISTRATOR` | `AUTH_SEED_ADMIN_USERNAME`, `AUTH_SEED_ADMIN_PASSWORD` |
-| `RECEPTIONIST` | `AUTH_SEED_RECEPTIONIST_USERNAME`, `AUTH_SEED_RECEPTIONIST_PASSWORD` |
-| `OPHTHALMOLOGIST` | `AUTH_SEED_OPHTHALMOLOGIST_USERNAME`, `AUTH_SEED_OPHTHALMOLOGIST_PASSWORD` |
-| `OPHTHALMOLOGIST` | `AUTH_SEED_OPHTHALMOLOGIST_2_USERNAME`, `AUTH_SEED_OPHTHALMOLOGIST_2_PASSWORD` |
-
-All eight keys are required. The deploy workflow builds this secret from the `QA` environment secrets of the same names.
-
-Set the following in the Git-ignored `terraform/environments/qa/staff-seed.auto.tfvars` file. The existing `LabRole` must allow `secretsmanager:GetSecretValue` on the secret.
-
-```hcl
-auth_staff_seed_secret_arn = "<full secret ARN>"
-```
-
-For a fresh QA deployment, set the ARN before the backend apply with `bash terraform/environments/qa/scripts/local/start.sh`, after publishing the backend images. At startup, `ms-auth` reads the secret and creates or updates the accounts in RDS.
-
-For an existing QA deployment, changing the ARN updates the `ms-auth` task definition, and ECS replaces its task. Desktop and mobile sign-in are temporarily unavailable during the replacement. To limit the operation to staff provisioning, generate a targeted plan from the repository root in Windows PowerShell:
-
-```powershell
-$env:AWS_PROFILE = 'default'
-terraform -chdir=terraform/environments/qa validate
-terraform -chdir=terraform/environments/qa plan '-target=module.fargate_service[\"ms-auth\"]' '-out=qa-staff-seed.tfplan'
-```
-
-Review the saved plan. In an otherwise unchanged QA deployment, it should change only the `ms-auth` task definition and service. Once the replacement and login interruption are approved, apply the reviewed plan:
-
-```powershell
-terraform -chdir=terraform/environments/qa apply qa-staff-seed.tfplan
-```
-
-Wait for the `ms-auth` ALB target to report `healthy`. Test `POST /api/auth/staff/login` with each username and its password from Secrets Manager. Expect HTTP `200` and the matching role. To check CORS for the packaged Electron client, send `Origin: null` and confirm that the response includes `Access-Control-Allow-Origin: null`. Use QA-only credentials over the QA HTTPS endpoint and omit passwords and tokens from test output. An installer that already points to this QA API Gateway URL can use the new accounts immediately.
-
-While the ARN is configured, the seed reapplies the credentials on each `ms-auth` container startup. To disable it, clear the ARN and schedule an apply for another auth instance replacement. The accounts persist in QA RDS. Manage the secret separately, including during teardown, because it was created outside Terraform.
+Staff accounts live only in the directory, so staff sign-in needs `enable_directory` (see [Staff directory](#staff-directory-active-directory)). The deploy workflow writes the usernames and passwords of the `AUTH_SEED_*` secrets of the `QA` environment to `foraf-date-qa/staff-seed`, and the seed script creates the accounts from it. The `AUTH_SEED_*` values of the root `.env` apply to local development. How to manage the accounts is in [docs/directory.md](../../../docs/directory.md).
 
 ## 4. Delete the test resources
 

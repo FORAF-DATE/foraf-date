@@ -2,6 +2,14 @@
 
 Electron app for clinic staff (administrators, reception and ophthalmologists). The renderer is React 19 + TypeScript + Vite; the main process lives in `electron/`.
 
+## Sections by role
+
+| Role | Sections |
+| --- | --- |
+| Administrator | Inicio, Gestión de citas, Agenda del día, Servicios, Precio de los servicios, Reglas de citas, Especialistas, Personal |
+| Receptionist | Inicio, Gestión de citas, Agenda del día, Servicios, Precio de los servicios |
+| Ophthalmologist | Inicio, Mi agenda, Perfil |
+
 ## Scripts
 
 Run them from `clients/desktop`:
