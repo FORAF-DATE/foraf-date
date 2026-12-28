@@ -631,7 +631,43 @@ services:
       timeout: 5s
       retries: 10
 
+  ms-pay-dynamodb:
+    image: amazon/dynamodb-local:2.6.1
+    profiles: [pay]
+    restart: unless-stopped
+    # The image's own user cannot write to a new volume.
+    user: root
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-dbPath", "/data"]
+    volumes:
+      - pay-dynamodb-data:/data
+
+  ms-payments:
+    profiles: [pay]
+    build:
+      context: .
+      dockerfile: services/ms-payments/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      ms-pay-dynamodb:
+        condition: service_started
+    environment:
+      PAY_PORT: "8085"
+      PAY_DYNAMODB_ENDPOINT: http://ms-pay-dynamodb:8000
+      PAY_DYNAMODB_CREATE_TABLES: "true"
+      # DynamoDB Local accepts any credentials and region.
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+    ports:
+      - "${PAY_PORT:-8085}:8085"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8085/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
 volumes:
+  pay-dynamodb-data:
   ms_auth_pgdata:
   ms_patients_pgdata:
   ms_medp_pgdata:
