@@ -161,6 +161,7 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
     public void insertHold(Appointment hold, UUID createdBy, String idempotencyKey, Instant now) {
         lockSchedules(hold);
         expireStaleHolds(now);
+        requirePatientFree(hold);
         try {
             jdbc.sql("""
                     INSERT INTO appointments (id, patient_id, specialist_id, service_id, start_at, end_at, status,
@@ -229,6 +230,9 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
     public void update(Appointment before, Appointment after, UUID actorId, String reason) {
         lockSchedules(after);
         expireStaleHolds(Instant.now());
+        if (!before.slot().equals(after.slot())) {
+            requirePatientFree(after);
+        }
         int updated;
         try {
             updated = jdbc.sql("""
@@ -332,6 +336,31 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
         } catch (JsonProcessingException impossible) {
             throw new IllegalStateException("The event could not be written", impossible);
         }
+    }
+
+    /**
+     * Asked before writing: when the patient's own appointment is with the same specialist, both constraints fail and
+     * the database may name the specialist's, as if someone else had taken the time.
+     */
+    private void requirePatientFree(Appointment wanted) {
+        jdbc.sql("""
+                SELECT status FROM appointments
+                WHERE patient_id = :patientId AND id <> :id AND start_at < :endAt AND end_at > :startAt
+                  AND status IN ('HELD', 'CONFIRMED', 'CHECKED_IN', 'IN_CONSULTATION')
+                LIMIT 1
+                """)
+                .param("patientId", wanted.patientId())
+                .param("id", wanted.id())
+                .param("startAt", Timestamp.from(wanted.slot().start()))
+                .param("endAt", Timestamp.from(wanted.slot().end()))
+                .query(String.class)
+                .optional()
+                .ifPresent(status -> {
+                    throw AppointmentStatus.HELD.name().equals(status)
+                            ? new SlotUnavailableException(Code.ALREADY_HOLDING, "The patient already has a slot on hold")
+                            : new SlotUnavailableException(Code.PATIENT_OVERLAP,
+                                    "The patient already has an appointment at that time");
+                });
     }
 
     private static RuntimeException conflict(DataIntegrityViolationException violation) {
