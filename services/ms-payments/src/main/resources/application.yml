@@ -15,3 +15,8 @@ management:
       show-details: never
       probes:
         enabled: true
+
+pay:
+  dynamodb:
+    endpoint: ${PAY_DYNAMODB_ENDPOINT:}
+    create-tables: ${PAY_DYNAMODB_CREATE_TABLES:false}
