@@ -1,4 +1,4 @@
-# The four backends on ECS Fargate. ECS reads each secret at start, so no secret value reaches the
+# The five backends on ECS Fargate. ECS reads each secret at start, so no secret value reaches the
 # Terraform state.
 
 locals {
@@ -19,7 +19,8 @@ locals {
   fargate_java = { JAVA_TOOL_OPTIONS = "-XX:MaxRAMPercentage=50" }
 
   # Maximum tasks per service when CPU scaling is on (the minimum is 1). Four services at two tasks
-  # use 8 vCPU, the same as the fixed design. The catalog gRPC calls go through an Application Load
+  # use 8 vCPU. MS-Appointments is not listed: its live updates are kept in the memory of one task, so it
+  # runs exactly one (1 vCPU more). The catalog gRPC calls go through an Application Load
   # Balancer, which balances each call, so a new catalog task receives calls as soon as it is healthy.
   fargate_max_tasks = {
     ms-auth                  = 2
@@ -77,6 +78,8 @@ locals {
       # The gRPC load balancer uses a certificate created in Terraform; the client trusts it and checks this name.
       MEDP_SERVICE_CATALOG_GRPC_CA_B64    = local.fargate_enabled ? module.ingress[0].grpc_ca_certificate_b64 : ""
       MEDP_SERVICE_CATALOG_GRPC_AUTHORITY = local.fargate_enabled ? module.ingress[0].grpc_authority : ""
+      MEDP_KAFKA_BOOTSTRAP_SERVERS        = local.fargate_enabled ? module.shared[0].kafka_bootstrap_servers : ""
+      MEDP_SCHEDULE_EVENTS_ENABLED        = "true"
     })
 
     ms-service-catalog = merge(local.fargate_java, {
@@ -93,6 +96,22 @@ locals {
       SRVC_JWT_AUDIENCE       = try(var.jwt.audience, "")
       SRVC_AUTH_BASE_URL      = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
       SRVC_MEDP_BASE_URL      = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
+    })
+
+    ms-appointments = merge(local.fargate_java, {
+      APPT_DB_HOST                 = module.database.databases["ms-appointments"].host
+      APPT_DB_PORT                 = "5432"
+      APPT_DB_NAME                 = local.databases["ms-appointments"]
+      SPRING_DATASOURCE_URL        = local.fargate_database_url["ms-appointments"]
+      APPT_PORT                    = tostring(local.backend_ports["ms-appointments"])
+      APPT_KAFKA_BOOTSTRAP_SERVERS = local.fargate_enabled ? module.shared[0].kafka_bootstrap_servers : ""
+      APPT_JWT_PUBLIC_KEY_B64      = try(var.jwt.public_key_b64, "")
+      APPT_JWT_ISSUER              = try(var.jwt.issuer, "")
+      APPT_JWT_AUDIENCE            = try(var.jwt.audience, "")
+      APPT_AUTH_BASE_URL           = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
+      APPT_CATALOG_BASE_URL        = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
+      APPT_MEDP_BASE_URL           = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
+      APPT_PATIENTS_BASE_URL       = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
     })
   }
 
@@ -113,6 +132,8 @@ locals {
     ms-patients = merge({
       SPRING_DATASOURCE_USERNAME = "${module.database.databases["ms-patients"].master_secret_arn}:username::"
       SPRING_DATASOURCE_PASSWORD = "${module.database.databases["ms-patients"].master_secret_arn}:password::"
+
+      PATIENTS_INTERNAL_SHARED_SECRET = "${aws_secretsmanager_secret.internal.arn}:patients::"
       },
       var.n8n_enabled ? {
         PATIENTS_WEBHOOK_TOKEN = "${module.n8n[0].runtime_secret_arn}:patients_webhook_token::"
@@ -123,6 +144,8 @@ locals {
       MEDP_DB_PASSWORD       = "${module.database.databases["ms-medical-professionals"].master_secret_arn}:password::"
       MEDP_RABBITMQ_USER     = "${try(module.shared[0].rabbitmq_secret_arn, "")}:username::"
       MEDP_RABBITMQ_PASSWORD = "${try(module.shared[0].rabbitmq_secret_arn, "")}:password::"
+
+      MEDP_INTERNAL_SHARED_SECRET = "${aws_secretsmanager_secret.internal.arn}:medp::"
     }
 
     ms-service-catalog = {
@@ -130,8 +153,45 @@ locals {
       SRVC_DB_PASSWORD       = "${module.database.databases["ms-service-catalog"].master_secret_arn}:password::"
       SRVC_RABBITMQ_USER     = "${try(module.shared[0].rabbitmq_secret_arn, "")}:username::"
       SRVC_RABBITMQ_PASSWORD = "${try(module.shared[0].rabbitmq_secret_arn, "")}:password::"
+
+      SRVC_INTERNAL_SHARED_SECRET      = "${aws_secretsmanager_secret.internal.arn}:srvc::"
+      SRVC_MEDP_INTERNAL_SHARED_SECRET = "${aws_secretsmanager_secret.internal.arn}:medp::"
+    }
+
+    ms-appointments = {
+      APPT_DB_USER     = "${module.database.databases["ms-appointments"].master_secret_arn}:username::"
+      APPT_DB_PASSWORD = "${module.database.databases["ms-appointments"].master_secret_arn}:password::"
+
+      SRVC_INTERNAL_SHARED_SECRET     = "${aws_secretsmanager_secret.internal.arn}:srvc::"
+      MEDP_INTERNAL_SHARED_SECRET     = "${aws_secretsmanager_secret.internal.arn}:medp::"
+      PATIENTS_INTERNAL_SHARED_SECRET = "${aws_secretsmanager_secret.internal.arn}:patients::"
     }
   }
+}
+
+# The secrets the services present to each other on /internal/v1. ECS reads them when a task starts.
+resource "aws_secretsmanager_secret" "internal" {
+  name                    = "${local.name}/internal"
+  recovery_window_in_days = 0
+
+  tags = {
+    Name = "${local.name}-internal"
+  }
+}
+
+ephemeral "aws_secretsmanager_random_password" "internal" {
+  for_each = toset(["patients", "medp", "srvc"])
+
+  password_length     = 48
+  exclude_punctuation = true
+}
+
+resource "aws_secretsmanager_secret_version" "internal" {
+  secret_id = aws_secretsmanager_secret.internal.id
+  secret_string_wo = jsonencode({
+    for name, password in ephemeral.aws_secretsmanager_random_password.internal : name => password.random_password
+  })
+  secret_string_wo_version = 1
 }
 
 resource "aws_ecs_cluster" "backend" {
@@ -160,6 +220,7 @@ module "fargate_service" {
   grpc_target_group_arn = each.key == "ms-service-catalog" ? module.ingress[0].grpc_target_group_arn : ""
 
   routing_ready            = module.ingress[0].routing_ready
+  desired_count            = each.key == "ms-appointments" ? 1 : 2
   autoscaling_max_capacity = lookup(local.fargate_max_tasks, each.key, 0)
 
   alarm_topic_arn          = aws_sns_topic.alerts.arn
@@ -172,6 +233,7 @@ module "fargate_service" {
   environment = local.fargate_environment[each.key]
   secrets     = local.fargate_secrets[each.key]
 
-  # ms-auth reads its signing key only after the key policy admits requests from this VPC.
-  depends_on = [aws_secretsmanager_secret_policy.jwt_signing_key]
+  # ms-auth reads its signing key only after the key policy admits requests from this VPC, and the tasks need
+  # the value of the internal secrets to start.
+  depends_on = [aws_secretsmanager_secret_policy.jwt_signing_key, aws_secretsmanager_secret_version.internal]
 }

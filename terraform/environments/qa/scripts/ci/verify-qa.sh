@@ -85,13 +85,19 @@ for asset in manifest.webmanifest sw.js; do
 done
 # A request with no session must be rejected with 401. A 404 or 502 would mean the route
 # does not reach its microservice.
-for path in /api/auth/patients/me /api/patients/me /api/v1/medical-professionals/specialists /api/v1/catalog/price; do
+for path in /api/auth/patients/me /api/patients/me /api/v1/medical-professionals/specialists /api/v1/catalog/price /api/v1/appointments/me; do
   status=$(curl --silent --show-error --retry 5 --output /dev/null --write-out '%{http_code}' "$api_base_url$path")
   if [[ "$status" != 401 ]]; then
     printf '::error::Expected HTTP 401 from API Gateway for %s, got %s\n' "$path" "$status"
     exit 1
   fi
 done
+# The paths the services use between themselves are not published.
+status=$(curl --silent --show-error --retry 5 --output /dev/null --write-out '%{http_code}' "$api_base_url/internal/v1/patients/search?term=none")
+if [[ "$status" != 404 ]]; then
+  printf '::error::Expected HTTP 404 from API Gateway for /internal, got %s\n' "$status"
+  exit 1
+fi
 # Reading the catalog is public, so a 200 proves the route reaches MS-Service-Catalog.
 curl --fail --silent --show-error --retry 5 --output /dev/null "$api_base_url/api/v1/specialties"
 python3 "$script_dir/session_cookies.py" "$site"

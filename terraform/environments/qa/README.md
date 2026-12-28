@@ -9,10 +9,10 @@ The QA environment is defined in this folder (`terraform/environments/qa/`). It 
 | Component | Description |
 |-----------|-------------|
 | **VPC** | Single VPC in `us-east-1` with public and private subnets |
-| **RDS** | Four PostgreSQL 16.16 instances for `ms_auth`, `ms_patients`, `ms_medp` and `ms_srvc` |
-| **ECR** | Docker registries for the four backend service images and the RabbitMQ image |
-| **ECS Fargate** | One service per backend (`ms-auth`, `ms-patients`, `ms-medical-professionals`, `ms-service-catalog`), one task each |
-| **EC2** | RabbitMQ, n8n (optional) and Nginx (when published) instances |
+| **RDS** | Five PostgreSQL 16.16 instances for `ms_auth`, `ms_patients`, `ms_medp`, `ms_srvc` and `ms_appt` |
+| **ECR** | Docker registries for the five backend service images and the RabbitMQ and Kafka images |
+| **ECS Fargate** | One service per backend (`ms-auth`, `ms-patients`, `ms-medical-professionals`, `ms-service-catalog`, `ms-appointments`) |
+| **EC2** | RabbitMQ, Kafka, n8n (optional) and Nginx (when published) instances |
 | **ElastiCache** | One Redis 7 node shared by the services that need it |
 | **ALB** | Internal Application Load Balancer with API routing and a frontend default target |
 | **API Gateway** | HTTPS REST API with VPC Link V2 for the frontend and APIs |
@@ -36,7 +36,7 @@ Their target groups check `/actuator/health/liveness`, so a Redis or RabbitMQ ou
 `modules/shared` creates what both services use:
 
 - **Redis:** one `cache.t3.micro` ElastiCache node, reachable only from the services listed in `local.messaging_services`.
-- **RabbitMQ:** one `t3.micro` with a fixed private IP (Amazon MQ is not available in the lab). Its password is generated into the `foraf-date-qa/rabbitmq` secret. The private instances have no internet access, so `scripts/ci/publish-rabbitmq.sh` copies the image to ECR. Messages still queued are lost if the instance is replaced.
+- **RabbitMQ:** one `t3.micro` with a fixed private IP (Amazon MQ is not available in the lab). Its password is generated into the `foraf-date-qa/rabbitmq` secret. The private instances have no internet access, so `scripts/ci/publish-broker-image.sh` copies the image to ECR. Messages still queued are lost if the instance is replaced.
 
 The `/api/v1/medical-professionals/{proxy+}` API Gateway route streams responses (`response_transfer_mode = "STREAM"`) so the live availability stream is not buffered.
 
@@ -45,6 +45,14 @@ The `/api/v1/medical-professionals/{proxy+}` API Gateway route streams responses
 The QA API Gateway limits the requests per second, with a stricter limit on the sign-in routes. See [Rate limit](../../../docs/rate-limit.md).
 
 With these resources QA runs seven EC2 instances: auth, patients, medical professionals, service catalog, RabbitMQ, web and n8n, one each.
+
+## Appointments, Kafka and the calls between services
+
+`ms-appointments` (port `8084`, database `ms_appt`) runs **one** task: its live updates are kept in memory, so two tasks would not tell every screen about a change, and a deployment leaves it briefly with a second task that the open streams do not follow. Its `/api/v1/appointments/{proxy+}` route streams responses.
+
+Kafka is one `t3.small` with a fixed private IP (Amazon MSK is not allowed in the lab), without TLS or authentication: only the security groups of `ms-medical-professionals` and `ms-appointments` reach port `9092`. Messages still queued are lost if the instance is replaced. `MEDP_SCHEDULE_EVENTS_ENABLED` is on, so blocked days and hours reach the appointments.
+
+The services call each other on `/internal/v1` through the internal load balancer, with shared secrets that Terraform generates into `foraf-date-qa/internal`. API Gateway answers `404` to `/internal`.
 
 ## Frontend and Downloads
 
@@ -65,7 +73,7 @@ The module publishes during `terraform apply` when `backend_image_tags` is confi
 4. Uploads Android APK to `/downloads/android/app.apk`
 5. Uploads Windows installer to `/downloads/desktop/installer.exe`
 
-The APK and installer are required when native downloads are enabled. If either file is missing, the apply fails with build commands. Build them before publishing (see [README](../../../README.md#build-client-applications-locally)); set both VITE API variables and clear `CAPACITOR_SERVER_URL` before building the APK so it points at the deployed API Gateway URL.
+The APK and installer are required when native downloads are enabled. If either file is missing, the apply fails with build commands. Build them before publishing (see [README](../../../README.md#build-client-applications-locally)); set `CAPACITOR_SERVER_URL` to the deployed API Gateway URL before building the APK, which loads the web app from there, and the `VITE_*_API_BASE_URL` variables before building the installer.
 
 Set `frontend_upload_enabled = false` to create the buckets without publishing the web build or starting the frontend instance.
 
@@ -206,7 +214,7 @@ The scripts live in two folders, so it is clear who runs what:
 
 | Folder | Who runs it | Scripts |
 |--------|-------------|---------|
-| `scripts/ci/` | The `Deploy QA` workflow, and you when you reproduce a step by hand | `trim-aws-credentials.sh`, `trim-env.sh`, `resolve-names.sh`, `lab-env.sh`, `init-backend.sh`, `ensure-bucket.sh`, `configure-qa-jwt.sh`, `configure-qa-staff.sh`, `check-qa-vpc.sh`, `images.sh`, `publish-rabbitmq.sh`, `verify-qa.sh`, `session_cookies.py` |
+| `scripts/ci/` | The `Deploy QA` workflow, and you when you reproduce a step by hand | `trim-aws-credentials.sh`, `trim-env.sh`, `resolve-names.sh`, `lab-env.sh`, `init-backend.sh`, `ensure-bucket.sh`, `configure-qa-jwt.sh`, `configure-qa-staff.sh`, `check-qa-vpc.sh`, `images.sh`, `publish-broker-image.sh`, `verify-qa.sh`, `session_cookies.py` |
 | `scripts/local/` | Only you, from your machine | `start.sh`, `destroy.sh`, `empty-frontend.sh`, `publish-frontend.ps1` |
 
 The local scripts call the shared ones in `scripts/ci/` (`lab-env.sh` and `init-backend.sh`), so a local run and the workflow use the same state bucket and the same names. The n8n module reads its files from `integrations/n8n/`, which the local Docker Compose setup also uses, so that folder stays outside `terraform/`.
@@ -340,7 +348,9 @@ bash terraform/environments/qa/scripts/ci/images.sh ms-auth qa-v1 --write-tfvars
 bash terraform/environments/qa/scripts/ci/images.sh ms-patients qa-v2 --write-tfvars
 bash terraform/environments/qa/scripts/ci/images.sh ms-medical-professionals qa-v1 --write-tfvars
 bash terraform/environments/qa/scripts/ci/images.sh ms-service-catalog qa-v1 --write-tfvars
-bash terraform/environments/qa/scripts/ci/publish-rabbitmq.sh 3.13-alpine
+bash terraform/environments/qa/scripts/ci/images.sh ms-appointments qa-v1 --write-tfvars
+bash terraform/environments/qa/scripts/ci/publish-broker-image.sh rabbitmq foraf-date-qa-rabbitmq 3.13-alpine
+bash terraform/environments/qa/scripts/ci/publish-broker-image.sh apache/kafka foraf-date-qa-kafka 3.9.1
 ```
 
 Each tag is required and must be new for every build because the repositories use immutable tags. `--write-tfvars` updates only that service's entry in the `backend_image_tags` block in `terraform/environments/qa/backend.auto.tfvars`, preserving the other service tags, CORS, n8n, and other settings; after all entries exist, this enables the EC2 instances and the ALB. Without it, the image is pushed but the backend and ingress modules stay disabled. Adding a new microservice also requires its port in `local.backend_ports`, its security-group/route entries in the network module, and an ALB listener/path rule in the ingress module; `images.sh` discovers the Dockerfile by service name, but Terraform still needs those mappings.
