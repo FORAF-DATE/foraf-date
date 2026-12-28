@@ -15,7 +15,8 @@ public record AppointmentEvent(UUID eventId, String type, Instant occurredAt, UU
         String type = null;
         if (before.status() == AppointmentStatus.HELD && after.status() == AppointmentStatus.CONFIRMED) {
             type = "AppointmentConfirmed";
-        } else if (before.status() == AppointmentStatus.CONFIRMED) {
+        } else if (before.status() == AppointmentStatus.CONFIRMED
+                || before.status() == AppointmentStatus.NOT_ATTENDED) {
             if (after.status() == AppointmentStatus.CANCELLED) {
                 type = "AppointmentCancelled";
             } else if (!before.slot().equals(after.slot()) || !before.specialistId().equals(after.specialistId())) {

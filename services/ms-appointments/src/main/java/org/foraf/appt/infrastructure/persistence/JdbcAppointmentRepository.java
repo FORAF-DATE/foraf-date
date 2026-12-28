@@ -206,6 +206,33 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
     }
 
     @Override
+    public List<Appointment> findStillWaiting(Instant startedBefore) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM appointments"
+                        + " WHERE status = 'CHECKED_IN' AND start_at < :startedBefore")
+                .param("startedBefore", Timestamp.from(startedBefore))
+                .query(JdbcAppointmentRepository::map)
+                .list();
+    }
+
+    @Override
+    public List<TimeSlot> patientTakenSlots(UUID patientId, UUID movedId, Instant from, Instant to, Instant now) {
+        return jdbc.sql("""
+                SELECT start_at, end_at FROM appointments
+                WHERE patient_id = :patientId AND CAST(id AS text) <> :movedId
+                  AND end_at > :from AND start_at < :to
+                  AND (status IN ('CONFIRMED', 'CHECKED_IN', 'IN_CONSULTATION')
+                       OR (status = 'HELD' AND hold_expires_at > :now))
+                """)
+                .param("patientId", patientId)
+                .param("movedId", String.valueOf(movedId))
+                .param("from", Timestamp.from(from))
+                .param("to", Timestamp.from(to))
+                .param("now", Timestamp.from(now))
+                .query((row, index) -> new TimeSlot(instant(row, "start_at"), instant(row, "end_at")))
+                .list();
+    }
+
+    @Override
     public List<Appointment> findConfirmedStarting(Instant from, Instant to) {
         return jdbc.sql("SELECT " + COLUMNS + " FROM appointments"
                         + " WHERE start_at >= :from AND start_at < :to AND check_in_token IS NOT NULL ORDER BY start_at")

@@ -11,6 +11,7 @@ const RECEPTION: Actions = {
   CONFIRMED: [['checkIn', 'Check-in'], ['reschedule', 'Reprogramar']],
   NO_SHOW: [['correct', 'Corregir inasistencia']],
   CHECKED_IN: [['notAttended', 'No atendida']],
+  NOT_ATTENDED: [['reschedule', 'Reprogramar']],
 }
 
 /** What the specialist does with their own appointments. */

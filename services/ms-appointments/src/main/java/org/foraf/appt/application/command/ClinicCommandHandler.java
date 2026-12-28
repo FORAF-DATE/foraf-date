@@ -9,6 +9,7 @@ import org.foraf.appt.application.port.NotFoundException;
 import org.foraf.appt.application.port.SlotUnavailableException;
 import org.foraf.appt.application.port.SpecialistDirectory;
 import org.foraf.appt.domain.Appointment;
+import org.foraf.appt.domain.WaitingRoom;
 import org.foraf.appt.domain.AppointmentRules;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,6 +73,18 @@ public class ClinicCommandHandler {
                 }
             } catch (SlotUnavailableException changedMeanwhile) {
                 log.debug("The appointment {} changed before it could be marked", due.id(), changedMeanwhile);
+            }
+        }
+    }
+
+    /** Whoever checked in and was never seen is not attended once the clinic has closed. */
+    public void closeWaiting() {
+        String reason = "The clinic closed before the patient was attended";
+        for (Appointment waiting : appointments.findStillWaiting(WaitingRoom.closedBefore(clock))) {
+            try {
+                change(waiting, found -> found.markNotAttended(reason), null, reason);
+            } catch (SlotUnavailableException changedMeanwhile) {
+                log.debug("The appointment {} changed before it could be closed", waiting.id(), changedMeanwhile);
             }
         }
     }

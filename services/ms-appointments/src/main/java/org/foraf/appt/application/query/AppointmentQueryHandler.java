@@ -84,7 +84,7 @@ public class AppointmentQueryHandler {
         return found.stream()
                 .map(appointment -> new Named(appointment, specialistNames.get(appointment.specialistId()),
                         serviceNames.get(appointment.serviceId()), (int) rules.changeDeadline().toHours(),
-                        !appointment.needsReschedule() && rules.deadlinePassed(appointment.slot().start(), now),
+                        !appointment.movedForTheClinic() && rules.deadlinePassed(appointment.slot().start(), now),
                         appointment.reschedulesExhausted(rules)))
                 .toList();
     }

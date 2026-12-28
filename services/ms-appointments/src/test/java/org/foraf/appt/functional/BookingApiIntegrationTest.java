@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -110,6 +112,23 @@ class BookingApiIntegrationTest extends AbstractApiIntegrationTest {
         Answer cancelled = post("/" + id + "/cancel", administrator, Map.of("reason", "Emergency"));
         assertEquals(200, cancelled.status());
         assertEquals("CANCELLED", cancelled.text("status"));
+    }
+
+    @Test
+    void doesNotOfferTheTimesThePatientAlreadyHas() throws Exception {
+        Instant start = slotIn(DAYS_AHEAD);
+        UUID id = confirmed(start);
+        UUID other = UUID.randomUUID();
+        PLATFORM.attends(other, serviceId);
+        PLATFORM.offers(other, start);
+        String day = LocalDate.ofInstant(start, ZoneId.of("America/Guayaquil")).toString();
+        String path = "/availability?specialistId=" + other + "&serviceId=" + serviceId + "&from=" + day + "&to=" + day;
+
+        assertEquals(0, get(path, patient).body().size());
+        assertEquals(0, get(path + "&patientId=" + patientId, receptionist).body().size());
+        // Staff with no patient chosen, and the appointment being moved, still see the time.
+        assertEquals(1, get(path, receptionist).body().size());
+        assertEquals(1, get(path + "&appointmentId=" + id, patient).body().size());
     }
 
     @Test

@@ -4,6 +4,8 @@ import { setApplicationMenu } from './menu'
 import { createWindow } from './window'
 
 if (process.env.NODE_ENV !== 'test') {
+  // Native date fields follow the language of the application: day/month/year.
+  app.commandLine.appendSwitch('lang', 'es-EC')
   app.whenReady().then(() => {
     registerIpcHandlers()
     setApplicationMenu()
