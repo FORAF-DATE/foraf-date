@@ -16,7 +16,9 @@ export async function sessionRequest(url: string, options: RequestInit = {}): Pr
     connectTimeout: 5000,
     readTimeout: 10000,
   })
-  return new Response(result.status === 204 ? null : JSON.stringify(result.data ?? null), {
+  // Only `application/json` arrives parsed; other bodies, such as `application/problem+json`, arrive as text.
+  const body = typeof result.data === 'string' ? result.data : JSON.stringify(result.data ?? null)
+  return new Response(result.status === 204 ? null : body, {
     status: result.status,
   })
 }
