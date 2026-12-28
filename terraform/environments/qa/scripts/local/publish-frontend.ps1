@@ -28,13 +28,15 @@ Required artifacts are missing:
 $details
 
 Build them first (from the repository root):
-  `$env:VITE_API_BASE_URL = "<QA_API_URL>/api/auth"
-  `$env:VITE_PATIENTS_API_BASE_URL = "<QA_API_URL>/api/patients"
-  Remove-Item Env:CAPACITOR_SERVER_URL -ErrorAction SilentlyContinue
+  `$env:CAPACITOR_SERVER_URL = "<QA_API_URL>"
   Push-Location .\clients\android
   npm run cap:sync
   .\gradlew.bat assembleDebug
   Pop-Location
+  `$env:VITE_API_BASE_URL = "<QA_API_URL>/api/auth"
+  `$env:VITE_CATALOG_API_BASE_URL = "<QA_API_URL>/api/v1"
+  `$env:VITE_MEDP_API_BASE_URL = "<QA_API_URL>/api/v1/medical-professionals"
+  `$env:VITE_APPOINTMENTS_API_BASE_URL = "<QA_API_URL>/api/v1/appointments"
   npm run build:installer --workspace foraf-date-desktop
 "@
 }

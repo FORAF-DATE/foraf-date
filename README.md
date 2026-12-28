@@ -169,7 +169,7 @@ The static site is generated in `clients\web\dist\`.
 
 ### Android standalone QA APK
 
-This builds an APK with the web assets bundled locally. Clear `CAPACITOR_SERVER_URL` before syncing; if it is set, the APK will instead load the web app from that URL. JDK 21 and Android SDK 36 are required.
+This builds an APK with the web assets bundled locally; the QA pipeline instead builds it with `CAPACITOR_SERVER_URL` set to the QA web address. Clear `CAPACITOR_SERVER_URL` before syncing; if it is set, the APK will instead load the web app from that URL. JDK 21 and Android SDK 36 are required.
 
 ```powershell
 $env:ANDROID_HOME = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
@@ -693,7 +693,7 @@ The React client is also installable as a PWA: `clients/web/public/manifest.webm
 
 Use the same origin for the PWA and both API paths. In QA, open `frontend_site_url` from Terraform. It provides HTTPS and supports the service worker. Use the API Gateway URL for native packages.
 
-The Capacitor app in `clients/android/` bundles the Web/PWA assets. With bundled assets, the Android emulator defaults to Auth at `http://10.0.2.2:8080` and Patients at `http://10.0.2.2:8081`. When the app loads the web from a server (`CAPACITOR_SERVER_URL`, as on a physical device), it sends the API requests to that same server. The QA APK uses the HTTPS API Gateway URL for both services. Capacitor HTTP uses the Android cookie store.
+The Capacitor app in `clients/android/` bundles the Web/PWA assets. With bundled assets, the Android emulator defaults to Auth at `http://10.0.2.2:8080` and Patients at `http://10.0.2.2:8081`. When the app loads the web from a server (`CAPACITOR_SERVER_URL`, as on a physical device), it sends the API requests to that same server. The QA APK loads the web app from the HTTPS API Gateway URL, so every service and live update comes from that origin; it does not open while the QA web is down. Capacitor HTTP uses the Android cookie store.
 
 Run these from `clients/android`:
 
