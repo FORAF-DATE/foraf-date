@@ -55,3 +55,14 @@ it('keeps the error code of a problem response that the native layer returns as 
 
   expect(await response.json()).toEqual({ status: 409, code: 'PATIENT_OVERLAP' })
 })
+
+it('declares JSON on a native request that changes data and has no body', async () => {
+  vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true)
+  vi.mocked(CapacitorHttp.request).mockResolvedValueOnce({ status: 200, data: {}, url: '', headers: {} })
+
+  await sessionRequest('/api/v1/appointments/1/cancel', { method: 'POST' })
+
+  expect(CapacitorHttp.request).toHaveBeenLastCalledWith(expect.objectContaining({
+    headers: { 'content-type': 'application/json', 'x-session-request': '1' },
+  }))
+})
