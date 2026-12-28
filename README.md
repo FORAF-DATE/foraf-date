@@ -365,6 +365,8 @@ Services can take a few minutes to become healthy the first time; if the command
 
 MS-Payments (`services/ms-payments`, port `8085`) is being built for online and counter payments, refunds and receipts. It uses Java 21 and Amazon DynamoDB, and is not deployed yet.
 
+Requests need an MS-Auth token; each route under `/api/v1/payments` accepts only its roles, and only the Stripe webhook and the receipt check are public. Kafka and RabbitMQ are shared with the other services.
+
 Run it with DynamoDB Local; the service creates its tables at startup (`PAY_DYNAMODB_CREATE_TABLES`):
 
 ```bash
