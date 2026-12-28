@@ -25,6 +25,7 @@ import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.RejectionReason;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ServiceSummary;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.SpecialtyServicesRequest;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.SpecialtyServicesResponse;
+import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.StandardPriceRequest;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ValidationRequest;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ValidationResponse;
 import org.foraf.srvc.testsupport.AuthStub;
@@ -53,7 +54,7 @@ class CatalogValidationGrpcIntegrationTest extends AbstractApiIntegrationTest {
         channel.shutdownNow().awaitTermination(5, TimeUnit.SECONDS);
     }
 
-    private ValidationResponse validate(String token, Object serviceId, Object specialistId) {
+    private CatalogValidationServiceGrpc.CatalogValidationServiceBlockingStub stub(String token) {
         CatalogValidationServiceGrpc.CatalogValidationServiceBlockingStub stub =
                 CatalogValidationServiceGrpc.newBlockingStub(channel).withDeadlineAfter(30, TimeUnit.SECONDS);
         if (token != null) {
@@ -61,13 +62,29 @@ class CatalogValidationGrpcIntegrationTest extends AbstractApiIntegrationTest {
             headers.put(Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER), "Bearer " + token);
             stub = stub.withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers));
         }
-        return stub.validateServiceAndSpecialist(ValidationRequest.newBuilder()
+        return stub;
+    }
+
+    private ValidationResponse validate(String token, Object serviceId, Object specialistId) {
+        return stub(token).validateServiceAndSpecialist(ValidationRequest.newBuilder()
                 .setServiceId(serviceId.toString()).setSpecialistId(specialistId.toString()).build());
     }
 
     private Status.Code failureOf(String token, Object serviceId, Object specialistId) {
         return assertThrows(StatusRuntimeException.class, () -> validate(token, serviceId, specialistId)).getStatus()
                 .getCode();
+    }
+
+    // --- standard price
+
+    @Test
+    void anySignedInUserReadsTheStandardPriceInCents() {
+        var price = stub(TestJwtKeys.token("PATIENT")).getStandardPrice(StandardPriceRequest.getDefaultInstance());
+
+        assertEquals(standardPrice().movePointRight(2).longValueExact(), price.getAmountCents());
+        assertEquals("USD", price.getCurrency());
+        assertEquals(Status.Code.UNAUTHENTICATED, assertThrows(StatusRuntimeException.class,
+                () -> stub(null).getStandardPrice(StandardPriceRequest.getDefaultInstance())).getStatus().getCode());
     }
 
     // --- authentication and roles
