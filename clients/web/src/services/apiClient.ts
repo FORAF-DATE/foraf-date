@@ -1,5 +1,5 @@
 import { sessionRequest } from './sessionRequest'
-import { ApiConnectionError, ApiRequestError } from '../utils/apiErrors'
+import { ApiConnectionError, ApiRequestError, codeForStatus } from '../utils/apiErrors'
 
 /** The configured base URL without trailing slashes, or the proxied path when none is configured. */
 export function resolveBaseUrl(configured: unknown, fallback: string): string {
@@ -11,14 +11,14 @@ export async function parseErrorResponse(response: Response): Promise<ApiRequest
     const data: unknown = await response.json()
     if (data !== null && typeof data === 'object') {
       const record = data as Record<string, unknown>
-      const code = typeof record.code === 'string' ? record.code : 'MALFORMED_REQUEST'
+      const code = typeof record.code === 'string' ? record.code : codeForStatus(response.status)
       const field = typeof record.field === 'string' ? record.field : undefined
       return new ApiRequestError(code, field)
     }
   } catch {
-    return new ApiRequestError('MALFORMED_REQUEST')
+    return new ApiRequestError(codeForStatus(response.status))
   }
-  return new ApiRequestError('MALFORMED_REQUEST')
+  return new ApiRequestError(codeForStatus(response.status))
 }
 
 /** Sends the request and turns a network failure into an `ApiConnectionError`. */

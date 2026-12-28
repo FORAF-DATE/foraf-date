@@ -1,5 +1,5 @@
 import { apiRequest, parseErrorResponse, resolveBaseUrl } from './apiClient'
-import { ApiConnectionError, ApiRequestError } from '../utils/apiErrors'
+import { ApiConnectionError, ApiRequestError, BUSY_MESSAGE, UNAVAILABLE_MESSAGE } from '../utils/apiErrors'
 import type { CreatePatientProfile, PatientProfile, UpdatePatientProfile } from '../types/patientProfile'
 
 const baseUrl = resolveBaseUrl(import.meta.env.VITE_PATIENTS_API_BASE_URL, '/api/patients')
@@ -10,7 +10,9 @@ async function requestProfile(path: string, method?: string, body?: object) {
     ...(method ? { method } : {}),
     ...(body ? { body: JSON.stringify(body) } : {}),
   })
-  if (response.status >= 500) throw new ApiConnectionError()
+  // Both can be retried as they are, so the form offers it like after a lost connection.
+  if (response.status >= 500) throw new ApiConnectionError(UNAVAILABLE_MESSAGE)
+  if (response.status === 429) throw new ApiConnectionError(BUSY_MESSAGE)
   if (response.status === 401) throw new ApiRequestError('UNAUTHENTICATED')
   if (!response.ok) throw await parseErrorResponse(response)
   return response

@@ -4,7 +4,8 @@ package org.foraf.appt.application.port;
 public class SlotUnavailableException extends RuntimeException {
 
     /** Tells clients which of those it was. */
-    public enum Code { SLOT_TAKEN, PATIENT_OVERLAP, ALREADY_HOLDING, DUPLICATE_REQUEST }
+    public enum Code { SLOT_TAKEN, PATIENT_OVERLAP, ALREADY_HOLDING, DUPLICATE_REQUEST, NOT_OFFERED,
+        APPOINTMENT_CHANGED }
 
     private final Code code;
 

@@ -14,7 +14,7 @@ interface HoldSectionProps {
 
 /** The held slot, waiting to be confirmed before its time runs out. */
 export default function HoldSection({ hold, serviceName, specialistName, busy, onConfirm, onRelease }: HoldSectionProps) {
-  const seconds = useCountdown(hold.holdExpiresAt)
+  const seconds = useCountdown(hold)
   const expired = seconds === 0
 
   return (
@@ -25,7 +25,7 @@ export default function HoldSection({ hold, serviceName, specialistName, busy, o
       <p role="status">
         {expired
           ? 'Se venció el tiempo para confirmar. Elige el horario nuevamente.'
-          : `Tienes ${formatCountdown(seconds ?? 0)} para confirmar.`}
+          : `Tienes ${formatCountdown(seconds)} para confirmar.`}
       </p>
       <div className="button-row">
         {!expired && (

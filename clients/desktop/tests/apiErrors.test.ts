@@ -54,8 +54,8 @@ describe('Mensajes de error del catálogo (SRVC-FE-01)', () => {
       .toBe('Ese rango se cruza con otro bloqueo activo.')
   })
 
-  it('explica que el directorio de especialistas no está disponible con un 503', () => {
-    expect(describeApiError(new ApiProblemError(503)).message).toContain('directorio de especialistas no está disponible')
+  it('explica que el servicio no está disponible con un 503 sin detalle', () => {
+    expect(describeApiError(new ApiProblemError(503)).message).toContain('El servicio no está disponible temporalmente')
   })
 
   it('usa el mensaje genérico para otros estados y errores inesperados', () => {

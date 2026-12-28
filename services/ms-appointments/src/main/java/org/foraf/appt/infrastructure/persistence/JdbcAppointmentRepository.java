@@ -258,7 +258,7 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
             throw conflict(violation);
         }
         if (updated == 0) {
-            throw new SlotUnavailableException("The appointment changed in the meantime");
+            throw new SlotUnavailableException(Code.APPOINTMENT_CHANGED, "The appointment changed in the meantime");
         }
         boolean moved = !before.slot().start().equals(after.slot().start());
         record(after.id(), before.status(), after.status(), actorId, moved ? before.slot().start() : null, reason);

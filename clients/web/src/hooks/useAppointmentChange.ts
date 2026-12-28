@@ -3,7 +3,8 @@ import { cancelAppointment, rescheduleAppointment } from '../services/bookingSer
 import { BookingError, bookingMessage } from '../utils/bookingError'
 
 /** Cancels or moves an appointment; `onChanged` receives the message of what was done. */
-export function useAppointmentChange(onChanged: (message: string) => void, onSessionLost: () => void) {
+export function useAppointmentChange(onChanged: (message: string) => void, onSessionLost: () => void,
+  deadlineHours: number) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -16,7 +17,7 @@ export function useAppointmentChange(onChanged: (message: string) => void, onSes
       onChanged(done)
     } catch (failure) {
       if (failure instanceof BookingError && failure.status === 401) onSessionLost()
-      else setError(bookingMessage(failure, 'change'))
+      else setError(bookingMessage(failure, 'change', deadlineHours))
     } finally {
       setBusy(false)
     }

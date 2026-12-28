@@ -24,11 +24,16 @@ export interface Appointment {
   endAt: string
   status: string
   needsReschedule: boolean
+  changeDeadlineHours: number
+  deadlinePassed: boolean
+  reschedulesExhausted: boolean
   checkInToken: string | null
 }
 
 export interface Hold {
   id: string
   startAt: string
-  holdExpiresAt: string
+  secondsToConfirm: number
+  /** When the request left, on the monotonic and the wall clock of this device. */
+  requestedAt: { monotonic: number; wall: number }
 }

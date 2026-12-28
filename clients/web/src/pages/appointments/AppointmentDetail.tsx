@@ -5,6 +5,7 @@ import FormError from '../../components/ui/FormError'
 import Modal from '../../components/ui/Modal'
 import Notice from '../../components/ui/Notice'
 import { useAppointmentChange } from '../../hooks/useAppointmentChange'
+import { deadlineMessage, MAX_RESCHEDULES_MESSAGE } from '../../utils/bookingError'
 import { isUpcoming, statusLabel } from '../../utils/appointmentStatus'
 import { formatDay, formatTime } from '../../utils/clinicTime'
 import type { Appointment } from '../../types/booking'
@@ -20,10 +21,24 @@ interface AppointmentDetailProps {
 
 /** One appointment with its check-in code and what can still be done with it. */
 export default function AppointmentDetail({ appointment, rescheduling, onBack, onChanged, onSessionLost }: AppointmentDetailProps) {
-  const [mode, setMode] = useState<'view' | 'cancel' | 'reschedule'>(rescheduling ? 'reschedule' : 'view')
+  const [mode, setMode] = useState<'view' | 'cancel' | 'reschedule'>(
+    rescheduling && !appointment.deadlinePassed && !appointment.reschedulesExhausted ? 'reschedule' : 'view')
   const [payNotice, setPayNotice] = useState(false)
-  const change = useAppointmentChange((message) => { setMode('view'); onChanged(message) }, onSessionLost)
-  const open = (next: typeof mode) => { change.setError(''); setMode(next) }
+  // Pressing a change the clinic rules no longer allow explains why instead of opening it.
+  const blocked = {
+    cancel: appointment.deadlinePassed ? deadlineMessage(appointment.changeDeadlineHours) : '',
+    reschedule: appointment.deadlinePassed ? deadlineMessage(appointment.changeDeadlineHours)
+      : appointment.reschedulesExhausted ? MAX_RESCHEDULES_MESSAGE : '',
+  }
+  const [refusal, setRefusal] = useState(rescheduling ? blocked.reschedule : '')
+  const change = useAppointmentChange((message) => { setMode('view'); onChanged(message) }, onSessionLost,
+    appointment.changeDeadlineHours)
+  const open = (next: typeof mode) => {
+    change.setError('')
+    const reason = next === 'view' ? '' : blocked[next]
+    setRefusal(reason)
+    if (!reason) setMode(next)
+  }
   const confirmed = appointment.status === 'CONFIRMED' && isUpcoming(appointment)
 
   if (mode === 'reschedule' && confirmed) {
@@ -50,6 +65,7 @@ export default function AppointmentDetail({ appointment, rescheduling, onBack, o
         </div>
       )}
       {payNotice && <Notice>El servicio de pago no está disponible temporalmente.</Notice>}
+      <FormError message={refusal} />
       <div className="button-row">
         {confirmed && (
           <>

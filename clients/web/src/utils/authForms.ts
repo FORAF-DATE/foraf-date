@@ -1,5 +1,6 @@
 import type { ApiField, ServerErrorDescription } from '../types/auth'
 import { REQUIRED_MESSAGES, describeRequired } from './authMessages'
+import { BUSY_MESSAGE, UNAVAILABLE_MESSAGE } from './apiErrors'
 
 type RegistrationValues = Record<ApiField, string>
 
@@ -47,6 +48,11 @@ export function describeRegistrationError(code: string, field: string | undefine
       return { field: 'password', message: PASSWORD_LENGTH_MESSAGE }
     case 'PASSWORD_MISMATCH':
       return { field: 'passwordConfirmation', message: PASSWORD_MISMATCH_MESSAGE }
+    case 'TOO_MANY_REQUESTS':
+      return { message: BUSY_MESSAGE }
+    case 'SESSION_UNAVAILABLE':
+    case 'SERVICE_UNAVAILABLE':
+      return { message: UNAVAILABLE_MESSAGE }
     case 'USERNAME_TAKEN':
       return { field: 'username', message: 'Ese usuario ya está en uso. Elige otro.' }
     default:
@@ -73,6 +79,11 @@ export function describeSignInError(code: string, field: string | undefined): Se
   switch (code) {
     case 'REQUIRED':
       return describeRequired(field, ['username', 'password'])
+    case 'TOO_MANY_REQUESTS':
+      return { message: BUSY_MESSAGE }
+    case 'SESSION_UNAVAILABLE':
+    case 'SERVICE_UNAVAILABLE':
+      return { message: UNAVAILABLE_MESSAGE }
     case 'INVALID_CREDENTIALS':
       return { message: 'El usuario o la contraseña no son correctos.' }
     case 'ACCOUNT_INACTIVE':
