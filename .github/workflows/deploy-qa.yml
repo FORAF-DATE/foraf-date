@@ -342,8 +342,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      VITE_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/auth
-      VITE_PATIENTS_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/patients
+      # The APK loads the web app from QA instead of bundling it, so it reaches every service on the same
+      # origin and receives the live updates. It does not open while the QA web is down.
+      CAPACITOR_SERVER_URL: ${{ needs.deploy.outputs.api_base_url }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -387,6 +388,7 @@ jobs:
       VITE_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/auth
       VITE_MEDP_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/v1/medical-professionals
       VITE_CATALOG_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/v1
+      VITE_APPOINTMENTS_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/v1/appointments
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - uses: actions/checkout@v6

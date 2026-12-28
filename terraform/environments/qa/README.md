@@ -73,7 +73,7 @@ The module publishes during `terraform apply` when `backend_image_tags` is confi
 4. Uploads Android APK to `/downloads/android/app.apk`
 5. Uploads Windows installer to `/downloads/desktop/installer.exe`
 
-The APK and installer are required when native downloads are enabled. If either file is missing, the apply fails with build commands. Build them before publishing (see [README](../../../README.md#build-client-applications-locally)); set both VITE API variables and clear `CAPACITOR_SERVER_URL` before building the APK so it points at the deployed API Gateway URL.
+The APK and installer are required when native downloads are enabled. If either file is missing, the apply fails with build commands. Build them before publishing (see [README](../../../README.md#build-client-applications-locally)); set `CAPACITOR_SERVER_URL` to the deployed API Gateway URL before building the APK, which loads the web app from there, and the `VITE_*_API_BASE_URL` variables before building the installer.
 
 Set `frontend_upload_enabled = false` to create the buckets without publishing the web build or starting the frontend instance.
 
