@@ -58,7 +58,10 @@
 .booking-day h3 {
   margin: 18px 0 8px;
   font-size: 0.95rem;
-  text-transform: capitalize;
+}
+
+.booking-day h3::first-letter {
+  text-transform: uppercase;
 }
 
 .booking-times {
