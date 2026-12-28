@@ -48,7 +48,7 @@ public class HoldCommandHandler {
             return new Result(sameRequest(previous.get(), request), false);
         }
         if (!patients.hasProfile(request.patientId())) {
-            throw new RuleViolationException("The patient has no profile");
+            throw new RuleViolationException(RuleViolationException.Code.NO_PATIENT_PROFILE, "The patient has no profile");
         }
         TimeSlot slot = availability.offeredSlot(request.specialistId(), request.serviceId(), request.startAt());
         Instant now = clock.instant();

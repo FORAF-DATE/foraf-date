@@ -61,7 +61,8 @@ public class AvailabilityQueryHandler {
         return slots.workingSlots(specialistId, serviceId, day, day).stream()
                 .filter(working -> working.start().equals(startAt))
                 .findFirst()
-                .orElseThrow(() -> new SlotUnavailableException("The specialist does not offer this time"));
+                .orElseThrow(() -> new SlotUnavailableException(SlotUnavailableException.Code.NOT_OFFERED,
+                        "The specialist does not offer this time"));
     }
 
     private void requireCompatible(UUID specialistId, UUID serviceId) {

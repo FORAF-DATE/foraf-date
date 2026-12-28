@@ -4,7 +4,9 @@ package org.foraf.appt.domain;
 public class RuleViolationException extends RuntimeException {
 
     /** Tells clients which rule it was, for the ones they explain differently. */
-    public enum Code { RULE, DEADLINE_PASSED, MAX_RESCHEDULES }
+    public enum Code {
+        RULE, DEADLINE_PASSED, MAX_RESCHEDULES, HOLD_EXPIRED, NO_PATIENT_PROFILE, TOO_SOON, BEYOND_HORIZON
+    }
 
     private final Code code;
 

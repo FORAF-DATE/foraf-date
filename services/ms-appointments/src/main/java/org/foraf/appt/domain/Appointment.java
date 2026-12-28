@@ -25,7 +25,7 @@ public record Appointment(UUID id, UUID patientId, UUID specialistId, UUID servi
     public Appointment confirm(Instant now) {
         requireTransition(AppointmentStatus.CONFIRMED);
         if (!now.isBefore(holdExpiresAt)) {
-            throw new RuleViolationException("The temporary hold has expired");
+            throw new RuleViolationException(RuleViolationException.Code.HOLD_EXPIRED, "The temporary hold has expired");
         }
         return with(AppointmentStatus.CONFIRMED, null, UUID.randomUUID(), null);
     }
@@ -50,22 +50,31 @@ public record Appointment(UUID id, UUID patientId, UUID specialistId, UUID servi
     /** Moves a confirmed appointment, possibly to another specialist. */
     public Appointment reschedule(UUID newSpecialistId, TimeSlot newSlot, ActorType actor, String reason,
                                   AppointmentRules rules, Instant now) {
-        if (status != AppointmentStatus.CONFIRMED) {
-            throw new InvalidTransitionException(status, AppointmentStatus.CONFIRMED);
-        }
-        int count = rescheduleCount;
-        if (!needsReschedule) {
-            rules.requireChangeable(slot.start(), actor, reason, now);
-            if (rescheduleCount >= rules.maximumReschedules()) {
-                throw new RuleViolationException(RuleViolationException.Code.MAX_RESCHEDULES,
-                        "The appointment cannot be rescheduled again");
-            }
-            count++;
-        }
+        requireReschedulable(actor, reason, rules, now);
+        int count = needsReschedule ? rescheduleCount : rescheduleCount + 1;
         rules.requireBookable(newSlot, actor, now);
         // A new code, so a copy of the previous one no longer checks in.
         return new Appointment(id, patientId, newSpecialistId, serviceId, newSlot, status, null, UUID.randomUUID(), null,
                 false, count);
+    }
+
+    /** Checked before the new time, so the answer names what really stops the change. */
+    public void requireReschedulable(ActorType actor, String reason, AppointmentRules rules, Instant now) {
+        if (status != AppointmentStatus.CONFIRMED) {
+            throw new InvalidTransitionException(status, AppointmentStatus.CONFIRMED);
+        }
+        if (needsReschedule) {
+            return;
+        }
+        rules.requireChangeable(slot.start(), actor, reason, now);
+        if (reschedulesExhausted(rules)) {
+            throw new RuleViolationException(RuleViolationException.Code.MAX_RESCHEDULES,
+                    "The appointment cannot be rescheduled again");
+        }
+    }
+
+    public boolean reschedulesExhausted(AppointmentRules rules) {
+        return !needsReschedule && rescheduleCount >= rules.maximumReschedules();
     }
 
     public Appointment requireReschedule() {

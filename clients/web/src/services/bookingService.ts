@@ -55,12 +55,16 @@ export const getAvailability = (serviceId: string, specialistId: string, from: s
   read<Slot[]>(`${APPOINTMENTS}/availability?${new URLSearchParams({ serviceId, specialistId, from, to })}`)
 
 /** The same key on a retry returns the same hold instead of taking another one. */
-export const holdSlot = (serviceId: string, specialistId: string, startAt: string, key: string) =>
-  read<Hold>(`${APPOINTMENTS}/holds`, {
+export async function holdSlot(serviceId: string, specialistId: string, startAt: string, key: string): Promise<Hold> {
+  // Counting from before the request never shows more time than the server gives.
+  const requestedAt = { monotonic: performance.now(), wall: Date.now() }
+  const hold = await read<Hold>(`${APPOINTMENTS}/holds`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
     body: JSON.stringify({ serviceId, specialistId, startAt }),
   })
+  return { ...hold, requestedAt }
+}
 
 export async function releaseHold(holdId: string): Promise<void> {
   await request(`${APPOINTMENTS}/holds/${holdId}`, { method: 'DELETE' })
