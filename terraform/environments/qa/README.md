@@ -40,6 +40,8 @@ Their target groups check `/actuator/health/liveness`, so a Redis or RabbitMQ ou
 
 The `/api/v1/medical-professionals/{proxy+}` API Gateway route streams responses (`response_transfer_mode = "STREAM"`) so the live availability stream is not buffered.
 
+`/api/v1/services/stream` and `/api/auth/staff/session/stream` have their own streaming routes too (`aws_api_gateway_integration.stream`): only those two paths, so every other request under them keeps using the shared `/api/{proxy+}` route.
+
 ### Rate limiting
 
 The QA API Gateway limits the requests per second, with a stricter limit on the sign-in routes. See [Rate limit](../../../docs/rate-limit.md).
