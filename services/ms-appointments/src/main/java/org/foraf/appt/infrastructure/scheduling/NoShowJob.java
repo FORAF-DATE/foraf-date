@@ -16,5 +16,6 @@ public class NoShowJob {
     @Scheduled(fixedDelayString = "PT1M")
     public void closeMissed() {
         clinic.closeMissed();
+        clinic.closeWaiting();
     }
 }

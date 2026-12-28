@@ -14,9 +14,13 @@ export function listServiceSpecialists(serviceId: string): Promise<AppointmentSp
   return apiRequest({ service, method: 'GET', path: `specialists?serviceId=${serviceId}` })
 }
 
-export function listSlots(specialistId: string, serviceId: string, date: string): Promise<Slot[]> {
+/** Times the patient already has are left out; `appointmentId` is the appointment being moved. */
+export function listSlots(specialistId: string, serviceId: string, date: string,
+  own: { patientId?: string; appointmentId?: string } = {}): Promise<Slot[]> {
   return apiRequest({ service, method: 'GET',
-    path: `availability?specialistId=${specialistId}&serviceId=${serviceId}&from=${date}&to=${date}` })
+    path: `availability?specialistId=${specialistId}&serviceId=${serviceId}&from=${date}&to=${date}`
+      + (own.patientId ? `&patientId=${own.patientId}` : '')
+      + (own.appointmentId ? `&appointmentId=${own.appointmentId}` : '') })
 }
 
 /** Holds the slot and confirms it at once; `key` makes a retry of the same booking harmless. */

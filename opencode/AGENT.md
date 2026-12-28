@@ -37,6 +37,10 @@ Each refused action must say why, never a generic or connection message:
 - A held time shows a countdown that comes from the server; it must not depend on the device clock.
 - A successful booking, reschedule and cancellation each show their confirmation, and the list shows the new state.
 - A flagged appointment that nobody moves is cancelled, not marked as a no-show. Flags need `MEDP_SCHEDULE_EVENTS_ENABLED=true`; when it is off locally, blocks and deactivated days flag nothing: report it as not tested, not as a problem.
+- At 15:00 clinic time whoever is still waiting («En sala de espera») becomes «No atendida» (also earlier days at any hour). «En consulta» is never closed. Reception may mark it by hand before. After 15:00, a check-in made by the E2E suite or by you is closed within a minute: that is expected.
+- A «No atendida» appointment offers «Reprogramar» (Web «Mis citas» and Desktop «Gestión de citas»), with no deadline and without using a reschedule; it goes back to «Confirmada». In «Mis citas» it is listed under «Próximas» with the button on its card and «No pudimos atenderte. Elige un nuevo horario.».
+- Free times leave out those where the patient already has an appointment, when the patient books or reschedules and when reception does it for them. Check it with another specialist at the same time.
+- Desktop dates read as day/month/year.
 
 The Android app sends its requests through a native layer that these tools cannot drive. Say in your report that Android was not tested.
 

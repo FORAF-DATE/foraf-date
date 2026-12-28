@@ -8,8 +8,9 @@ import Notice from '../../components/ui/Notice'
 import { useAvailabilityNotices } from '../../hooks/useAvailabilityNotices'
 import { useLoaded } from '../../hooks/useLoaded'
 import { getAppointment, getMyAppointments } from '../../services/bookingService'
-import { isUpcoming } from '../../utils/appointmentStatus'
+import { isNotAttended, isUpcoming } from '../../utils/appointmentStatus'
 import AppointmentDetail from './AppointmentDetail'
+import type { Appointment } from '../../types/booking'
 
 const LOAD_ERROR = 'No pudimos cargar tus citas. Inténtalo nuevamente.'
 
@@ -63,12 +64,14 @@ export default function AppointmentsPage() {
     }
     if (!list.data) return <p>Cargando tus citas…</p>
     if (list.data.length === 0) return <p>Todavía no tienes citas.</p>
+    // A not attended appointment is still pending: the patient has to give it a new time.
+    const pending = (appointment: Appointment) => isUpcoming(appointment) || isNotAttended(appointment)
     return (
       <>
         <AppointmentList title="Próximas" onSelect={select} onReschedule={(id) => select(id, true)}
-          appointments={list.data.filter(isUpcoming).reverse()} />
+          appointments={list.data.filter(pending).reverse()} />
         <AppointmentList title="Anteriores" onSelect={select} onReschedule={(id) => select(id, true)}
-          appointments={list.data.filter((appointment) => !isUpcoming(appointment))} />
+          appointments={list.data.filter((appointment) => !pending(appointment))} />
       </>
     )
   }

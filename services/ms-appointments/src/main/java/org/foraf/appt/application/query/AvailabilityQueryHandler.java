@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.foraf.appt.application.port.AppointmentRepository;
@@ -40,13 +41,23 @@ public class AvailabilityQueryHandler {
         return catalog.specialistsFor(serviceId);
     }
 
-    /** Free slots the caller is allowed to book. */
-    public List<TimeSlot> freeSlots(UUID specialistId, UUID serviceId, LocalDate from, LocalDate to, ActorType actor) {
+    /**
+     * Free slots the caller is allowed to book.
+     *
+     * @param patientId whose own appointments are left out too; null when staff have not chosen a patient
+     * @param movedId   the appointment being moved, which does not count against its patient
+     */
+    public List<TimeSlot> freeSlots(UUID specialistId, UUID serviceId, LocalDate from, LocalDate to, ActorType actor,
+                                    UUID patientId, UUID movedId) {
         requireCompatible(specialistId, serviceId);
         Instant now = clock.instant();
         AppointmentRules rules = appointments.rules();
-        List<TimeSlot> taken = appointments.takenSlots(specialistId, from.atStartOfDay(zone).toInstant(),
-                to.plusDays(1).atStartOfDay(zone).toInstant(), now);
+        Instant start = from.atStartOfDay(zone).toInstant();
+        Instant end = to.plusDays(1).atStartOfDay(zone).toInstant();
+        List<TimeSlot> taken = new ArrayList<>(appointments.takenSlots(specialistId, start, end, now));
+        if (patientId != null) {
+            taken.addAll(appointments.patientTakenSlots(patientId, movedId, start, end, now));
+        }
         return slots.workingSlots(specialistId, serviceId, from, to).stream()
                 .filter(slot -> bookable(rules, slot, actor, now))
                 .filter(slot -> taken.stream().noneMatch(busy ->

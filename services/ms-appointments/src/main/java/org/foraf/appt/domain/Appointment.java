@@ -47,23 +47,23 @@ public record Appointment(UUID id, UUID patientId, UUID specialistId, UUID servi
         return with(AppointmentStatus.CANCELLED, null, checkInToken, checkedInAt);
     }
 
-    /** Moves a confirmed appointment, possibly to another specialist. */
+    /** Moves a confirmed appointment, or one the clinic did not attend, possibly to another specialist. */
     public Appointment reschedule(UUID newSpecialistId, TimeSlot newSlot, ActorType actor, String reason,
                                   AppointmentRules rules, Instant now) {
         requireReschedulable(actor, reason, rules, now);
-        int count = needsReschedule ? rescheduleCount : rescheduleCount + 1;
+        int count = movedForTheClinic() ? rescheduleCount : rescheduleCount + 1;
         rules.requireBookable(newSlot, actor, now);
         // A new code, so a copy of the previous one no longer checks in.
-        return new Appointment(id, patientId, newSpecialistId, serviceId, newSlot, status, null, UUID.randomUUID(), null,
-                false, count);
+        return new Appointment(id, patientId, newSpecialistId, serviceId, newSlot, AppointmentStatus.CONFIRMED, null,
+                UUID.randomUUID(), null, false, count);
     }
 
     /** Checked before the new time, so the answer names what really stops the change. */
     public void requireReschedulable(ActorType actor, String reason, AppointmentRules rules, Instant now) {
-        if (status != AppointmentStatus.CONFIRMED) {
+        if (status != AppointmentStatus.CONFIRMED && status != AppointmentStatus.NOT_ATTENDED) {
             throw new InvalidTransitionException(status, AppointmentStatus.CONFIRMED);
         }
-        if (needsReschedule) {
+        if (movedForTheClinic()) {
             return;
         }
         rules.requireChangeable(slot.start(), actor, reason, now);
@@ -74,7 +74,12 @@ public record Appointment(UUID id, UUID patientId, UUID specialistId, UUID servi
     }
 
     public boolean reschedulesExhausted(AppointmentRules rules) {
-        return !needsReschedule && rescheduleCount >= rules.maximumReschedules();
+        return !movedForTheClinic() && rescheduleCount >= rules.maximumReschedules();
+    }
+
+    /** Moving it has no deadline and costs the patient nothing: the clinic is why it has to move. */
+    public boolean movedForTheClinic() {
+        return needsReschedule || status == AppointmentStatus.NOT_ATTENDED;
     }
 
     public Appointment requireReschedule() {

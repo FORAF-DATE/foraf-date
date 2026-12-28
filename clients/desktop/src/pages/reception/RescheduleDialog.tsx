@@ -7,7 +7,7 @@ import { useReceptionAction } from '../../hooks/useReceptionAction'
 import { useTimeChoice } from '../../hooks/useTimeChoice'
 import { rescheduleAppointment } from '../../services/appointmentService'
 import type { BoardAppointment } from '../../types/appointment'
-import { dayInClinic } from '../../utils/clinicTime'
+import { dayInClinic, todayInClinic } from '../../utils/clinicTime'
 import TimeFields from './TimeFields'
 
 interface RescheduleDialogProps {
@@ -22,8 +22,10 @@ interface RescheduleDialogProps {
 export default function RescheduleDialog({ appointment, requireReason = false, liveVersion, onMoved, onClose }: RescheduleDialogProps) {
   const action = useReceptionAction()
   const [reason, setReason] = useState('')
+  // A not attended appointment is from a day already over: start looking from today.
+  const day = dayInClinic(appointment.startAt)
   const choice = useTimeChoice(appointment.serviceId, appointment.specialistId, liveVersion,
-    dayInClinic(appointment.startAt))
+    day < todayInClinic() ? todayInClinic() : day, { appointmentId: appointment.id })
 
   async function move() {
     if (!choice.specialistId || !choice.startAt) {

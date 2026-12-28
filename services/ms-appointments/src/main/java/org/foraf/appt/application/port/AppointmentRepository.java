@@ -31,6 +31,12 @@ public interface AppointmentRepository {
     /** Confirmed appointments that started before a moment, flagged or not. */
     List<Appointment> findAwaitingCheckIn(Instant startedBefore);
 
+    /** Checked-in appointments that started before a moment and were never seen. */
+    List<Appointment> findStillWaiting(Instant startedBefore);
+
+    /** Times a patient is taken between two moments, leaving out the appointment being moved, if any. */
+    List<TimeSlot> patientTakenSlots(UUID patientId, UUID movedId, Instant from, Instant to, Instant now);
+
     void saveRules(AppointmentRules rules, UUID updatedBy);
 
     /** Confirmed appointments waiting to be rescheduled, by time. */
