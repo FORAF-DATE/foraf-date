@@ -1,8 +1,9 @@
-import { apiRequest } from './apiClient'
+import { apiRequest, resolveBaseUrl } from './apiClient'
 import { BookingError } from '../utils/bookingError'
 import type { Appointment, CatalogService, Hold, Slot, Specialist } from '../types/booking'
 
-const APPOINTMENTS = '/api/v1/appointments'
+const CATALOG = resolveBaseUrl(import.meta.env.VITE_CATALOG_API_BASE_URL, '/api/v1')
+const APPOINTMENTS = resolveBaseUrl(import.meta.env.VITE_APPOINTMENTS_API_BASE_URL, '/api/v1/appointments')
 
 async function request(url: string, options: RequestInit = {}): Promise<Response> {
   const response = await apiRequest(url, options).catch(() => {
@@ -30,7 +31,7 @@ export function watchAvailability(onChange: () => void): () => void {
 
 /** Like `watchAvailability`, for the services administration activates or deactivates. */
 export function watchServices(onChange: () => void): () => void {
-  return watch('/api/v1/services/stream', 'service-update', onChange)
+  return watch(`${CATALOG}/services/stream`, 'service-update', onChange)
 }
 
 function watch(url: string, event: string, onChange: () => void): () => void {
@@ -45,7 +46,7 @@ function watch(url: string, event: string, onChange: () => void): () => void {
   return () => stream.close()
 }
 
-export const getServices = () => read<CatalogService[]>('/api/v1/services')
+export const getServices = () => read<CatalogService[]>(`${CATALOG}/services`)
 
 export const getSpecialists = (serviceId: string) =>
   read<Specialist[]>(`${APPOINTMENTS}/specialists?serviceId=${serviceId}`)

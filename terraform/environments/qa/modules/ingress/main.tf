@@ -5,6 +5,7 @@ locals {
   target_group_service_names = {
     ms-medical-professionals = "ms-medp"
     ms-service-catalog       = "ms-srvc"
+    ms-appointments          = "ms-appt"
   }
 }
 
@@ -492,6 +493,65 @@ resource "aws_lb_listener_rule" "service_catalog" {
 
   tags = {
     Name = "${var.name}-srvc-route"
+  }
+}
+
+resource "aws_lb_listener_rule" "appointments" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 27
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.backend["ms-appointments"].arn
+  }
+
+  condition {
+    path_pattern {
+      values = ["/api/v1/appointments", "/api/v1/appointments/*"]
+    }
+  }
+
+  tags = {
+    Name = "${var.name}-appt-route"
+  }
+}
+
+# The calls the services make to each other. API Gateway refuses /internal, so only the services reach them.
+resource "aws_lb_listener_rule" "internal_services" {
+  for_each = {
+    ms-patients              = { priority = 16, path = "/internal/v1/patients/*" }
+    ms-medical-professionals = { priority = 17, path = "/internal/v1/medical-professionals/*" }
+    ms-service-catalog       = { priority = 18, path = "/internal/v1/services/*" }
+  }
+
+  listener_arn = aws_lb_listener.http.arn
+  priority     = each.value.priority
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.backend[each.key].arn
+  }
+
+  condition {
+    path_pattern {
+      values = [each.value.path]
+    }
+  }
+
+  tags = {
+    Name = "${var.name}-internal-${each.key}-route"
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "alb_from_appointments" {
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = var.backend_security_group_ids["ms-appointments"]
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+
+  tags = {
+    Name = "${var.name}-alb-from-appt"
   }
 }
 

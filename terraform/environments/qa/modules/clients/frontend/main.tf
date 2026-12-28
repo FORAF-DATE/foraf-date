@@ -193,6 +193,8 @@ locals {
       "base:${var.web_base_path}",
       "auth:${var.api_base_url}",
       "patients:${var.patients_api_base_url}",
+      "catalog:${var.catalog_api_base_url}",
+      "appointments:${var.appointments_api_base_url}",
     ],
     [
       for file in local.web_source_files : "${file}:${filesha256("${local.repo_root}/clients/web/${file}")}"
@@ -235,6 +237,8 @@ resource "terraform_data" "publish" {
       $env:VITE_BASE_PATH = "${var.web_base_path}"
       $env:VITE_API_BASE_URL = "${var.api_base_url}"
       $env:VITE_PATIENTS_API_BASE_URL = "${var.patients_api_base_url}"
+      $env:VITE_CATALOG_API_BASE_URL = "${var.catalog_api_base_url}"
+      $env:VITE_APPOINTMENTS_API_BASE_URL = "${var.appointments_api_base_url}"
 
       Write-Output "Building web frontend..."
       npm --prefix "./clients/web" run build

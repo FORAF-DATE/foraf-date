@@ -141,10 +141,12 @@ jobs:
               reconcile=true
             fi
           done <<< "$(jq -er '.[]' <<< "$services")"
-          if ! aws ecr describe-repositories --repository-name foraf-date-qa-rabbitmq >/dev/null 2>&1; then
-            echo "ECR repository foraf-date-qa-rabbitmq is missing in AWS; it will be created."
-            reconcile=true
-          fi
+          for broker in rabbitmq kafka; do
+            if ! aws ecr describe-repositories --repository-name "foraf-date-qa-$broker" >/dev/null 2>&1; then
+              echo "ECR repository foraf-date-qa-$broker is missing in AWS; it will be created."
+              reconcile=true
+            fi
+          done
           repositories=$(terraform state pull | jq -cs '
             [.[] | .resources[]? |
              select(.mode == "managed" and .type == "aws_ecr_repository" and .name == "backend" and .module == null) |
@@ -152,7 +154,7 @@ jobs:
           if [[ "$reconcile" == true ]] ||
             ! jq -e --argjson expected "$services" '($expected - .) == []' <<< "$repositories" >/dev/null; then
             terraform apply -input=false -auto-approve -lock-timeout=5m \
-              -target=aws_ecr_repository.backend -target=aws_ecr_repository.rabbitmq
+              -target=aws_ecr_repository.backend -target=aws_ecr_repository.rabbitmq -target=aws_ecr_repository.kafka
           fi
           printf 'QA_BACKEND_SERVICES=%s\n' "$services" >> "$GITHUB_ENV"
 
@@ -208,7 +210,9 @@ jobs:
               '.[$service] = $tag' <<< "$image_tags")
           done <<< "$(jq -er '.[]' <<< "$QA_BACKEND_SERVICES")"
           rabbitmq_tag=$(terraform -chdir=terraform/environments/qa console -no-color <<< 'local.rabbitmq_image_tag' | jq -er .)
-          bash terraform/environments/qa/scripts/ci/publish-rabbitmq.sh "$rabbitmq_tag"
+          bash terraform/environments/qa/scripts/ci/publish-broker-image.sh rabbitmq foraf-date-qa-rabbitmq "$rabbitmq_tag"
+          kafka_tag=$(terraform -chdir=terraform/environments/qa console -no-color <<< 'local.kafka_image_tag' | jq -er .)
+          bash terraform/environments/qa/scripts/ci/publish-broker-image.sh apache/kafka foraf-date-qa-kafka "$kafka_tag"
           printf 'TF_VAR_backend_image_tags=%s\n' "$image_tags" >> "$GITHUB_ENV"
 
       - name: Install web dependencies
