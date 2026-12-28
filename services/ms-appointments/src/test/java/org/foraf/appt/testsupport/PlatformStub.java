@@ -40,7 +40,7 @@ public final class PlatformStub {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern SPECIALISTS_OF = Pattern.compile("/internal/v1/services/([^/]+)/specialists");
-    private static final Pattern SERVICE = Pattern.compile("/api/v1/services/([^/]+)");
+    private static final Pattern SERVICE = Pattern.compile("/internal/v1/services/([^/]+)");
     private static final Pattern SLOTS =
             Pattern.compile("/internal/v1/medical-professionals/specialists/([^/]+)/available-slots");
 

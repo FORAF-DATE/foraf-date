@@ -36,12 +36,12 @@ public class ServiceCatalogClient implements ServiceCatalog {
         }
     }
 
-    /** The service details are public in the catalog. */
+    /** Read internally, as the public catalog hides a deactivated service. */
     @Override
     @Retry(name = "serviceCatalog")
     @CircuitBreaker(name = "serviceCatalog")
     public String serviceName(UUID serviceId) {
-        return client.get().uri("/api/v1/services/{id}", serviceId).retrieve().body(NamedService.class).name();
+        return client.get().uri("/internal/v1/services/{id}", serviceId).retrieve().body(NamedService.class).name();
     }
 
     record NamedService(String name) {
