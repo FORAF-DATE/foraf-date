@@ -47,11 +47,7 @@ variable "credentials_version" {
   type = number
 }
 
-variable "welcome_email_provider" {
-  type = string
-}
-
-variable "outlook_credential_id" {
+variable "outlook_sender_email" {
   type = string
 }
 

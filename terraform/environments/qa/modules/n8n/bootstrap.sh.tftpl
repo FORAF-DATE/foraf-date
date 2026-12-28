@@ -8,7 +8,6 @@ credentials_version='${credentials_version}'
 data_volume_serial='${data_volume_serial}'
 state_dir='/opt/${name}/n8n'
 bootstrap_dir='/run/${name}-n8n-bootstrap'
-welcome_email_provider='${welcome_email_provider}'
 
 retry() {
     local attempt
@@ -33,19 +32,18 @@ runtime_secret=$(retry aws secretsmanager get-secret-value --region "$region" \
     --secret-id "$runtime_secret_arn" --query SecretString --output text)
 gmail_sender_email=$(jq -r '.gmail_sender_email // ""' <<< "$runtime_secret")
 gmail_app_password=$(jq -r '.gmail_app_password // ""' <<< "$runtime_secret")
+outlook_sender_email=$(jq -r '.outlook_sender_email // ""' <<< "$runtime_secret")
 webhook_token=$(jq -er '.patients_webhook_token' <<< "$runtime_secret")
 install -d -m 0700 -o 1000 -g 1000 "$bootstrap_dir"
 work_dir=$(mktemp -d)
 trap 'rm -f -- "$work_dir/env" "$bootstrap_dir/outlook.json"; rmdir -- "$work_dir"' EXIT
 umask 077
-if [ "$welcome_email_provider" = "outlook" ]; then
-    outlook_credential=$(jq -r '.outlook_bootstrap_credential // ""' <<< "$runtime_secret")
-    if [ -n "$outlook_credential" ]; then
-        printf '%s' "$outlook_credential" > "$bootstrap_dir/outlook.json"
-        chown 1000:1000 "$bootstrap_dir/outlook.json"
-    fi
-    unset outlook_credential
+outlook_credential=$(jq -r '.outlook_bootstrap_credential // ""' <<< "$runtime_secret")
+if [ -n "$outlook_credential" ]; then
+    printf '%s' "$outlook_credential" > "$bootstrap_dir/outlook.json"
+    chown 1000:1000 "$bootstrap_dir/outlook.json"
 fi
+unset outlook_credential
 unset runtime_secret
 
 install -d -m 0750 "$state_dir/data" "$state_dir/import"
@@ -82,15 +80,14 @@ N8N_EDITOR_BASE_URL=http://localhost:5679/
 WEBHOOK_URL=http://$private_ip:5678/
 N8N_SECURE_COOKIE=false
 NODE_OPTIONS=--require=/n8n-import/microsoft-ipv4.cjs
-N8N_WELCOME_EMAIL_PROVIDER=$welcome_email_provider
-N8N_OUTLOOK_CREDENTIAL_ID=${outlook_credential_id}
 GENERIC_TIMEZONE=America/Guayaquil
 TZ=America/Guayaquil
 PATIENTS_WEBHOOK_TOKEN=$webhook_token
 GMAIL_SENDER_EMAIL=$gmail_sender_email
 GMAIL_APP_PASSWORD=$gmail_app_password
+OUTLOOK_SENDER_EMAIL=$outlook_sender_email
 EOF
-unset gmail_sender_email gmail_app_password webhook_token
+unset gmail_sender_email gmail_app_password outlook_sender_email webhook_token
 
 docker run --detach --restart unless-stopped --name n8n \
     --env-file "$work_dir/env" \

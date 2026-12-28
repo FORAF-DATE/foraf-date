@@ -65,17 +65,15 @@ resource "aws_instance" "n8n" {
   }
 
   user_data_base64 = base64gzip(templatefile("${path.module}/bootstrap.sh.tftpl", {
-    name                   = var.name
-    region                 = var.aws_region
-    private_ip             = var.private_ip
-    runtime_secret_arn     = aws_secretsmanager_secret.runtime.arn
-    credentials_version    = var.credentials_version
-    data_volume_serial     = replace(aws_ebs_volume.n8n_data.id, "-", "")
-    welcome_email_provider = var.welcome_email_provider
-    outlook_credential_id  = var.welcome_email_provider == "outlook" ? var.outlook_credential_id : ""
-    microsoft_ipv4_base64  = filebase64("${path.root}/../../../integrations/n8n/microsoft-ipv4.cjs")
-    entrypoint_base64      = filebase64("${path.root}/../../../integrations/n8n/docker-entrypoint.sh")
-    workflow_base64        = filebase64("${path.root}/../../../integrations/n8n/patient-welcome-email-workflow.json")
+    name                  = var.name
+    region                = var.aws_region
+    private_ip            = var.private_ip
+    runtime_secret_arn    = aws_secretsmanager_secret.runtime.arn
+    credentials_version   = var.credentials_version
+    data_volume_serial    = replace(aws_ebs_volume.n8n_data.id, "-", "")
+    microsoft_ipv4_base64 = filebase64("${path.root}/../../../integrations/n8n/microsoft-ipv4.cjs")
+    entrypoint_base64     = filebase64("${path.root}/../../../integrations/n8n/docker-entrypoint.sh")
+    workflow_base64       = filebase64("${path.root}/../../../integrations/n8n/patient-welcome-email-workflow.json")
   }))
 
   tags = {
