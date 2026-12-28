@@ -31,7 +31,8 @@ test and cache the whole repository.
     ├── ms-auth/
     ├── ms-patients/
     ├── ms-medical-professionals/
-    └── ms-service-catalog/
+    ├── ms-service-catalog/
+    └── ms-appointments/
 ```
 
 Every package needs a `package.json` because npm workspaces uses it as the
@@ -183,7 +184,7 @@ Turbo cache too.
 `actions/cache` and runs the same pipeline as a local run:
 
 ```text
-npx turbo run typecheck test:unit build
+npx turbo run lint typecheck test:unit build
 ```
 
 The cache key is `runner.os` plus the commit SHA, with `restore-keys` to reuse
