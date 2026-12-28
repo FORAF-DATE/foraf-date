@@ -25,7 +25,7 @@ export default function BookingDialog({ liveVersion, onBooked, onClose }: Bookin
   const [serviceId, setServiceId] = useState('')
   const action = useReceptionAction()
   const catalog = useCatalog()
-  const choice = useTimeChoice(serviceId, '', liveVersion)
+  const choice = useTimeChoice(serviceId, '', liveVersion, undefined, { patientId: patient?.patientId })
   const attempt = useRef({ request: '', key: '' })
 
   async function search(event: FormEvent) {

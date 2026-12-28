@@ -12,6 +12,11 @@ const LABELS: Record<string, string> = {
 
 const ACTIVE = ['CONFIRMED', 'CHECKED_IN', 'IN_CONSULTATION']
 
+/** The clinic did not attend it, so the patient still has to choose another time. */
+export const isNotAttended = (appointment: Appointment) => appointment.status === 'NOT_ATTENDED'
+
+export const NOT_ATTENDED_NOTICE = 'No pudimos atenderte. Elige un nuevo horario.'
+
 export const statusLabel = (status: string) => LABELS[status] ?? status
 
 /** Still to happen or happening: not over, and not cancelled or closed. */

@@ -71,6 +71,27 @@ class ClinicApiIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
+    void closesWhoeverIsStillWaitingOnceTheDayIsOverAndLetsThemBeMoved() throws Exception {
+        UUID id = confirmed(slotIn(SOON));
+        post("/" + id + "/check-in", receptionist, null);
+        noShows.closeMissed();
+        assertEquals("CHECKED_IN", statusOf(id));
+        jdbc.update("UPDATE appointments SET start_at = now() - interval '2 days', "
+                + "end_at = now() - interval '2 days' + interval '30 minutes' WHERE id = ?", id);
+
+        noShows.closeMissed();
+
+        assertEquals("NOT_ATTENDED", statusOf(id));
+        Instant next = slotIn(SOON.plusDays(1));
+        Answer moved = call(request(HttpMethod.PATCH, API + "/" + id + "/schedule", patient)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("startAt", next.toString()))));
+        assertEquals(200, moved.status());
+        assertEquals("CONFIRMED", moved.text("status"));
+        assertEquals(0, moved.body().get("rescheduleCount").asInt());
+    }
+
+    @Test
     void onlyAnAdministratorChangesTheRules() throws Exception {
         assertEquals(403, get("/settings", receptionist).status());
         assertEquals(3, get("/settings", administrator).body().path("holdMinutes").asInt());

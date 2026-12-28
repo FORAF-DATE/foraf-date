@@ -72,13 +72,20 @@ public class AppointmentController {
     public List<TimeSlot> availability(@RequestParam UUID specialistId, @RequestParam UUID serviceId,
                                        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                       @RequestParam(required = false) UUID patientId,
+                                       @RequestParam(required = false) UUID appointmentId,
                                        JwtAuthenticationToken caller) {
         long days = ChronoUnit.DAYS.between(from, to) + 1;
         if (days < 1 || days > MAX_RANGE_DAYS) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "The dates must cover from 1 to " + MAX_RANGE_DAYS + " days");
         }
-        return availability.freeSlots(specialistId, serviceId, from, to, actor(caller));
+        ActorType actor = actor(caller);
+        // Times the patient already has are not offered: the caller's own, or those of whoever staff book for.
+        UUID patient = appointmentId != null
+                ? queries.require(appointmentId, callerId(caller), actor).patientId()
+                : actor == ActorType.PATIENT ? callerId(caller) : patientId;
+        return availability.freeSlots(specialistId, serviceId, from, to, actor, patient, appointmentId);
     }
 
     /** A patient holds for themselves; staff say for which patient. */

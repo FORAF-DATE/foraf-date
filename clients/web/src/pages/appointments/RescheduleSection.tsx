@@ -30,7 +30,7 @@ export default function RescheduleSection(props: RescheduleSectionProps) {
   const specialists = useLoaded(appointment.serviceId, () => getSpecialists(appointment.serviceId), onSessionLost)
   const slots = useLoaded(
     from ? `${specialistId}|${from}` : null,
-    () => getAvailability(appointment.serviceId, specialistId, from, addDays(from, DAYS_SHOWN - 1)),
+    () => getAvailability(appointment.serviceId, specialistId, from, addDays(from, DAYS_SHOWN - 1), appointment.id),
     onSessionLost,
   )
   useAvailabilityNotices(() => {

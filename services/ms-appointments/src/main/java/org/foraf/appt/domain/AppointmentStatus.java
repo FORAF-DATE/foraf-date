@@ -12,8 +12,9 @@ public enum AppointmentStatus {
             case CONFIRMED -> Set.of(CHECKED_IN, CANCELLED, NO_SHOW).contains(next);
             case NO_SHOW -> next == CHECKED_IN;
             case CHECKED_IN -> Set.of(IN_CONSULTATION, NOT_ATTENDED).contains(next);
+            case NOT_ATTENDED -> next == CONFIRMED;
             case IN_CONSULTATION -> next == COMPLETED;
-            case COMPLETED, CANCELLED, EXPIRED, NOT_ATTENDED -> false;
+            case COMPLETED, CANCELLED, EXPIRED -> false;
         };
     }
 }

@@ -51,8 +51,10 @@ export const getServices = () => read<CatalogService[]>(`${CATALOG}/services`)
 export const getSpecialists = (serviceId: string) =>
   read<Specialist[]>(`${APPOINTMENTS}/specialists?serviceId=${serviceId}`)
 
-export const getAvailability = (serviceId: string, specialistId: string, from: string, to: string) =>
-  read<Slot[]>(`${APPOINTMENTS}/availability?${new URLSearchParams({ serviceId, specialistId, from, to })}`)
+/** `appointmentId` is the appointment being moved, whose own time does not count against the patient. */
+export const getAvailability = (serviceId: string, specialistId: string, from: string, to: string,
+  appointmentId?: string) => read<Slot[]>(`${APPOINTMENTS}/availability?${new URLSearchParams(
+  { serviceId, specialistId, from, to, ...(appointmentId && { appointmentId }) })}`)
 
 /** The same key on a retry returns the same hold instead of taking another one. */
 export async function holdSlot(serviceId: string, specialistId: string, startAt: string, key: string): Promise<Hold> {
