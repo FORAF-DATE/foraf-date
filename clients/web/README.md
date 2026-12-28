@@ -21,12 +21,12 @@ End-to-end tests live in the root `tests/e2e` and run through Docker Compose (se
 | --- | --- |
 | `main.tsx` | Application entry |
 | `app/` | `App`, the root component |
-| `routes/` | `AppRouter`, the route table; each dashboard section is its own URL (`/bienvenida`, `/bienvenida/mis-datos`) |
-| `pages/` | One file per screen: `auth/SignInPage`, `auth/RegisterPage`, `DashboardPage`, `profile/ProfilePage`, `NotFoundPage` |
+| `routes/` | `AppRouter`, the route table; each dashboard section is its own URL (`/bienvenida`, `/bienvenida/mis-datos`, `/bienvenida/reservar`, `/bienvenida/mis-citas`) |
+| `pages/` | One file per screen: `auth/SignInPage`, `auth/RegisterPage`, `DashboardPage`, `profile/ProfilePage`, `booking/` (step by step booking), `appointments/` (list, detail and rescheduling), `NotFoundPage` |
 | `components/ui/` | Visual pieces without effects or API calls (`Button`, `TextField`, `Modal`, `SignOutButton`, `ProfileForm`, ...) |
 | `components/layout/` | What frames the pages: `AuthCard`, `Sidebar`, `SidebarLink` |
 | `hooks/` | State and effects (`useCurrentPatient`, `useSignOut`, `useProfileForm`, `useNativeBackButton`, ...) |
-| `services/` | `apiClient`, `authService`, `patientProfileService` and the session request helper |
+| `services/` | `apiClient`, `authService`, `patientProfileService`, `bookingService` (with its live updates) and the session request helper |
 | `utils/` | Pure helpers: validation, request building, API error classes and save-error interpretation |
 | `types/`, `config/` | Shared types, the app URLs (`paths.ts`) and native API configuration |
 | `index.css`, `styles/` | Stylesheet entry that imports one file per area (layout, dashboard, profile, responsive, forms, mobile) |
