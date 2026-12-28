@@ -103,7 +103,7 @@ services:
   # MS-Medical-Professionals.
   ms-medp-rabbitmq:
     image: rabbitmq:3.13-alpine
-    profiles: [medp, srvc]
+    profiles: [medp, srvc, pay]
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: ${MEDP_RABBITMQ_USER}
@@ -139,7 +139,7 @@ services:
   # Single KRaft broker. Containers use kafka:9092; a local JVM uses localhost on the published port.
   kafka:
     image: apache/kafka:3.9.1
-    profiles: [appt]
+    profiles: [appt, pay]
     restart: unless-stopped
     environment:
       KAFKA_NODE_ID: "1"
@@ -648,10 +648,25 @@ services:
       dockerfile: services/ms-payments/Dockerfile
     restart: unless-stopped
     depends_on:
+      ms-auth:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      ms-medp-rabbitmq:
+        condition: service_healthy
       ms-pay-dynamodb:
         condition: service_started
     environment:
       PAY_PORT: "8085"
+      PAY_JWT_ISSUER: ${AUTH_JWT_ISSUER:-ms-auth}
+      PAY_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-foraf-date}
+      PAY_JWT_PUBLIC_KEY_B64: ${PAY_JWT_PUBLIC_KEY_B64:-${AUTH_JWT_PUBLIC_KEY_B64:-}}
+      PAY_AUTH_BASE_URL: http://ms-auth:8080
+      PAY_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      PAY_RABBITMQ_HOST: ms-medp-rabbitmq
+      PAY_RABBITMQ_PORT: "5672"
+      PAY_RABBITMQ_USER: ${MEDP_RABBITMQ_USER}
+      PAY_RABBITMQ_PASSWORD: ${MEDP_RABBITMQ_PASSWORD}
       PAY_DYNAMODB_ENDPOINT: http://ms-pay-dynamodb:8000
       PAY_DYNAMODB_CREATE_TABLES: "true"
       # DynamoDB Local accepts any credentials and region.

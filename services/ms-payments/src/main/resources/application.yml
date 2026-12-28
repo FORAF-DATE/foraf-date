@@ -1,6 +1,36 @@
 spring:
   application:
     name: ms-payments
+  kafka:
+    bootstrap-servers: ${PAY_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ms-payments
+      auto-offset-reset: earliest
+    producer:
+      # An event counts as published only once the broker has stored it.
+      acks: all
+      properties:
+        # Give up soon when the broker is down: the event stays in the outbox for the next run.
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 8000
+  rabbitmq:
+    host: ${PAY_RABBITMQ_HOST:localhost}
+    port: ${PAY_RABBITMQ_PORT:5672}
+    username: ${PAY_RABBITMQ_USER:guest}
+    password: ${PAY_RABBITMQ_PASSWORD:guest}
+    virtual-host: ${PAY_RABBITMQ_VHOST:/}
+    connection-timeout: 5s
+    listener:
+      simple:
+        # After the last attempt the message goes to the dead letter queue instead of coming back.
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 5
+          initial-interval: 2s
+          multiplier: 2
+          max-interval: 30s
 
 server:
   port: ${PAY_PORT:8085}
@@ -17,6 +47,58 @@ management:
         enabled: true
 
 pay:
+  jwt:
+    issuer: ${PAY_JWT_ISSUER:ms-auth}
+    audience: ${PAY_JWT_AUDIENCE:foraf-date}
+    public-key-b64: ${PAY_JWT_PUBLIC_KEY_B64:}
+    cookie-name: ${PAY_JWT_COOKIE_NAME:foraf_session}
+  auth:
+    base-url: ${PAY_AUTH_BASE_URL:http://localhost:8080}
+    session-cache-ttl: ${PAY_AUTH_SESSION_CACHE_TTL:3s}
   dynamodb:
     endpoint: ${PAY_DYNAMODB_ENDPOINT:}
     create-tables: ${PAY_DYNAMODB_CREATE_TABLES:false}
+
+# One instance per dependency the service calls: the gateway, MS-Appointments and the service catalog.
+resilience4j:
+  timelimiter:
+    instances:
+      stripe:
+        timeout-duration: 8s
+      appointments:
+        timeout-duration: 3s
+      catalog:
+        timeout-duration: 2s
+  retry:
+    configs:
+      default:
+        max-attempts: 3
+        wait-duration: 200ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        # A rejected request is final: only failures are worth repeating.
+        ignore-exceptions:
+          - org.springframework.web.client.HttpClientErrorException
+    instances:
+      stripe:
+        base-config: default
+      appointments:
+        base-config: default
+      catalog:
+        base-config: default
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 15s
+        ignore-exceptions:
+          - org.springframework.web.client.HttpClientErrorException
+    instances:
+      stripe:
+        base-config: default
+      appointments:
+        base-config: default
+      catalog:
+        base-config: default
