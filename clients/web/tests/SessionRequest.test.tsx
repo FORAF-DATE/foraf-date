@@ -41,3 +41,17 @@ it('uses the native cookie transport with the two local Android API ports', asyn
     url: 'http://10.0.2.2:8081/api/patients/me',
   }))
 })
+
+it('keeps the error code of a problem response that the native layer returns as text', async () => {
+  vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true)
+  vi.mocked(CapacitorHttp.request).mockResolvedValueOnce({
+    status: 409,
+    data: '{"status":409,"code":"PATIENT_OVERLAP"}',
+    url: 'http://10.0.2.2:8084/api/v1/appointments/holds',
+    headers: { 'Content-Type': 'application/problem+json' },
+  })
+
+  const response = await sessionRequest('/api/v1/appointments/holds')
+
+  expect(await response.json()).toEqual({ status: 409, code: 'PATIENT_OVERLAP' })
+})
