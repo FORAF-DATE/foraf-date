@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import org.foraf.pay.application.port.PaymentConflictException;
 import org.foraf.pay.application.port.PaymentRepository;
 import org.foraf.pay.application.port.RequestKey;
@@ -22,6 +23,7 @@ import org.foraf.pay.domain.Movement;
 import org.foraf.pay.domain.Payment;
 import org.foraf.pay.domain.PaymentMethod;
 import org.foraf.pay.domain.PaymentStatus;
+import org.foraf.pay.domain.Refund;
 import org.foraf.pay.domain.RefundCause;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Repository;
@@ -112,7 +114,7 @@ class DynamoPaymentRepository implements PaymentRepository, EventOutbox {
         }
         // Saving the reference of the gateway changes nothing others follow.
         // Nor does the deadline of a no-show: the payment stays paid.
-        if (payment.status() != PaymentStatus.PROCESSING && payment.refundDeadline() == null) {
+        if (payment.status() != PaymentStatus.PROCESSING && payment.refund().deadline() == null) {
             writes.add(eventPut(payment));
         }
         if (!payment.status().holdsAppointment()) {
@@ -208,10 +210,19 @@ class DynamoPaymentRepository implements PaymentRepository, EventOutbox {
     }
 
     @Override
+    public List<Payment> findAwaitingAuthorization(Instant moment) {
+        return awaitingRefund("refundDeadline > :moment", moment);
+    }
+
+    @Override
     public List<Payment> findRefundDeadlineBefore(Instant moment) {
+        return awaitingRefund("refundDeadline <= :moment", moment);
+    }
+
+    private List<Payment> awaitingRefund(String deadline, Instant moment) {
         return dynamoDb.queryPaginator(request -> request.tableName("payments")
                         .indexName("byRefundDeadline")
-                        .keyConditionExpression("awaitingRefund = :paid AND refundDeadline <= :moment")
+                        .keyConditionExpression("awaitingRefund = :paid AND " + deadline)
                         .expressionAttributeValues(Map.of(":paid", text(PaymentStatus.PAID.name()),
                                 ":moment", text(moment))))
                 .items().stream()
@@ -275,11 +286,13 @@ class DynamoPaymentRepository implements PaymentRepository, EventOutbox {
                 || payment.status() == PaymentStatus.REFUND_PENDING && payment.method() == PaymentMethod.ONLINE) {
             item.put("processing", text(payment.status().name()));
         }
-        if (payment.refundCause() != null) {
-            item.put("refundCause", text(payment.refundCause()));
-        }
-        if (payment.refundDeadline() != null) {
-            item.put("refundDeadline", text(payment.refundDeadline()));
+        Refund refund = payment.refund();
+        optional(item, "refundCause", refund.cause());
+        optional(item, "refundReason", refund.reason());
+        optional(item, "authorizedBy", refund.authorizedBy());
+        optional(item, "deliveredBy", refund.deliveredBy());
+        if (refund.deadline() != null) {
+            item.put("refundDeadline", text(refund.deadline()));
             item.put("awaitingRefund", text(payment.status().name()));
         }
         return item;
@@ -287,8 +300,11 @@ class DynamoPaymentRepository implements PaymentRepository, EventOutbox {
 
     private static Payment payment(Map<String, AttributeValue> item) {
         AttributeValue provider = item.get("providerPaymentId");
-        AttributeValue cause = item.get("refundCause");
-        AttributeValue deadline = item.get("refundDeadline");
+        var refund = new Refund(read(item, "refundCause", RefundCause::valueOf),
+                read(item, "refundDeadline", Instant::parse),
+                read(item, "refundReason", Function.identity()),
+                read(item, "authorizedBy", UUID::fromString),
+                read(item, "deliveredBy", UUID::fromString));
         return new Payment(UUID.fromString(item.get("paymentId").s()),
                 UUID.fromString(item.get("appointmentId").s()),
                 UUID.fromString(item.get("patientId").s()),
@@ -301,8 +317,18 @@ class DynamoPaymentRepository implements PaymentRepository, EventOutbox {
                 Long.parseLong(item.get("version").n()),
                 Instant.parse(item.get("createdAt").s()),
                 Instant.parse(item.get("updatedAt").s()),
-                cause == null ? null : RefundCause.valueOf(cause.s()),
-                deadline == null ? null : Instant.parse(deadline.s()));
+                refund);
+    }
+
+    private static void optional(Map<String, AttributeValue> item, String name, Object value) {
+        if (value != null) {
+            item.put(name, text(value));
+        }
+    }
+
+    private static <T> T read(Map<String, AttributeValue> item, String name, Function<String, T> parse) {
+        AttributeValue value = item.get(name);
+        return value == null ? null : parse.apply(value.s());
     }
 
     private static AttributeValue text(Object value) {

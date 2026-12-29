@@ -55,6 +55,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, API + "/*/receipt", API + "/*/receipt.pdf")
                             .hasAnyRole("PATIENT", "RECEPTIONIST", "ADMIN")
                         .requestMatchers(HttpMethod.POST, API + "/*/refunds/authorization").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, API + "/refunds/pending-authorization").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, API + "/counter", API + "/*/refunds/delivery")
                             .hasAnyRole(CASH_DESK)
                         .requestMatchers(HttpMethod.GET, API + "/refunds/lookup", API + "/movements",
