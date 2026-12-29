@@ -86,6 +86,12 @@ pay:
   dynamodb:
     endpoint: ${PAY_DYNAMODB_ENDPOINT:}
     create-tables: ${PAY_DYNAMODB_CREATE_TABLES:false}
+  # Receipts are saved as JSON; the PDF appears next to each one later.
+  receipt-interval: ${PAY_RECEIPT_INTERVAL:5s}
+  s3:
+    endpoint: ${PAY_S3_ENDPOINT:}
+    bucket: ${PAY_S3_BUCKET:foraf-receipts}
+    create-bucket: ${PAY_S3_CREATE_BUCKET:false}
 
 # One instance per dependency the service calls: the gateway, MS-Appointments and the service catalog.
 resilience4j:

@@ -23,6 +23,13 @@ Port 8085. Payments for appointments, in Stripe test mode (`PAY_GATEWAY=stripe`)
 
 Errors: 400, 401, 403, 404, 409 (not payable, already being paid or price not set), 502 (rejected by the gateway), 503 (gateway, appointments or price not available).
 
+## Receipts
+
+- Every charge gets a payment receipt and every refund a voucher, saved as `receipts/{paymentId}-CHARGE.json` (or `-REFUND.json`) in S3. A job saves the missing ones every 5 seconds, so nothing is lost while S3 or MS-Appointments is down.
+- `GET /{paymentId}/receipt` and `/receipt.pdf` (`?type=REFUND` for the voucher): the patient sees their own, reception and administrator any. While it does not exist they answer 202 with `"code":"BEING_GENERATED"`. The PDF is drawn by a function (FOR-349).
+- `GET /receipts/verify/{code}` is public: number, type, date and `VALID` or `REFUNDED`.
+- Locally S3 is Moto (`ms-pay-s3` in Compose). It keeps files in memory: they are gone when it restarts.
+
 ## Behaviour
 
 - Only a held, unpaid appointment with a price above 0.00 is charged.
@@ -44,4 +51,4 @@ Errors: 400, 401, 403, 404, 409 (not payable, already being paid or price not se
 
 ## Dependencies
 
-MS-Appointments (`PAY_APPOINTMENTS_BASE_URL`, secret `APPT_INTERNAL_SHARED_SECRET`), Service Catalog price over gRPC (`PAY_CATALOG_GRPC_ADDRESS`, with the user's token), MS-Patients (`PAY_PATIENTS_BASE_URL`, secret `PATIENTS_INTERNAL_SHARED_SECRET`), MS-Auth, DynamoDB, Kafka and RabbitMQ.
+MS-Appointments (`PAY_APPOINTMENTS_BASE_URL`, secret `APPT_INTERNAL_SHARED_SECRET`), Service Catalog price over gRPC (`PAY_CATALOG_GRPC_ADDRESS`, with the user's token), MS-Patients (`PAY_PATIENTS_BASE_URL`, secret `PATIENTS_INTERNAL_SHARED_SECRET`), MS-Auth, DynamoDB, S3 (`PAY_S3_ENDPOINT`, `PAY_S3_BUCKET`, `PAY_S3_CREATE_BUCKET`), Kafka and RabbitMQ.

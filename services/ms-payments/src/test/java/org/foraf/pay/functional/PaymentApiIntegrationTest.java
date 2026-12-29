@@ -36,6 +36,7 @@ import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.foraf.pay.adapter.out.grpc.proto.CatalogValidationServiceGrpc;
 import org.foraf.pay.application.command.RefundHandler;
+import org.foraf.pay.domain.RefundCause;
 import org.foraf.pay.adapter.out.grpc.proto.StandardPriceRequest;
 import org.foraf.pay.adapter.out.grpc.proto.StandardPriceResponse;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,16 +51,22 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.kafka.KafkaContainer;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.services.s3.S3Client;
 
 /** The payment endpoints against DynamoDB and Kafka, with stand-ins for the services this one calls. */
 @SpringBootTest(properties = {"pay.gateway=fake", "pay.dynamodb.create-tables=true", "pay.reconcile-interval=1h",
-        "pay.outbox-interval=200ms", "pay.auth.session-cache-ttl=0s"})
+        "pay.outbox-interval=200ms",
+        "pay.receipt-interval=200ms", "pay.s3.create-bucket=true", "pay.auth.session-cache-ttl=0s"})
 @AutoConfigureMockMvc
 class PaymentApiIntegrationTest {
 
     private static final String API = "/api/v1/payments";
     private static final GenericContainer<?> DYNAMODB =
             new GenericContainer<>("amazon/dynamodb-local:2.6.1").withExposedPorts(8000);
+    private static final GenericContainer<?> S3 = new GenericContainer<>(
+            "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219")
+            .withExposedPorts(5000);
     private static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:3.9.1");
     private static final KeyPair KEYS;
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -75,6 +82,7 @@ class PaymentApiIntegrationTest {
     static {
         DYNAMODB.start();
         KAFKA.start();
+        S3.start();
         System.setProperty("aws.accessKeyId", "test");
         System.setProperty("aws.secretAccessKey", "test");
         System.setProperty("aws.region", "us-east-1");
@@ -100,6 +108,7 @@ class PaymentApiIntegrationTest {
         registry.add("pay.appointments.secret", () -> "secret");
         registry.add("pay.patients.base-url", () -> platform);
         registry.add("pay.patients.secret", () -> "secret");
+        registry.add("pay.s3.endpoint", () -> "http://" + S3.getHost() + ":" + S3.getMappedPort(5000));
         registry.add("pay.catalog.grpc-address", () -> "localhost:" + CATALOG.getPort());
         registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
         registry.add("pay.dynamodb.endpoint",
@@ -110,6 +119,8 @@ class PaymentApiIntegrationTest {
     private MockMvc mvc;
     @Autowired
     private RefundHandler refunds;
+    @Autowired
+    private S3Client s3;
 
     private final UUID patient = UUID.randomUUID();
     private final UUID appointment = UUID.randomUUID();
@@ -240,6 +251,63 @@ class PaymentApiIntegrationTest {
         send(read(API + "/movements/daily-closing", token("OPHTHALMOLOGIST", UUID.randomUUID())), 403);
     }
 
+    @Test
+    void aPaymentGetsAReceiptThatOnlyItsOwnerDownloadsAndAnyoneCanVerify() throws Exception {
+        String reception = token("RECEPTIONIST", UUID.randomUUID());
+        String owner = token("PATIENT", patient);
+        String paymentId = send(start(API + "/counter", reception), 201).path("paymentId").asText();
+        String receiptUrl = API + "/" + paymentId + "/receipt";
+
+        JsonNode receipt = issued(receiptUrl, owner);
+        assertEquals("15.00", receipt.at("/payment/amount").asText());
+        assertEquals("General consultation", receipt.at("/appointment/service").asText());
+        assertEquals("BEING_GENERATED", send(read(receiptUrl + ".pdf", owner), 202).path("code").asText());
+
+        // The function that draws the PDF leaves it next to the document.
+        String key = "receipts/" + paymentId + "-CHARGE";
+        assertEquals(receipt, JSON.readTree(s3Text(key + ".json")));
+        s3.putObject(request -> request.bucket("foraf-receipts").key(key + ".pdf"),
+                RequestBody.fromString("%PDF-test"));
+        var download = mvc.perform(read(receiptUrl + ".pdf", reception)).andReturn().getResponse();
+        assertEquals("%PDF-test", download.getContentAsString());
+
+        send(read(receiptUrl, token("PATIENT", UUID.randomUUID())), 404);
+        send(read(receiptUrl + "?type=REFUND", owner), 404);
+
+        String verify = API + "/receipts/verify/" + receipt.path("verificationCode").asText();
+        JsonNode verified = send(get(verify), 200);
+        assertEquals("VALID", verified.path("status").asText());
+        assertEquals(4, verified.size());
+        send(get(API + "/receipts/verify/unknown"), 404);
+
+        refunds.refundAppointment(appointment, RefundCause.CLINIC);
+        refunds.deliver(UUID.fromString(paymentId), UUID.randomUUID());
+
+        assertEquals("REFUNDED", send(get(verify), 200).path("status").asText());
+        JsonNode voucher = issued(receiptUrl + "?type=REFUND", owner);
+        assertEquals("REFUNDED", voucher.at("/payment/status").asText());
+        assertEquals(receipt.path("appointment"), voucher.path("appointment"));
+    }
+
+    private String s3Text(String key) {
+        return s3.getObjectAsBytes(request -> request.bucket("foraf-receipts").key(key)).asUtf8String();
+    }
+
+    /** The receipt, once the job has saved it in both places. */
+    private JsonNode issued(String url, String token) throws Exception {
+        Instant end = Instant.now().plusSeconds(30);
+        while (true) {
+            var response = mvc.perform(read(url, token)).andReturn().getResponse();
+            if (response.getStatus() == 200 || Instant.now().isAfter(end)) {
+                assertEquals(200, response.getStatus(), response.getContentAsString());
+                // The document is stored in S3 right after it can be read here.
+                Thread.sleep(500);
+                return JSON.readTree(response.getContentAsString());
+            }
+            Thread.sleep(200);
+        }
+    }
+
     private MockHttpServletRequestBuilder authorization(String paymentId, String token, String reason) {
         return post(API + "/" + paymentId + "/refunds/authorization").header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"" + reason + "\"}");
@@ -309,6 +377,14 @@ class PaymentApiIntegrationTest {
                     if (path.startsWith("/internal/v1/patients/")) {
                         byte[] body = JSON.writeValueAsBytes(List.of(Map.of("patientId", patientOfAppointment,
                                 "fullName", "Ana Perez", "identificationNumber", "1710034065")));
+                        exchange.getResponseHeaders().add("Content-Type", "application/json");
+                        exchange.sendResponseHeaders(200, body.length);
+                        exchange.getResponseBody().write(body);
+                        return;
+                    }
+                    if (path.endsWith("/receipt-details")) {
+                        byte[] body = JSON.writeValueAsBytes(Map.of("service", "General consultation",
+                                "specialist", "Dr. Vera", "startAt", "2030-01-01T15:00:00Z"));
                         exchange.getResponseHeaders().add("Content-Type", "application/json");
                         exchange.sendResponseHeaders(200, body.length);
                         exchange.getResponseBody().write(body);

@@ -2,17 +2,19 @@ package org.foraf.pay.adapter.out.dynamodb;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.ApplicationArguments;
-import org.springframework.boot.ApplicationRunner;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.dynamodb.model.ResourceInUseException;
 
-/** Creates the missing tables on a local database. In AWS they are provisioned with the infrastructure. */
+/**
+ * Creates the missing tables on a local database, before the scheduled jobs and listeners start. In AWS they are
+ * provisioned with the infrastructure.
+ */
 @Component
 @ConditionalOnProperty(name = "pay.dynamodb.create-tables", havingValue = "true")
-class LocalTableCreator implements ApplicationRunner {
+class LocalTableCreator implements SmartInitializingSingleton {
 
     private static final Logger log = LoggerFactory.getLogger(LocalTableCreator.class);
 
@@ -23,7 +25,7 @@ class LocalTableCreator implements ApplicationRunner {
     }
 
     @Override
-    public void run(ApplicationArguments arguments) {
+    public void afterSingletonsInstantiated() {
         PaymentTables.ALL.forEach(table -> {
             try {
                 dynamoDb.createTable(table);
