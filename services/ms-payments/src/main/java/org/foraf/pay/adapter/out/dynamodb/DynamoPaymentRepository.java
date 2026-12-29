@@ -8,6 +8,7 @@ import org.foraf.pay.application.port.PaymentEvent;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -160,6 +161,19 @@ class DynamoPaymentRepository implements PaymentRepository, EventOutbox {
     }
 
     @Override
+    public List<Movement> findMovements(LocalDate day) {
+        return dynamoDb.queryPaginator(request -> request.tableName("movements")
+                        .indexName("byDay")
+                        .keyConditionExpression("#day = :day")
+                        .expressionAttributeNames(Map.of("#day", "day"))
+                        .expressionAttributeValues(Map.of(":day", text(day))))
+                .items().stream()
+                .map(DynamoPaymentRepository::movement)
+                .sorted(Comparator.comparing(Movement::createdAt))
+                .toList();
+    }
+
+    @Override
     public List<EventOutbox.Pending> pending() {
         // Published events are deleted, so the table only holds what is waiting.
         return dynamoDb.scanPaginator(request -> request.tableName("outbox_events").consistentRead(true))
@@ -262,6 +276,19 @@ class DynamoPaymentRepository implements PaymentRepository, EventOutbox {
         return put(Put.builder().tableName("movements")
                 .item(item)
                 .conditionExpression("attribute_not_exists(movementId)"));
+    }
+
+    private static Movement movement(Map<String, AttributeValue> item) {
+        return new Movement(item.get("movementId").s(),
+                UUID.fromString(item.get("paymentId").s()),
+                UUID.fromString(item.get("appointmentId").s()),
+                UUID.fromString(item.get("patientId").s()),
+                Movement.Type.valueOf(item.get("type").s()),
+                PaymentMethod.valueOf(item.get("method").s()),
+                Long.parseLong(item.get("amountCents").n()),
+                item.get("currency").s(),
+                UUID.fromString(item.get("userId").s()),
+                Instant.parse(item.get("createdAt").s()));
     }
 
     private static Map<String, AttributeValue> item(Payment payment) {

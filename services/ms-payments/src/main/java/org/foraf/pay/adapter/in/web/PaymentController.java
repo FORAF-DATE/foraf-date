@@ -32,12 +32,13 @@ public class PaymentController {
     }
 
     public record PaymentView(UUID paymentId, UUID appointmentId, String amount, String currency, String method,
-                              String status, Instant createdAt) {
+                              String status, Instant createdAt, Instant refundDeadline) {
 
         static PaymentView from(Payment payment) {
             return new PaymentView(payment.id(), payment.appointmentId(),
                     java.math.BigDecimal.valueOf(payment.amountCents(), 2).toPlainString(), payment.currency(),
-                    payment.method().name(), shown(payment.status()), payment.createdAt());
+                    payment.method().name(), shown(payment.status()), payment.createdAt(),
+                    payment.refund().deadline());
         }
 
         /** Waiting for the gateway is only of interest here: whoever pays still has the payment pending. */

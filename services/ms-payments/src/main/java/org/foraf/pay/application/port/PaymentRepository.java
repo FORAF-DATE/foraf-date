@@ -1,6 +1,7 @@
 package org.foraf.pay.application.port;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,6 +40,9 @@ public interface PaymentRepository {
 
     /** Paid payments of a no-show whose time to ask for a refund has ended. It may lag behind for a moment. */
     List<Payment> findRefundDeadlineBefore(Instant moment);
+
+    /** The movements of a day of the clinic, oldest first. */
+    List<Movement> findMovements(LocalDate day);
 
     /** The payments of a patient, newest first. */
     List<Payment> findByPatient(UUID patientId);
