@@ -361,6 +361,8 @@ docker compose --profile patients --profile medp --profile srvc --profile appt u
 
 Services can take a few minutes to become healthy the first time; if the command stops on an unhealthy one, run it again. Check `http://localhost:8084/actuator/health`.
 
+MS-Appointments keeps the payment status published on the Kafka topic `payments.events` (each event once) and answers `GET /internal/v1/appointments/{id}/payability` to whoever sends `APPT_INTERNAL_SHARED_SECRET` in `X-Internal-Secret` (empty turns it off). Only a confirmed, unpaid appointment is payable. No-shows and not attended appointments are published as `AppointmentNoShow` and `AppointmentNotAttended` on `appointments.events`.
+
 ## MS-Payments
 
 MS-Payments (`services/ms-payments`, port `8085`) is being built for online and counter payments, refunds and receipts. It uses Java 21 and Amazon DynamoDB, and is not deployed yet.

@@ -15,6 +15,7 @@ import java.util.stream.Stream;
 import org.foraf.appt.application.port.AppointmentChanged;
 import org.foraf.appt.application.port.AppointmentEvent;
 import org.foraf.appt.application.port.AppointmentRepository;
+import org.foraf.appt.domain.PaymentStatus;
 import org.foraf.appt.application.port.SlotHeld;
 import org.foraf.appt.application.port.SlotUnavailableException;
 import org.foraf.appt.application.port.SlotUnavailableException.Code;
@@ -113,6 +114,26 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
                 .param("to", Timestamp.from(to))
                 .query(JdbcAppointmentRepository::map)
                 .list();
+    }
+
+    @Override
+    public Optional<PaymentStatus> findPaymentStatus(UUID appointmentId) {
+        return jdbc.sql("SELECT payment_status FROM appointments WHERE id = :id")
+                .param("id", appointmentId)
+                .query(String.class)
+                .optional()
+                .map(PaymentStatus::valueOf);
+    }
+
+    @Override
+    public void updatePaymentStatus(UUID appointmentId, PaymentStatus status) {
+        int updated = jdbc.sql("UPDATE appointments SET payment_status = :status, updated_at = now() WHERE id = :id")
+                .param("id", appointmentId)
+                .param("status", status.name())
+                .update();
+        if (updated > 0) {
+            changes.publishEvent(new AppointmentChanged());
+        }
     }
 
     @Override

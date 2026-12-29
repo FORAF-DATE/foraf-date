@@ -44,6 +44,8 @@ public class SecurityConfig {
                         // Streams and GraphQL answer in a second dispatch of a request already authorized.
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()
+                        // Other services prove themselves with the shared secret, checked by the controller.
+                        .requestMatchers(HttpMethod.GET, "/internal/v1/**").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(handling -> handling
                         .authenticationEntryPoint(errorHandler)
