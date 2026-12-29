@@ -181,11 +181,11 @@ describe('Administración del catálogo en Electron Desktop (SRVC-FE-01)', () =>
       on('GET', '/api/v1/services', () => new Promise<Response>((resolve) => { release = resolve }))
       renderCatalog()
 
+      // The price is loaded first, with its own loading message: wait until the services are asked for.
+      await waitFor(() => expect(release).toBeDefined())
       expect(await screen.findByText('Cargando…')).toBeInTheDocument()
       expect(screen.queryByRole('table')).not.toBeInTheDocument()
 
-      // The loading message can show before the request leaves.
-      await waitFor(() => expect(release).toBeDefined())
       release?.(apiResponse(200, [service()]))
       expect(await screen.findByRole('table', { name: 'Servicios' })).toBeInTheDocument()
       expect(screen.queryByText('Cargando…')).not.toBeInTheDocument()
