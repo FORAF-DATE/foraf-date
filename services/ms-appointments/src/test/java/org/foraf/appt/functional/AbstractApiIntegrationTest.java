@@ -39,6 +39,8 @@ abstract class AbstractApiIntegrationTest {
 
     static final String API = "/api/v1/appointments";
 
+    static final String INTERNAL_SECRET = "internal-test-secret";
+
     static final PlatformStub PLATFORM = new PlatformStub();
     private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
     static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:3.9.1");
@@ -62,6 +64,7 @@ abstract class AbstractApiIntegrationTest {
         registry.add("appt.medp.secret", () -> PlatformStub.MEDP_SECRET);
         registry.add("appt.patients.base-url", PLATFORM::baseUrl);
         registry.add("appt.patients.secret", () -> PlatformStub.PATIENTS_SECRET);
+        registry.add("appt.internal.shared-secret", () -> INTERNAL_SECRET);
         TestJwtKeys.register(registry);
     }
 

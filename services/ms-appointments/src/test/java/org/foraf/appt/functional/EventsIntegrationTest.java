@@ -2,6 +2,7 @@ package org.foraf.appt.functional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Duration;
@@ -13,11 +14,16 @@ import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.foraf.appt.infrastructure.scheduling.NoShowJob;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpMethod;
 import org.springframework.kafka.core.KafkaTemplate;
 
 class EventsIntegrationTest extends AbstractApiIntegrationTest {
+
+    @Autowired
+    private NoShowJob noShows;
 
     @Autowired
     private KafkaTemplate<String, String> kafka;
@@ -68,6 +74,45 @@ class EventsIntegrationTest extends AbstractApiIntegrationTest {
                 "type", "SpecialistDeactivated", "specialistId", specialistId));
         kafka.send("medp.schedule.events", event).get();
         await(() -> "CANCELLED".equals(statusOf(id)));
+    }
+
+    @Test
+    void appliesEachPaymentEventOnceAndTellsWhetherItCanBePaid() throws Exception {
+        UUID id = confirmed(slotIn(Duration.ofDays(3)));
+        assertEquals(401, payability(id, null).status());
+        assertEquals(401, payability(id, "wrong").status());
+        assertTrue(payability(id, INTERNAL_SECRET).body().path("payable").asBoolean());
+
+        UUID paid = UUID.randomUUID();
+        pay(paid, id, "PAID");
+        await(() -> "PAID".equals(payability(id, INTERNAL_SECRET).text("paymentStatus")));
+        assertFalse(payability(id, INTERNAL_SECRET).body().path("payable").asBoolean());
+
+        pay(paid, id, "REFUNDED");
+        UUID other = confirmed(slotIn(Duration.ofDays(4)));
+        pay(UUID.randomUUID(), other, "PAID");
+        await(() -> "PAID".equals(payability(other, INTERNAL_SECRET).text("paymentStatus")));
+        assertEquals("PAID", payability(id, INTERNAL_SECRET).text("paymentStatus"));
+    }
+
+    @Test
+    void publishesAnAppointmentThePatientDidNotAttend() throws Exception {
+        UUID id = confirmed(slotIn(Duration.ofDays(3)));
+        jdbc.update("UPDATE appointments SET start_at = now() - interval '1 hour', "
+                + "end_at = now() - interval '30 minutes' WHERE id = ?", id);
+        noShows.closeMissed();
+
+        assertEquals("AppointmentNoShow", published(id, 2).get(1).path("type").asText());
+    }
+
+    private void pay(UUID eventId, UUID appointmentId, String status) throws Exception {
+        kafka.send("payments.events", appointmentId.toString(), objectMapper.writeValueAsString(Map.of(
+                "eventId", eventId, "type", "PaymentApproved", "appointmentId", appointmentId, "status", status))).get();
+    }
+
+    private Answer payability(UUID id, String secret) throws Exception {
+        var request = request(HttpMethod.GET, "/internal/v1/appointments/" + id + "/payability", null);
+        return call(secret == null ? request : request.header("X-Internal-Secret", secret));
     }
 
     private List<JsonNode> published(UUID appointmentId, int expected) throws Exception {

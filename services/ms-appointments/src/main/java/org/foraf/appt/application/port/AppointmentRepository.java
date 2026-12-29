@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.foraf.appt.domain.Appointment;
 import org.foraf.appt.domain.AppointmentRules;
+import org.foraf.appt.domain.PaymentStatus;
 import org.foraf.appt.domain.TimeSlot;
 
 public interface AppointmentRepository {
@@ -62,4 +63,8 @@ public interface AppointmentRepository {
     void update(Appointment before, Appointment after, UUID actorId, String reason);
 
     void expireStaleHolds(Instant now);
+
+    Optional<PaymentStatus> findPaymentStatus(UUID appointmentId);
+
+    void updatePaymentStatus(UUID appointmentId, PaymentStatus status);
 }

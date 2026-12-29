@@ -21,7 +21,11 @@ public record AppointmentEvent(UUID eventId, String type, Instant occurredAt, UU
                 type = "AppointmentCancelled";
             } else if (!before.slot().equals(after.slot()) || !before.specialistId().equals(after.specialistId())) {
                 type = "AppointmentRescheduled";
+            } else if (after.status() == AppointmentStatus.NO_SHOW) {
+                type = "AppointmentNoShow";
             }
+        } else if (after.status() == AppointmentStatus.NOT_ATTENDED) {
+            type = "AppointmentNotAttended";
         }
         return Optional.ofNullable(type).map(found -> new AppointmentEvent(UUID.randomUUID(), found, Instant.now(),
                 after.id(), after.patientId(), after.specialistId(), after.serviceId()));
