@@ -26,6 +26,14 @@ Errors: 400, 401, 403, 404, 409 (not payable, already being paid or price not se
 - Before charging, the slot is held for 10 minutes; if the gateway is unavailable, for 30.
 - Every status change is stored together with its event and published to the Kafka topic `payments.events` (key: appointment), with `eventId`, `type`, `paymentId`, `appointmentId`, `patientId`, `status` and `occurredAt`. While Kafka is down the event waits.
 
+## Refunds
+
+- From `appointments.events`: `AppointmentCancelled` and `AppointmentPaymentNotApplied` turn a `PAID` payment into `REFUND_PENDING`, for the amount that was paid. A charge that arrives after the attempt was given up is recorded and refunded too.
+- An online refund is a RabbitMQ job (`payments.refunds`) that calls the gateway and ends as `REFUNDED`. After 5 failed attempts it stays `REFUND_PENDING` and the job goes to `payments.refunds.dlq`. Stripe also reports a refund that finishes later (`refund.updated`): the webhook must be subscribed to it.
+- An online refund still pending is asked for again every `PAY_REFUND_RETRY_INTERVAL` (15 minutes), so it finishes by itself after a longer gateway outage; its old job stays in the dead letter queue as a record.
+- A cash refund stays `REFUND_PENDING` until reception delivers it.
+- `AppointmentNoShow` keeps the payment `PAID` until `PAY_REFUND_WINDOW` (2 days) after the appointment time; then it becomes `FORFEITED` (checked every `PAY_FORFEIT_INTERVAL`, 5 minutes).
+
 ## Dependencies
 
-MS-Appointments (`PAY_APPOINTMENTS_BASE_URL`, secret `APPT_INTERNAL_SHARED_SECRET`), Service Catalog price over gRPC (`PAY_CATALOG_GRPC_ADDRESS`, with the user's token), MS-Auth, DynamoDB and Kafka.
+MS-Appointments (`PAY_APPOINTMENTS_BASE_URL`, secret `APPT_INTERNAL_SHARED_SECRET`), Service Catalog price over gRPC (`PAY_CATALOG_GRPC_ADDRESS`, with the user's token), MS-Auth, DynamoDB, Kafka and RabbitMQ.
