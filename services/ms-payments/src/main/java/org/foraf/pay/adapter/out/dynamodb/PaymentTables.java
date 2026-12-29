@@ -36,6 +36,7 @@ final class PaymentTables {
             table("receipts", "receiptId",
                     index("byPayment", "paymentId"),
                     index("byVerificationCode", "verificationCode")),
+            table("pending_receipts", "receiptId"),
             table(TTL_TABLE, "key"),
             table("processed_events", "eventId"),
             table("outbox_events", "eventId"));

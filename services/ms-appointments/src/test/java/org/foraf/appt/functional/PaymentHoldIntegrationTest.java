@@ -84,6 +84,18 @@ class PaymentHoldIntegrationTest extends AbstractApiIntegrationTest {
                 String.class, id));
     }
 
+    @Test
+    void givesPaymentsWhatAReceiptSaysAboutTheAppointment() throws Exception {
+        UUID id = held(Duration.ofDays(3));
+        String path = "/internal/v1/appointments/" + id + "/receipt-details";
+
+        Answer answer = call(request(HttpMethod.GET, path, null).header("X-Internal-Secret", INTERNAL_SECRET));
+
+        assertEquals(200, answer.status());
+        assertTrue(!answer.text("service").isBlank() && !answer.text("specialist").isBlank());
+        assertEquals(401, call(request(HttpMethod.GET, path, null)).status());
+    }
+
     private Answer release(UUID id) throws Exception {
         return call(request(HttpMethod.DELETE, "/internal/v1/appointments/" + id + "/hold", null)
                 .header("X-Internal-Secret", INTERNAL_SECRET));

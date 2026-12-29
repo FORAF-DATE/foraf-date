@@ -54,6 +54,17 @@ public class AppointmentQueryHandler {
                 .orElseThrow(() -> new NotFoundException("The appointment does not exist"));
     }
 
+    /** @param service and {@code specialist} are null when their service does not answer */
+    public record ReceiptDetails(String service, String specialist, Instant startAt) {
+    }
+
+    /** For the receipt MS-Payments issues. */
+    public ReceiptDetails receiptDetails(UUID appointmentId) {
+        Named found = view(appointments.findById(appointmentId)
+                .orElseThrow(() -> new NotFoundException("The appointment does not exist")));
+        return new ReceiptDetails(found.serviceName(), found.specialistName(), found.appointment().slot().start());
+    }
+
     public Named detail(UUID appointmentId, UUID callerId, ActorType actor) {
         return view(require(appointmentId, callerId, actor));
     }

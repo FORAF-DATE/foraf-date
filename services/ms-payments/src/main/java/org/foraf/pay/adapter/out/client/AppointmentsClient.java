@@ -42,6 +42,22 @@ class AppointmentsClient implements Appointments {
     }
 
     @Override
+    @Retry(name = "appointments", fallbackMethod = "noDetails")
+    @CircuitBreaker(name = "appointments")
+    public Details details(UUID appointmentId) {
+        Details details = client.get().uri(PATH + "/receipt-details", appointmentId).retrieve().body(Details.class);
+        // A receipt is never changed, so it waits for both names.
+        if (details == null || details.service() == null || details.specialist() == null) {
+            throw new DependencyUnavailableException("The names of the appointment are not available");
+        }
+        return details;
+    }
+
+    Details noDetails(UUID appointmentId, Throwable failure) {
+        throw translated(failure);
+    }
+
+    @Override
     @Retry(name = "appointments", fallbackMethod = "noExtension")
     @CircuitBreaker(name = "appointments")
     public void extendHold(UUID appointmentId, Extension reason) {

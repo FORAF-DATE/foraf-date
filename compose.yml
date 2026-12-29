@@ -644,6 +644,12 @@ services:
     volumes:
       - pay-dynamodb-data:/data
 
+  # Stands in for S3 (and SQS) on a developer machine. It keeps everything in memory.
+  ms-pay-s3:
+    image: motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219
+    profiles: [pay]
+    restart: unless-stopped
+
   ms-payments:
     profiles: [pay]
     build:
@@ -659,6 +665,8 @@ services:
         condition: service_healthy
       ms-pay-dynamodb:
         condition: service_started
+      ms-pay-s3:
+        condition: service_started
     environment:
       PAY_PORT: "8085"
       PAY_JWT_ISSUER: ${AUTH_JWT_ISSUER:-ms-auth}
@@ -672,6 +680,8 @@ services:
       PAY_RABBITMQ_PASSWORD: ${MEDP_RABBITMQ_PASSWORD}
       PAY_DYNAMODB_ENDPOINT: http://ms-pay-dynamodb:8000
       PAY_DYNAMODB_CREATE_TABLES: "true"
+      PAY_S3_ENDPOINT: http://ms-pay-s3:5000
+      PAY_S3_CREATE_BUCKET: "true"
       PAY_APPOINTMENTS_BASE_URL: http://ms-appointments:8084
       APPT_INTERNAL_SHARED_SECRET: ${APPT_INTERNAL_SHARED_SECRET:-}
       PAY_PATIENTS_BASE_URL: http://ms-patients:8081

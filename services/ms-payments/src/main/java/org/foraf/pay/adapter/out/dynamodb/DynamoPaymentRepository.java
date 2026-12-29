@@ -24,6 +24,7 @@ import org.foraf.pay.domain.Movement;
 import org.foraf.pay.domain.Payment;
 import org.foraf.pay.domain.PaymentMethod;
 import org.foraf.pay.domain.PaymentStatus;
+import org.foraf.pay.domain.Receipt;
 import org.foraf.pay.domain.Refund;
 import org.foraf.pay.domain.RefundCause;
 import org.springframework.beans.factory.annotation.Value;
@@ -76,6 +77,7 @@ class DynamoPaymentRepository implements PaymentRepository, EventOutbox {
                 .conditionExpression("attribute_not_exists(paymentId)")));
         if (charge != null) {
             writes.add(movementPut(charge));
+            writes.add(receiptDue(charge));
         }
         writes.add(eventPut(payment));
         try {
@@ -112,6 +114,7 @@ class DynamoPaymentRepository implements PaymentRepository, EventOutbox {
                 .expressionAttributeValues(Map.of(":previous", number(payment.version() - 1)))));
         if (movement != null) {
             writes.add(movementPut(movement));
+            writes.add(receiptDue(movement));
         }
         // Saving the reference of the gateway changes nothing others follow.
         // Nor does the deadline of a no-show: the payment stays paid.
@@ -276,6 +279,13 @@ class DynamoPaymentRepository implements PaymentRepository, EventOutbox {
         return put(Put.builder().tableName("movements")
                 .item(item)
                 .conditionExpression("attribute_not_exists(movementId)"));
+    }
+
+    private static TransactWriteItem receiptDue(Movement movement) {
+        return put(Put.builder().tableName("pending_receipts").item(Map.of(
+                "receiptId", text(Receipt.idOf(movement.paymentId(), movement.type())),
+                "paymentId", text(movement.paymentId()),
+                "type", text(movement.type().name()))));
     }
 
     private static Movement movement(Map<String, AttributeValue> item) {
