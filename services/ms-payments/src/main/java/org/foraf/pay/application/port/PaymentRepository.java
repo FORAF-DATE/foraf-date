@@ -1,0 +1,31 @@
+package org.foraf.pay.application.port;
+
+import java.util.Optional;
+import java.util.UUID;
+import org.foraf.pay.domain.Movement;
+import org.foraf.pay.domain.Payment;
+
+public interface PaymentRepository {
+
+    /**
+     * Stores a new payment, its hold on the appointment and, if money was already received, its charge, all or
+     * nothing. A repeated request stores nothing and returns the payment of the first one.
+     *
+     * @throws PaymentConflictException if the appointment already has an active payment or the key was used for
+     *                                  another request
+     */
+    Payment create(Payment payment, Movement charge, RequestKey request);
+
+    /**
+     * Stores the next version of a payment with the movement it causes, if any, and frees the appointment when the
+     * payment no longer holds it.
+     *
+     * @throws PaymentConflictException if the payment changed since it was read
+     */
+    void update(Payment payment, Movement movement);
+
+    Optional<Payment> findById(UUID paymentId);
+
+    /** The active payment of an appointment. */
+    Optional<Payment> findByAppointment(UUID appointmentId);
+}

@@ -47,6 +47,8 @@ management:
         enabled: true
 
 pay:
+  # Cash movements are grouped by the day of the clinic.
+  clinic-zone: ${PAY_CLINIC_ZONE:America/Guayaquil}
   jwt:
     issuer: ${PAY_JWT_ISSUER:ms-auth}
     audience: ${PAY_JWT_AUDIENCE:foraf-date}
