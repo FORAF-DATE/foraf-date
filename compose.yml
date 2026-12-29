@@ -670,6 +670,9 @@ services:
       PAY_RABBITMQ_PASSWORD: ${MEDP_RABBITMQ_PASSWORD}
       PAY_DYNAMODB_ENDPOINT: http://ms-pay-dynamodb:8000
       PAY_DYNAMODB_CREATE_TABLES: "true"
+      PAY_GATEWAY: ${PAY_GATEWAY:-fake}
+      PAY_STRIPE_SECRET_KEY: ${PAY_STRIPE_SECRET_KEY:-}
+      PAY_STRIPE_WEBHOOK_SECRET: ${PAY_STRIPE_WEBHOOK_SECRET:-}
       # DynamoDB Local accepts any credentials and region.
       AWS_REGION: us-east-1
       AWS_ACCESS_KEY_ID: local

@@ -24,7 +24,8 @@ final class PaymentTables {
                     index("byAppointment", "appointmentId"),
                     index("byPatient", "patientId", "createdAt"),
                     index("byProviderPayment", "providerPaymentId"),
-                    index("byWithdrawalCode", "withdrawalCode")),
+                    // Only payments waiting for the gateway carry this attribute.
+                    index("byProcessing", "processing", "createdAt")),
             table("movements", "movementId",
                     index("byPayment", "paymentId", "createdAt"),
                     index("byPatient", "patientId", "createdAt"),

@@ -377,6 +377,12 @@ docker compose --profile pay up -d --build
 
 Each payment change is one DynamoDB transaction: an appointment has a single active payment, a repeated request (same idempotency key) returns the same one, and cash movements are only added. `npm test` checks this against DynamoDB Local in a temporary container. Movements are grouped by clinic day (`PAY_CLINIC_ZONE`, default `America/Guayaquil`).
 
+Online payments go through a gateway chosen with `PAY_GATEWAY`: `fake` (default, no money moves) or `stripe`, which only accepts a test key (`PAY_STRIPE_SECRET_KEY`). Stripe reports results to `POST /api/v1/payments/webhooks/stripe`, accepted only when signed with `PAY_STRIPE_WEBHOOK_SECRET`. An attempt nobody finishes is cancelled after 10 minutes (`PAY_PAYMENT_TIMEOUT`). To receive the notices locally:
+
+```bash
+stripe listen --forward-to localhost:8085/api/v1/payments/webhooks/stripe --events payment_intent.succeeded,payment_intent.payment_failed,payment_intent.canceled
+```
+
 ## MS-Patients
 
 MS-Patients uses Java 21, Spring MVC, and PostgreSQL 16. Flyway creates `public.patient_profiles` and `public.outbox` in the `ms_patients` database. The account reference is a UUID matching `ms_auth.users.id` and is unique per profile. Each Ecuadorian cédula is stored as text, checked with modulo 10, unique, and immutable. The profile requires a name, birth date, normalized Ecuadorian mobile number (`+5939XXXXXXXX`), and a Gmail, Hotmail or Outlook contact email. Address is optional.
