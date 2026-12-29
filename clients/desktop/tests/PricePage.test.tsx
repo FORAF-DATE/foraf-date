@@ -66,6 +66,26 @@ describe('Precio único de los servicios en Electron Desktop (SRVC-FE-01)', () =
     expect(screen.getByText(/Última actualización/)).toBeInTheDocument()
   })
 
+  it.each(['ADMINISTRATOR', 'RECEPTIONIST'])('obliga al rol %s a poner el precio antes de continuar', async (role) => {
+    const user = userEvent.setup()
+    defaultApi(role)
+    on('GET', '/api/v1/catalog/price', apiResponse(200, { price: 0, updatedBy: 'system', updatedAt: '2026-12-12T15:00:00Z' }))
+    on('PUT', '/api/v1/catalog/price', apiResponse(200, { price: 20, updatedBy: 'rosa.velez', updatedAt: '2026-12-13T15:00:00Z' }))
+
+    render(
+      <MemoryRouter initialEntries={['/precio']}>
+        <AppRouter />
+      </MemoryRouter>,
+    )
+    expect(await screen.findByRole('heading', { name: 'Establece el precio de los servicios' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Precio de los servicios' })).not.toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Nuevo precio (USD)'), '20')
+    await user.click(screen.getByRole('button', { name: 'Guardar precio' }))
+
+    expect(await screen.findByRole('heading', { name: 'Precio de los servicios' })).toBeInTheDocument()
+  })
+
   it('bloquea el precio a otros roles sin llamar a la API', async () => {
     defaultApi('OPHTHALMOLOGIST')
     render(
@@ -155,7 +175,8 @@ describe('Precio único de los servicios en Electron Desktop (SRVC-FE-01)', () =
     let attempts = 0
     on('GET', '/api/v1/catalog/price', () => {
       attempts += 1
-      if (attempts === 1) throw new TypeError('Failed to fetch')
+      // The first read is the one that checks a price exists; the second is the page's.
+      if (attempts <= 2) throw new TypeError('Failed to fetch')
       return apiResponse(200, { price: 25, updatedBy: 'system', updatedAt: '2026-12-12T15:00:00Z' })
     })
     const user = userEvent.setup({ delay: null })

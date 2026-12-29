@@ -30,6 +30,9 @@ public interface PaymentRepository {
     /** Payments still waiting for the gateway. It may lag behind the latest changes for a moment. */
     List<Payment> findProcessing();
 
+    /** The payments of a patient, newest first. */
+    List<Payment> findByPatient(UUID patientId);
+
     /** The active payment of an appointment. */
     Optional<Payment> findByAppointment(UUID appointmentId);
 }

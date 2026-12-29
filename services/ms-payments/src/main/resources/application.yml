@@ -59,6 +59,13 @@ pay:
   # An online attempt nobody finishes is cancelled after this long.
   payment-timeout: ${PAY_PAYMENT_TIMEOUT:10m}
   reconcile-interval: ${PAY_RECONCILE_INTERVAL:1m}
+  outbox-interval: ${PAY_OUTBOX_INTERVAL:2s}
+  # The same secret that MS-Appointments checks on its internal endpoints.
+  appointments:
+    base-url: ${PAY_APPOINTMENTS_BASE_URL:http://localhost:8084}
+    secret: ${APPT_INTERNAL_SHARED_SECRET:}
+  catalog:
+    grpc-address: ${PAY_CATALOG_GRPC_ADDRESS:localhost:9093}
   jwt:
     issuer: ${PAY_JWT_ISSUER:ms-auth}
     audience: ${PAY_JWT_AUDIENCE:foraf-date}

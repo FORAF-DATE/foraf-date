@@ -331,6 +331,9 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
                     SET specialist_id = :specialistId, start_at = :startAt, end_at = :endAt, status = :status,
                         hold_expires_at = :holdExpiresAt, check_in_token = :token, checked_in_at = :checkedInAt,
                         needs_reschedule = :needsReschedule, reschedule_count = :rescheduleCount,
+                        -- A hold given up without paying has nothing left pending.
+                        payment_status = CASE WHEN status = 'HELD' AND :status = 'CANCELLED'
+                            AND payment_status = 'PENDING' THEN 'CANCELLED' ELSE payment_status END,
                         updated_at = now(), version = version + 1
                     WHERE id = :id AND status = :previousStatus AND start_at = :previousStart
                       AND needs_reschedule = :previousNeedsReschedule
@@ -367,7 +370,8 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
         int expired = jdbc.sql("""
                 WITH expired AS (
                     UPDATE appointments
-                    SET status = 'EXPIRED', hold_expires_at = NULL, updated_at = now(), version = version + 1
+                    SET status = 'EXPIRED', hold_expires_at = NULL,
+                        payment_status = CASE payment_status WHEN 'PENDING' THEN 'CANCELLED' ELSE payment_status END, updated_at = now(), version = version + 1
                     WHERE status = 'HELD' AND hold_expires_at <= :now
                     RETURNING id
                 )

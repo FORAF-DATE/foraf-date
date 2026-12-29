@@ -44,7 +44,7 @@ class PaymentPersistenceIntegrationTest {
                 .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create("test", "test")))
                 .build();
         new LocalTableCreator(client).run(null);
-        repository = new DynamoPaymentRepository(client, ZoneId.of("America/Guayaquil"));
+        repository = new DynamoPaymentRepository(client, new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules(), ZoneId.of("America/Guayaquil"));
     }
 
     @AfterAll

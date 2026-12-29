@@ -47,6 +47,25 @@ public class PaymentResolutionHandler {
         settle(payment, notice.state());
     }
 
+    /** The patient gives the attempt up; if the money had already been taken, the payment counts as paid. */
+    public Payment abandon(Payment payment) {
+        if (payment.status() == PaymentStatus.PROCESSING) {
+            if (payment.providerPaymentId() == null) {
+                close(payment, PaymentStatus.CANCELLED);
+            } else if (gateway.cancel(payment.providerPaymentId()) == PaymentGateway.State.SUCCEEDED) {
+                paid(payment);
+            } else {
+                close(payment, PaymentStatus.CANCELLED);
+            }
+        }
+        return payments.findById(payment.id()).orElseThrow();
+    }
+
+    /** An attempt whose secret never reached the client: nothing can have been paid, and it stays pending. */
+    public void discard(Payment payment) {
+        release(payment);
+    }
+
     /** For a payment the gateway never notified about, or one nobody finished. */
     public void reconcile(UUID paymentId) {
         Payment payment = payments.findById(paymentId).orElse(null);
@@ -57,7 +76,7 @@ public class PaymentResolutionHandler {
         if (payment.providerPaymentId() == null) {
             // The client never received the secret of the attempt, so it cannot have paid.
             if (abandoned) {
-                release(payment);
+                close(payment, PaymentStatus.CANCELLED);
             }
             return;
         }
@@ -65,13 +84,14 @@ public class PaymentResolutionHandler {
         if (state != PaymentGateway.State.OPEN) {
             settle(payment, state);
         } else if (abandoned) {
-            settle(payment, PaymentGateway.State.CANCELLED);
+            abandon(payment);
         }
     }
 
     private void settle(Payment payment, PaymentGateway.State state) {
         if (payment.status() != PaymentStatus.PROCESSING) {
-            if (state == PaymentGateway.State.SUCCEEDED && payment.status() == PaymentStatus.PENDING) {
+            if (state == PaymentGateway.State.SUCCEEDED && (payment.status() == PaymentStatus.PENDING
+                    || payment.status() == PaymentStatus.CANCELLED)) {
                 log.error("Money was taken for the released payment {}", payment.id());
             }
             return;
@@ -98,6 +118,10 @@ public class PaymentResolutionHandler {
     }
 
     private void release(Payment payment) {
-        payments.update(payment.to(PaymentStatus.PENDING, clock.instant()), null);
+        close(payment, PaymentStatus.CANCELLED);
+    }
+
+    private void close(Payment payment, PaymentStatus status) {
+        payments.update(payment.to(status, clock.instant()), null);
     }
 }

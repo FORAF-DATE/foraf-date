@@ -44,7 +44,7 @@ class PaymentResolutionUnitTest {
         handler.notified(new PaymentGateway.Notice(payment.id(), "pi_1", State.FAILED));
 
         verify(gateway).cancel("pi_1");
-        assertEquals(PaymentStatus.PENDING, saved().status());
+        assertEquals(PaymentStatus.CANCELLED, saved().status());
     }
 
     @Test
@@ -75,7 +75,7 @@ class PaymentResolutionUnitTest {
 
         handler.reconcile(payment.id());
 
-        assertEquals(PaymentStatus.PENDING, saved().status());
+        assertEquals(PaymentStatus.CANCELLED, saved().status());
     }
 
     @Test
