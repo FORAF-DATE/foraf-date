@@ -36,7 +36,7 @@ public final class PlatformStub {
     public static final ZoneId CLINIC_ZONE = ZoneId.of("America/Guayaquil");
 
     /** The part of the platform that {@link #fail(Dependency)} takes down. */
-    public enum Dependency { AUTH, CATALOG, MEDP, PATIENTS }
+    public enum Dependency { AUTH, CATALOG, MEDP, PATIENTS, PAYMENTS }
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern SPECIALISTS_OF = Pattern.compile("/internal/v1/services/([^/]+)/specialists");
@@ -66,7 +66,15 @@ public final class PlatformStub {
         return "http://localhost:" + server.getAddress().getPort();
     }
 
+    /** The standard price the catalog answers with. */
+    private volatile String price = "15.00";
+
+    public void price(String amount) {
+        price = amount;
+    }
+
     public void reset() {
+        price = "15.00";
         specialistsByService.clear();
         slotsBySpecialist.clear();
         ownProfiles.clear();
@@ -112,7 +120,11 @@ public final class PlatformStub {
 
     private void answer(HttpExchange exchange, String path, String query) throws IOException {
         Matcher matcher;
-        if (path.equals("/api/auth/session")) {
+        if (path.equals("/actuator/health")) {
+            respond(exchange, 200, Map.of("status", "UP"));
+        } else if (path.equals("/internal/v1/price")) {
+            respond(exchange, 200, Map.of("amount", new java.math.BigDecimal(price)));
+        } else if (path.equals("/api/auth/session")) {
             respond(exchange, 204, null);
         } else if ((matcher = SPECIALISTS_OF.matcher(path)).matches()) {
             List<UUID> found = specialistsByService.get(UUID.fromString(matcher.group(1)));
@@ -153,6 +165,9 @@ public final class PlatformStub {
     }
 
     private static Dependency dependency(String path) {
+        if (path.startsWith("/actuator")) {
+            return Dependency.PAYMENTS;
+        }
         if (path.startsWith("/api/auth")) {
             return Dependency.AUTH;
         }

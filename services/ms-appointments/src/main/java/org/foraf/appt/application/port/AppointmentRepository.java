@@ -1,6 +1,9 @@
 package org.foraf.appt.application.port;
 
 import java.time.Instant;
+import java.util.Map;
+import java.util.Collection;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -65,6 +68,16 @@ public interface AppointmentRepository {
     void expireStaleHolds(Instant now);
 
     Optional<PaymentStatus> findPaymentStatus(UUID appointmentId);
+
+    Map<UUID, PaymentStatus> findPaymentStatuses(Collection<UUID> appointmentIds);
+
+    /** When the slot of a hold may stop being extended: {@code total} after it was first held. */
+    Instant holdLimit(UUID appointmentId, Duration total);
+
+    void extendHold(UUID appointmentId, Instant expiresAt);
+
+    /** Queues an event for other services, in the current transaction. */
+    void publish(AppointmentEvent event);
 
     void updatePaymentStatus(UUID appointmentId, PaymentStatus status);
 }
