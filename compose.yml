@@ -650,6 +650,24 @@ services:
     profiles: [pay]
     restart: unless-stopped
 
+  # What the receipt Lambda does in AWS: draws the PDF of each receipt saved to S3.
+  ms-pay-receipt-pdf:
+    profiles: [pay]
+    build:
+      context: .
+      dockerfile: functions/receipt-pdf/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      ms-pay-s3:
+        condition: service_started
+    environment:
+      RECEIPT_AWS_ENDPOINT: http://ms-pay-s3:5000
+      # The web address the QR of a receipt opens.
+      RECEIPT_VERIFY_BASE_URL: ${RECEIPT_VERIFY_BASE_URL:-http://localhost:5173}
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+
   ms-payments:
     profiles: [pay]
     build:
