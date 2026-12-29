@@ -60,6 +60,11 @@ pay:
   payment-timeout: ${PAY_PAYMENT_TIMEOUT:10m}
   reconcile-interval: ${PAY_RECONCILE_INTERVAL:1m}
   outbox-interval: ${PAY_OUTBOX_INTERVAL:2s}
+  # After a no-show, how long a refund can be authorized, and how often the ones that ran out are closed.
+  refund-window: ${PAY_REFUND_WINDOW:2d}
+  forfeit-interval: ${PAY_FORFEIT_INTERVAL:5m}
+  # Online refunds still pending are asked for again this often.
+  refund-retry-interval: ${PAY_REFUND_RETRY_INTERVAL:15m}
   # The same secret that MS-Appointments checks on its internal endpoints.
   appointments:
     base-url: ${PAY_APPOINTMENTS_BASE_URL:http://localhost:8084}

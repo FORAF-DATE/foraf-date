@@ -360,7 +360,7 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
         }
         boolean moved = !before.slot().start().equals(after.slot().start());
         record(after.id(), before.status(), after.status(), actorId, moved ? before.slot().start() : null, reason);
-        AppointmentEvent.between(before, after).ifPresent(this::enqueue);
+        AppointmentEvent.between(before, after, actorId).ifPresent(this::enqueue);
         changes.publishEvent(new AppointmentChanged());
     }
 

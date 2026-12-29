@@ -24,8 +24,10 @@ final class PaymentTables {
                     index("byAppointment", "appointmentId"),
                     index("byPatient", "patientId", "createdAt"),
                     index("byProviderPayment", "providerPaymentId"),
-                    // Only payments waiting for the gateway carry this attribute.
-                    index("byProcessing", "processing", "createdAt")),
+                    // Only payments waiting for the gateway, to charge or to refund, carry this attribute.
+                    index("byProcessing", "processing", "createdAt"),
+                    // Only paid payments of a no-show carry this attribute.
+                    index("byRefundDeadline", "awaitingRefund", "refundDeadline")),
             table("movements", "movementId",
                     index("byPayment", "paymentId", "createdAt"),
                     index("byPatient", "patientId", "createdAt"),

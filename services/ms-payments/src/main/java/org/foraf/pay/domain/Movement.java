@@ -20,6 +20,12 @@ public record Movement(String id, UUID paymentId, UUID appointmentId, UUID patie
         return of(payment, Type.CHARGE, userId, now);
     }
 
+    /** The charge of money that arrived too late, recorded together with its refund request. */
+    public static Movement lateCharge(Payment payment, UUID userId, Instant now) {
+        require(payment, PaymentStatus.REFUND_PENDING);
+        return of(payment, Type.CHARGE, userId, now);
+    }
+
     public static Movement refund(Payment payment, UUID userId, Instant now) {
         require(payment, PaymentStatus.REFUNDED);
         return of(payment, Type.REFUND, userId, now);

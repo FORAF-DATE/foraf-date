@@ -14,6 +14,7 @@ import org.foraf.pay.application.port.RequestKey;
 import org.foraf.pay.domain.Movement;
 import org.foraf.pay.domain.Payment;
 import org.foraf.pay.domain.PaymentStatus;
+import org.foraf.pay.domain.RefundCause;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -108,6 +109,21 @@ class PaymentPersistenceIntegrationTest {
                 () -> repository.update(stale, Movement.charge(stale, stale.registeredBy(), NOW)));
         assertEquals(referenced, repository.findById(payment.id()).orElseThrow());
         assertTrue(movement(payment, "CHARGE").isEmpty());
+    }
+
+    @Test
+    void onlyOnlineRefundsWaitForTheGateway() {
+        Payment counter = counter(UUID.randomUUID());
+        repository.create(counter, Movement.charge(counter, counter.registeredBy(), NOW), key(counter, "cash"));
+        repository.update(counter.requestRefund(RefundCause.CLINIC, NOW), null);
+        Payment online = online(UUID.randomUUID());
+        repository.create(online, null, key(online, "card"));
+        Payment paid = online.to(PaymentStatus.PAID, NOW);
+        repository.update(paid, Movement.charge(paid, paid.registeredBy(), NOW));
+        Payment pending = paid.requestRefund(RefundCause.CLINIC, NOW);
+        repository.update(pending, null);
+
+        assertEquals(java.util.List.of(pending), repository.findPendingRefunds());
     }
 
     private static Payment online(UUID appointmentId) {

@@ -8,6 +8,7 @@ import com.stripe.exception.StripeException;
 import com.stripe.model.PaymentIntent;
 import com.stripe.net.RequestOptions;
 import com.stripe.param.PaymentIntentCreateParams;
+import com.stripe.param.RefundCreateParams;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
 import java.time.Duration;
@@ -98,6 +99,30 @@ public class StripeGateway implements PaymentGateway {
                 throw translate(failure);
             }
             throw translate(refused);
+        }
+    }
+
+    @Override
+    @Retry(name = "stripe")
+    @CircuitBreaker(name = "stripe")
+    public boolean refund(Payment payment) {
+        var params = RefundCreateParams.builder()
+                .setPaymentIntent(payment.providerPaymentId())
+                .putMetadata("paymentId", payment.id().toString())
+                .build();
+        var options = RequestOptions.builder().setIdempotencyKey("refund-" + payment.id()).build();
+        try {
+            String status = stripe.v1().refunds().create(params, options).getStatus();
+            if ("failed".equals(status) || "canceled".equals(status)) {
+                throw new GatewayRejectedException("Stripe could not refund the payment", null);
+            }
+            return "succeeded".equals(status);
+        } catch (StripeException failure) {
+            // Stripe forgets the key after a day; by then it says the money is already back.
+            if ("charge_already_refunded".equals(failure.getCode())) {
+                return true;
+            }
+            throw translate(failure);
         }
     }
 

@@ -20,7 +20,9 @@ public interface PaymentGateway {
         SUCCEEDED,
         /** The card was rejected; the attempt is still alive until it is cancelled. */
         FAILED,
-        CANCELLED
+        CANCELLED,
+        /** The money was given back. */
+        REFUNDED
     }
 
     record Notice(UUID paymentId, String reference, State state) {
@@ -33,6 +35,13 @@ public interface PaymentGateway {
 
     /** Returns {@code CANCELLED}, or {@code SUCCEEDED} when the money had already been taken. */
     State cancel(String reference);
+
+    /**
+     * Gives back the whole payment. Asking again for the same payment does not refund it twice.
+     *
+     * @return false while the gateway is still processing it
+     */
+    boolean refund(Payment payment);
 
     /**
      * Reads a notification of the gateway.
