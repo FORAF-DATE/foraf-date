@@ -10,11 +10,13 @@ Port 8085. Payments for appointments, in Stripe test mode (`PAY_GATEWAY=stripe`)
 | `POST /intents/{paymentId}/cancel` | Patient (own) | Give an attempt up |
 | `POST /counter` | Receptionist, administrator | Register a cash payment |
 | `GET /appointments/{appointmentId}` | Patient (own), receptionist, administrator | Active payment of an appointment |
-| `GET /me` | Patient | Own payments, newest first |
+| `GET /me` | Patient | Own payments, newest first, with `refundDeadline` after a no-show ("My money") |
 | `GET /refunds/pending-authorization` | Administrator | No-shows that can still be authorized ("Reembolsos por autorizar"), the ones about to run out first |
 | `POST /{paymentId}/refunds/authorization` | Administrator | Authorize a no-show refund, with `{"reason":"..."}` |
 | `GET /refunds/lookup?identification=` | Receptionist, administrator | Cash refunds of a patient by identification number (10 digits); `authorized` says whether it can be delivered |
 | `POST /{paymentId}/refunds/delivery` | Receptionist, administrator | Confirm that the cash was handed out |
+| `GET /movements?date=` | Receptionist, administrator | Charges and refunds of a day (`yyyy-MM-dd`, today by default), oldest first |
+| `GET /movements/daily-closing?date=` | Receptionist, administrator | Collected, refunded and balance of the day, for `cash`, `online` and `total` |
 | `POST /webhooks/stripe` | Signature | Results from Stripe |
 
 `POST /intents` and `POST /counter` take `{"appointmentId":"..."}` and an `Idempotency-Key` header (8 to 100 characters).

@@ -209,6 +209,37 @@ class PaymentApiIntegrationTest {
         send(read(API + "/refunds/lookup?identification=1710034065", token("PATIENT", patient)), 403);
     }
 
+    @Test
+    void theCashDeskListsTheDayAndItsTotalsMatch() throws Exception {
+        String reception = token("RECEPTIONIST", UUID.randomUUID());
+        // The other tests of this class add movements to the same day.
+        double before = send(read(API + "/movements/daily-closing", reception), 200).at("/cash/balance").asDouble();
+
+        String paymentId = send(start(API + "/counter", reception), 201).path("paymentId").asText();
+
+        JsonNode closing = send(read(API + "/movements/daily-closing", reception), 200);
+        assertEquals(before + 15, closing.at("/cash/balance").asDouble());
+        JsonNode listed = send(read(API + "/movements", reception), 200);
+        JsonNode mine = null;
+        for (JsonNode movement : listed) {
+            if (paymentId.equals(movement.path("paymentId").asText())) {
+                mine = movement;
+            }
+        }
+        assertEquals("CHARGE", mine.path("type").asText());
+        assertEquals("Ana Perez", mine.path("patientName").asText());
+        assertEquals("15.00", mine.path("amount").asText());
+        assertEquals(0, send(read(API + "/movements?date=2020-01-01", reception), 200).size());
+        send(read(API + "/movements?date=yesterday", reception), 400);
+
+        refunds.noShow(appointment, Instant.now());
+        assertTrue(send(read(API + "/me", token("PATIENT", patient)), 200).at("/0/refundDeadline").isTextual()
+                || send(read(API + "/me", token("PATIENT", patient)), 200).at("/0/refundDeadline").isNumber());
+
+        send(read(API + "/movements", token("PATIENT", patient)), 403);
+        send(read(API + "/movements/daily-closing", token("OPHTHALMOLOGIST", UUID.randomUUID())), 403);
+    }
+
     private MockHttpServletRequestBuilder authorization(String paymentId, String token, String reason) {
         return post(API + "/" + paymentId + "/refunds/authorization").header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"" + reason + "\"}");
