@@ -44,10 +44,10 @@ class PaymentUnitTest {
             }
             assertEquals(switch (from) {
                 case PENDING -> EnumSet.of(PaymentStatus.PROCESSING, PaymentStatus.PAID);
-                case PROCESSING -> EnumSet.of(PaymentStatus.PAID, PaymentStatus.PENDING);
+                case PROCESSING -> EnumSet.of(PaymentStatus.PAID, PaymentStatus.PENDING, PaymentStatus.CANCELLED);
                 case PAID -> EnumSet.of(PaymentStatus.REFUND_PENDING, PaymentStatus.FORFEITED);
                 case REFUND_PENDING -> EnumSet.of(PaymentStatus.REFUNDED);
-                case REFUNDED, FORFEITED -> EnumSet.noneOf(PaymentStatus.class);
+                case REFUNDED, FORFEITED, CANCELLED -> EnumSet.noneOf(PaymentStatus.class);
             }, allowed, from.name());
         }
         assertThrows(InvalidPaymentException.class, () -> counter().to(PaymentStatus.PENDING, NOW));

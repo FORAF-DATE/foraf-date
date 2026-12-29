@@ -1,5 +1,10 @@
 package org.foraf.pay.adapter.out.dynamodb;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.Comparator;
+import org.foraf.pay.application.port.EventOutbox;
+import org.foraf.pay.application.port.PaymentEvent;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -28,7 +33,7 @@ import software.amazon.awssdk.services.dynamodb.model.TransactionCanceledExcepti
 
 /** Every change of a payment is one DynamoDB transaction, guarded by conditions. */
 @Repository
-class DynamoPaymentRepository implements PaymentRepository {
+class DynamoPaymentRepository implements PaymentRepository, EventOutbox {
 
     private static final Duration KEY_LIFETIME = Duration.ofHours(24);
 
@@ -36,8 +41,12 @@ class DynamoPaymentRepository implements PaymentRepository {
     private final ZoneId clinicZone;
     private final Clock clock = Clock.systemUTC();
 
-    DynamoPaymentRepository(DynamoDbClient dynamoDb, @Value("${pay.clinic-zone}") ZoneId clinicZone) {
+    private final ObjectMapper json;
+
+    DynamoPaymentRepository(DynamoDbClient dynamoDb, ObjectMapper json,
+                            @Value("${pay.clinic-zone}") ZoneId clinicZone) {
         this.dynamoDb = dynamoDb;
+        this.json = json;
         this.clinicZone = clinicZone;
     }
 
@@ -64,6 +73,7 @@ class DynamoPaymentRepository implements PaymentRepository {
         if (charge != null) {
             writes.add(movementPut(charge));
         }
+        writes.add(eventPut(payment));
         try {
             dynamoDb.transactWriteItems(transaction -> transaction.transactItems(writes));
             return payment;
@@ -99,6 +109,10 @@ class DynamoPaymentRepository implements PaymentRepository {
         if (movement != null) {
             writes.add(movementPut(movement));
         }
+        // Saving the reference of the gateway changes nothing others follow.
+        if (payment.status() != PaymentStatus.PROCESSING) {
+            writes.add(eventPut(payment));
+        }
         if (!payment.status().holdsAppointment()) {
             writes.add(TransactWriteItem.builder().delete(Delete.builder()
                     .tableName("appointment_payment_locks")
@@ -127,6 +141,48 @@ class DynamoPaymentRepository implements PaymentRepository {
     public Optional<Payment> findByAppointment(UUID appointmentId) {
         Map<String, AttributeValue> lock = get("appointment_payment_locks", "appointmentId", appointmentId.toString());
         return lock.isEmpty() ? Optional.empty() : findById(UUID.fromString(lock.get("paymentId").s()));
+    }
+
+    @Override
+    public List<Payment> findByPatient(UUID patientId) {
+        return dynamoDb.queryPaginator(request -> request.tableName("payments")
+                        .indexName("byPatient")
+                        .keyConditionExpression("patientId = :patient")
+                        .expressionAttributeValues(Map.of(":patient", text(patientId)))
+                        .scanIndexForward(false))
+                .items().stream()
+                .map(DynamoPaymentRepository::payment)
+                .toList();
+    }
+
+    @Override
+    public List<EventOutbox.Pending> pending() {
+        // Published events are deleted, so the table only holds what is waiting.
+        return dynamoDb.scanPaginator(request -> request.tableName("outbox_events").consistentRead(true))
+                .items().stream()
+                .sorted(Comparator.comparing((Map<String, AttributeValue> item) ->
+                        Instant.parse(item.get("occurredAt").s())))
+                .map(item -> new EventOutbox.Pending(UUID.fromString(item.get("eventId").s()), item.get("key").s(),
+                        item.get("payload").s()))
+                .toList();
+    }
+
+    @Override
+    public void published(UUID eventId) {
+        dynamoDb.deleteItem(request -> request.tableName("outbox_events").key(Map.of("eventId", text(eventId))));
+    }
+
+    private TransactWriteItem eventPut(Payment payment) {
+        PaymentEvent event = PaymentEvent.of(payment);
+        try {
+            return put(Put.builder().tableName("outbox_events").item(Map.of(
+                    "eventId", text(event.eventId()),
+                    "key", text(event.appointmentId()),
+                    "occurredAt", text(event.occurredAt()),
+                    "payload", text(json.writeValueAsString(event)))));
+        } catch (JsonProcessingException impossible) {
+            throw new IllegalStateException("The event could not be written", impossible);
+        }
     }
 
     @Override

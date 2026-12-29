@@ -29,7 +29,6 @@ public class SecurityConfig {
 
     private static final String API = "/api/v1/payments";
     private static final String[] CASH_DESK = {"RECEPTIONIST", "ADMIN"};
-    private static final String[] EVERYONE = {"PATIENT", "RECEPTIONIST", "ADMIN", "OPHTHALMOLOGIST"};
     private static final String AUTH_ADMINISTRATOR_ROLE = "ADMINISTRATOR";
     private static final Set<String> ROLES = Set.of("ADMIN", "RECEPTIONIST", "OPHTHALMOLOGIST", "PATIENT");
 
@@ -48,9 +47,11 @@ public class SecurityConfig {
                         // The gateway proves itself with a signature; a receipt check shows no personal data.
                         .requestMatchers(HttpMethod.POST, API + "/webhooks/stripe").permitAll()
                         .requestMatchers(HttpMethod.GET, API + "/receipts/verify/*").permitAll()
-                        .requestMatchers(HttpMethod.POST, API + "/intents").hasRole("PATIENT")
+                        .requestMatchers(HttpMethod.POST, API + "/intents", API + "/intents/*/cancel").hasRole("PATIENT")
                         .requestMatchers(HttpMethod.GET, API + "/me").hasRole("PATIENT")
-                        .requestMatchers(HttpMethod.GET, API + "/appointments/*").hasAnyRole(EVERYONE)
+                        // An ophthalmologist sees the payment status in the appointment views of MS-Appointments.
+                        .requestMatchers(HttpMethod.GET, API + "/appointments/*")
+                            .hasAnyRole("PATIENT", "RECEPTIONIST", "ADMIN")
                         .requestMatchers(HttpMethod.GET, API + "/*/receipt", API + "/*/receipt.pdf")
                             .hasAnyRole("PATIENT", "RECEPTIONIST", "ADMIN")
                         .requestMatchers(HttpMethod.POST, API + "/*/refunds/authorization").hasRole("ADMIN")

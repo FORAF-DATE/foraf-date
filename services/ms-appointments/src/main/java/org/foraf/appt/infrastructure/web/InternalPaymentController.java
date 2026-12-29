@@ -5,11 +5,14 @@ import java.security.MessageDigest;
 import java.util.UUID;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import org.foraf.appt.application.command.HoldCommandHandler;
 import org.foraf.appt.application.command.PaymentHoldHandler;
 import org.foraf.appt.application.query.PayabilityQueryHandler;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -27,11 +30,14 @@ public class InternalPaymentController {
     private final byte[] secret;
 
     private final PaymentHoldHandler holds;
+    private final HoldCommandHandler slots;
 
     public InternalPaymentController(PayabilityQueryHandler payability, PaymentHoldHandler holds,
+                                     HoldCommandHandler slots,
                                      @Value("${appt.internal.shared-secret}") String secret) {
         this.payability = payability;
         this.holds = holds;
+        this.slots = slots;
         this.secret = secret.getBytes(StandardCharsets.UTF_8);
     }
 
@@ -49,6 +55,14 @@ public class InternalPaymentController {
         authenticate(presented);
         holds.extend(id, extension.reason());
         return payability.of(id);
+    }
+
+    @DeleteMapping("/{id}/hold")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void release(@RequestHeader(name = "X-Internal-Secret", required = false) String presented,
+                        @PathVariable UUID id) {
+        authenticate(presented);
+        slots.releaseUnpaid(id);
     }
 
     private void authenticate(String presented) {

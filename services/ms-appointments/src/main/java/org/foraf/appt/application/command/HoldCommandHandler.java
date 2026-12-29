@@ -68,6 +68,13 @@ public class HoldCommandHandler {
                 null);
     }
 
+    /** The patient gave the payment up: the slot is free for someone else at once. Asking twice does no harm. */
+    public void releaseUnpaid(UUID appointmentId) {
+        appointments.findById(appointmentId)
+                .filter(found -> found.status() == AppointmentStatus.HELD)
+                .ifPresent(held -> release(appointmentId, held.patientId(), ActorType.PATIENT));
+    }
+
     private static Appointment sameRequest(Appointment previous, Request request) {
         if (!previous.patientId().equals(request.patientId())
                 || !previous.specialistId().equals(request.specialistId())

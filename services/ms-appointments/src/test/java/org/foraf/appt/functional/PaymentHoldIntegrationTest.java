@@ -52,6 +52,43 @@ class PaymentHoldIntegrationTest extends AbstractApiIntegrationTest {
         assertHeldFor(id, 29, 30);
     }
 
+    @Test
+    void freesTheSlotWhenThePaymentIsGivenUp() throws Exception {
+        UUID id = held(Duration.ofDays(3));
+
+        assertEquals(204, release(id).status());
+        assertEquals(204, release(id).status());
+
+        assertEquals("CANCELLED", statusOf(id));
+    }
+
+    @Test
+    void anExpiredHoldLeavesItsPaymentCancelled() throws Exception {
+        UUID id = held(Duration.ofDays(3));
+        jdbc.update("UPDATE appointments SET hold_expires_at = now() - interval '1 second' WHERE id = ?", id);
+
+        held(Duration.ofDays(4));
+
+        assertEquals("EXPIRED", statusOf(id));
+        assertEquals("CANCELLED", jdbc.queryForObject("SELECT payment_status FROM appointments WHERE id = ?",
+                String.class, id));
+    }
+
+    @Test
+    void aHoldGivenUpWithoutPayingLeavesItsPaymentCancelled() throws Exception {
+        UUID id = held(Duration.ofDays(3));
+
+        assertEquals(204, call(request(HttpMethod.DELETE, API + "/holds/" + id, patient)).status());
+
+        assertEquals("CANCELLED", jdbc.queryForObject("SELECT payment_status FROM appointments WHERE id = ?",
+                String.class, id));
+    }
+
+    private Answer release(UUID id) throws Exception {
+        return call(request(HttpMethod.DELETE, "/internal/v1/appointments/" + id + "/hold", null)
+                .header("X-Internal-Secret", INTERNAL_SECRET));
+    }
+
     private UUID held(Duration ahead) throws Exception {
         return hold(patient, null, slotIn(ahead)).id();
     }

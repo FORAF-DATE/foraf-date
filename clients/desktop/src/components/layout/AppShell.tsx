@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom'
+import PriceGate from '../../routes/PriceGate'
 import type { StaffSignInResponse } from '../../types/staff'
 import { getNavigation, getRoleDetails } from '../../utils/roles'
 import SignOutButton from '../ui/SignOutButton'
@@ -50,7 +51,9 @@ export default function AppShell({ session, isSigningOut, signOutError, onSignOu
           </p>
         )}
         <main className="shell-content">
-          <Outlet context={session} />
+          <PriceGate role={session.role}>
+            <Outlet context={session} />
+          </PriceGate>
         </main>
       </div>
     </div>

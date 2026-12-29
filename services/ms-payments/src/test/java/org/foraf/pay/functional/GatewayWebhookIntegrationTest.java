@@ -26,7 +26,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.GenericContainer;
 
 @SpringBootTest(properties = {"pay.gateway=fake", "pay.stripe.webhook-secret=whsec_test",
-        "pay.dynamodb.create-tables=true", "pay.reconcile-interval=1h", "pay.payment-timeout=10m"})
+        "pay.dynamodb.create-tables=true", "pay.reconcile-interval=1h",
+        "pay.outbox-interval=1h", "pay.payment-timeout=10m"})
 @AutoConfigureMockMvc
 class GatewayWebhookIntegrationTest {
 
@@ -89,7 +90,7 @@ class GatewayWebhookIntegrationTest {
 
         send(notice(payment, "payment_intent.payment_failed"));
 
-        assertEquals(PaymentStatus.PENDING, statusOf(payment));
+        assertEquals(PaymentStatus.CANCELLED, statusOf(payment));
         assertEquals(true, payments.findByAppointment(payment.appointmentId()).isEmpty());
     }
 
@@ -100,7 +101,7 @@ class GatewayWebhookIntegrationTest {
 
         job.run();
 
-        assertEquals(PaymentStatus.PENDING, statusOf(abandoned));
+        assertEquals(PaymentStatus.CANCELLED, statusOf(abandoned));
         assertEquals(PaymentStatus.PROCESSING, statusOf(recent));
     }
 

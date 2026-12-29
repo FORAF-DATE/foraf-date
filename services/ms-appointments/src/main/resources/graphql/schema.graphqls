@@ -43,4 +43,5 @@ enum PaymentStatus {
     REFUND_PENDING
     REFUNDED
     FORFEITED
+    CANCELLED
 }
