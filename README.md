@@ -363,7 +363,7 @@ Services can take a few minutes to become healthy the first time; if the command
 
 MS-Appointments keeps the payment status published on the Kafka topic `payments.events` (each event once) and shows it in its views. A payment confirms the held appointment; one that arrives after the slot was released is published as `AppointmentPaymentNotApplied`, to be refunded. With `APPT_PAYMENT_REQUIRED=true` (default `false`) an appointment with a price above 0.00 is confirmed only by its payment.
 
-MS-Payments uses, with `APPT_INTERNAL_SHARED_SECRET` in `X-Internal-Secret` (empty turns them off), `GET /internal/v1/appointments/{id}/payability` (only a held, unpaid appointment is payable) and `POST /internal/v1/appointments/{id}/hold-extension` with `{"reason":"PAYING"}` (10 minutes) or `{"reason":"FAILURE"}` (30). A client that cannot reach Payments calls `POST /api/v1/appointments/holds/{id}/payment-failure`, accepted only if the server cannot reach it either. No-shows and not attended appointments are published as `AppointmentNoShow` and `AppointmentNotAttended`.
+MS-Payments uses, with `APPT_INTERNAL_SHARED_SECRET` in `X-Internal-Secret` (empty turns them off), `GET /internal/v1/appointments/{id}/payability` (only a held, unpaid appointment is payable) and `POST /internal/v1/appointments/{id}/hold-extension` with `{"reason":"PAYING"}` (10 minutes) or `{"reason":"FAILURE"}` (30). `DELETE /internal/v1/appointments/{id}/hold` releases the slot when the patient gives the payment up. A client that cannot reach Payments calls `POST /api/v1/appointments/holds/{id}/payment-failure`, accepted only if the server cannot reach it either. No-shows and not attended appointments are published as `AppointmentNoShow` and `AppointmentNotAttended`.
 
 ## MS-Payments
 

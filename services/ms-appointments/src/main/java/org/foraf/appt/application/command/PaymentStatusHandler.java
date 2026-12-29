@@ -28,10 +28,18 @@ public class PaymentStatusHandler {
         if (!appointments.registerEvent(eventId)) {
             return;
         }
-        appointments.updatePaymentStatus(appointmentId, status);
+        appointments.updatePaymentStatus(appointmentId, shown(appointmentId, status));
         if (status == PaymentStatus.PAID) {
             appointments.findById(appointmentId).ifPresent(this::confirmPaid);
         }
+    }
+
+    /** While the slot is held, an attempt in progress or given up leaves the payment pending. */
+    private PaymentStatus shown(UUID appointmentId, PaymentStatus told) {
+        boolean stillHeld = told == PaymentStatus.CANCELLED && appointments.findById(appointmentId)
+                .filter(found -> found.status() == AppointmentStatus.HELD)
+                .isPresent();
+        return told == PaymentStatus.PROCESSING || stillHeld ? PaymentStatus.PENDING : told;
     }
 
     /** The payment confirms the held appointment; one whose slot was released cannot take the money. */

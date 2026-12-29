@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+// The part of the catalog contract this service calls; the owner is MS-Service-Catalog.
+package ophthalmology.catalog.v1;
+
+option java_multiple_files = true;
+option java_package = "org.foraf.pay.adapter.out.grpc.proto";
+
+service CatalogValidationService {
+  rpc GetStandardPrice (StandardPriceRequest) returns (StandardPriceResponse);
+}
+
+message StandardPriceRequest {
+}
+
+message StandardPriceResponse {
+  int64 amount_cents = 1;
+  string currency = 2;
+}

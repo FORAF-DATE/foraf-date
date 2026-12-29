@@ -86,6 +86,7 @@ describe('Vistas basadas en rol y cambio de cuenta en Electron (AUTH-DOC-03)', (
       username: 'lucia.torres',
       role: 'ADMINISTRATOR',
     }))
+    fetchMock.mockResolvedValueOnce(apiResponse(200, { price: 25, updatedAt: '2026-12-12T15:00:00Z' }))
     fetchMock.mockResolvedValueOnce(apiResponse(204, null))
     const user = userEvent.setup({ delay: null })
     renderApp()
