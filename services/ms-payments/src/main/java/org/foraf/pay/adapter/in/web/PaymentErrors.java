@@ -6,6 +6,7 @@ import org.foraf.pay.application.port.GatewayUnavailableException;
 import org.foraf.pay.application.port.InvalidSignatureException;
 import org.foraf.pay.application.port.PaymentConflictException;
 import org.foraf.pay.application.port.PaymentNotFoundException;
+import org.foraf.pay.domain.RefundRefusedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -27,6 +28,13 @@ class PaymentErrors {
     @ExceptionHandler(PaymentConflictException.class)
     ProblemDetail paymentConflict(PaymentConflictException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+    }
+
+    @ExceptionHandler(RefundRefusedException.class)
+    ProblemDetail refundRefused(RefundRefusedException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+        problem.setProperty("code", exception.code().name());
+        return problem;
     }
 
     @ExceptionHandler(GatewayRejectedException.class)

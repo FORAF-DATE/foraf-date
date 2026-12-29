@@ -11,6 +11,10 @@ Port 8085. Payments for appointments, in Stripe test mode (`PAY_GATEWAY=stripe`)
 | `POST /counter` | Receptionist, administrator | Register a cash payment |
 | `GET /appointments/{appointmentId}` | Patient (own), receptionist, administrator | Active payment of an appointment |
 | `GET /me` | Patient | Own payments, newest first |
+| `GET /refunds/pending-authorization` | Administrator | No-shows that can still be authorized ("Reembolsos por autorizar"), the ones about to run out first |
+| `POST /{paymentId}/refunds/authorization` | Administrator | Authorize a no-show refund, with `{"reason":"..."}` |
+| `GET /refunds/lookup?identification=` | Receptionist, administrator | Cash refunds of a patient by identification number (10 digits); `authorized` says whether it can be delivered |
+| `POST /{paymentId}/refunds/delivery` | Receptionist, administrator | Confirm that the cash was handed out |
 | `POST /webhooks/stripe` | Signature | Results from Stripe |
 
 `POST /intents` and `POST /counter` take `{"appointmentId":"..."}` and an `Idempotency-Key` header (8 to 100 characters).
@@ -28,6 +32,8 @@ Errors: 400, 401, 403, 404, 409 (not payable, already being paid or price not se
 
 ## Refunds
 
+- A refused authorization or delivery answers 409 with a `code`: `NOT_ELIGIBLE`, `WINDOW_CLOSED`, `ALREADY_AUTHORIZED`, `NOT_AUTHORIZED` or `ALREADY_DELIVERED`. There is no delivery code: the patient is found by identification number.
+
 - From `appointments.events`: `AppointmentCancelled` and `AppointmentPaymentNotApplied` turn a `PAID` payment into `REFUND_PENDING`, for the amount that was paid. A charge that arrives after the attempt was given up is recorded and refunded too.
 - An online refund is a RabbitMQ job (`payments.refunds`) that calls the gateway and ends as `REFUNDED`. After 5 failed attempts it stays `REFUND_PENDING` and the job goes to `payments.refunds.dlq`. Stripe also reports a refund that finishes later (`refund.updated`): the webhook must be subscribed to it.
 - An online refund still pending is asked for again every `PAY_REFUND_RETRY_INTERVAL` (15 minutes), so it finishes by itself after a longer gateway outage; its old job stays in the dead letter queue as a record.
@@ -36,4 +42,4 @@ Errors: 400, 401, 403, 404, 409 (not payable, already being paid or price not se
 
 ## Dependencies
 
-MS-Appointments (`PAY_APPOINTMENTS_BASE_URL`, secret `APPT_INTERNAL_SHARED_SECRET`), Service Catalog price over gRPC (`PAY_CATALOG_GRPC_ADDRESS`, with the user's token), MS-Auth, DynamoDB, Kafka and RabbitMQ.
+MS-Appointments (`PAY_APPOINTMENTS_BASE_URL`, secret `APPT_INTERNAL_SHARED_SECRET`), Service Catalog price over gRPC (`PAY_CATALOG_GRPC_ADDRESS`, with the user's token), MS-Patients (`PAY_PATIENTS_BASE_URL`, secret `PATIENTS_INTERNAL_SHARED_SECRET`), MS-Auth, DynamoDB, Kafka and RabbitMQ.

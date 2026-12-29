@@ -179,7 +179,7 @@ class RefundIntegrationTest {
     }
 
     private Instant deadlineOf(Payment payment) {
-        return payments.findById(payment.id()).orElseThrow().refundDeadline();
+        return payments.findById(payment.id()).orElseThrow().refund().deadline();
     }
 
     private static void await(BooleanSupplier condition) throws InterruptedException {
