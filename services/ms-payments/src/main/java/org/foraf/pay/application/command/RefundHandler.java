@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.foraf.pay.application.port.PaymentGateway;
+import org.foraf.pay.application.port.PaymentNotFoundException;
 import org.foraf.pay.application.port.PaymentRepository;
 import org.foraf.pay.domain.Movement;
 import org.foraf.pay.domain.Payment;
@@ -46,8 +47,22 @@ public class RefundHandler {
 
     /** @param startAt the time of the missed appointment, from which the window counts */
     public void noShow(UUID appointmentId, Instant startAt) {
-        paid(appointmentId).filter(payment -> payment.refundDeadline() == null).ifPresent(payment ->
+        paid(appointmentId).filter(payment -> payment.refund().deadline() == null).ifPresent(payment ->
                 payments.update(payment.awaitRefundRequest(startAt.plus(window), clock.instant()), null));
+    }
+
+    /** An online payment then goes back by itself; cash waits for the patient at reception. */
+    public Payment authorize(UUID paymentId, UUID administrator, String reason) {
+        Payment authorized = required(paymentId).authorizeRefund(administrator, reason.strip(), clock.instant());
+        payments.update(authorized, null);
+        return authorized;
+    }
+
+    public Payment deliver(UUID paymentId, UUID staff) {
+        Instant now = clock.instant();
+        Payment delivered = required(paymentId).deliverRefund(staff, now);
+        payments.update(delivered, Movement.refund(delivered, staff, now));
+        return delivered;
     }
 
     /** Sends a pending online refund to the gateway; cash is handed out at reception instead. */
@@ -89,6 +104,11 @@ public class RefundHandler {
                 log.warn("Payment {} could not be forfeited yet", payment.id(), failure);
             }
         }
+    }
+
+    private Payment required(UUID paymentId) {
+        return payments.findById(paymentId)
+                .orElseThrow(() -> new PaymentNotFoundException("The payment does not exist"));
     }
 
     private Optional<Payment> paid(UUID appointmentId) {

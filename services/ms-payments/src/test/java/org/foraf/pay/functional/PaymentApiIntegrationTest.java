@@ -35,6 +35,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.foraf.pay.adapter.out.grpc.proto.CatalogValidationServiceGrpc;
+import org.foraf.pay.application.command.RefundHandler;
 import org.foraf.pay.adapter.out.grpc.proto.StandardPriceRequest;
 import org.foraf.pay.adapter.out.grpc.proto.StandardPriceResponse;
 import org.junit.jupiter.api.BeforeEach;
@@ -97,6 +98,8 @@ class PaymentApiIntegrationTest {
         registry.add("pay.auth.base-url", () -> platform);
         registry.add("pay.appointments.base-url", () -> platform);
         registry.add("pay.appointments.secret", () -> "secret");
+        registry.add("pay.patients.base-url", () -> platform);
+        registry.add("pay.patients.secret", () -> "secret");
         registry.add("pay.catalog.grpc-address", () -> "localhost:" + CATALOG.getPort());
         registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
         registry.add("pay.dynamodb.endpoint",
@@ -105,6 +108,8 @@ class PaymentApiIntegrationTest {
 
     @Autowired
     private MockMvc mvc;
+    @Autowired
+    private RefundHandler refunds;
 
     private final UUID patient = UUID.randomUUID();
     private final UUID appointment = UUID.randomUUID();
@@ -166,6 +171,49 @@ class PaymentApiIntegrationTest {
         assertTrue(EXTENSIONS.isEmpty());
     }
 
+    @Test
+    void aNoShowIsAuthorizedByTheAdministratorAndItsCashDeliveredOnce() throws Exception {
+        String reception = token("RECEPTIONIST", UUID.randomUUID());
+        String admin = token("ADMIN", UUID.randomUUID());
+        String paymentId = send(start(API + "/counter", reception), 201).path("paymentId").asText();
+        refunds.noShow(appointment, Instant.now());
+
+        JsonNode waiting = send(read(API + "/refunds/pending-authorization", admin), 200);
+        assertTrue(waiting.toString().contains(paymentId));
+        assertTrue(waiting.toString().contains("Ana Perez"));
+        assertEquals(false, send(read(API + "/refunds/lookup?identification=1710034065", reception), 200)
+                .at("/refunds/0/authorized").asBoolean());
+        assertEquals("NOT_AUTHORIZED", send(post(API + "/" + paymentId + "/refunds/delivery")
+                .header("Authorization", "Bearer " + reception), 409).path("code").asText());
+
+        send(authorization(paymentId, admin, " "), 400);
+        send(authorization(paymentId, reception, "Medical emergency"), 403);
+        assertEquals("REFUND_PENDING",
+                send(authorization(paymentId, admin, "Medical emergency"), 200).path("status").asText());
+        assertEquals("ALREADY_AUTHORIZED",
+                send(authorization(paymentId, admin, "Medical emergency"), 409).path("code").asText());
+
+        assertEquals(true, send(read(API + "/refunds/lookup?identification=1710034065", reception), 200)
+                .at("/refunds/0/authorized").asBoolean());
+        assertEquals("REFUNDED", send(post(API + "/" + paymentId + "/refunds/delivery")
+                .header("Authorization", "Bearer " + reception), 200).path("status").asText());
+        assertEquals("ALREADY_DELIVERED", send(post(API + "/" + paymentId + "/refunds/delivery")
+                .header("Authorization", "Bearer " + reception), 409).path("code").asText());
+
+        assertEquals(0, send(read(API + "/refunds/lookup?identification=1710034065", reception), 200)
+                .path("refunds").size());
+        assertEquals(0, send(read(API + "/refunds/lookup?identification=0999999999", reception), 200)
+                .path("refunds").size());
+        send(read(API + "/refunds/lookup?identification=123", reception), 400);
+        send(read(API + "/refunds/pending-authorization", reception), 403);
+        send(read(API + "/refunds/lookup?identification=1710034065", token("PATIENT", patient)), 403);
+    }
+
+    private MockHttpServletRequestBuilder authorization(String paymentId, String token, String reason) {
+        return post(API + "/" + paymentId + "/refunds/authorization").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"" + reason + "\"}");
+    }
+
     private MockHttpServletRequestBuilder start(String path, String token) {
         return post(path).header("Authorization", "Bearer " + token)
                 .header("Idempotency-Key", appointment.toString())
@@ -221,6 +269,15 @@ class PaymentApiIntegrationTest {
                     if (path.endsWith("/payability")) {
                         byte[] body = JSON.writeValueAsBytes(Map.of("appointmentId", path.split("/")[4],
                                 "patientId", patientOfAppointment, "payable", payable));
+                        exchange.getResponseHeaders().add("Content-Type", "application/json");
+                        exchange.sendResponseHeaders(200, body.length);
+                        exchange.getResponseBody().write(body);
+                        return;
+                    }
+                    // MS-Patients: one person, the patient of the appointment being tested.
+                    if (path.startsWith("/internal/v1/patients/")) {
+                        byte[] body = JSON.writeValueAsBytes(List.of(Map.of("patientId", patientOfAppointment,
+                                "fullName", "Ana Perez", "identificationNumber", "1710034065")));
                         exchange.getResponseHeaders().add("Content-Type", "application/json");
                         exchange.sendResponseHeaders(200, body.length);
                         exchange.getResponseBody().write(body);

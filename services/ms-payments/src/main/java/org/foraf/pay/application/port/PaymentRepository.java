@@ -34,6 +34,9 @@ public interface PaymentRepository {
     /** Online payments whose money has not gone back yet. It may lag behind for a moment. */
     List<Payment> findPendingRefunds();
 
+    /** Paid payments of a no-show that can still be refunded, the ones about to run out first. */
+    List<Payment> findAwaitingAuthorization(Instant moment);
+
     /** Paid payments of a no-show whose time to ask for a refund has ended. It may lag behind for a moment. */
     List<Payment> findRefundDeadlineBefore(Instant moment);
 

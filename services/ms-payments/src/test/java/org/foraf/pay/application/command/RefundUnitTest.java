@@ -20,6 +20,7 @@ import org.foraf.pay.domain.Movement;
 import org.foraf.pay.domain.Payment;
 import org.foraf.pay.domain.PaymentStatus;
 import org.foraf.pay.domain.RefundCause;
+import org.foraf.pay.domain.RefundRefusedException;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -39,7 +40,7 @@ class RefundUnitTest {
 
         Payment saved = saved();
         assertEquals(PaymentStatus.REFUND_PENDING, saved.status());
-        assertEquals(RefundCause.PATIENT, saved.refundCause());
+        assertEquals(RefundCause.PATIENT, saved.refund().cause());
         assertEquals(payment.amountCents(), saved.amountCents());
     }
 
@@ -107,7 +108,7 @@ class RefundUnitTest {
         refunds.noShow(payment.appointmentId(), NOW);
 
         assertEquals(PaymentStatus.PAID, saved().status());
-        assertEquals(NOW.plus(Duration.ofDays(2)), saved().refundDeadline());
+        assertEquals(NOW.plus(Duration.ofDays(2)), saved().refund().deadline());
     }
 
     @Test
@@ -127,6 +128,43 @@ class RefundUnitTest {
                 NOW);
         assertThrows(InvalidPaymentException.class, () -> processing.requestRefund(RefundCause.CLINIC, NOW));
         assertThrows(InvalidPaymentException.class, () -> paidOnline().chargedAfterRelease(NOW));
+    }
+
+    @Test
+    void theAdministratorAuthorizesANoShowOnlyOnceAndInTime() {
+        Payment waiting = paidOnline().awaitRefundRequest(NOW.plusSeconds(60), NOW);
+        UUID administrator = UUID.randomUUID();
+
+        Payment authorized = waiting.authorizeRefund(administrator, "Medical emergency", NOW);
+
+        assertEquals(PaymentStatus.REFUND_PENDING, authorized.status());
+        assertEquals(administrator, authorized.refund().authorizedBy());
+        assertRefused(RefundRefusedException.Code.ALREADY_AUTHORIZED,
+                () -> authorized.authorizeRefund(administrator, "again", NOW));
+        assertRefused(RefundRefusedException.Code.WINDOW_CLOSED,
+                () -> waiting.authorizeRefund(administrator, "late", NOW.plusSeconds(60)));
+        assertRefused(RefundRefusedException.Code.NOT_ELIGIBLE,
+                () -> paidOnline().authorizeRefund(administrator, "attended", NOW));
+    }
+
+    @Test
+    void cashIsDeliveredOnceAndOnlyWhenAuthorized() {
+        Payment paid = Payment.atCounter(UUID.randomUUID(), UUID.randomUUID(), 1500, "USD", UUID.randomUUID(), NOW);
+        UUID staff = UUID.randomUUID();
+        assertRefused(RefundRefusedException.Code.NOT_AUTHORIZED,
+                () -> paid.awaitRefundRequest(NOW.plusSeconds(60), NOW).deliverRefund(staff, NOW));
+
+        Payment delivered = paid.requestRefund(RefundCause.CLINIC, NOW).deliverRefund(staff, NOW);
+
+        assertEquals(PaymentStatus.REFUNDED, delivered.status());
+        assertEquals(staff, delivered.refund().deliveredBy());
+        assertRefused(RefundRefusedException.Code.ALREADY_DELIVERED, () -> delivered.deliverRefund(staff, NOW));
+        assertRefused(RefundRefusedException.Code.NOT_ELIGIBLE,
+                () -> paidOnline().requestRefund(RefundCause.CLINIC, NOW).deliverRefund(staff, NOW));
+    }
+
+    private static void assertRefused(RefundRefusedException.Code expected, org.junit.jupiter.api.function.Executable action) {
+        assertEquals(expected, assertThrows(RefundRefusedException.class, action).code());
     }
 
     private static Payment paidOnline() {

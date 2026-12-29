@@ -69,6 +69,10 @@ pay:
   appointments:
     base-url: ${PAY_APPOINTMENTS_BASE_URL:http://localhost:8084}
     secret: ${APPT_INTERNAL_SHARED_SECRET:}
+  # Staff find refunds by identification number.
+  patients:
+    base-url: ${PAY_PATIENTS_BASE_URL:http://localhost:8081}
+    secret: ${PATIENTS_INTERNAL_SHARED_SECRET:}
   catalog:
     grpc-address: ${PAY_CATALOG_GRPC_ADDRESS:localhost:9093}
   jwt:
@@ -89,6 +93,8 @@ resilience4j:
     instances:
       appointments:
         timeout-duration: 3s
+      patients:
+        timeout-duration: 3s
       catalog:
         timeout-duration: 2s
   retry:
@@ -108,6 +114,8 @@ resilience4j:
           - org.foraf.pay.application.port.GatewayRejectedException
       appointments:
         base-config: default
+      patients:
+        base-config: default
       catalog:
         base-config: default
   circuitbreaker:
@@ -125,6 +133,8 @@ resilience4j:
         ignore-exceptions:
           - org.foraf.pay.application.port.GatewayRejectedException
       appointments:
+        base-config: default
+      patients:
         base-config: default
       catalog:
         base-config: default
