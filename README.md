@@ -361,7 +361,9 @@ docker compose --profile patients --profile medp --profile srvc --profile appt u
 
 Services can take a few minutes to become healthy the first time; if the command stops on an unhealthy one, run it again. Check `http://localhost:8084/actuator/health`.
 
-MS-Appointments keeps the payment status published on the Kafka topic `payments.events` (each event once) and answers `GET /internal/v1/appointments/{id}/payability` to whoever sends `APPT_INTERNAL_SHARED_SECRET` in `X-Internal-Secret` (empty turns it off). Only a confirmed, unpaid appointment is payable. No-shows and not attended appointments are published as `AppointmentNoShow` and `AppointmentNotAttended` on `appointments.events`.
+MS-Appointments keeps the payment status published on the Kafka topic `payments.events` (each event once) and shows it in its views. A payment confirms the held appointment; one that arrives after the slot was released is published as `AppointmentPaymentNotApplied`, to be refunded. With `APPT_PAYMENT_REQUIRED=true` (default `false`) an appointment with a price above 0.00 is confirmed only by its payment.
+
+MS-Payments uses, with `APPT_INTERNAL_SHARED_SECRET` in `X-Internal-Secret` (empty turns them off), `GET /internal/v1/appointments/{id}/payability` (only a held, unpaid appointment is payable) and `POST /internal/v1/appointments/{id}/hold-extension` with `{"reason":"PAYING"}` (10 minutes) or `{"reason":"FAILURE"}` (30). A client that cannot reach Payments calls `POST /api/v1/appointments/holds/{id}/payment-failure`, accepted only if the server cannot reach it either. No-shows and not attended appointments are published as `AppointmentNoShow` and `AppointmentNotAttended`.
 
 ## MS-Payments
 

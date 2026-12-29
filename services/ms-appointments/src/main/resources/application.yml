@@ -51,8 +51,15 @@ appt:
   # Opens this service's internal endpoints to MS-Payments; empty turns them off.
   internal:
     shared-secret: ${APPT_INTERNAL_SHARED_SECRET:}
+  payment:
+    # Off until the payment screens exist: booking then works without paying.
+    required: ${APPT_PAYMENT_REQUIRED:false}
+    paying-hold: 10m
+    failure-hold: 30m
   clinic-zone: ${APPT_CLINIC_ZONE:America/Guayaquil}
   # Other services, each with the shared secret that opens its internal endpoints.
+  payments:
+    base-url: ${APPT_PAYMENTS_BASE_URL:http://localhost:8085}
   catalog:
     base-url: ${APPT_CATALOG_BASE_URL:http://localhost:8083}
     secret: ${SRVC_INTERNAL_SHARED_SECRET:}

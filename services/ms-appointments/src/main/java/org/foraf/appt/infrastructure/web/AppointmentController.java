@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.UUID;
 import org.foraf.appt.application.command.AppointmentCommandHandler;
 import org.foraf.appt.application.command.HoldCommandHandler;
+import org.foraf.appt.application.command.PaymentHoldHandler;
 import org.foraf.appt.application.port.PatientMatch;
 import org.foraf.appt.application.port.Specialist;
 import org.foraf.appt.application.query.AppointmentQueryHandler;
@@ -53,9 +54,12 @@ public class AppointmentController {
     private final AppointmentCommandHandler commands;
     private final AppointmentQueryHandler queries;
     private final Clock clock;
+    private final PaymentHoldHandler payments;
 
     public AppointmentController(AvailabilityQueryHandler availability, HoldCommandHandler holds,
-                                 AppointmentCommandHandler commands, AppointmentQueryHandler queries, Clock clock) {
+                                 AppointmentCommandHandler commands, AppointmentQueryHandler queries, Clock clock,
+                                 PaymentHoldHandler payments) {
+        this.payments = payments;
         this.availability = availability;
         this.holds = holds;
         this.commands = commands;
@@ -119,6 +123,12 @@ public class AppointmentController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void release(@PathVariable UUID id, JwtAuthenticationToken caller) {
         holds.release(id, callerId(caller), actor(caller));
+    }
+
+    /** The client could not pay because MS-Payments did not answer. */
+    @PostMapping("/holds/{id}/payment-failure")
+    public HoldView paymentFailure(@PathVariable UUID id, JwtAuthenticationToken caller) {
+        return HoldView.from(payments.paymentsUnreachable(id, callerId(caller), actor(caller)), clock.instant());
     }
 
     @PostMapping("/{id}/confirm")
@@ -211,7 +221,8 @@ public class AppointmentController {
             Appointment appointment = named.appointment();
             return new AppointmentView(appointment.id(), appointment.patientId(), appointment.specialistId(),
                     named.specialistName(), appointment.serviceId(), named.serviceName(), appointment.slot().start(),
-                    appointment.slot().end(), appointment.status().name(), "PENDING", appointment.needsReschedule(),
+                    appointment.slot().end(), appointment.status().name(), named.paymentStatus().name(),
+                    appointment.needsReschedule(),
                     appointment.rescheduleCount(), named.changeDeadlineHours(), named.deadlinePassed(),
                     named.reschedulesExhausted(), withToken ? appointment.checkInToken() : null);
         }

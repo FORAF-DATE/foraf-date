@@ -1,5 +1,6 @@
 package org.foraf.appt.domain;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -28,6 +29,23 @@ public record Appointment(UUID id, UUID patientId, UUID specialistId, UUID servi
             throw new RuleViolationException(RuleViolationException.Code.HOLD_EXPIRED, "The temporary hold has expired");
         }
         return with(AppointmentStatus.CONFIRMED, null, UUID.randomUUID(), null);
+    }
+
+    /**
+     * Keeps the slot longer while it is being paid: never shorter than it was, never past the time of the
+     * appointment and never longer than {@code limit} in total for one hold.
+     */
+    public Instant extendedHold(Duration extension, Instant latest, Instant now) {
+        if (status != AppointmentStatus.HELD || !now.isBefore(holdExpiresAt)) {
+            throw new RuleViolationException(RuleViolationException.Code.HOLD_EXPIRED, "The temporary hold has expired");
+        }
+        Instant wanted = now.plus(extension);
+        for (Instant bound : new Instant[] {latest, slot.start()}) {
+            if (wanted.isAfter(bound)) {
+                wanted = bound;
+            }
+        }
+        return wanted.isAfter(holdExpiresAt) ? wanted : holdExpiresAt;
     }
 
     public Appointment expire(Instant now) {

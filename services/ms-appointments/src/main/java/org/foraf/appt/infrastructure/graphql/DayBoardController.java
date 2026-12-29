@@ -9,6 +9,7 @@ import org.foraf.appt.application.port.NotFoundException;
 import org.foraf.appt.application.query.DayBoardQueryHandler;
 import org.foraf.appt.domain.Appointment;
 import org.foraf.appt.domain.AppointmentStatus;
+import org.foraf.appt.domain.PaymentStatus;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.GraphQlExceptionHandler;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
@@ -63,7 +64,7 @@ public class DayBoardController {
     public record AppointmentNode(UUID id, UUID patientId, String patientName, UUID specialistId,
                                   String specialistName, UUID serviceId, String serviceName, String startAt,
                                   String endAt, AppointmentStatus status, String checkedInAt,
-                                  boolean needsReschedule) {
+                                  boolean needsReschedule, PaymentStatus paymentStatus) {
 
         static AppointmentNode from(DayBoardQueryHandler.Entry entry) {
             Appointment appointment = entry.named().appointment();
@@ -72,7 +73,7 @@ public class DayBoardController {
                     entry.named().serviceName(), appointment.slot().start().toString(),
                     appointment.slot().end().toString(), appointment.status(),
                     appointment.checkedInAt() == null ? null : appointment.checkedInAt().toString(),
-                    appointment.needsReschedule());
+                    appointment.needsReschedule(), entry.named().paymentStatus());
         }
     }
 }

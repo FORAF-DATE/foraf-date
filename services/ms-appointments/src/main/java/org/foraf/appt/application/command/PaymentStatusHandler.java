@@ -1,7 +1,12 @@
 package org.foraf.appt.application.command;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.UUID;
+import org.foraf.appt.application.port.AppointmentEvent;
 import org.foraf.appt.application.port.AppointmentRepository;
+import org.foraf.appt.domain.Appointment;
+import org.foraf.appt.domain.AppointmentStatus;
 import org.foraf.appt.domain.PaymentStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -11,15 +16,33 @@ import org.springframework.transaction.annotation.Transactional;
 public class PaymentStatusHandler {
 
     private final AppointmentRepository appointments;
+    private final Clock clock;
 
-    public PaymentStatusHandler(AppointmentRepository appointments) {
+    public PaymentStatusHandler(AppointmentRepository appointments, Clock clock) {
         this.appointments = appointments;
+        this.clock = clock;
     }
 
     @Transactional
     public void statusChanged(UUID eventId, UUID appointmentId, PaymentStatus status) {
-        if (appointments.registerEvent(eventId)) {
-            appointments.updatePaymentStatus(appointmentId, status);
+        if (!appointments.registerEvent(eventId)) {
+            return;
+        }
+        appointments.updatePaymentStatus(appointmentId, status);
+        if (status == PaymentStatus.PAID) {
+            appointments.findById(appointmentId).ifPresent(this::confirmPaid);
+        }
+    }
+
+    /** The payment confirms the held appointment; one whose slot was released cannot take the money. */
+    private void confirmPaid(Appointment appointment) {
+        Instant now = clock.instant();
+        if (appointment.status() == AppointmentStatus.HELD && now.isBefore(appointment.holdExpiresAt())) {
+            appointments.update(appointment, appointment.confirm(now), null, null);
+        } else if (appointment.status() == AppointmentStatus.HELD
+                || appointment.status() == AppointmentStatus.EXPIRED
+                || appointment.status() == AppointmentStatus.CANCELLED) {
+            appointments.publish(AppointmentEvent.paymentNotApplied(appointment));
         }
     }
 }

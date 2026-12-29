@@ -27,7 +27,16 @@ public record AppointmentEvent(UUID eventId, String type, Instant occurredAt, UU
         } else if (after.status() == AppointmentStatus.NOT_ATTENDED) {
             type = "AppointmentNotAttended";
         }
-        return Optional.ofNullable(type).map(found -> new AppointmentEvent(UUID.randomUUID(), found, Instant.now(),
-                after.id(), after.patientId(), after.specialistId(), after.serviceId()));
+        return Optional.ofNullable(type).map(found -> of(found, after));
+    }
+
+    /** A payment arrived for a slot that was no longer held: MS-Payments has to give the money back. */
+    public static AppointmentEvent paymentNotApplied(Appointment appointment) {
+        return of("AppointmentPaymentNotApplied", appointment);
+    }
+
+    private static AppointmentEvent of(String type, Appointment appointment) {
+        return new AppointmentEvent(UUID.randomUUID(), type, Instant.now(), appointment.id(), appointment.patientId(),
+                appointment.specialistId(), appointment.serviceId());
     }
 }

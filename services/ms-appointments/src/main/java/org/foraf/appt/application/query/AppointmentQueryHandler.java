@@ -16,6 +16,7 @@ import org.foraf.appt.application.port.ServiceCatalog;
 import org.foraf.appt.application.port.SpecialistDirectory;
 import org.foraf.appt.domain.ActorType;
 import org.foraf.appt.domain.Appointment;
+import org.foraf.appt.domain.PaymentStatus;
 import org.foraf.appt.domain.AppointmentRules;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,7 +44,7 @@ public class AppointmentQueryHandler {
 
     /** @param specialistName and {@code serviceName} are null when their service does not answer */
     public record Named(Appointment appointment, String specialistName, String serviceName, int changeDeadlineHours,
-                        boolean deadlinePassed, boolean reschedulesExhausted) {
+                        boolean deadlinePassed, boolean reschedulesExhausted, PaymentStatus paymentStatus) {
     }
 
     /** A patient only reaches their own appointments; another one is reported as missing. */
@@ -80,12 +81,14 @@ public class AppointmentQueryHandler {
         found.stream().map(Appointment::serviceId).distinct()
                 .forEach(id -> serviceNames.put(id, orElse(() -> catalog.serviceName(id), null)));
         AppointmentRules rules = appointments.rules();
+        Map<UUID, PaymentStatus> payments =
+                appointments.findPaymentStatuses(found.stream().map(Appointment::id).toList());
         Instant now = clock.instant();
         return found.stream()
                 .map(appointment -> new Named(appointment, specialistNames.get(appointment.specialistId()),
                         serviceNames.get(appointment.serviceId()), (int) rules.changeDeadline().toHours(),
                         !appointment.movedForTheClinic() && rules.deadlinePassed(appointment.slot().start(), now),
-                        appointment.reschedulesExhausted(rules)))
+                        appointment.reschedulesExhausted(rules), payments.get(appointment.id())))
                 .toList();
     }
 
