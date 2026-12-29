@@ -49,6 +49,16 @@ management:
 pay:
   # Cash movements are grouped by the day of the clinic.
   clinic-zone: ${PAY_CLINIC_ZONE:America/Guayaquil}
+  # "stripe" uses Stripe in test mode; "fake" moves no money.
+  gateway: ${PAY_GATEWAY:fake}
+  stripe:
+    secret-key: ${PAY_STRIPE_SECRET_KEY:}
+    webhook-secret: ${PAY_STRIPE_WEBHOOK_SECRET:}
+    api-base: ${PAY_STRIPE_API_BASE:}
+    timeout: 8s
+  # An online attempt nobody finishes is cancelled after this long.
+  payment-timeout: ${PAY_PAYMENT_TIMEOUT:10m}
+  reconcile-interval: ${PAY_RECONCILE_INTERVAL:1m}
   jwt:
     issuer: ${PAY_JWT_ISSUER:ms-auth}
     audience: ${PAY_JWT_AUDIENCE:foraf-date}
@@ -65,8 +75,6 @@ pay:
 resilience4j:
   timelimiter:
     instances:
-      stripe:
-        timeout-duration: 8s
       appointments:
         timeout-duration: 3s
       catalog:
@@ -84,6 +92,8 @@ resilience4j:
     instances:
       stripe:
         base-config: default
+        ignore-exceptions:
+          - org.foraf.pay.application.port.GatewayRejectedException
       appointments:
         base-config: default
       catalog:
@@ -100,6 +110,8 @@ resilience4j:
     instances:
       stripe:
         base-config: default
+        ignore-exceptions:
+          - org.foraf.pay.application.port.GatewayRejectedException
       appointments:
         base-config: default
       catalog:

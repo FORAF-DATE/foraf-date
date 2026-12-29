@@ -129,6 +129,17 @@ class DynamoPaymentRepository implements PaymentRepository {
         return lock.isEmpty() ? Optional.empty() : findById(UUID.fromString(lock.get("paymentId").s()));
     }
 
+    @Override
+    public List<Payment> findProcessing() {
+        return dynamoDb.queryPaginator(request -> request.tableName("payments")
+                        .indexName("byProcessing")
+                        .keyConditionExpression("processing = :processing")
+                        .expressionAttributeValues(Map.of(":processing", text(PaymentStatus.PROCESSING.name()))))
+                .items().stream()
+                .map(DynamoPaymentRepository::payment)
+                .toList();
+    }
+
     private Map<String, AttributeValue> get(String table, String keyName, String key) {
         return dynamoDb.getItem(request -> request.tableName(table)
                 .key(Map.of(keyName, text(key)))
@@ -179,6 +190,9 @@ class DynamoPaymentRepository implements PaymentRepository {
         // An index key cannot be empty: the attribute is left out until there is a value.
         if (payment.providerPaymentId() != null) {
             item.put("providerPaymentId", text(payment.providerPaymentId()));
+        }
+        if (payment.status() == PaymentStatus.PROCESSING) {
+            item.put("processing", text(payment.status().name()));
         }
         return item;
     }
