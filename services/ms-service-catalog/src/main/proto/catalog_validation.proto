@@ -19,6 +19,17 @@ service CatalogValidationService {
   // the names and the active flag from here because MS-Service-Catalog owns the specialties.
   // INVALID_ARGUMENT means a malformed id.
   rpc ListSpecialties (ListSpecialtiesRequest) returns (ListSpecialtiesResponse);
+
+  // The single standard price charged for every service. Any signed-in user may read it.
+  rpc GetStandardPrice (StandardPriceRequest) returns (StandardPriceResponse);
+}
+
+message StandardPriceRequest {
+}
+
+message StandardPriceResponse {
+  int64 amount_cents = 1;  // 1500 means 15.00
+  string currency = 2;     // ISO 4217 code
 }
 
 message ListSpecialtiesRequest {

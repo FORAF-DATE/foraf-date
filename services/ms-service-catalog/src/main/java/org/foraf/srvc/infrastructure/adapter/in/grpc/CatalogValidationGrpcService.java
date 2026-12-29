@@ -10,6 +10,7 @@ import org.foraf.srvc.domain.exception.SpecialistAccessDeniedException;
 import org.foraf.srvc.domain.exception.SpecialistDirectoryUnavailableException;
 import org.foraf.srvc.domain.model.CompatibilityResult;
 import org.foraf.srvc.domain.model.OphthalmicService;
+import org.foraf.srvc.domain.port.in.PriceUseCase;
 import org.foraf.srvc.domain.port.in.ServiceCompatibilityUseCase;
 import org.foraf.srvc.domain.port.in.ServiceQueryUseCase;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.CatalogValidationServiceGrpc;
@@ -20,6 +21,8 @@ import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ServiceSummary;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.SpecialtySummary;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.SpecialtyServicesRequest;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.SpecialtyServicesResponse;
+import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.StandardPriceRequest;
+import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.StandardPriceResponse;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ValidationRequest;
 import org.foraf.srvc.infrastructure.adapter.in.grpc.proto.ValidationResponse;
 import org.springframework.security.core.Authentication;
@@ -35,11 +38,25 @@ import org.springframework.stereotype.Service;
 public class CatalogValidationGrpcService extends CatalogValidationServiceGrpc.CatalogValidationServiceImplBase {
 
     private final ServiceCompatibilityUseCase compatibility;
-    private final ServiceQueryUseCase services;
+    private static final String CURRENCY = "USD";
 
-    public CatalogValidationGrpcService(ServiceCompatibilityUseCase compatibility, ServiceQueryUseCase services) {
+    private final ServiceQueryUseCase services;
+    private final PriceUseCase prices;
+
+    public CatalogValidationGrpcService(ServiceCompatibilityUseCase compatibility, ServiceQueryUseCase services,
+                                        PriceUseCase prices) {
         this.compatibility = compatibility;
         this.services = services;
+        this.prices = prices;
+    }
+
+    @Override
+    public void getStandardPrice(StandardPriceRequest request, StreamObserver<StandardPriceResponse> observer) {
+        observer.onNext(StandardPriceResponse.newBuilder()
+                .setAmountCents(prices.current().amount().movePointRight(2).longValueExact())
+                .setCurrency(CURRENCY)
+                .build());
+        observer.onCompleted();
     }
 
     @Override
