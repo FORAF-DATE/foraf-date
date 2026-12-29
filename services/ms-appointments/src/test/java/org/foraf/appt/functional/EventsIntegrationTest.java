@@ -37,6 +37,7 @@ class EventsIntegrationTest extends AbstractApiIntegrationTest {
         assertEquals(List.of("AppointmentConfirmed", "AppointmentCancelled"),
                 events.stream().map(event -> event.path("type").asText()).toList());
         assertEquals(patientId.toString(), events.get(0).path("patientId").asText());
+        assertEquals("PATIENT", events.get(1).path("cause").asText());
         assertFalse(events.toString().contains("Ana Perez"));
     }
 

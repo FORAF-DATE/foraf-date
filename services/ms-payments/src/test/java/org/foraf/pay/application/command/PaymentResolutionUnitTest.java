@@ -25,7 +25,7 @@ class PaymentResolutionUnitTest {
     private final PaymentRepository payments = mock(PaymentRepository.class);
     private final PaymentGateway gateway = mock(PaymentGateway.class);
     private final PaymentResolutionHandler handler =
-            new PaymentResolutionHandler(payments, gateway, Duration.ofMinutes(10));
+            new PaymentResolutionHandler(payments, gateway, mock(RefundHandler.class), Duration.ofMinutes(10));
 
     @Test
     void aSuccessfulNoticePaysAndRecordsTheCharge() {

@@ -44,6 +44,11 @@ public class FakeGateway implements PaymentGateway {
     }
 
     @Override
+    public boolean refund(Payment payment) {
+        return true;
+    }
+
+    @Override
     public Optional<Notice> read(String payload, String signature) {
         Optional<Notice> notice = notices.read(payload, signature);
         notice.ifPresent(told -> attempts.put(told.reference(), told.state()));

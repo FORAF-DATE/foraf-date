@@ -43,6 +43,8 @@ class StripeGatewayIntegrationTest {
             } else if (path.endsWith("/pi_missing")) {
                 status = 404;
                 body = "{\"error\":{\"type\":\"invalid_request_error\"}}";
+            } else if (path.endsWith("/refunds")) {
+                body = "{\"id\":\"re_1\",\"object\":\"refund\",\"status\":\"succeeded\"}";
             } else {
                 body = intent("pi_new", "requires_payment_method");
             }
@@ -81,6 +83,14 @@ class StripeGatewayIntegrationTest {
     void tellsAnOutageFromARefusal() {
         assertThrows(GatewayUnavailableException.class, () -> gateway.state("pi_down"));
         assertThrows(GatewayRejectedException.class, () -> gateway.state("pi_missing"));
+    }
+
+    @Test
+    void refundsAPayment() {
+        Payment payment = Payment.online(UUID.randomUUID(), UUID.randomUUID(), 1500, "USD", UUID.randomUUID(),
+                Instant.now()).withProviderPaymentId("pi_new", Instant.now());
+
+        assertEquals(true, gateway.refund(payment));
     }
 
     @Test

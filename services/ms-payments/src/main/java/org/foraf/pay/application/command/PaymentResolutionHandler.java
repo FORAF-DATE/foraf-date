@@ -26,13 +26,15 @@ public class PaymentResolutionHandler {
 
     private final PaymentRepository payments;
     private final PaymentGateway gateway;
+    private final RefundHandler refunds;
     private final Duration timeout;
     private final Clock clock = Clock.systemUTC();
 
-    public PaymentResolutionHandler(PaymentRepository payments, PaymentGateway gateway,
+    public PaymentResolutionHandler(PaymentRepository payments, PaymentGateway gateway, RefundHandler refunds,
                                     @Value("${pay.payment-timeout}") Duration timeout) {
         this.payments = payments;
         this.gateway = gateway;
+        this.refunds = refunds;
         this.timeout = timeout;
     }
 
@@ -44,7 +46,11 @@ public class PaymentResolutionHandler {
             log.warn("A gateway notice does not match any payment: {}", notice.reference());
             return;
         }
-        settle(payment, notice.state());
+        if (notice.state() == PaymentGateway.State.REFUNDED) {
+            refunds.completed(payment);
+        } else {
+            settle(payment, notice.state());
+        }
     }
 
     /** The patient gives the attempt up; if the money had already been taken, the payment counts as paid. */
@@ -92,7 +98,10 @@ public class PaymentResolutionHandler {
         if (payment.status() != PaymentStatus.PROCESSING) {
             if (state == PaymentGateway.State.SUCCEEDED && (payment.status() == PaymentStatus.PENDING
                     || payment.status() == PaymentStatus.CANCELLED)) {
-                log.error("Money was taken for the released payment {}", payment.id());
+                log.warn("Money was taken for the released payment {}: it is refunded", payment.id());
+                Instant now = clock.instant();
+                Payment late = payment.chargedAfterRelease(now);
+                payments.update(late, Movement.lateCharge(late, late.registeredBy(), now));
             }
             return;
         }
@@ -106,7 +115,8 @@ public class PaymentResolutionHandler {
                     release(payment);
                 }
             }
-            case OPEN -> {
+            // A refund is only ever notified, and handled before reaching here.
+            case OPEN, REFUNDED -> {
             }
         }
     }

@@ -1,5 +1,6 @@
 package org.foraf.pay.application.port;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,6 +30,12 @@ public interface PaymentRepository {
 
     /** Payments still waiting for the gateway. It may lag behind the latest changes for a moment. */
     List<Payment> findProcessing();
+
+    /** Online payments whose money has not gone back yet. It may lag behind for a moment. */
+    List<Payment> findPendingRefunds();
+
+    /** Paid payments of a no-show whose time to ask for a refund has ended. It may lag behind for a moment. */
+    List<Payment> findRefundDeadlineBefore(Instant moment);
 
     /** The payments of a patient, newest first. */
     List<Payment> findByPatient(UUID patientId);
