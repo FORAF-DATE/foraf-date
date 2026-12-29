@@ -3,6 +3,7 @@ package org.foraf.srvc.functional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -42,6 +43,17 @@ class PriceApiIntegrationTest extends AbstractApiIntegrationTest {
                     .andExpect(jsonPath("$.updatedBy").isNotEmpty())
                     .andExpect(jsonPath("$.updatedAt").isNotEmpty());
         }
+    }
+
+    @Test
+    void anotherServiceReadsThePriceOnlyWithTheSharedSecret() throws Exception {
+        String internal = "/internal/v1/price";
+
+        mockMvc.perform(get(internal).header("X-Internal-Secret", INTERNAL_SECRET))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.amount").value(standardPrice().doubleValue()));
+        mockMvc.perform(get(internal).header("X-Internal-Secret", "wrong")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(internal)).andExpect(status().isUnauthorized());
     }
 
     // --- changing the price

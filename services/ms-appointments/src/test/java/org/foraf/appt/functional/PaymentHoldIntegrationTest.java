@@ -1,0 +1,80 @@
+package org.foraf.appt.functional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
+import org.foraf.appt.testsupport.PlatformStub;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
+import org.springframework.test.context.TestPropertySource;
+
+/** Booking while payment is required. */
+@TestPropertySource(properties = "appt.payment.required=true")
+class PaymentHoldIntegrationTest extends AbstractApiIntegrationTest {
+
+    @Test
+    void anUnpaidAppointmentIsNotConfirmedUnlessThereIsNoPrice() throws Exception {
+        UUID id = held(Duration.ofDays(3));
+        Answer refused = confirm(id);
+        assertEquals(422, refused.status());
+        assertEquals("PAYMENT_REQUIRED", refused.text("code"));
+
+        PLATFORM.price("0.00");
+        assertEquals(200, confirm(id).status());
+    }
+
+    @Test
+    void keepsTheSlotTenMinutesWhilePayingAndThirtyAfterAGatewayFailureUpToALimit() throws Exception {
+        UUID id = held(Duration.ofDays(3));
+
+        assertEquals(200, extend(id, "PAYING", INTERNAL_SECRET).status());
+        assertHeldFor(id, 9, 10);
+        assertEquals(200, extend(id, "FAILURE", INTERNAL_SECRET).status());
+        assertHeldFor(id, 29, 30);
+        jdbc.update("UPDATE appointments SET created_at = now() - interval '35 minutes' WHERE id = ?", id);
+        extend(id, "FAILURE", INTERNAL_SECRET);
+        assertHeldFor(id, 29, 30);
+        assertEquals(401, extend(id, "PAYING", "wrong").status());
+    }
+
+    @Test
+    void believesAClientOnlyWhenPaymentsDoesNotAnswer() throws Exception {
+        UUID id = held(Duration.ofDays(3));
+        assertEquals("PAYMENTS_AVAILABLE", failure(id).text("code"));
+
+        PLATFORM.fail(PlatformStub.Dependency.PAYMENTS);
+
+        assertEquals(200, failure(id).status());
+        assertHeldFor(id, 29, 30);
+    }
+
+    private UUID held(Duration ahead) throws Exception {
+        return hold(patient, null, slotIn(ahead)).id();
+    }
+
+    private Answer confirm(UUID id) throws Exception {
+        return call(request(HttpMethod.POST, API + "/" + id + "/confirm", patient));
+    }
+
+    private Answer failure(UUID id) throws Exception {
+        return call(request(HttpMethod.POST, API + "/holds/" + id + "/payment-failure", patient));
+    }
+
+    private Answer extend(UUID id, String reason, String secret) throws Exception {
+        return call(request(HttpMethod.POST, "/internal/v1/appointments/" + id + "/hold-extension", null)
+                .header("X-Internal-Secret", secret)
+                .contentType("application/json")
+                .content("{\"reason\":\"" + reason + "\"}"));
+    }
+
+    private void assertHeldFor(UUID id, int from, int to) {
+        Instant expires = jdbc.queryForObject("SELECT hold_expires_at FROM appointments WHERE id = ?",
+                java.sql.Timestamp.class, id).toInstant();
+        long seconds = Duration.between(Instant.now(), expires).toSeconds();
+        assertTrue(seconds > from * 60L && seconds <= to * 60L, "held for " + seconds + " s");
+    }
+}

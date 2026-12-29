@@ -4,12 +4,16 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import org.foraf.appt.application.port.AppointmentRepository;
+import org.foraf.appt.application.port.ServiceCatalog;
 import org.foraf.appt.application.query.AppointmentQueryHandler;
 import org.foraf.appt.application.query.AvailabilityQueryHandler;
 import org.foraf.appt.domain.ActorType;
 import org.foraf.appt.domain.Appointment;
 import org.foraf.appt.domain.AppointmentStatus;
+import org.foraf.appt.domain.PaymentStatus;
+import org.foraf.appt.domain.RuleViolationException;
 import org.foraf.appt.domain.TimeSlot;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /** Confirms, cancels and moves appointments. */
@@ -20,9 +24,14 @@ public class AppointmentCommandHandler {
     private final AppointmentQueryHandler queries;
     private final AvailabilityQueryHandler availability;
     private final Clock clock;
+    private final ServiceCatalog catalog;
+    private final boolean required;
 
     public AppointmentCommandHandler(AppointmentRepository appointments, AppointmentQueryHandler queries,
-                                     AvailabilityQueryHandler availability, Clock clock) {
+                                     AvailabilityQueryHandler availability, Clock clock, ServiceCatalog catalog,
+                                     @Value("${appt.payment.required}") boolean required) {
+        this.catalog = catalog;
+        this.required = required;
         this.appointments = appointments;
         this.queries = queries;
         this.availability = availability;
@@ -34,6 +43,11 @@ public class AppointmentCommandHandler {
         // Confirming again, after a lost answer, gives the same appointment.
         if (before.status() == AppointmentStatus.CONFIRMED) {
             return before;
+        }
+        if (required && appointments.findPaymentStatus(appointmentId).orElseThrow() != PaymentStatus.PAID
+                && catalog.standardPrice().signum() > 0) {
+            throw new RuleViolationException(RuleViolationException.Code.PAYMENT_REQUIRED,
+                    "The appointment is confirmed when it is paid");
         }
         Appointment after = before.confirm(clock.instant());
         appointments.update(before, after, callerId, null);

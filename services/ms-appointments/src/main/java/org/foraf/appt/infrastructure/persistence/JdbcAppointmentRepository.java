@@ -8,6 +8,8 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -123,6 +125,47 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
                 .query(String.class)
                 .optional()
                 .map(PaymentStatus::valueOf);
+    }
+
+    @Override
+    public Map<UUID, PaymentStatus> findPaymentStatuses(Collection<UUID> appointmentIds) {
+        return jdbc.sql("SELECT id, payment_status FROM appointments WHERE id IN (:ids)")
+                .param("ids", appointmentIds)
+                .query((row, index) -> Map.entry(row.getObject("id", UUID.class),
+                        PaymentStatus.valueOf(row.getString("payment_status"))))
+                .list()
+                .stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    @Override
+    public Instant holdLimit(UUID appointmentId, Duration total) {
+        return jdbc.sql("SELECT created_at FROM appointments WHERE id = :id")
+                .param("id", appointmentId)
+                .query((row, index) -> instant(row, "created_at"))
+                .single()
+                .plus(total);
+    }
+
+    @Override
+    @Transactional
+    public void extendHold(UUID appointmentId, Instant expiresAt) {
+        int updated = jdbc.sql("""
+                UPDATE appointments SET hold_expires_at = :expiresAt, updated_at = now()
+                WHERE id = :id AND status = 'HELD'
+                """)
+                .param("id", appointmentId)
+                .param("expiresAt", Timestamp.from(expiresAt))
+                .update();
+        if (updated == 0) {
+            throw new SlotUnavailableException(Code.APPOINTMENT_CHANGED, "The appointment changed in the meantime");
+        }
+        changes.publishEvent(new SlotHeld(expiresAt));
+    }
+
+    @Override
+    public void publish(AppointmentEvent event) {
+        enqueue(event);
     }
 
     @Override

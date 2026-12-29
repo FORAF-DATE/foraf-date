@@ -77,22 +77,34 @@ class EventsIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
-    void appliesEachPaymentEventOnceAndTellsWhetherItCanBePaid() throws Exception {
-        UUID id = confirmed(slotIn(Duration.ofDays(3)));
+    void appliesEachPaymentEventOnceAndConfirmsTheHeldAppointment() throws Exception {
+        UUID id = held(slotIn(Duration.ofDays(3)));
         assertEquals(401, payability(id, null).status());
         assertEquals(401, payability(id, "wrong").status());
         assertTrue(payability(id, INTERNAL_SECRET).body().path("payable").asBoolean());
 
         UUID paid = UUID.randomUUID();
         pay(paid, id, "PAID");
-        await(() -> "PAID".equals(payability(id, INTERNAL_SECRET).text("paymentStatus")));
+        await(() -> "CONFIRMED".equals(payability(id, INTERNAL_SECRET).text("status")));
+        assertEquals("PAID", payability(id, INTERNAL_SECRET).text("paymentStatus"));
         assertFalse(payability(id, INTERNAL_SECRET).body().path("payable").asBoolean());
+        assertEquals("AppointmentConfirmed", published(id, 1).get(0).path("type").asText());
 
         pay(paid, id, "REFUNDED");
         UUID other = confirmed(slotIn(Duration.ofDays(4)));
         pay(UUID.randomUUID(), other, "PAID");
         await(() -> "PAID".equals(payability(other, INTERNAL_SECRET).text("paymentStatus")));
         assertEquals("PAID", payability(id, INTERNAL_SECRET).text("paymentStatus"));
+    }
+
+    @Test
+    void asksToReturnAPaymentThatArrivesAfterTheSlotWasReleased() throws Exception {
+        UUID id = held(slotIn(Duration.ofDays(3)));
+        jdbc.update("UPDATE appointments SET hold_expires_at = now() - interval '1 second' WHERE id = ?", id);
+
+        pay(UUID.randomUUID(), id, "PAID");
+
+        assertEquals("AppointmentPaymentNotApplied", published(id, 1).get(0).path("type").asText());
     }
 
     @Test
@@ -103,6 +115,10 @@ class EventsIntegrationTest extends AbstractApiIntegrationTest {
         noShows.closeMissed();
 
         assertEquals("AppointmentNoShow", published(id, 2).get(1).path("type").asText());
+    }
+
+    private UUID held(Instant startAt) throws Exception {
+        return hold(patient, null, startAt).id();
     }
 
     private void pay(UUID eventId, UUID appointmentId, String status) throws Exception {

@@ -2,6 +2,7 @@ package org.foraf.appt.infrastructure.client;
 
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import org.foraf.appt.application.port.NotFoundException;
@@ -42,6 +43,16 @@ public class ServiceCatalogClient implements ServiceCatalog {
     @CircuitBreaker(name = "serviceCatalog")
     public String serviceName(UUID serviceId) {
         return client.get().uri("/internal/v1/services/{id}", serviceId).retrieve().body(NamedService.class).name();
+    }
+
+    @Override
+    @Retry(name = "serviceCatalog")
+    @CircuitBreaker(name = "serviceCatalog")
+    public BigDecimal standardPrice() {
+        return client.get().uri("/internal/v1/price").retrieve().body(Price.class).amount();
+    }
+
+    record Price(BigDecimal amount) {
     }
 
     record NamedService(String name) {

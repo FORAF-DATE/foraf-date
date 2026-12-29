@@ -33,4 +33,14 @@ type Appointment {
     status: AppointmentStatus!
     checkedInAt: String
     needsReschedule: Boolean!
+    paymentStatus: PaymentStatus!
+}
+
+enum PaymentStatus {
+    PENDING
+    PROCESSING
+    PAID
+    REFUND_PENDING
+    REFUNDED
+    FORFEITED
 }

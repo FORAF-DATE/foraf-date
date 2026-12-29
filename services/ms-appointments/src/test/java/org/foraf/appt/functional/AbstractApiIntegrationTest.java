@@ -57,6 +57,7 @@ abstract class AbstractApiIntegrationTest {
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
         registry.add("appt.auth.base-url", PLATFORM::baseUrl);
+        registry.add("appt.payments.base-url", PLATFORM::baseUrl);
         registry.add("appt.auth.session-cache-ttl", () -> "0s");
         registry.add("appt.catalog.base-url", PLATFORM::baseUrl);
         registry.add("appt.catalog.secret", () -> PlatformStub.CATALOG_SECRET);
