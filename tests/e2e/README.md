@@ -36,7 +36,7 @@ The services must be running and the `AUTH_SEED_*` values of `.env` must be expo
 
 - The Web run first waits until MS-Auth and MS-Patients answer through the site (`web/global-setup.ts`), so it can be started right after the stack.
 - Each test creates its own data and restores what it changes. A run that is stopped halfway can leave an account disabled (`ACCOUNT_DISABLED` on sign-in); enable it again from the Desktop or start from an empty stack with `docker compose down -v`.
-- The container forwards `localhost:8080-8084` to the services, because the built Desktop app calls them on `localhost`.
+- The container forwards `localhost:8080-8085` to the services, because the built Desktop app calls them on `localhost`.
 - The appointment journeys that block a schedule need `MEDP_SCHEDULE_EVENTS_ENABLED=true`; `tests/compose.ci.yml` sets it.
 
 ## Agent (MCP)
