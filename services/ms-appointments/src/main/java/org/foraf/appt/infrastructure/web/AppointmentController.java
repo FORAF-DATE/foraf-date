@@ -113,7 +113,7 @@ public class AppointmentController {
         }
         HoldCommandHandler.Result result = holds.hold(new HoldCommandHandler.Request(patientId,
                 request.specialistId(), request.serviceId(), request.startAt()), callerId, actor, key);
-        HoldView view = HoldView.from(result.appointment(), clock.instant());
+        HoldView view = view(result.appointment());
         return result.created()
                 ? ResponseEntity.created(URI.create("/api/v1/appointments/" + view.id())).body(view)
                 : ResponseEntity.ok(view);
@@ -128,7 +128,7 @@ public class AppointmentController {
     /** The client could not pay because MS-Payments did not answer. */
     @PostMapping("/holds/{id}/payment-failure")
     public HoldView paymentFailure(@PathVariable UUID id, JwtAuthenticationToken caller) {
-        return HoldView.from(payments.paymentsUnreachable(id, callerId(caller), actor(caller)), clock.instant());
+        return view(payments.paymentsUnreachable(id, callerId(caller), actor(caller)));
     }
 
     @PostMapping("/{id}/confirm")
@@ -177,6 +177,10 @@ public class AppointmentController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(queries.searchPatients(trimmed));
     }
 
+    private HoldView view(Appointment hold) {
+        return HoldView.from(hold, clock.instant(), commands.paymentRequired());
+    }
+
     private static UUID callerId(JwtAuthenticationToken caller) {
         return UUID.fromString(caller.getToken().getSubject());
     }
@@ -194,14 +198,14 @@ public class AppointmentController {
     }
 
     public record HoldView(UUID id, UUID patientId, UUID specialistId, UUID serviceId, Instant startAt, Instant endAt,
-                           String status, Instant holdExpiresAt, long secondsToConfirm) {
+                           String status, Instant holdExpiresAt, long secondsToConfirm, boolean paymentRequired) {
 
         /** The seconds left do not depend on the clock of the device that counts them down. */
-        static HoldView from(Appointment appointment, Instant now) {
+        static HoldView from(Appointment appointment, Instant now, boolean paymentRequired) {
             return new HoldView(appointment.id(), appointment.patientId(), appointment.specialistId(),
                     appointment.serviceId(), appointment.slot().start(), appointment.slot().end(),
                     appointment.status().name(), appointment.holdExpiresAt(),
-                    Math.max(0, Duration.between(now, appointment.holdExpiresAt()).toSeconds()));
+                    Math.max(0, Duration.between(now, appointment.holdExpiresAt()).toSeconds()), paymentRequired);
         }
     }
 
@@ -215,7 +219,7 @@ public class AppointmentController {
                                   String serviceName, Instant startAt, Instant endAt, String status,
                                   String paymentStatus, boolean needsReschedule, int rescheduleCount,
                                   int changeDeadlineHours, boolean deadlinePassed,
-                                  boolean reschedulesExhausted, UUID checkInToken) {
+                                  boolean reschedulesExhausted, UUID checkInToken, Long holdSecondsLeft) {
 
         static AppointmentView from(AppointmentQueryHandler.Named named, boolean withToken) {
             Appointment appointment = named.appointment();
@@ -224,7 +228,7 @@ public class AppointmentController {
                     appointment.slot().end(), appointment.status().name(), named.paymentStatus().name(),
                     appointment.needsReschedule(),
                     appointment.rescheduleCount(), named.changeDeadlineHours(), named.deadlinePassed(),
-                    named.reschedulesExhausted(), withToken ? appointment.checkInToken() : null);
+                    named.reschedulesExhausted(), withToken ? appointment.checkInToken() : null, named.holdSecondsLeft());
         }
     }
 }

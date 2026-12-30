@@ -60,7 +60,13 @@ public class PaymentCommandHandler {
                 .filter(found -> found.patientId().equals(patient.userId())
                         && found.method() == PaymentMethod.ONLINE && found.status() == PaymentStatus.PROCESSING);
         if (alive.isPresent()) {
-            return open(alive.get());
+            Payment current = settled(alive.get());
+            if (current.status() == PaymentStatus.PROCESSING) {
+                return open(current);
+            }
+            if (current.status() == PaymentStatus.PAID) {
+                throw new PaymentConflictException("The appointment is already paid");
+            }
         }
         Appointments.Payability appointment = payable(appointmentId);
         if (!appointment.patientId().equals(patient.userId())) {
@@ -74,6 +80,20 @@ public class PaymentCommandHandler {
             throw new PaymentConflictException("That attempt is over; start a new one");
         }
         return open(payment);
+    }
+
+    /** The card may have been charged already without the gateway having said so yet: it is asked before the form. */
+    private Payment settled(Payment payment) {
+        if (payment.providerPaymentId() == null) {
+            return payment;
+        }
+        try {
+            resolution.reconcile(payment.id());
+        } catch (RuntimeException unsettled) {
+            // The notice or the next reconciliation settles it.
+            log.warn("Payment {} could not be settled yet", payment.id(), unsettled);
+        }
+        return payments.findById(payment.id()).orElse(payment);
     }
 
     /** Money received at the desk. */

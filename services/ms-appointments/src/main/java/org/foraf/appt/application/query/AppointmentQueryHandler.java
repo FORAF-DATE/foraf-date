@@ -1,7 +1,9 @@
 package org.foraf.appt.application.query;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,10 +18,12 @@ import org.foraf.appt.application.port.ServiceCatalog;
 import org.foraf.appt.application.port.SpecialistDirectory;
 import org.foraf.appt.domain.ActorType;
 import org.foraf.appt.domain.Appointment;
+import org.foraf.appt.domain.AppointmentStatus;
 import org.foraf.appt.domain.PaymentStatus;
 import org.foraf.appt.domain.AppointmentRules;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -32,9 +36,12 @@ public class AppointmentQueryHandler {
     private final ServiceCatalog catalog;
     private final PatientDirectory patients;
     private final Clock clock;
+    private final boolean paymentRequired;
 
     public AppointmentQueryHandler(AppointmentRepository appointments, SpecialistDirectory specialists,
-                                   ServiceCatalog catalog, PatientDirectory patients, Clock clock) {
+                                   ServiceCatalog catalog, PatientDirectory patients, Clock clock,
+                                   @Value("${appt.payment.required}") boolean paymentRequired) {
+        this.paymentRequired = paymentRequired;
         this.appointments = appointments;
         this.specialists = specialists;
         this.catalog = catalog;
@@ -44,7 +51,8 @@ public class AppointmentQueryHandler {
 
     /** @param specialistName and {@code serviceName} are null when their service does not answer */
     public record Named(Appointment appointment, String specialistName, String serviceName, int changeDeadlineHours,
-                        boolean deadlinePassed, boolean reschedulesExhausted, PaymentStatus paymentStatus) {
+                        boolean deadlinePassed, boolean reschedulesExhausted, PaymentStatus paymentStatus,
+                        Long holdSecondsLeft) {
     }
 
     /** A patient only reaches their own appointments; another one is reported as missing. */
@@ -75,7 +83,12 @@ public class AppointmentQueryHandler {
     }
 
     public List<Named> mine(UUID patientId) {
-        return named(appointments.findConfirmedByPatient(patientId));
+        List<Appointment> found = new ArrayList<>(appointments.findConfirmedByPatient(patientId));
+        // A slot still held is waiting for its payment, so it can be paid from here.
+        if (paymentRequired) {
+            found.addAll(0, appointments.findLiveHoldsByPatient(patientId, clock.instant()));
+        }
+        return named(found);
     }
 
     public List<PatientMatch> searchPatients(String term) {
@@ -99,7 +112,9 @@ public class AppointmentQueryHandler {
                 .map(appointment -> new Named(appointment, specialistNames.get(appointment.specialistId()),
                         serviceNames.get(appointment.serviceId()), (int) rules.changeDeadline().toHours(),
                         !appointment.movedForTheClinic() && rules.deadlinePassed(appointment.slot().start(), now),
-                        appointment.reschedulesExhausted(rules), payments.get(appointment.id())))
+                        appointment.reschedulesExhausted(rules), payments.get(appointment.id()),
+                        appointment.status() == AppointmentStatus.HELD
+                                ? Math.max(0, Duration.between(now, appointment.holdExpiresAt()).toSeconds()) : null))
                 .toList();
     }
 

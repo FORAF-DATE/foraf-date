@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { PATHS } from '../../config/paths'
 import Button from '../../components/ui/Button'
 import FormError from '../../components/ui/FormError'
@@ -8,10 +8,13 @@ import OptionList from '../../components/ui/OptionList'
 import { useAvailabilityNotices, useServiceNotices } from '../../hooks/useAvailabilityNotices'
 import { useBooking } from '../../hooks/useBooking'
 import { useLoaded } from '../../hooks/useLoaded'
+import { usePayOnAppointment } from '../../hooks/usePayOnAppointment'
 import { usePatientProfile } from '../../hooks/usePatientProfile'
 import { useWithdrawnService } from '../../hooks/useWithdrawnService'
 import { getAvailability, getServices, getSpecialists } from '../../services/bookingService'
 import { addDays, todayInClinic } from '../../utils/clinicTime'
+import { PAYMENT_MESSAGES } from '../../utils/paymentMessages'
+import type { BookingPoint } from '../../types/booking'
 import HoldSection from './HoldSection'
 import SlotSection from './SlotSection'
 
@@ -23,10 +26,12 @@ export default function BookingPage() {
   const onSessionLost = () => {
     navigate(PATHS.signIn, { replace: true, state: { message: 'Inicia sesión para continuar.' } })
   }
-  const [from, setFrom] = useState(todayInClinic)
+  // Coming back from a cancelled payment, the same times are shown again.
+  const back = (useLocation().state as { back?: BookingPoint } | null)?.back
+  const [from, setFrom] = useState(() => back?.from ?? todayInClinic())
   const profile = usePatientProfile(onSessionLost)
-  const booking = useBooking(onSessionLost, () => slots.reload())
-  const { service, specialist, hold } = booking
+  const booking = useBooking(onSessionLost, () => slots.reload(), back)
+  const { service, specialist, hold, keep } = booking
   const services = useLoaded('services', getServices, onSessionLost)
   const specialists = useLoaded(service?.id ?? null, () => getSpecialists(service?.id ?? ''), onSessionLost)
   const slots = useLoaded(
@@ -39,6 +44,7 @@ export default function BookingPage() {
     slots.reload()
   })
   useServiceNotices(services.reload)
+  usePayOnAppointment(hold, service, specialist, from, keep)
   const withdrawal = useWithdrawnService(service, services.data, () => {
     if (!hold && !booking.confirmed) booking.restart(null, null)
   })
@@ -69,6 +75,7 @@ export default function BookingPage() {
         </>
       )
     }
+    if (hold?.paymentRequired) return <p>Cargando…</p>
     if (hold && service && specialist) {
       return (
         <>
@@ -127,6 +134,7 @@ export default function BookingPage() {
     }
     return (
       <>
+        {back && !hold && <Notice>{PAYMENT_MESSAGES.cancelled}</Notice>}
         <FormError message={booking.error} />
         <SlotSection title="3. Horario" slots={slots.data} error={slots.error} onRetry={slots.reload} from={from}
           onFromChange={setFrom} disabled={booking.busy} onSelect={booking.take}

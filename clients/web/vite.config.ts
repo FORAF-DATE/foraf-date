@@ -21,6 +21,9 @@ export default defineConfig(({ mode }) => {
         '/api/v1/appointments': {
           target: `http://localhost:${env.APPT_PORT || '8084'}`,
         },
+        '/api/v1/payments': {
+          target: `http://localhost:${env.PAY_PORT || '8085'}`,
+        },
         '/api': {
           target: 'http://localhost:8080',
         },

@@ -68,6 +68,11 @@ export async function holdSlot(serviceId: string, specialistId: string, startAt:
   return { ...hold, requestedAt }
 }
 
+/** Asks to keep the slot longer because payments do not answer; the server checks it before doing so. */
+export async function reportPaymentFailure(holdId: string): Promise<void> {
+  await request(`${APPOINTMENTS}/holds/${holdId}/payment-failure`, { method: 'POST' })
+}
+
 export async function releaseHold(holdId: string): Promise<void> {
   await request(`${APPOINTMENTS}/holds/${holdId}`, { method: 'DELETE' })
 }
