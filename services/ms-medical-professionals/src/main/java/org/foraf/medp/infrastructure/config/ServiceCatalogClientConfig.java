@@ -38,7 +38,7 @@ public class ServiceCatalogClientConfig {
     @Bean(destroyMethod = "shutdown")
     ManagedChannel serviceCatalogChannel(ServiceCatalogProperties properties) {
         if (!StringUtils.hasText(properties.grpcCaCertificateB64())) {
-            return ManagedChannelBuilder.forTarget(properties.grpcAddress()).usePlaintext().build();
+            return connecting(ManagedChannelBuilder.forTarget(properties.grpcAddress()).usePlaintext().build());
         }
         ChannelCredentials credentials;
         try {
@@ -54,7 +54,16 @@ public class ServiceCatalogClientConfig {
         if (StringUtils.hasText(properties.grpcAuthority())) {
             builder.overrideAuthority(properties.grpcAuthority());
         }
-        return builder.build();
+        return connecting(builder.build());
+    }
+
+    /**
+     * A gRPC channel connects on its first call, which would spend its deadline doing so. This starts connecting
+     * in the background: the service starts whether or not the catalog answers.
+     */
+    private static ManagedChannel connecting(ManagedChannel channel) {
+        channel.getState(true);
+        return channel;
     }
 
     /** Each call runs on its own virtual thread, so waiting for the network never ties up a platform thread. */
