@@ -10,7 +10,7 @@ Port 8085. Payments for appointments, in Stripe test mode (`PAY_GATEWAY=stripe`)
 | `POST /intents/{paymentId}/cancel` | Patient (own) | Give an attempt up |
 | `POST /counter` | Receptionist, administrator | Register a cash payment |
 | `GET /appointments/{appointmentId}` | Patient (own), receptionist, administrator | Active payment of an appointment |
-| `GET /me` | Patient | Own payments, newest first, with `refundDeadline` after a no-show ("My money") |
+| `GET /me` | Patient | Own payments, newest first, with `refundDeadline` after a no-show ("My movements") |
 | `GET /refunds/pending-authorization` | Administrator | No-shows that can still be authorized ("Reembolsos por autorizar"), the ones about to run out first |
 | `POST /{paymentId}/refunds/authorization` | Administrator | Authorize a no-show refund, with `{"reason":"..."}` |
 | `GET /refunds/lookup?identification=` | Receptionist, administrator | Cash refunds of a patient by identification number (10 digits); `authorized` says whether it can be delivered |
@@ -59,3 +59,5 @@ With `APPT_PAYMENT_REQUIRED=true` choosing a time opens the appointment in «Mis
 MS-Appointments (`PAY_APPOINTMENTS_BASE_URL`, secret `APPT_INTERNAL_SHARED_SECRET`), Service Catalog price over gRPC (`PAY_CATALOG_GRPC_ADDRESS`, with the user's token), MS-Patients (`PAY_PATIENTS_BASE_URL`, secret `PATIENTS_INTERNAL_SHARED_SECRET`), MS-Auth, DynamoDB, S3 (`PAY_S3_ENDPOINT`, `PAY_S3_BUCKET`, `PAY_S3_CREATE_BUCKET`), Kafka and RabbitMQ.
 
 At start MS-Payments touches its database, MS-Appointments, the catalog and the gateway with reads that change nothing, so the first payment does not pay for opening them.
+
+Patients see their payments and refunds in «Mis movimientos» (Web and Android), open each receipt and download its PDF; on Android the app offers the file through the system sheet. The QR of a receipt opens the public route `/verify/{code}`, whose base address is `RECEIPT_VERIFY_BASE_URL`.

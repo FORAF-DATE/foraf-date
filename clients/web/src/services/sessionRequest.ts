@@ -25,3 +25,15 @@ export async function sessionRequest(url: string, options: RequestInit = {}): Pr
     status: result.status,
   })
 }
+
+/** A binary response in the Android app, where the native layer hands it over as base64. */
+export async function nativeFile(url: string): Promise<{ status: number; base64: string }> {
+  const result = await CapacitorHttp.get({
+    url: new URL(url, resolveNativeApiBase(url)).toString(),
+    responseType: 'blob',
+    disableRedirects: true,
+    connectTimeout: 5000,
+    readTimeout: 30000,
+  })
+  return { status: result.status, base64: String(result.data) }
+}
