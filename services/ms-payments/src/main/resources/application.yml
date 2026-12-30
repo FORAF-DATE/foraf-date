@@ -57,7 +57,7 @@ pay:
     api-base: ${PAY_STRIPE_API_BASE:}
     timeout: 8s
   # An online attempt nobody finishes is cancelled after this long.
-  payment-timeout: ${PAY_PAYMENT_TIMEOUT:10m}
+  payment-timeout: ${PAY_PAYMENT_TIMEOUT:6m}
   reconcile-interval: ${PAY_RECONCILE_INTERVAL:1m}
   outbox-interval: ${PAY_OUTBOX_INTERVAL:2s}
   # After a no-show, how long a refund can be authorized, and how often the ones that ran out are closed.

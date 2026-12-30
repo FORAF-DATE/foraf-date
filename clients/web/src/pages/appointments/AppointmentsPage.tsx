@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { PATHS } from '../../config/paths'
 import AppointmentList from '../../components/ui/AppointmentList'
 import Button from '../../components/ui/Button'
@@ -10,7 +10,7 @@ import { useLoaded } from '../../hooks/useLoaded'
 import { getAppointment, getMyAppointments } from '../../services/bookingService'
 import { isNotAttended, isUpcoming } from '../../utils/appointmentStatus'
 import AppointmentDetail from './AppointmentDetail'
-import type { Appointment } from '../../types/booking'
+import type { Appointment, BookingPoint } from '../../types/booking'
 
 const LOAD_ERROR = 'No pudimos cargar tus citas. Inténtalo nuevamente.'
 
@@ -20,7 +20,9 @@ export default function AppointmentsPage() {
   const onSessionLost = () => {
     navigate(PATHS.signIn, { replace: true, state: { message: 'Inicia sesión para continuar.' } })
   }
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  // A slot just taken in «Reservar» opens here to be paid.
+  const fresh = (useLocation().state as { fresh?: BookingPoint & { id: string } } | null)?.fresh
+  const [selectedId, setSelectedId] = useState<string | null>(fresh?.id ?? null)
   const [rescheduling, setRescheduling] = useState(false)
   const [done, setDone] = useState('')
   const list = useLoaded('mine', getMyAppointments, onSessionLost)
@@ -43,7 +45,10 @@ export default function AppointmentsPage() {
       if (detail.data?.id === selectedId) {
         return (
           <AppointmentDetail key={selectedId} appointment={detail.data} rescheduling={rescheduling} onBack={() => select(null)}
-            onChanged={(message) => { setDone(message); reload() }} onSessionLost={onSessionLost} />
+            onChanged={(message) => { setDone(message); reload() }} onSessionLost={onSessionLost}
+            onPaymentCancelled={fresh?.id === selectedId
+              ? () => navigate(PATHS.booking, { state: { back: fresh } })
+              : undefined} />
         )
       }
       if (!detail.error) return <p>Cargando…</p>
@@ -66,6 +71,7 @@ export default function AppointmentsPage() {
     if (list.data.length === 0) return <p>Todavía no tienes citas.</p>
     // A not attended appointment is still pending: the patient has to give it a new time.
     const pending = (appointment: Appointment) => isUpcoming(appointment) || isNotAttended(appointment)
+      || appointment.status === 'HELD'
     return (
       <>
         <AppointmentList title="Próximas" onSelect={select} onReschedule={(id) => select(id, true)}

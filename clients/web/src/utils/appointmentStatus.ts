@@ -1,6 +1,7 @@
 import type { Appointment } from '../types/booking'
 
 const LABELS: Record<string, string> = {
+  HELD: 'Pendiente de pago',
   CONFIRMED: 'Confirmada',
   CHECKED_IN: 'En sala de espera',
   IN_CONSULTATION: 'En consulta',

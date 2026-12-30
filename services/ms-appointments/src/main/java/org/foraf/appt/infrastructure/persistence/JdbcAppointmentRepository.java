@@ -307,6 +307,16 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
     }
 
     @Override
+    public List<Appointment> findLiveHoldsByPatient(UUID patientId, Instant now) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM appointments WHERE patient_id = :patientId"
+                        + " AND status = 'HELD' AND hold_expires_at > :now ORDER BY start_at")
+                .param("patientId", patientId)
+                .param("now", Timestamp.from(now))
+                .query(JdbcAppointmentRepository::map)
+                .list();
+    }
+
+    @Override
     public List<Appointment> findConfirmedByPatient(UUID patientId) {
         // Only a confirmed appointment gets a check-in token, so holds that went nowhere are left out.
         return jdbc.sql("SELECT " + COLUMNS + " FROM appointments"

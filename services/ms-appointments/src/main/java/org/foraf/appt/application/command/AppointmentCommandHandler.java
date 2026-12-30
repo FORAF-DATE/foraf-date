@@ -54,6 +54,19 @@ public class AppointmentCommandHandler {
         return after;
     }
 
+    /** Whether a new booking has to be paid to be confirmed. */
+    public boolean paymentRequired() {
+        if (!required) {
+            return false;
+        }
+        try {
+            return catalog.standardPrice().signum() > 0;
+        } catch (RuntimeException unknownPrice) {
+            // Without the price, the client goes to pay, where the failure is handled.
+            return true;
+        }
+    }
+
     public Appointment cancel(UUID appointmentId, String reason, UUID callerId, ActorType actor) {
         Appointment before = queries.require(appointmentId, callerId, actor);
         Appointment after = before.cancel(actor, reason, appointments.rules(), clock.instant());

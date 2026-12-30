@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { confirmAppointment, holdSlot, releaseHold } from '../services/bookingService'
 import { BookingError, bookingMessage } from '../utils/bookingError'
 import { newRequestKey } from '../utils/requestKey'
-import type { CatalogService, Hold, Slot, Specialist } from '../types/booking'
+import type { BookingPoint, CatalogService, Hold, Slot, Specialist } from '../types/booking'
 
 /** The choices of a booking and the hold taken for them. A hold left behind is released. */
-export function useBooking(onSessionLost: () => void, onSlotLost: () => void) {
-  const [service, setService] = useState<CatalogService | null>(null)
-  const [specialist, setSpecialist] = useState<Specialist | null>(null)
+export function useBooking(onSessionLost: () => void, onSlotLost: () => void, start?: BookingPoint) {
+  const [service, setService] = useState<CatalogService | null>(start?.service ?? null)
+  const [specialist, setSpecialist] = useState<Specialist | null>(start?.specialist ?? null)
   const [hold, setHold] = useState<Hold | null>(null)
   const [confirmed, setConfirmed] = useState(false)
   const [error, setError] = useState('')
@@ -43,6 +43,11 @@ export function useBooking(onSessionLost: () => void, onSlotLost: () => void) {
     setConfirmed(false)
     setError('')
   }
+
+  /** The slot goes to be paid on its appointment: it is no longer released on leaving. */
+  const keep = useCallback(() => {
+    pending.current = null
+  }, [])
 
   async function take(slot: Slot) {
     if (!service || !specialist || busy) return
@@ -95,5 +100,5 @@ export function useBooking(onSessionLost: () => void, onSlotLost: () => void) {
     onSlotLost()
   }
 
-  return { service, specialist, hold, confirmed, error, busy, restart, take, confirm, release }
+  return { service, specialist, hold, confirmed, error, busy, restart, take, confirm, release, keep }
 }
