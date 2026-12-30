@@ -71,3 +71,7 @@ A patient who checks in and goes away before being seen is recorded by reception
 ## Changes the clinic makes
 
 Pending appointments are flagged to be rescheduled (no deadline, refunded if nobody moves them) when a schedule is blocked, a day or a specialist is deactivated, the hours of a day are shortened, a specialist stops performing a service, or a service is deactivated. Disabling a specialist's account on Desktop also deactivates their profile. MS-Medical-Professionals tells MS-Appointments through `medp.schedule.events`, only with `MEDP_SCHEDULE_EVENTS_ENABLED=true`. Reschedules made by staff do not use up the patient's two. Web, Android and Desktop warn before booking an appointment that can no longer be changed.
+
+## End-to-end tests
+
+`tests/e2e/web/payments.spec.ts` and `tests/e2e/desktop/payments.spec.ts` cover the six payment stories. They run only with `E2E_PAYMENTS=true`, `APPT_PAYMENT_REQUIRED=true`, `PAY_GATEWAY=stripe`, test keys and, for Web, `stripe listen`; CI leaves payments off, so run them locally. The authorization of a missed appointment needs a check-in and is skipped outside 05:00–13:00 of a weekday.

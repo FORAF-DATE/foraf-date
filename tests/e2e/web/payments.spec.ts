@@ -21,12 +21,16 @@ test.afterAll(async () => {
   if (specialist) await deactivate(admin, specialist.id)
 })
 
-async function holdSlot(page: Page, patient: Patient) {
+async function signIn(page: Page, patient: Patient) {
   await page.goto('/iniciar-sesion')
   await page.getByLabel('Nombre de usuario').fill(patient.username)
   await page.getByLabel('Contraseña', { exact: true }).fill(PATIENT_PASSWORD)
   await page.getByRole('button', { name: 'Ingresar' }).click()
   await expect(page).toHaveURL(/\/bienvenida/)
+}
+
+async function holdSlot(page: Page, patient: Patient) {
+  await signIn(page, patient)
   await page.goto('/bienvenida/reservar')
   await page.getByRole('button', { name: new RegExp(service.name) }).click()
   await page.getByRole('button', { name: specialist.fullName }).click()
@@ -136,4 +140,16 @@ test('al cancelar una cita pagada se reembolsa y queda su comprobante', async ({
     await page.goto(`/verify/${(await receipt.json()).verificationCode}`)
     await expect(page.getByText('Comprobante reembolsado')).toBeVisible()
   }
+})
+
+// FOR-330: nothing to show yet, and a code that matches no receipt.
+test('un paciente sin pagos no tiene movimientos y un código falso no se verifica', async ({ page }) => {
+  const patient = await newPatient()
+  await signIn(page, patient)
+  await page.goto('/bienvenida')
+  await page.getByRole('button', { name: 'Mis movimientos' }).click()
+  await expect(page.getByText('Todavía no tienes movimientos.')).toBeVisible()
+
+  await page.goto('/verify/codigo-que-no-existe')
+  await expect(page.getByText('No encontramos este comprobante.')).toBeVisible()
 })

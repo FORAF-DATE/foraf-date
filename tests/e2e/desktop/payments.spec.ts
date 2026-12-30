@@ -4,8 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 import {
-  clinicDate, daysFromToday, deactivate, generalService, newPatient, newSpecialist, staffAccount, staffCookie, freeSlots,
-  type Service, type Specialist,
+  canCheckInNow, clinicDate, daysFromToday, deactivate, generalService, newPatient, newSpecialist, staffAccount, staffCookie, freeSlots,
+  readRules, saveRules, type Patient, type Rules, type Service, type Specialist,
 } from '../support/appointments'
 
 const DESKTOP_APP_DIR = process.env.E2E_DESKTOP_APP_DIR || path.resolve(__dirname, '../../../clients/desktop')
@@ -62,11 +62,8 @@ async function signOut() {
 const section = (name: string) =>
   page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name, exact: true })
 
-// FOR-355: cash at reception, the refund of a cancelled appointment and its delivery.
-test('reception charges in cash and later hands the refund out', async () => {
-  test.setTimeout(180000)
-  const patient = await newPatient()
-  await signIn('RECEPTIONIST')
+/** Opens «Nueva cita» and fills it up to the amount to charge. */
+async function bookUpToTheCharge(patient: Patient, day: string) {
   await section('Gestión de citas').click()
   await page.getByRole('button', { name: 'Nueva cita' }).click()
   const dialog = page.getByRole('dialog')
@@ -75,11 +72,20 @@ test('reception charges in cash and later hands the refund out', async () => {
   await dialog.getByLabel('Resultado').selectOption(patient.id)
   await dialog.getByLabel('Servicio').selectOption(service.id)
   await dialog.getByLabel('Especialista').selectOption(specialist.id)
-  const day = daysFromToday(3)
   await dialog.getByLabel('Fecha').fill(day)
   await dialog.locator('.slot-list button').first().click()
   await dialog.getByRole('button', { name: 'Registrar cita' }).click()
   await expect(dialog.getByText(/^Total: /)).toBeVisible()
+  return dialog
+}
+
+// FOR-355: cash at reception, the refund of a cancelled appointment and its delivery.
+test('reception charges in cash and later hands the refund out', async () => {
+  test.setTimeout(180000)
+  const patient = await newPatient()
+  await signIn('RECEPTIONIST')
+  const day = daysFromToday(3)
+  const dialog = await bookUpToTheCharge(patient, day)
   await dialog.getByRole('button', { name: 'Confirmar cobro' }).click()
   await expect(page.getByText('Pago registrado. La cita está confirmada.')).toBeVisible()
   await page.getByLabel('Fecha').fill(day)
@@ -120,17 +126,7 @@ test('reception charges in cash and later hands the refund out', async () => {
 test('the administrator charges in cash', async () => {
   const patient = await newPatient()
   await signIn('ADMIN')
-  await section('Gestión de citas').click()
-  await page.getByRole('button', { name: 'Nueva cita' }).click()
-  const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('Paciente (nombre o cédula)').fill(patient.identificationNumber)
-  await dialog.getByRole('button', { name: 'Buscar paciente' }).click()
-  await dialog.getByLabel('Resultado').selectOption(patient.id)
-  await dialog.getByLabel('Servicio').selectOption(service.id)
-  await dialog.getByLabel('Especialista').selectOption(specialist.id)
-  await dialog.getByLabel('Fecha').fill(daysFromToday(3))
-  await dialog.locator('.slot-list button').first().click()
-  await dialog.getByRole('button', { name: 'Registrar cita' }).click()
+  const dialog = await bookUpToTheCharge(patient, daysFromToday(3))
   await dialog.getByRole('button', { name: 'Confirmar cobro' }).click()
   await expect(page.getByText('Pago registrado. La cita está confirmada.')).toBeVisible()
 })
@@ -157,4 +153,75 @@ test('an open cash desk shows a charge made elsewhere by itself', async () => {
   expect(paid.status).toBe(201)
 
   await expect(row).toContainText('En la clínica', { timeout: 30000 })
+})
+
+// FOR-330: a booking that is not paid leaves no appointment.
+test('giving up the cash charge leaves the patient without an appointment', async () => {
+  const patient = await newPatient()
+  await signIn('RECEPTIONIST')
+  const day = daysFromToday(3)
+  const dialog = await bookUpToTheCharge(patient, day)
+  await dialog.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(dialog).toHaveCount(0)
+  await page.getByLabel('Fecha').fill(day)
+  await expect(page.getByRole('row').filter({ hasText: patient.fullName })).toHaveCount(0)
+})
+
+// FOR-330: the cash desk asks for a real identification number and says when nothing is owed.
+test('the cash desk refuses a short identification and finds nothing for who is owed nothing', async () => {
+  const patient = await newPatient()
+  await signIn('RECEPTIONIST')
+  await section('Caja').click()
+  await page.getByLabel('Cédula del paciente').fill('123')
+  await page.getByRole('button', { name: 'Buscar reembolsos' }).click()
+  await expect(page.getByText('Ingresa un número de cédula válido.')).toBeVisible()
+
+  await page.getByLabel('Cédula del paciente').fill(patient.identificationNumber)
+  await page.getByRole('button', { name: 'Buscar reembolsos' }).click()
+  await expect(page.getByText('No hay reembolsos pendientes para este paciente.')).toBeVisible()
+})
+
+// FOR-330: only the administrator authorizes refunds.
+test('reception has no refunds to authorize', async () => {
+  await signIn('RECEPTIONIST')
+  await expect(section('Caja')).toBeVisible()
+  await expect(section('Reembolsos por autorizar')).toHaveCount(0)
+})
+
+// FOR-330: a patient who did not attend is refunded only with the administrator's reason.
+test('the administrator authorizes the refund of a missed appointment', async () => {
+  test.skip(!canCheckInNow(), 'Check-in only works around the clinic hours of a weekday')
+  test.setTimeout(180000)
+  const patient = await newPatient()
+  let rules: Rules | undefined
+  try {
+    rules = await readRules(admin)
+    // The widest check-in window, so that the next free time can be checked in.
+    await saveRules(admin, { ...rules, checkInOpensMinutes: 240 })
+    await signIn('RECEPTIONIST')
+    const day = clinicDate(Date.now() + 45 * 60_000)
+    const dialog = await bookUpToTheCharge(patient, day)
+    await dialog.getByRole('button', { name: 'Confirmar cobro' }).click()
+    await expect(page.getByText('Pago registrado. La cita está confirmada.')).toBeVisible()
+    await page.getByLabel('Fecha').fill(day)
+    await page.getByRole('button', { name: `Check-in: ${patient.fullName}` }).click()
+    await page.getByRole('button', { name: `Se retiró: ${patient.fullName}` }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click()
+    await expect(page.getByRole('row').filter({ hasText: patient.fullName })).toContainText('No asistió')
+    await signOut()
+
+    await signIn('ADMIN')
+    await section('Reembolsos por autorizar').click()
+    const pending = page.getByRole('listitem').filter({ hasText: patient.fullName })
+    // The window opens when MS-Payments hears of the absence.
+    await expect(pending).toBeVisible({ timeout: 60000 })
+    await pending.getByRole('button', { name: 'Autorizar reembolso' }).click()
+    await expect(page.getByText('Escribe la razón del reembolso.')).toBeVisible()
+    await pending.getByLabel('Razón del reembolso').fill('E2E causa justificada')
+    await pending.getByRole('button', { name: 'Autorizar reembolso' }).click()
+    await expect(page.getByText('Reembolso autorizado.')).toBeVisible()
+    await expect(pending).toHaveCount(0)
+  } finally {
+    if (rules) await saveRules(admin, rules)
+  }
 })
