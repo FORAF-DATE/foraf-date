@@ -8,6 +8,8 @@ export const PATHS = {
   rules: '/reglas-de-citas',
   catalog: '/catalogo',
   price: '/precio',
+  cashDesk: '/caja',
+  authorizations: '/reembolsos-por-autorizar',
   specialists: '/especialistas',
   staffAccounts: '/personal',
   profile: '/perfil',

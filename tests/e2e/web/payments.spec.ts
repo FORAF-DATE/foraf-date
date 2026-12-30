@@ -115,7 +115,7 @@ test('al cancelar una cita pagada se reembolsa y queda su comprobante', async ({
   await page.getByRole('button', { name: 'Mis movimientos' }).click()
   await expect(async () => {
     await page.reload()
-    await expect(page.getByText('Reembolsado', { exact: true })).toBeVisible({ timeout: 3000 })
+    await expect(page.getByText('Reembolsado a tu tarjeta')).toBeVisible({ timeout: 3000 })
   }).toPass({ timeout: 90000 })
 
   const answered = page.waitForResponse((r) => r.url().includes('/receipt?type=REFUND'))

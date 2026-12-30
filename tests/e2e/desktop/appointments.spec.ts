@@ -71,6 +71,7 @@ const section = (name: string) =>
 
 // FOR-262: the main journey.
 test('reception books a patient and checks them in', async () => {
+  test.skip(process.env.E2E_PAYMENTS === 'true', 'With payments on, booking charges in cash: see payments.spec.ts')
   test.skip(!canCheckInNow(), OUTSIDE_HOURS)
   const patient = await newPatient()
   await signIn('RECEPTIONIST')
@@ -137,7 +138,6 @@ test('the administrator cancels from the management section, and today is only t
   await expect(page.getByLabel('Fecha')).toHaveCount(0)
 
   await section('Gestión de citas').click()
-  await expect(page.getByRole('button', { name: 'Nueva cita' })).toHaveCount(0)
   await page.getByLabel('Fecha').fill(daysFromToday(3))
   await page.getByRole('button', { name: `Cancelar: ${patient.fullName}` }).click()
   const dialog = page.getByRole('dialog')

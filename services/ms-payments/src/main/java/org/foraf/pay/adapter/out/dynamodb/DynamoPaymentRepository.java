@@ -117,8 +117,7 @@ class DynamoPaymentRepository implements PaymentRepository, EventOutbox {
             writes.add(receiptDue(movement));
         }
         // Saving the reference of the gateway changes nothing others follow.
-        // Nor does the deadline of a no-show: the payment stays paid.
-        if (payment.status() != PaymentStatus.PROCESSING && payment.refund().deadline() == null) {
+        if (payment.status() != PaymentStatus.PROCESSING) {
             writes.add(eventPut(payment));
         }
         if (!payment.status().holdsAppointment()) {

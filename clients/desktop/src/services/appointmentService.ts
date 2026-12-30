@@ -23,12 +23,25 @@ export function listSlots(specialistId: string, serviceId: string, date: string,
       + (own.appointmentId ? `&appointmentId=${own.appointmentId}` : '') })
 }
 
-/** Holds the slot and confirms it at once; `key` makes a retry of the same booking harmless. */
-export async function bookAppointment(patientId: string, specialistId: string, serviceId: string, startAt: string,
-  key: string): Promise<void> {
-  const hold = await apiRequest<{ id: string }>({ service, method: 'POST', path: 'holds', idempotencyKey: key,
+export interface Hold {
+  id: string
+  /** The appointment is only confirmed by its payment. */
+  paymentRequired?: boolean
+}
+
+/** Takes the slot for a moment; `key` makes a retry of the same booking harmless. */
+export function holdSlot(patientId: string, specialistId: string, serviceId: string, startAt: string,
+  key: string): Promise<Hold> {
+  return apiRequest({ service, method: 'POST', path: 'holds', idempotencyKey: key,
     body: { patientId, specialistId, serviceId, startAt } })
-  await apiRequest({ service, method: 'POST', path: `${hold.id}/confirm` })
+}
+
+export function confirmHold(id: string): Promise<unknown> {
+  return apiRequest({ service, method: 'POST', path: `${id}/confirm` })
+}
+
+export function releaseHold(id: string): Promise<unknown> {
+  return apiRequest({ service, method: 'DELETE', path: `holds/${id}` })
 }
 
 /** Past the deadline only an administrator may move or cancel, and has to give a `reason`. */

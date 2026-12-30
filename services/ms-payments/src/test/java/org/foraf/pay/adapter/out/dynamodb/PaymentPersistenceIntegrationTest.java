@@ -126,6 +126,28 @@ class PaymentPersistenceIntegrationTest {
         assertEquals(java.util.List.of(pending), repository.findPendingRefunds());
     }
 
+    @Test
+    void theNoShowDeadlineAndWhatFollowsItAreAnnounced() {
+        Payment payment = counter(UUID.randomUUID());
+        repository.create(payment, Movement.charge(payment, payment.registeredBy(), NOW), key(payment, "missed"));
+        Payment waiting = payment.awaitRefundRequest(NOW.plusSeconds(60), NOW);
+        repository.update(waiting, null);
+        repository.update(waiting.authorizeRefund(UUID.randomUUID(), "Emergency", NOW), null);
+
+        assertEquals(java.util.List.of("PaymentApproved", "RefundWindowOpened", "RefundRequested"),
+                announced(payment));
+    }
+
+    private static java.util.List<String> announced(Payment payment) {
+        return client.scan(request -> request.tableName("outbox_events")).items().stream()
+                .filter(item -> item.get("key").s().equals(payment.appointmentId().toString()))
+                .map(item -> item.get("payload").s())
+                .map(payload -> payload.replaceAll(".*\"type\":\"(\\w+)\".*", "$1"))
+                .sorted(java.util.Comparator.comparingInt(java.util.List.of(
+                        "PaymentApproved", "RefundWindowOpened", "RefundRequested")::indexOf))
+                .toList();
+    }
+
     private static Payment online(UUID appointmentId) {
         return Payment.online(appointmentId, UUID.randomUUID(), 1500, "USD", UUID.randomUUID(), NOW);
     }

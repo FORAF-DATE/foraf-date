@@ -11,7 +11,8 @@ public record PaymentEvent(UUID eventId, String type, UUID paymentId, UUID appoi
     public static PaymentEvent of(Payment payment) {
         String type = switch (payment.status()) {
             case PROCESSING -> "PaymentProcessing";
-            case PAID -> "PaymentApproved";
+            // A paid payment changes again only when a no-show opens the time to ask for the money back.
+            case PAID -> payment.refund().deadline() == null ? "PaymentApproved" : "RefundWindowOpened";
             case PENDING -> "PaymentFailed";
             case CANCELLED -> "PaymentCancelled";
             case REFUND_PENDING -> "RefundRequested";
