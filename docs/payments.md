@@ -37,8 +37,12 @@ Errors: 400, 401, 403, 404, 409 (not payable, already being paid or price not se
 - While an attempt is open the payment is shown as `PENDING`.
 - A rejected attempt ends as `CANCELLED`; a new one can be started while the slot is held.
 - When the patient cancels an attempt, the payment becomes `CANCELLED` and the slot is released at once. A rejected card keeps it until the hold ends. An abandoned attempt and an expired hold leave the payment `CANCELLED`.
-- Before charging, the slot is held for 10 minutes; if the gateway is unavailable, for 30.
+- Before charging, the slot is held for 6 minutes; if the gateway is unavailable, for 30.
 - Every status change is stored together with its event and published to the Kafka topic `payments.events` (key: appointment), with `eventId`, `type`, `paymentId`, `appointmentId`, `patientId`, `status` and `occurredAt`. While Kafka is down the event waits.
+
+## Paying from Web and Android
+
+With `APPT_PAYMENT_REQUIRED=true` choosing a time opens the appointment in «Mis citas» with the amount and Stripe's card field (`VITE_STRIPE_PUBLISHABLE_KEY`); otherwise «Confirmar cita» stays. After a rejected card the app waits for the server to close that attempt and opens another. If payments fail, the held slot stays in «Mis citas» to retry.
 
 ## Refunds
 

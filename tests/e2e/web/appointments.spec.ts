@@ -47,8 +47,6 @@ test('un paciente reserva una cita y la ve en «Mis citas» con su código', asy
   await openAppointment(page)
   await expect(page.getByText('Estado: Confirmada')).toBeVisible()
   await expect(page.getByText('Muestra este código al llegar.')).toBeVisible()
-  await page.getByRole('button', { name: 'Pagar' }).click()
-  await expect(page.getByText('El servicio de pago no está disponible temporalmente.')).toBeVisible()
 })
 
 // FOR-259: denied case.

@@ -1,9 +1,13 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { PATHS } from '../../config/paths'
+import PaymentSection from './PaymentSection'
+import { PAYMENT_MESSAGES, paymentLabel } from '../../utils/paymentMessages'
 import { QRCodeSVG } from 'qrcode.react'
 import Button from '../../components/ui/Button'
 import FormError from '../../components/ui/FormError'
 import Modal from '../../components/ui/Modal'
-import Notice from '../../components/ui/Notice'
+import { useWhenPaid } from '../../hooks/useWhenPaid'
 import { useAppointmentChange } from '../../hooks/useAppointmentChange'
 import { deadlineMessage, MAX_RESCHEDULES_MESSAGE } from '../../utils/bookingError'
 import { isNotAttended, isUpcoming, NOT_ATTENDED_NOTICE, statusLabel } from '../../utils/appointmentStatus'
@@ -17,13 +21,18 @@ interface AppointmentDetailProps {
   onBack: () => void
   onChanged: (message: string) => void
   onSessionLost: () => void
+  /** Where to go after giving up the payment of a slot just taken; otherwise the list. */
+  onPaymentCancelled?: () => void
 }
 
 /** One appointment with its check-in code and what can still be done with it. */
-export default function AppointmentDetail({ appointment, rescheduling, onBack, onChanged, onSessionLost }: AppointmentDetailProps) {
+export default function AppointmentDetail({ appointment, rescheduling, onBack, onChanged, onSessionLost, onPaymentCancelled }: AppointmentDetailProps) {
+  const navigate = useNavigate()
+  // The live update may show the confirmed appointment before the payment form reports it.
+  const [wasHeld] = useState(appointment.status === 'HELD')
+  useWhenPaid(wasHeld && appointment.status === 'CONFIRMED', () => onChanged(PAYMENT_MESSAGES.approved))
   const [mode, setMode] = useState<'view' | 'cancel' | 'reschedule'>(
     rescheduling && !appointment.deadlinePassed && !appointment.reschedulesExhausted ? 'reschedule' : 'view')
-  const [payNotice, setPayNotice] = useState(false)
   // Pressing a change the clinic rules no longer allow explains why instead of opening it.
   const blocked = {
     cancel: appointment.deadlinePassed ? deadlineMessage(appointment.changeDeadlineHours) : '',
@@ -51,12 +60,29 @@ export default function AppointmentDetail({ appointment, rescheduling, onBack, o
     )
   }
 
+  if (appointment.status === 'HELD') {
+    const hold = {
+      id: appointment.id,
+      startAt: appointment.startAt,
+      secondsToConfirm: appointment.holdSecondsLeft ?? 0,
+      requestedAt: { monotonic: performance.now(), wall: Date.now() },
+    }
+    return (
+      <PaymentSection hold={hold} serviceName={appointment.serviceName} specialistName={appointment.specialistName}
+        onSessionLost={onSessionLost} onLeave={() => { onChanged(''); onBack() }}
+        onCancelled={onPaymentCancelled}
+        onPaid={() => onChanged(PAYMENT_MESSAGES.approved)}
+        onTryAgain={() => navigate(PATHS.booking)} />
+    )
+  }
+
   return (
     <section className="profile-overview">
       <h2>{appointment.serviceName}</h2>
       <p>{appointment.specialistName}</p>
       <p>{formatDay(appointment.startAt)}, {formatTime(appointment.startAt)}</p>
       <p>Estado: {statusLabel(appointment.status)}</p>
+      {paymentLabel(appointment.paymentStatus) && <p>Pago: {paymentLabel(appointment.paymentStatus)}</p>}
       {appointment.needsReschedule && confirmed && (
         <p className="reschedule-warning">Tu cita necesita reprogramarse por un cambio en la agenda.</p>
       )}
@@ -67,10 +93,8 @@ export default function AppointmentDetail({ appointment, rescheduling, onBack, o
           <span>Muestra este código al llegar.</span>
         </div>
       )}
-      {payNotice && <Notice>El servicio de pago no está disponible temporalmente.</Notice>}
       <FormError message={refusal} />
       <div className="button-row">
-        {confirmed && <Button onClick={() => setPayNotice(true)}>Pagar</Button>}
         {movable && <Button onClick={() => open('reschedule')}>Reprogramar</Button>}
         {confirmed && <Button className="secondary-button" onClick={() => open('cancel')}>Cancelar cita</Button>}
         <Button className="secondary-button" onClick={onBack}>Volver</Button>

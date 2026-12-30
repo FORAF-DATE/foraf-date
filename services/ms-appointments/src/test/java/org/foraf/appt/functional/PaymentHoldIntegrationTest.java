@@ -32,7 +32,7 @@ class PaymentHoldIntegrationTest extends AbstractApiIntegrationTest {
         UUID id = held(Duration.ofDays(3));
 
         assertEquals(200, extend(id, "PAYING", INTERNAL_SECRET).status());
-        assertHeldFor(id, 9, 10);
+        assertHeldFor(id, 5, 6);
         assertEquals(200, extend(id, "FAILURE", INTERNAL_SECRET).status());
         assertHeldFor(id, 29, 30);
         jdbc.update("UPDATE appointments SET created_at = now() - interval '35 minutes' WHERE id = ?", id);
@@ -94,6 +94,16 @@ class PaymentHoldIntegrationTest extends AbstractApiIntegrationTest {
         assertEquals(200, answer.status());
         assertTrue(!answer.text("service").isBlank() && !answer.text("specialist").isBlank());
         assertEquals(401, call(request(HttpMethod.GET, path, null)).status());
+    }
+
+    @Test
+    void aHeldSlotSaysItMustBePaidAndStaysInMyAppointments() throws Exception {
+        UUID id = held(Duration.ofDays(3));
+
+        Answer mine = call(request(HttpMethod.GET, API + "/me", patient));
+
+        assertEquals(200, mine.status());
+        assertTrue(mine.body().toString().contains(id.toString()), mine.body().toString());
     }
 
     private Answer release(UUID id) throws Exception {

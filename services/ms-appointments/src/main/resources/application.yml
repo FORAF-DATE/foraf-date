@@ -54,7 +54,7 @@ appt:
   payment:
     # Off until the payment screens exist: booking then works without paying.
     required: ${APPT_PAYMENT_REQUIRED:false}
-    paying-hold: 10m
+    paying-hold: 6m
     failure-hold: 30m
   clinic-zone: ${APPT_CLINIC_ZONE:America/Guayaquil}
   # Other services, each with the shared secret that opens its internal endpoints.

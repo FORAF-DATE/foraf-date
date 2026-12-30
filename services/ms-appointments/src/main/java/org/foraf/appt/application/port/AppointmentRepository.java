@@ -55,6 +55,9 @@ public interface AppointmentRepository {
     /** Appointments confirmed at some point that start between two moments, by time. */
     List<Appointment> findConfirmedStarting(Instant from, Instant to);
 
+    /** The patient's slots whose hold has not run out, soonest first. */
+    List<Appointment> findLiveHoldsByPatient(UUID patientId, Instant now);
+
     /** Appointments the patient confirmed at some point, newest first. */
     List<Appointment> findConfirmedByPatient(UUID patientId);
 
