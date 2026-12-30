@@ -10,7 +10,7 @@ type Actions = Record<string, [AgendaAction, string][]>
 const RECEPTION: Actions = {
   CONFIRMED: [['checkIn', 'Check-in'], ['reschedule', 'Reprogramar']],
   CHECKED_IN: [['notAttended', 'No atendida']],
-  NOT_ATTENDED: [['reschedule', 'Reprogramar']],
+  NOT_ATTENDED: [['reschedule', 'Reprogramar'], ['cancel', 'Cancelar']],
 }
 
 /** What the specialist does with their own appointments. */
@@ -22,6 +22,7 @@ export const CONSULTATION: Actions = {
 /** Changes administration may authorize past the deadline. */
 export const EXCEPTIONS: Actions = {
   CONFIRMED: [['reschedule', 'Reprogramar'], ['cancel', 'Cancelar']],
+  NOT_ATTENDED: [['reschedule', 'Reprogramar'], ['cancel', 'Cancelar']],
 }
 
 interface AgendaTableProps {

@@ -28,7 +28,7 @@ class AppointmentStatusUnitTest {
             COMPLETED, Set.of(),
             CANCELLED, Set.of(),
             EXPIRED, Set.of(),
-            NOT_ATTENDED, Set.of(CONFIRMED));
+            NOT_ATTENDED, Set.of(CONFIRMED, CANCELLED));
 
     @ParameterizedTest
     @EnumSource(AppointmentStatus.class)

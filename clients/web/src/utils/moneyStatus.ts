@@ -20,5 +20,5 @@ export function moneyStatus(payment: MyPayment, now = new Date()): { label: stri
   if (payment.status === 'FORFEITED') return expired
   if (!payment.refundDeadline) return { label }
   if (new Date(payment.refundDeadline) <= now) return expired
-  return { label, hint: 'Tienes 2 días para solicitar el reembolso con el administrador.' }
+  return { label, hint: 'Tienes 3 días para solicitar el reembolso con el administrador.' }
 }

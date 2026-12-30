@@ -52,7 +52,7 @@ export default function AuthorizationsPage() {
 
   return (
     <section className="content-card">
-      <PageHeader title="Reembolsos por autorizar" subtitle="Citas a las que el paciente no asistió, dentro del plazo de 2 días." />
+      <PageHeader title="Reembolsos por autorizar" subtitle="Citas a las que el paciente no asistió, dentro del plazo de 3 días." />
       <SuccessNotice message={action.notice || null} />
       <FormError message={action.error} />
       {content()}

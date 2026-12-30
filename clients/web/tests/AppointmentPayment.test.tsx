@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 import AppointmentDetail from '../src/pages/appointments/AppointmentDetail'
@@ -10,10 +10,10 @@ vi.mock('../src/services/paymentService')
 const appointment = { id: 'a1', serviceName: 'Consulta', specialistName: 'Dra. Vera', startAt: '2030-01-02T15:00:00Z',
   status: 'CONFIRMED', paymentStatus: 'PAID', needsReschedule: false } as Appointment
 
-const show = (method: string) => {
+const show = (method: string, status = 'CONFIRMED') => {
   vi.mocked(getPaymentOfAppointment).mockResolvedValue({ paymentId: 'p1', amount: '15.00', currency: 'USD',
     status: 'PAID', method })
-  render(<MemoryRouter><AppointmentDetail appointment={appointment} rescheduling={false} onBack={vi.fn()}
+  render(<MemoryRouter><AppointmentDetail appointment={{ ...appointment, status }} rescheduling={false} onBack={vi.fn()}
     onChanged={vi.fn()} onSessionLost={vi.fn()} /></MemoryRouter>)
 }
 
@@ -31,4 +31,17 @@ it('only says how an appointment paid online was paid', async () => {
 
   expect(await screen.findByText('Pago: Pagada en línea')).toBeTruthy()
   expect(screen.queryByText('Cita generada en la clínica')).toBeNull()
+})
+
+it.each([
+  ['COUNTER', 'Podrás retirar tu dinero en recepción.'],
+  ['ONLINE', 'Si ya pagaste, el dinero volverá a tu tarjeta.'],
+])('lets whoever was not attended cancel a %s payment', async (method, refund) => {
+  show(method, 'NOT_ATTENDED')
+  await screen.findByText(/Pago: /)
+
+  expect(screen.getByRole('button', { name: 'Reprogramar' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar cita' }))
+
+  expect(screen.getByText(refund)).toBeTruthy()
 })

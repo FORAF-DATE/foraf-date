@@ -19,7 +19,7 @@ const DENIED: Record<PaymentAction, string> = {
 const REFUSED: Record<string, string> = {
   ALREADY_DELIVERED: 'Este reembolso ya fue entregado.',
   NOT_AUTHORIZED: 'Pendiente de autorización del administrador.',
-  WINDOW_CLOSED: 'El plazo de 2 días terminó.',
+  WINDOW_CLOSED: 'El plazo de 3 días terminó.',
   ALREADY_AUTHORIZED: 'Este reembolso ya fue autorizado.',
   NOT_ELIGIBLE: 'Esta cita no admite un reembolso excepcional.',
 }
