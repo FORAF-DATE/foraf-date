@@ -14,4 +14,10 @@ describe('AgendaTable', () => {
       expect(screen.getByRole('button', { name: 'Reprogramar: Ana Paz' })).toBeTruthy()
       expect(screen.getByRole('button', { name: 'Cancelar: Ana Paz' })).toBeTruthy()
     })
+
+  it('lets reception record that someone who checked in left', () => {
+    render(<AgendaTable appointments={[{ ...appointment, status: 'CHECKED_IN' }]} busy={false} onAction={vi.fn()} />)
+
+    expect(screen.getByRole('button', { name: 'Se retiró: Ana Paz' })).toBeTruthy()
+  })
 })

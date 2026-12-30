@@ -28,7 +28,7 @@ const RULES: Record<ApiService, Rule[]> = {
     { method: 'GET', pattern: new RegExp(`^availability\\?specialistId=${UUID}&serviceId=${UUID}&from=\\d{4}-\\d{2}-\\d{2}&to=\\d{4}-\\d{2}-\\d{2}(&patientId=${UUID})?(&appointmentId=${UUID})?$`) },
     { method: 'POST', pattern: /^holds$/ },
     { method: 'DELETE', pattern: new RegExp(`^holds/${UUID}$`) },
-    { method: 'POST', pattern: new RegExp(`^${UUID}/(confirm|check-in|not-attended|start|complete|cancel)$`) },
+    { method: 'POST', pattern: new RegExp(`^${UUID}/(confirm|check-in|not-attended|left|start|complete|cancel)$`) },
     { method: 'PATCH', pattern: new RegExp(`^${UUID}/schedule$`) },
     { method: 'POST', pattern: /^check-in$/ },
     { method: 'POST', pattern: /^graphql$/ },

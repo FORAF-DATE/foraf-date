@@ -38,6 +38,9 @@ export interface Hold {
   startAt: string
   secondsToConfirm: number
   paymentRequired?: boolean
+  /** Set when the appointment is so soon that it cannot be changed once booked. */
+  deadlinePassed?: boolean
+  changeDeadlineHours?: number
   /** When the request left, on the monotonic and the wall clock of this device. */
   requestedAt: { monotonic: number; wall: number }
 }

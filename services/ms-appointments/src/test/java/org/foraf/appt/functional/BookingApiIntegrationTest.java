@@ -70,6 +70,14 @@ class BookingApiIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
+    void saysWhileHoldingWhetherTheAppointmentCanStillBeChanged() throws Exception {
+        Answer held = hold(patient, null, slotIn(DAYS_AHEAD));
+
+        assertEquals(false, held.body().get("deadlinePassed").asBoolean());
+        assertEquals(24, held.body().get("changeDeadlineHours").asInt());
+    }
+
+    @Test
     void releasesAHold() throws Exception {
         Instant start = slotIn(DAYS_AHEAD);
         UUID id = hold(patient, null, start).id();

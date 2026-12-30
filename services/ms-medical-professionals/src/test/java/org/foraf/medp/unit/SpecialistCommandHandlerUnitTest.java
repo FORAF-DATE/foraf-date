@@ -48,6 +48,9 @@ import org.springframework.transaction.support.TransactionOperations;
 
 class SpecialistCommandHandlerUnitTest {
 
+    private final org.foraf.medp.application.port.ScheduleEventPublisher scheduleEvents =
+            org.mockito.Mockito.mock(org.foraf.medp.application.port.ScheduleEventPublisher.class);
+
     private SpecialistRepository specialists;
     private SpecialtyQueryHandler specialties;
     private AvailabilityCache cache;
@@ -68,7 +71,7 @@ class SpecialistCommandHandlerUnitTest {
         offered = mock(SpecialtyServiceQueryHandler.class);
         handler = new SpecialistCommandHandler(specialists, specialties, cache, events, notifier,
                 TransactionOperations.withoutTransaction(), offered,
-                mock(org.foraf.medp.application.port.WeeklyScheduleRepository.class));
+                mock(org.foraf.medp.application.port.WeeklyScheduleRepository.class), scheduleEvents);
         retina = new Specialty(UUID.randomUUID(), "Retina", true);
     }
 
@@ -318,6 +321,7 @@ class SpecialistCommandHandlerUnitTest {
         when(offered.find(any(), any())).thenReturn(List.of(offeredService(kept)));
 
         assertEquals(Set.of(kept), handler.update(selection(current, null)).serviceIds());
+        verify(scheduleEvents).publishServicesChanged(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test

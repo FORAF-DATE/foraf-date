@@ -3,6 +3,7 @@ package org.foraf.appt.infrastructure.messaging;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.foraf.appt.application.port.AppointmentChanged;
@@ -29,7 +30,8 @@ public class ScheduleEventConsumer {
         this.screens = screens;
     }
 
-    record ScheduleEvent(UUID eventId, String type, UUID specialistId, Instant startAt, Instant endAt, Set<Integer> days) {
+    record ScheduleEvent(UUID eventId, String type, UUID specialistId, Instant startAt, Instant endAt, Set<Integer> days,
+                         List<ScheduleChangeHandler.Window> windows, Set<UUID> serviceIds, UUID serviceId) {
     }
 
     /** A message that cannot be read is dropped; any other failure is retried until it can be applied. */
@@ -44,8 +46,15 @@ public class ScheduleEventConsumer {
             log.error("A schedule event could not be read", unreadable);
             return;
         }
-        if (event.eventId() == null || event.specialistId() == null) {
+        boolean aboutService = "ServiceDeactivated".equals(event.type()) && event.serviceId() != null;
+        if (event.eventId() == null || (event.specialistId() == null && !aboutService)) {
             log.error("A schedule event is incomplete: {}", event.type());
+        } else if (aboutService) {
+            changes.serviceDeactivated(event.eventId(), event.serviceId());
+        } else if ("HoursChanged".equals(event.type()) && event.windows() != null) {
+            changes.hoursChanged(event.eventId(), event.specialistId(), event.windows());
+        } else if ("ServicesChanged".equals(event.type()) && event.serviceIds() != null) {
+            changes.servicesChanged(event.eventId(), event.specialistId(), event.serviceIds());
         } else if ("SpecialistDeactivated".equals(event.type())) {
             changes.specialistDeactivated(event.eventId(), event.specialistId());
         } else if ("ScheduleBlocked".equals(event.type()) && event.startAt() != null && event.endAt() != null) {

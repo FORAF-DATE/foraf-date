@@ -34,7 +34,7 @@ export default function BookingDialog({ liveVersion, onBooked, onClose }: Bookin
   const attempt = useRef({ request: '', key: '' })
   const payment = usePaymentAction()
   /** Set once the slot is held and only its cash payment is missing. */
-  const [charge, setCharge] = useState<{ appointmentId: string; amount: string } | null>(null)
+  const [charge, setCharge] = useState<{ appointmentId: string; amount: string; warning: string | null } | null>(null)
   const [unpriced, setUnpriced] = useState(false)
   const chargeKey = useRef('')
 
@@ -62,7 +62,9 @@ export default function BookingDialog({ liveVersion, onBooked, onClose }: Bookin
         attempt.current.key)
       if (hold.paymentRequired) {
         const { price } = await getStandardPrice()
-        toPay = { appointmentId: hold.id, amount: price.toFixed(2) }
+        toPay = { appointmentId: hold.id, amount: price.toFixed(2), warning: hold.deadlinePassed
+          ? `La cita es en menos de ${hold.changeDeadlineHours} horas: el paciente no podrá cancelarla ni reprogramarla.`
+          : null }
         return
       }
       await confirmHold(hold.id)
@@ -106,6 +108,7 @@ export default function BookingDialog({ liveVersion, onBooked, onClose }: Bookin
       <Dialog title="Agendar y cobrar en efectivo" busy={payment.busy} onClose={abandon}>
         <p>{patient?.fullName}</p>
         <p><strong>Total: {charge.amount} USD</strong></p>
+        {charge.warning && <p className="field-hint">{charge.warning}</p>}
         <p className="field-hint">Recibe el dinero antes de confirmar.</p>
         <FormError message={payment.error} />
         <div className="dialog-actions">

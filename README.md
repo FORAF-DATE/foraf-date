@@ -330,12 +330,12 @@ It asks MS-Service-Catalog which specialists attend a service, MS-MedicalProfess
 | --- | --- | --- | --- |
 | Web and Android | Patient | `Reservar cita` | Book step by step: service, specialist and time. The time is held for a few minutes until it is confirmed |
 | Web and Android | Patient | `Mis citas` | See the code of an appointment, reschedule it or cancel it |
-| Desktop | Receptionist, administrator | `Gestión de citas` | Reception books, checks in (by patient name or code) and reschedules; the administrator handles the changes past the deadline |
+| Desktop | Receptionist, administrator | `Gestión de citas` | Reception books, checks in (by patient name or code), records who left without being seen and reschedules; the administrator handles the changes past the deadline |
 | Desktop | Receptionist, administrator | `Agenda del día` | Today's appointments and waiting queue, live and read only |
 | Desktop | Ophthalmologist | `Mi agenda` | Their own appointments; start and finish each consultation |
 | Desktop | Administrator | `Reglas de citas` | Hold time, notice, booking horizon, change deadline, reschedules and check-in window |
 
-Each specialist attends Monday to Friday from 08:00 to 15:00 and can deactivate days or block hours. Booked appointments affected by that change, or by a deactivated specialist, are flagged so they can be rescheduled. An appointment keeps the name of its service after the service is deactivated.
+Each specialist attends Monday to Friday from 08:00 to 15:00 and can deactivate days, shorten hours or block them. Booked appointments affected by those changes, by a deactivated specialist or service, or by a service the specialist no longer performs, are flagged so they can be rescheduled. A consultation nobody finishes is closed when the clinic day ends. An appointment keeps the name of its service after the service is deactivated.
 
 ### API
 
@@ -344,7 +344,7 @@ Each specialist attends Monday to Friday from 08:00 to 15:00 and can deactivate 
 | `GET /specialists`, `GET /availability` | Who attends a service and the free times |
 | `POST /holds`, `DELETE /holds/{id}`, `POST /{id}/confirm` | Hold a time (with `Idempotency-Key`), release it and confirm it |
 | `GET /me`, `GET /{id}`, `POST /{id}/cancel`, `PATCH /{id}/schedule` | Read, cancel and reschedule |
-| `POST /check-in`, `POST /{id}/check-in`, `/not-attended`, `/start`, `/complete` | What happens on the day |
+| `POST /check-in`, `POST /{id}/check-in`, `/not-attended`, `/left`, `/start`, `/complete` | What happens on the day |
 | `GET` and `PUT /settings`, `GET /flagged`, `GET /patients` | Rules, appointments to move and patient search |
 | `POST /graphql` | `dayBoard` and `waitingQueue` |
 | `GET /stream`, `GET /availability/stream` | Live updates (server-sent events) |

@@ -4,4 +4,6 @@ export interface StaffAccount {
   displayName: string
   role: string
   enabled: boolean
+  /** Null or missing until the person has signed in for the first time. */
+  userId?: string | null
 }

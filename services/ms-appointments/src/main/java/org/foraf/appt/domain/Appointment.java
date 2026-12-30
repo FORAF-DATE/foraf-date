@@ -69,7 +69,8 @@ public record Appointment(UUID id, UUID patientId, UUID specialistId, UUID servi
     public Appointment reschedule(UUID newSpecialistId, TimeSlot newSlot, ActorType actor, String reason,
                                   AppointmentRules rules, Instant now) {
         requireReschedulable(actor, reason, rules, now);
-        int count = movedForTheClinic() ? rescheduleCount : rescheduleCount + 1;
+        // Only the changes the patient makes use up the ones allowed.
+        int count = movedForTheClinic() || actor != ActorType.PATIENT ? rescheduleCount : rescheduleCount + 1;
         rules.requireBookable(newSlot, actor, now);
         // A new code, so a copy of the previous one no longer checks in.
         return new Appointment(id, patientId, newSpecialistId, serviceId, newSlot, AppointmentStatus.CONFIRMED, null,
@@ -128,6 +129,14 @@ public record Appointment(UUID id, UUID patientId, UUID specialistId, UUID servi
             throw new RuleViolationException("The appointment is not a no-show");
         }
         return with(AppointmentStatus.NO_SHOW, null, checkInToken, null);
+    }
+
+    /** Arrived and went away before being seen: the absence is the patient's. */
+    public Appointment leave() {
+        if (status != AppointmentStatus.CHECKED_IN) {
+            throw new InvalidTransitionException(status, AppointmentStatus.NO_SHOW);
+        }
+        return with(AppointmentStatus.NO_SHOW, null, checkInToken, checkedInAt);
     }
 
     /** Nobody moved it in time: it is cancelled on the clinic's account, at the moment it would be a no-show. */

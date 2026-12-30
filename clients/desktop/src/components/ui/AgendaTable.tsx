@@ -3,13 +3,13 @@ import { appointmentStatusLabel } from '../../utils/appointmentStatus'
 import { formatTime } from '../../utils/clinicTime'
 import Button from './Button'
 
-export type AgendaAction = 'checkIn' | 'reschedule' | 'notAttended' | 'start' | 'complete' | 'cancel'
+export type AgendaAction = 'checkIn' | 'reschedule' | 'notAttended' | 'left' | 'start' | 'complete' | 'cancel'
 
 type Actions = Record<string, [AgendaAction, string][]>
 
 const RECEPTION: Actions = {
   CONFIRMED: [['checkIn', 'Check-in'], ['reschedule', 'Reprogramar']],
-  CHECKED_IN: [['notAttended', 'No atendida']],
+  CHECKED_IN: [['notAttended', 'No atendida'], ['left', 'Se retiró']],
   NOT_ATTENDED: [['reschedule', 'Reprogramar'], ['cancel', 'Cancelar']],
 }
 

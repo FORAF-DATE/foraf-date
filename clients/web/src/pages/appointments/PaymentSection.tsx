@@ -1,6 +1,7 @@
 import { Elements } from '@stripe/react-stripe-js'
 import Button from '../../components/ui/Button'
 import FormError from '../../components/ui/FormError'
+import NoChangeWarning from '../../components/ui/NoChangeWarning'
 import Notice from '../../components/ui/Notice'
 import { stripe } from '../../config/stripe'
 import { useCountdown } from '../../hooks/useCountdown'
@@ -39,6 +40,7 @@ export default function PaymentSection({ hold, serviceName, specialistName, onSe
       <h2>Paga tu cita</h2>
       <p>{serviceName} con {specialistName}</p>
       <p>{formatDay(hold.startAt)}, {formatTime(hold.startAt)}</p>
+      {!over && <NoChangeWarning hold={hold} />}
       {over && (
         <>
           <FormError message={PAYMENT_MESSAGES.over} />
