@@ -4,6 +4,7 @@ import { useNativeBackButton } from '../hooks/useNativeBackButton'
 import NotFoundPage from '../pages/NotFoundPage'
 import RegisterPage from '../pages/auth/RegisterPage'
 import SignInPage from '../pages/auth/SignInPage'
+import VerifyPage from '../pages/money/VerifyPage'
 import DashboardPage from '../pages/DashboardPage'
 
 export default function AppRouter() {
@@ -15,6 +16,7 @@ export default function AppRouter() {
         <Route path={PATHS.root} element={<Navigate to={PATHS.home} replace />} />
         <Route path={PATHS.register} element={<RegisterPage />} />
         <Route path={PATHS.signIn} element={<SignInPage />} />
+        <Route path={`${PATHS.verify}/:code`} element={<VerifyPage />} />
         <Route path={`${PATHS.home}/*`} element={<DashboardPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

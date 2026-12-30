@@ -47,6 +47,7 @@ async function payWith(page: Page, number: string) {
 
 // FOR-353: the main journey, with a rejected card first.
 test('un paciente paga su cita y queda confirmada', async ({ page }) => {
+  test.setTimeout(180000)
   await holdSlot(page, await newPatient())
   // The slot is paid on its appointment, in «Mis citas».
   await expect(page).toHaveURL(/\/bienvenida\/mis-citas/)
@@ -66,6 +67,29 @@ test('un paciente paga su cita y queda confirmada', async ({ page }) => {
   await page.getByRole('button', { name: 'Volver' }).click()
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Próximas' })).toBeVisible()
+
+  // FOR-354: the payment shows in «Mis movimientos», with a receipt that downloads and can be verified.
+  await page.getByRole('button', { name: 'Mis movimientos' }).click()
+  await expect(page.getByRole('button', { name: 'Comprobante' })).toBeVisible()
+  const receiptAnswer = page.waitForResponse((r) => r.url().includes('/receipt?type=CHARGE'))
+  await page.getByRole('button', { name: 'Comprobante' }).click()
+  await receiptAnswer
+  // The receipt is generated in the background.
+  await expect(async () => {
+    const update = page.getByRole('button', { name: 'Actualizar' })
+    if (await update.isVisible()) await update.click()
+    await expect(page.getByRole('button', { name: 'Descargar PDF' })).toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 90000 })
+  const paymentId = (await receiptAnswer).url().split('/payments/')[1].split('/')[0]
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Descargar PDF' }).click()
+  expect((await download).suggestedFilename()).toMatch(/^PAY-\d+\.pdf$/)
+
+  const receipt = await page.request.get(`/api/v1/payments/${paymentId}/receipt?type=CHARGE`)
+  await page.goto(`/verify/${(await receipt.json()).verificationCode}`)
+  await expect(page.getByText('Comprobante válido')).toBeVisible()
+  await page.goto('/verify/no-existe')
+  await expect(page.getByText('No encontramos este comprobante.')).toBeVisible()
 })
 
 // FOR-353: giving the payment up frees the slot.
@@ -76,4 +100,40 @@ test('al cancelar el pago el horario queda libre', async ({ page }) => {
   await expect(page.locator('.booking-time').first()).toBeVisible()
   await page.goto('/bienvenida/mis-citas')
   await expect(page.getByText('Todavía no tienes citas.')).toBeVisible()
+})
+
+// FOR-354: cancelling a paid appointment returns the money, with its own voucher.
+test('al cancelar una cita pagada se reembolsa y queda su comprobante', async ({ page }) => {
+  test.setTimeout(240000)
+  await holdSlot(page, await newPatient())
+  await payWith(page, '4242 4242 4242 4242')
+  await expect(page.getByText('Pago aprobado. Tu cita está confirmada.')).toBeVisible({ timeout: 40000 })
+  await page.getByRole('button', { name: 'Cancelar cita' }).click()
+  await page.getByRole('button', { name: 'Sí, cancelar' }).click()
+  await expect(page.getByText('Tu cita fue cancelada.')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Mis movimientos' }).click()
+  await expect(async () => {
+    await page.reload()
+    await expect(page.getByText('Reembolsado', { exact: true })).toBeVisible({ timeout: 3000 })
+  }).toPass({ timeout: 90000 })
+
+  const answered = page.waitForResponse((r) => r.url().includes('/receipt?type=REFUND'))
+  await page.getByRole('button', { name: 'Comprobante de reembolso' }).click()
+  const paymentId = (await answered).url().split('/payments/')[1].split('/')[0]
+  await expect(async () => {
+    const update = page.getByRole('button', { name: 'Actualizar' })
+    if (await update.isVisible()) await update.click()
+    await expect(page.getByRole('button', { name: 'Descargar PDF' })).toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 90000 })
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Descargar PDF' }).click()
+  await download
+
+  // Both the charge and its voucher now say that the money went back.
+  for (const type of ['CHARGE', 'REFUND']) {
+    const receipt = await page.request.get(`/api/v1/payments/${paymentId}/receipt?type=${type}`)
+    await page.goto(`/verify/${(await receipt.json()).verificationCode}`)
+    await expect(page.getByText('Comprobante reembolsado')).toBeVisible()
+  }
 })
