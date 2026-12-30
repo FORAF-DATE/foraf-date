@@ -12,7 +12,7 @@ import { z } from 'zod'
 
 const run = promisify(execFile)
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
-const PROFILES = ['--profile', 'patients', '--profile', 'medp', '--profile', 'srvc', '--profile', 'appt', '--profile', 'e2e']
+const PROFILES = ['--profile', 'patients', '--profile', 'medp', '--profile', 'srvc', '--profile', 'appt', '--profile', 'pay', '--profile', 'e2e']
 const MAX_OUTPUT = 20_000
 
 const SERVICES = {
@@ -21,6 +21,7 @@ const SERVICES = {
   'ms-medical-professionals': { port: process.env.MEDP_PORT || 8082, path: '/actuator/health' },
   'ms-service-catalog': { port: process.env.SRVC_PORT || 8083, path: '/actuator/health' },
   'ms-appointments': { port: process.env.APPT_PORT || 8084, path: '/actuator/health' },
+  'ms-payments': { port: process.env.PAY_PORT || 8085, path: '/actuator/health' },
   web: { port: process.env.WEB_PORT || 4173, path: '/' },
 }
 
@@ -160,7 +161,7 @@ server.registerTool('run_e2e', {
   },
 }, async ({ suite, grep }) => {
   const extra = grep ? ['--grep', grep] : []
-  const { code, output } = await exec('docker', ['compose', ...PROFILES, 'run', '--rm', '--no-deps', 'e2e', suite, ...extra], { timeout: 600_000 })
+  const { code, output } = await exec('docker', ['compose', ...PROFILES, 'run', '--rm', '--build', '--no-deps', 'e2e', suite, ...extra], { timeout: 600_000 })
   const clean = output.replace(/\u001b\[[0-9;]*m/g, '').split('\n').filter((line) => !/^\s*(Container|Network|Volume)\s/.test(line)).join('\n')
   const totals = clean.split('\n').filter((line) => /^\s*\d+ (passed|failed|skipped|flaky|did not run)/.test(line)).map((line) => line.trim())
   const summary = code === 0 ? 'E2E PASSED' : `E2E FAILED (exit code ${code}). Call e2e_report for the failure details, then service_logs and db_query for the cause.`
@@ -173,7 +174,7 @@ server.registerTool('inspect_desktop', {
     + 'artifacts/e2e/test-results/desktop-views). The stack must be up.',
   inputSchema: { role: z.enum(['admin', 'receptionist', 'ophthalmologist', 'all']).default('all') },
 }, async ({ role }) => {
-  const { code, output } = await exec('docker', ['compose', ...PROFILES, 'run', '--rm', '--no-deps', '--no-TTY', 'e2e', 'inspect', role], { timeout: 300_000 })
+  const { code, output } = await exec('docker', ['compose', ...PROFILES, 'run', '--rm', '--build', '--no-deps', '--no-TTY', 'e2e', 'inspect', role], { timeout: 300_000 })
   const start = output.indexOf('[\n  {')
   const end = output.lastIndexOf(']')
   if (code !== 0 || start < 0 || end < start) return failure(clip(output))

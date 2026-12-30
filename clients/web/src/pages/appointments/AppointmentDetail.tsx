@@ -34,7 +34,9 @@ export default function AppointmentDetail({ appointment, rescheduling, onBack, o
   const navigate = useNavigate()
   // Where it was paid; without that answer the status alone is shown.
   const { paymentStatus } = appointment
-  const paid = useLoaded(paymentStatus ? `${appointment.id}-${paymentStatus}` : null,
+  // Nothing was charged while it is pending or given up, so there is no payment to ask for.
+  const charged = paymentStatus && paymentStatus !== 'PENDING' && paymentStatus !== 'CANCELLED'
+  const paid = useLoaded(charged ? `${appointment.id}-${paymentStatus}` : null,
     () => getPaymentOfAppointment(appointment.id).catch(() => null), onSessionLost)
   const method = paid.data?.method
   const payment = method && (paymentStatus === 'PAID' || paymentStatus === 'REFUNDED')

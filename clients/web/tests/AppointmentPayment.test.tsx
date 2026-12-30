@@ -45,3 +45,10 @@ it.each([
 
   expect(screen.getByText(refund)).toBeTruthy()
 })
+
+it.each(['PENDING', 'CANCELLED'])('asks for no payment while it is %s', (paymentStatus) => {
+  render(<MemoryRouter><AppointmentDetail appointment={{ ...appointment, paymentStatus }} rescheduling={false}
+    onBack={vi.fn()} onChanged={vi.fn()} onSessionLost={vi.fn()} /></MemoryRouter>)
+
+  expect(getPaymentOfAppointment).not.toHaveBeenCalled()
+})
