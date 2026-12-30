@@ -115,6 +115,11 @@ test('a booking made elsewhere appears live and is found by name to check it in'
   await page.getByRole('button', { name: `Check-in: ${patient.fullName}` }).click()
   await expect(page.getByText('Check-in registrado.')).toBeVisible()
   await expect(row).toContainText('En sala de espera')
+
+  // FOR-359: whoever goes away before being seen counts as absent.
+  await page.getByRole('button', { name: `Se retiró: ${patient.fullName}` }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click()
+  await expect(row).toContainText('No asistió')
 })
 
 // FOR-262: failure case.

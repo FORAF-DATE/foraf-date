@@ -83,6 +83,8 @@ export default function AppointmentDetail({ appointment, rescheduling, onBack, o
       id: appointment.id,
       startAt: appointment.startAt,
       secondsToConfirm: appointment.holdSecondsLeft ?? 0,
+      deadlinePassed: appointment.deadlinePassed,
+      changeDeadlineHours: appointment.changeDeadlineHours,
       requestedAt: { monotonic: performance.now(), wall: Date.now() },
     }
     return (

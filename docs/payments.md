@@ -65,3 +65,9 @@ Patients see their payments and refunds in «Mis movimientos» (Web and Android)
 On Desktop, reception and administration charge in cash inside the booking window, hand cash refunds out in «Caja», where the movements and totals of a day also show, and only the administrator authorizes refunds of missed appointments. The build reads `VITE_PAYMENTS_API_BASE_URL`. Web and Android say when an appointment or a movement was paid at the clinic.
 
 A not-attended appointment can be rescheduled or cancelled by the patient, reception or administration, with no deadline. Cancelling it counts as the clinic's cancellation, so the refund is automatic.
+
+A patient who checks in and goes away before being seen is recorded by reception («Se retiró») and counts as a no-show, so there is no automatic refund. A consultation nobody finishes is closed as attended when the clinic day ends.
+
+## Changes the clinic makes
+
+Pending appointments are flagged to be rescheduled (no deadline, refunded if nobody moves them) when a schedule is blocked, a day or a specialist is deactivated, the hours of a day are shortened, a specialist stops performing a service, or a service is deactivated. Disabling a specialist's account on Desktop also deactivates their profile. MS-Medical-Professionals tells MS-Appointments through `medp.schedule.events`, only with `MEDP_SCHEDULE_EVENTS_ENABLED=true`. Reschedules made by staff do not use up the patient's two. Web, Android and Desktop warn before booking an appointment that can no longer be changed.

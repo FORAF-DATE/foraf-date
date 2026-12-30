@@ -106,6 +106,28 @@ class ClinicApiIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
+    void whoeverLeavesAfterCheckingInCountsAsAbsent() throws Exception {
+        UUID id = confirmed(slotIn(SOON));
+        assertEquals(409, post("/" + id + "/left", receptionist, null).status());
+        post("/" + id + "/check-in", receptionist, null);
+
+        assertEquals("NO_SHOW", post("/" + id + "/left", receptionist, null).text("status"));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM outbox_events "
+                + "WHERE payload->>'type' = 'AppointmentNoShow' AND event_key = ?", Integer.class, id.toString()));
+    }
+
+    @Test
+    void closesTheConsultationNobodyFinished() throws Exception {
+        UUID id = confirmed(slotIn(SOON));
+        jdbc.update("UPDATE appointments SET status = 'IN_CONSULTATION', start_at = now() - interval '2 days', "
+                + "end_at = now() - interval '2 days' + interval '30 minutes' WHERE id = ?", id);
+
+        noShows.closeMissed();
+
+        assertEquals("COMPLETED", statusOf(id));
+    }
+
+    @Test
     void onlyAnAdministratorChangesTheRules() throws Exception {
         assertEquals(403, get("/settings", receptionist).status());
         assertEquals(3, get("/settings", administrator).body().path("holdMinutes").asInt());

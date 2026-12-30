@@ -3,6 +3,7 @@ package org.foraf.medp.infrastructure.messaging;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.util.UUID;
 import org.foraf.medp.application.port.AvailabilityCache;
+import org.foraf.medp.application.port.ScheduleEventPublisher;
 import org.foraf.medp.application.port.ServiceCatalog;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,6 +13,7 @@ import org.springframework.amqp.rabbit.annotation.Queue;
 import org.springframework.amqp.rabbit.annotation.QueueBinding;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * Drops what is cached about a service that MS-ServiceCatalog edited, activated or deactivated. The cached slots are
@@ -26,10 +28,16 @@ public class CatalogServiceEventConsumer {
 
     private final AvailabilityCache availabilityCache;
     private final ServiceCatalog catalog;
+    private final ScheduleEventPublisher appointments;
+    private final TransactionOperations transaction;
 
-    public CatalogServiceEventConsumer(AvailabilityCache availabilityCache, ServiceCatalog catalog) {
+    public CatalogServiceEventConsumer(AvailabilityCache availabilityCache, ServiceCatalog catalog,
+                                       ScheduleEventPublisher appointments,
+                                       TransactionOperations transaction) {
         this.availabilityCache = availabilityCache;
         this.catalog = catalog;
+        this.appointments = appointments;
+        this.transaction = transaction;
     }
 
     @RabbitListener(bindings = @QueueBinding(
@@ -42,6 +50,10 @@ public class CatalogServiceEventConsumer {
             // Forgotten first, so the slots computed right after the eviction cannot use the old data.
             catalog.forget(serviceId);
             availabilityCache.evictService(serviceId);
+            // Only one instance reads this queue, so the appointments hear of it once.
+            if (Boolean.FALSE.equals(event.service().active())) {
+                transaction.executeWithoutResult(status -> appointments.publishServiceDeactivated(serviceId));
+            }
         }
     }
 
@@ -68,7 +80,7 @@ public class CatalogServiceEventConsumer {
     record ServiceEvent(Service service) {
 
         @JsonIgnoreProperties(ignoreUnknown = true)
-        record Service(UUID id) {
+        record Service(UUID id, Boolean active) {
         }
     }
 }

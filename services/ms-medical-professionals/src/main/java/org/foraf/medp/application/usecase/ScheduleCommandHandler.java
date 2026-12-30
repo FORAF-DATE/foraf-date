@@ -63,11 +63,11 @@ public class ScheduleCommandHandler {
             Set<Integer> deactivated = days(schedules.findBySpecialist(schedule.specialistId()));
             deactivated.removeAll(days(schedule));
             schedules.replace(schedule);
-            if (deactivated.isEmpty()) {
-                eventPublisher.publishAvailabilityChanged(schedule.specialistId());
-            } else {
+            if (!deactivated.isEmpty()) {
                 eventPublisher.publishDaysDeactivated(schedule.specialistId(), deactivated);
             }
+            // A day that stays may now end earlier or start later.
+            eventPublisher.publishHoursChanged(schedule);
         });
         availabilityCache.evictSpecialist(schedule.specialistId());
         notifyClients(AgendaUpdateType.SCHEDULE_REPLACED, schedule.specialistId());

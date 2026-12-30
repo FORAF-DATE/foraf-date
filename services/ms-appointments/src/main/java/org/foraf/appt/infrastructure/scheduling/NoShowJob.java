@@ -17,5 +17,6 @@ public class NoShowJob {
     public void closeMissed() {
         clinic.closeMissed();
         clinic.closeWaiting();
+        clinic.closeConsultations();
     }
 }

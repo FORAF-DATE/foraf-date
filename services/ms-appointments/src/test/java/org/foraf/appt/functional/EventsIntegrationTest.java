@@ -57,6 +57,41 @@ class EventsIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
+    void flagsTheAppointmentsLeftOutsideTheNewHours() throws Exception {
+        confirmed(slotIn(Duration.ofDays(3)));
+
+        send("HoursChanged", Map.of("specialistId", specialistId, "windows", java.util.List.of()));
+
+        await(() -> get("/flagged", receptionist).body().size() == 1);
+    }
+
+    @Test
+    void flagsTheAppointmentsOfAServiceTheSpecialistNoLongerPerforms() throws Exception {
+        confirmed(slotIn(Duration.ofDays(3)));
+
+        send("ServicesChanged", Map.of("specialistId", specialistId, "serviceIds", java.util.List.of()));
+
+        await(() -> get("/flagged", receptionist).body().size() == 1);
+    }
+
+    @Test
+    void flagsTheAppointmentsOfADeactivatedService() throws Exception {
+        UUID id = confirmed(slotIn(Duration.ofDays(3)));
+        UUID service = jdbc.queryForObject("SELECT service_id FROM appointments WHERE id = ?", UUID.class, id);
+
+        send("ServiceDeactivated", Map.of("serviceId", service));
+
+        await(() -> get("/flagged", receptionist).body().size() == 1);
+    }
+
+    private void send(String type, Map<String, Object> fields) throws Exception {
+        var event = new java.util.HashMap<String, Object>(fields);
+        event.put("eventId", UUID.randomUUID());
+        event.put("type", type);
+        kafka.send("medp.schedule.events", objectMapper.writeValueAsString(event)).get();
+    }
+
+    @Test
     void flagsTheAppointmentsOfADeactivatedDay() throws Exception {
         Instant start = slotIn(Duration.ofDays(3));
         UUID id = confirmed(start);

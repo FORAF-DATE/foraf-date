@@ -2,6 +2,7 @@ package org.foraf.appt.application.command;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -9,6 +10,7 @@ import org.foraf.appt.application.port.AppointmentRepository;
 import org.foraf.appt.domain.ActorType;
 import org.foraf.appt.domain.Appointment;
 import org.foraf.appt.domain.AppointmentStatus;
+import org.foraf.appt.domain.TimeSlot;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,6 +55,42 @@ public class ScheduleChangeHandler {
                             .getDayOfWeek().getValue()))
                     .toList(), "The specialist no longer attends that day");
         }
+    }
+
+    /** A time the specialist attends on a day of the week (1 is Monday). */
+    public record Window(int dayOfWeek, LocalTime startTime, LocalTime endTime) {
+    }
+
+    @Transactional
+    public void hoursChanged(UUID eventId, UUID specialistId, List<Window> windows) {
+        if (appointments.registerEvent(eventId)) {
+            affect(appointments.findUpcoming(specialistId, clock.instant(), NO_END).stream()
+                    .filter(found -> windows.stream().noneMatch(window -> covers(window, found.slot())))
+                    .toList(), "The specialist no longer attends at that time");
+        }
+    }
+
+    @Transactional
+    public void servicesChanged(UUID eventId, UUID specialistId, Set<UUID> serviceIds) {
+        if (appointments.registerEvent(eventId)) {
+            affect(appointments.findUpcoming(specialistId, clock.instant(), NO_END).stream()
+                    .filter(found -> !serviceIds.contains(found.serviceId()))
+                    .toList(), "The specialist no longer performs the service");
+        }
+    }
+
+    @Transactional
+    public void serviceDeactivated(UUID eventId, UUID serviceId) {
+        if (appointments.registerEvent(eventId)) {
+            affect(appointments.findUpcomingForService(serviceId, clock.instant()), "The service was deactivated");
+        }
+    }
+
+    private boolean covers(Window window, TimeSlot slot) {
+        var start = slot.start().atZone(clock.getZone());
+        var end = slot.end().atZone(clock.getZone()).toLocalTime();
+        return start.getDayOfWeek().getValue() == window.dayOfWeek()
+                && !start.toLocalTime().isBefore(window.startTime()) && !end.isAfter(window.endTime());
     }
 
     private void affect(UUID specialistId, Instant from, Instant to, String reason) {

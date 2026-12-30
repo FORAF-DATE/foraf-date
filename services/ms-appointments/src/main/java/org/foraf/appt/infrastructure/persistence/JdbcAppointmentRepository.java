@@ -279,6 +279,25 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
     }
 
     @Override
+    public List<Appointment> findStillInConsultation(Instant startedBefore) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM appointments"
+                        + " WHERE status = 'IN_CONSULTATION' AND start_at < :startedBefore")
+                .param("startedBefore", Timestamp.from(startedBefore))
+                .query(JdbcAppointmentRepository::map)
+                .list();
+    }
+
+    @Override
+    public List<Appointment> findUpcomingForService(UUID serviceId, Instant from) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM appointments"
+                        + " WHERE service_id = :serviceId AND status IN ('HELD', 'CONFIRMED') AND end_at > :from")
+                .param("serviceId", serviceId)
+                .param("from", Timestamp.from(from))
+                .query(JdbcAppointmentRepository::map)
+                .list();
+    }
+
+    @Override
     public List<TimeSlot> patientTakenSlots(UUID patientId, UUID movedId, Instant from, Instant to, Instant now) {
         return jdbc.sql("""
                 SELECT start_at, end_at FROM appointments

@@ -50,6 +50,16 @@ public class AppointmentQueryHandler {
     }
 
     /** @param specialistName and {@code serviceName} are null when their service does not answer */
+    /** Whether a slot being booked can already not be changed, to say it before it is booked. */
+    public ChangeDeadline changeDeadline(Appointment hold) {
+        AppointmentRules rules = appointments.rules();
+        return new ChangeDeadline((int) rules.changeDeadline().toHours(),
+                rules.deadlinePassed(hold.slot().start(), clock.instant()));
+    }
+
+    public record ChangeDeadline(int hours, boolean passed) {
+    }
+
     public record Named(Appointment appointment, String specialistName, String serviceName, int changeDeadlineHours,
                         boolean deadlinePassed, boolean reschedulesExhausted, PaymentStatus paymentStatus,
                         Long holdSecondsLeft) {

@@ -27,6 +27,8 @@ export interface Hold {
   id: string
   /** The appointment is only confirmed by its payment. */
   paymentRequired?: boolean
+  deadlinePassed?: boolean
+  changeDeadlineHours?: number
 }
 
 /** Takes the slot for a moment; `key` makes a retry of the same booking harmless. */
@@ -42,6 +44,11 @@ export function confirmHold(id: string): Promise<unknown> {
 
 export function releaseHold(id: string): Promise<unknown> {
   return apiRequest({ service, method: 'DELETE', path: `holds/${id}` })
+}
+
+/** The patient checked in and went away before being seen. */
+export function markLeft(id: string): Promise<unknown> {
+  return apiRequest({ service, method: 'POST', path: `${id}/left` })
 }
 
 /** Past the deadline only an administrator may move or cancel, and has to give a `reason`. */
