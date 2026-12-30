@@ -42,7 +42,7 @@ describe('what happened with the money', () => {
     [{ status: 'REFUND_PENDING', method: 'COUNTER' }, 'Reembolso en proceso', 'Acércate a recepción con tu cédula.'],
     [{ status: 'REFUNDED' }, 'Reembolsado a tu tarjeta', undefined],
     [{ refundDeadline: '2030-01-06T00:00:00Z' }, 'Pagado en línea',
-      'Tienes 2 días para solicitar el reembolso con el administrador.'],
+      'Tienes 3 días para solicitar el reembolso con el administrador.'],
     [{ refundDeadline: '2030-01-04T00:00:00Z' }, 'Pagado en línea', 'El plazo para solicitar el reembolso terminó.'],
     [{ status: 'FORFEITED' }, 'Pagado en línea', 'El plazo para solicitar el reembolso terminó.'],
   ])('%o', (change, label, hint) => {

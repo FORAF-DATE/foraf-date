@@ -219,7 +219,7 @@ describe('payment messages and routes', () => {
     [new ApiConnectionError(), 'charge', 'No se pudo registrar el pago. Verifica antes de reintentar.'],
     [new ApiProblemError(409, 'x', 'ALREADY_DELIVERED'), 'deliver', 'Este reembolso ya fue entregado.'],
     [new ApiProblemError(403), 'deliver', 'No tienes acceso a la caja.'],
-    [new ApiProblemError(409, 'x', 'WINDOW_CLOSED'), 'authorize', 'El plazo de 2 días terminó.'],
+    [new ApiProblemError(409, 'x', 'WINDOW_CLOSED'), 'authorize', 'El plazo de 3 días terminó.'],
     [new ApiProblemError(409, 'x', 'ALREADY_AUTHORIZED'), 'authorize', 'Este reembolso ya fue autorizado.'],
     [new ApiProblemError(409, 'x', 'NOT_ELIGIBLE'), 'authorize', 'Esta cita no admite un reembolso excepcional.'],
     [new ApiProblemError(503), 'authorize', 'No se pudo autorizar. Intenta de nuevo.'],

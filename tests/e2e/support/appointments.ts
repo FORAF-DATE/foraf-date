@@ -6,7 +6,7 @@ const AUTH_URL = process.env.E2E_AUTH_URL || 'http://localhost:8080/api/auth'
 const PATIENTS_URL = process.env.E2E_PATIENTS_URL || 'http://localhost:8081/api/patients'
 const MEDP_URL = process.env.E2E_MEDP_URL || 'http://localhost:8082/api/v1/medical-professionals'
 const CATALOG_URL = process.env.E2E_CATALOG_URL || 'http://localhost:8083/api/v1'
-const APPT_URL = process.env.E2E_APPT_URL || 'http://localhost:8084/api/v1/appointments'
+export const APPT_URL = process.env.E2E_APPT_URL || 'http://localhost:8084/api/v1/appointments'
 // Fixed id of the GENERAL specialty, seeded by MS-Service-Catalog.
 const GENERAL_SPECIALTY_ID = '3f6c2a10-7b1e-4c55-9d2a-0a1b2c3d4e01'
 export const PATIENT_PASSWORD = 'Example e2e password 42'

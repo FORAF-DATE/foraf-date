@@ -67,7 +67,7 @@ export default function AppointmentDetail({ appointment, rescheduling, onBack, o
     if (!reason) setMode(next)
   }
   const confirmed = appointment.status === 'CONFIRMED' && isUpcoming(appointment)
-  // The clinic did not attend it, so it can be given a new time.
+  // The clinic did not attend it, so it can be given a new time or given up.
   const movable = confirmed || isNotAttended(appointment)
 
   if (mode === 'reschedule' && movable) {
@@ -115,13 +115,15 @@ export default function AppointmentDetail({ appointment, rescheduling, onBack, o
       <FormError message={refusal} />
       <div className="button-row">
         {movable && <Button onClick={() => open('reschedule')}>Reprogramar</Button>}
-        {confirmed && <Button className="secondary-button" onClick={() => open('cancel')}>Cancelar cita</Button>}
+        {movable && <Button className="secondary-button" onClick={() => open('cancel')}>Cancelar cita</Button>}
         <Button className="secondary-button" onClick={onBack}>Volver</Button>
       </div>
-      {mode === 'cancel' && confirmed && (
+      {mode === 'cancel' && movable && (
         <Modal id="cancel-title" eyebrow="MIS CITAS" title="¿Cancelar esta cita?" busy={change.busy}
           onClose={() => open('view')}>
-          <p>El horario quedará libre para otra persona.</p>
+          <p>{!isNotAttended(appointment) ? 'El horario quedará libre para otra persona.'
+            : method === 'COUNTER' ? 'Podrás retirar tu dinero en recepción.'
+              : 'Si ya pagaste, el dinero volverá a tu tarjeta.'}</p>
           <FormError message={change.error} />
           <div className="button-row">
             <Button disabled={change.busy} onClick={() => change.cancel(appointment.id)}>

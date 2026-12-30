@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
-  book, daysFromToday, deactivate, generalService, newPatient, newSpecialist, PATIENT_PASSWORD, staffCookie,
+  book, canCheckInNow, daysFromToday, deactivate, generalService, newPatient, newSpecialist, PATIENT_PASSWORD, staffCookie, APPT_URL,
   type Patient, type Service, type Specialist,
 } from '../support/appointments'
+
+const OUTSIDE_HOURS = 'Check-in only works around the clinic hours of a weekday'
 
 let admin = ''
 let reception = ''
@@ -75,6 +77,24 @@ test('un paciente reprograma y cancela su cita', async ({ page }) => {
   await page.getByRole('button', { name: 'Cancelar cita' }).click()
   await page.getByRole('button', { name: 'Sí, cancelar' }).click()
   await expect(page.getByText('Tu cita fue cancelada.')).toBeVisible()
+  await expect(page.getByText('Estado: Cancelada')).toBeVisible()
+})
+
+// FOR-358: whoever arrived and was not seen may give the appointment up.
+test('un paciente no atendido cancela su cita', async ({ page, request }) => {
+  test.skip(!canCheckInNow(), OUTSIDE_HOURS)
+  const patient = await newPatient()
+  const { id } = await book(reception, patient.id, specialist.id, service.id)
+  const headers = { Cookie: reception, 'X-Session-Request': '1' }
+  expect((await request.post(`${APPT_URL}/${id}/check-in`, { headers })).status()).toBe(200)
+  expect((await request.post(`${APPT_URL}/${id}/not-attended`, { headers, data: { reason: 'E2E' } })).status())
+    .toBe(200)
+  await signIn(page, patient)
+
+  await openAppointment(page)
+  await page.getByRole('button', { name: 'Cancelar cita' }).click()
+  await page.getByRole('button', { name: 'Sí, cancelar' }).click()
+
   await expect(page.getByText('Estado: Cancelada')).toBeVisible()
 })
 

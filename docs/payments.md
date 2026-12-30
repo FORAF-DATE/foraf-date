@@ -52,7 +52,7 @@ With `APPT_PAYMENT_REQUIRED=true` choosing a time opens the appointment in «Mis
 - An online refund is a RabbitMQ job (`payments.refunds`) that calls the gateway and ends as `REFUNDED`. After 5 failed attempts it stays `REFUND_PENDING` and the job goes to `payments.refunds.dlq`. Stripe also reports a refund that finishes later (`refund.updated`): the webhook must be subscribed to it.
 - An online refund still pending is asked for again every `PAY_REFUND_RETRY_INTERVAL` (15 minutes), so it finishes by itself after a longer gateway outage; its old job stays in the dead letter queue as a record.
 - A cash refund stays `REFUND_PENDING` until reception delivers it.
-- `AppointmentNoShow` keeps the payment `PAID` until `PAY_REFUND_WINDOW` (2 days) after the appointment time; then it becomes `FORFEITED` (checked every `PAY_FORFEIT_INTERVAL`, 5 minutes).
+- `AppointmentNoShow` keeps the payment `PAID` until `PAY_REFUND_WINDOW` (3 days) after the appointment time; then it becomes `FORFEITED` (checked every `PAY_FORFEIT_INTERVAL`, 5 minutes).
 
 ## Dependencies
 
@@ -63,3 +63,5 @@ At start MS-Payments touches its database, MS-Appointments, the catalog and the 
 Patients see their payments and refunds in «Mis movimientos» (Web and Android), open each receipt and download its PDF; on Android the app offers the file through the system sheet. The QR of a receipt opens the public route `/verify/{code}`, whose base address is `RECEIPT_VERIFY_BASE_URL`.
 
 On Desktop, reception and administration charge in cash inside the booking window, hand cash refunds out in «Caja», where the movements and totals of a day also show, and only the administrator authorizes refunds of missed appointments. The build reads `VITE_PAYMENTS_API_BASE_URL`. Web and Android say when an appointment or a movement was paid at the clinic.
+
+A not-attended appointment can be rescheduled or cancelled by the patient, reception or administration, with no deadline. Cancelling it counts as the clinic's cancellation, so the refund is automatic.

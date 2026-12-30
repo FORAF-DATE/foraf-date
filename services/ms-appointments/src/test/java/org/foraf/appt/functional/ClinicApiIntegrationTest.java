@@ -92,6 +92,20 @@ class ClinicApiIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
+    void whoeverWasNotAttendedMayCancelAtAnyTimeOnTheClinicsAccount() throws Exception {
+        UUID id = confirmed(slotIn(SOON));
+        post("/" + id + "/check-in", receptionist, null);
+        jdbc.update("UPDATE appointments SET start_at = now() - interval '2 days', "
+                + "end_at = now() - interval '2 days' + interval '30 minutes' WHERE id = ?", id);
+        noShows.closeMissed();
+
+        assertEquals("CANCELLED", post("/" + id + "/cancel", patient, null).text("status"));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM outbox_events WHERE payload::text LIKE ? "
+                + "AND payload->>'type' = 'AppointmentCancelled' AND payload->>'cause' = 'CLINIC'", Integer.class,
+                "%" + id + "%"));
+    }
+
+    @Test
     void onlyAnAdministratorChangesTheRules() throws Exception {
         assertEquals(403, get("/settings", receptionist).status());
         assertEquals(3, get("/settings", administrator).body().path("holdMinutes").asInt());
