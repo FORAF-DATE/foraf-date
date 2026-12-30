@@ -9,6 +9,7 @@ import PageHeader from '../../components/ui/PageHeader'
 import TextField from '../../components/ui/TextField'
 import { useAgendaVersion } from '../../hooks/useAgendaVersion'
 import { useClinicClosed } from '../../hooks/useClinicClosed'
+import { useKept } from '../../hooks/useKept'
 import { useReceptionAction } from '../../hooks/useReceptionAction'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import {
@@ -34,7 +35,7 @@ export default function ReceptionPage() {
   const { role } = useOutletContext<StaffSignInResponse>()
   const exceptions = isAdministrator(role)
   const [name, setName] = useState('')
-  const [date, setDate] = useState(todayInClinic)
+  const [date, setDate] = useKept('date', todayInClinic)
   const [open, setOpen] = useState<Open>(null)
   const [saved, setSaved] = useState<string | null>(null)
   const liveVersion = useAgendaVersion(BOARD_STREAM, true)

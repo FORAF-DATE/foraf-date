@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import AgendaTable, { CONSULTATION, type AgendaAction } from '../../components/ui/AgendaTable'
 import { FormError, Loading, SuccessNotice } from '../../components/ui/Feedback'
@@ -7,6 +6,7 @@ import PageHeader from '../../components/ui/PageHeader'
 import SelectField from '../../components/ui/SelectField'
 import TextField from '../../components/ui/TextField'
 import WaitingQueue from '../../components/ui/WaitingQueue'
+import { useKept } from '../../hooks/useKept'
 import { useLiveBoard } from '../../hooks/useLiveBoard'
 import { useReceptionAction } from '../../hooks/useReceptionAction'
 import { useRemoteData } from '../../hooks/useRemoteData'
@@ -39,11 +39,11 @@ async function readAgenda(date: string, own: boolean) {
 export default function AgendaPage() {
   const { role } = useOutletContext<StaffSignInResponse>()
   const own = isOphthalmologist(role)
-  const [chosenDate, setDate] = useState(todayInClinic)
+  const [chosenDate, setDate] = useKept('date', todayInClinic)
   // Only a specialist looks at other days.
   const date = own ? chosenDate : todayInClinic()
-  const [specialistId, setSpecialistId] = useState('')
-  const [status, setStatus] = useState('')
+  const [specialistId, setSpecialistId] = useKept('specialist', '')
+  const [status, setStatus] = useKept('status', '')
   const live = useLiveBoard()
   const agenda = useRemoteData(() => readAgenda(date, own), date, live.version)
   const action = useReceptionAction()

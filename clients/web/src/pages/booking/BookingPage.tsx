@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { PATHS } from '../../config/paths'
 import Button from '../../components/ui/Button'
@@ -7,6 +6,7 @@ import Notice from '../../components/ui/Notice'
 import OptionList from '../../components/ui/OptionList'
 import { useAvailabilityNotices, useServiceNotices } from '../../hooks/useAvailabilityNotices'
 import { useBooking } from '../../hooks/useBooking'
+import { useKept } from '../../hooks/useKept'
 import { useLoaded } from '../../hooks/useLoaded'
 import { usePayOnAppointment } from '../../hooks/usePayOnAppointment'
 import { usePatientProfile } from '../../hooks/usePatientProfile'
@@ -28,7 +28,7 @@ export default function BookingPage() {
   }
   // Coming back from a cancelled payment, the same times are shown again.
   const back = (useLocation().state as { back?: BookingPoint } | null)?.back
-  const [from, setFrom] = useState(() => back?.from ?? todayInClinic())
+  const [from, setFrom] = useKept('from', () => back?.from ?? todayInClinic())
   const profile = usePatientProfile(onSessionLost)
   const booking = useBooking(onSessionLost, () => slots.reload(), back)
   const { service, specialist, hold, keep } = booking
