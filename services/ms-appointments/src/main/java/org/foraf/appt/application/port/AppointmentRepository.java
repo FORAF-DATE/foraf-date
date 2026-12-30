@@ -38,6 +38,9 @@ public interface AppointmentRepository {
     /** Checked-in appointments that started before a moment and were never seen. */
     List<Appointment> findStillWaiting(Instant startedBefore);
 
+    /** Appointments in consultation that started before a moment. */
+    List<Appointment> findStillInConsultation(Instant startedBefore);
+
     /** Times a patient is taken between two moments, leaving out the appointment being moved, if any. */
     List<TimeSlot> patientTakenSlots(UUID patientId, UUID movedId, Instant from, Instant to, Instant now);
 
@@ -48,6 +51,9 @@ public interface AppointmentRepository {
 
     /** Held and confirmed appointments of a specialist that overlap a period. */
     List<Appointment> findUpcoming(UUID specialistId, Instant from, Instant to);
+
+    /** Held and confirmed appointments for a service that have not ended yet. */
+    List<Appointment> findUpcomingForService(UUID serviceId, Instant from);
 
     /** @return false when the event had already been applied */
     boolean registerEvent(UUID eventId);

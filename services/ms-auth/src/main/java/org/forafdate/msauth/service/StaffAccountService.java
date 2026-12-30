@@ -4,6 +4,7 @@ import java.time.OffsetDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import org.forafdate.msauth.account.Role;
 import org.forafdate.msauth.directory.DirectoryAuthenticationException;
 import org.forafdate.msauth.directory.DirectoryClient;
@@ -45,7 +46,7 @@ public class StaffAccountService {
     public List<StaffAccountResponse> list(UserEntity administrator, String password) {
         requireAdministrator(administrator);
         return manageableAccounts(administrator, password).stream()
-                .map(StaffAccountService::toResponse)
+                .map(this::toResponse)
                 .toList();
     }
 
@@ -65,11 +66,15 @@ public class StaffAccountService {
         }
 
         call(() -> directoryClient.setEnabled(administrator.getUsername(), password, target.username(), enabled));
-        if (!enabled) {
-            userRepository.findByUsername(target.username().toLowerCase(Locale.ROOT))
-                    .ifPresent(user -> authSessionRepository.revokeOpenSessions(user.getId(), OffsetDateTime.now()));
+        UUID userId = userId(target.username());
+        if (!enabled && userId != null) {
+            authSessionRepository.revokeOpenSessions(userId, OffsetDateTime.now());
         }
-        return new StaffAccountResponse(target.username(), target.displayName(), target.role(), enabled);
+        return new StaffAccountResponse(target.username(), target.displayName(), target.role(), enabled, userId);
+    }
+
+    private UUID userId(String username) {
+        return userRepository.findByUsername(username.toLowerCase(Locale.ROOT)).map(UserEntity::getId).orElse(null);
     }
 
     private List<Account> manageableAccounts(UserEntity administrator, String password) {
@@ -91,8 +96,9 @@ public class StaffAccountService {
         }
     }
 
-    private static StaffAccountResponse toResponse(Account account) {
-        return new StaffAccountResponse(account.username(), account.displayName(), account.role(), account.enabled());
+    private StaffAccountResponse toResponse(Account account) {
+        return new StaffAccountResponse(account.username(), account.displayName(), account.role(), account.enabled(),
+                userId(account.username()));
     }
 
     private static <T> T call(java.util.function.Supplier<T> action) {

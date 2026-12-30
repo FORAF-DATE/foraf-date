@@ -1,4 +1,5 @@
 import Button from '../../components/ui/Button'
+import NoChangeWarning from '../../components/ui/NoChangeWarning'
 import { useCountdown } from '../../hooks/useCountdown'
 import { formatCountdown, formatDay, formatTime } from '../../utils/clinicTime'
 import type { Hold } from '../../types/booking'
@@ -22,6 +23,7 @@ export default function HoldSection({ hold, serviceName, specialistName, busy, o
       <h2>Confirma tu cita</h2>
       <p>{serviceName} con {specialistName}</p>
       <p>{formatDay(hold.startAt)}, {formatTime(hold.startAt)}</p>
+      {!expired && <NoChangeWarning hold={hold} />}
       <p role="status">
         {expired
           ? 'Se venció el tiempo para confirmar. Elige el horario nuevamente.'

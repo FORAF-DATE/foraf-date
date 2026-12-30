@@ -45,6 +45,12 @@ public class ClinicController {
         return view(commands.checkInByToken(request.token(), callerId(caller)));
     }
 
+    @PostMapping("/{id}/left")
+    @PreAuthorize(RECEPTION)
+    public AppointmentController.AppointmentView left(@PathVariable UUID id, JwtAuthenticationToken caller) {
+        return view(commands.markLeft(id, callerId(caller)));
+    }
+
     @PostMapping("/{id}/not-attended")
     @PreAuthorize(RECEPTION)
     public AppointmentController.AppointmentView notAttended(@PathVariable UUID id,

@@ -1,6 +1,8 @@
 package org.forafdate.msauth.dto;
 
+import java.util.UUID;
 import org.forafdate.msauth.account.Role;
 
-public record StaffAccountResponse(String username, String displayName, Role role, boolean enabled) {
+/** @param userId null until the person has signed in for the first time */
+public record StaffAccountResponse(String username, String displayName, Role role, boolean enabled, UUID userId) {
 }

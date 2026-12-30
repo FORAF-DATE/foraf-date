@@ -47,6 +47,10 @@ public class ClinicCommandHandler {
         return change(find(appointmentId), found -> found.markNotAttended(reason), actorId, reason);
     }
 
+    public Appointment markLeft(UUID appointmentId, UUID actorId) {
+        return change(find(appointmentId), Appointment::leave, actorId, "The patient left before being attended");
+    }
+
     public Appointment startConsultation(UUID appointmentId, UUID actorId, String bearerToken) {
         return change(ownOfSpecialist(appointmentId, bearerToken), Appointment::startConsultation, actorId, null);
     }
@@ -81,6 +85,18 @@ public class ClinicCommandHandler {
                 change(waiting, found -> found.markNotAttended(reason), null, reason);
             } catch (SlotUnavailableException changedMeanwhile) {
                 log.debug("The appointment {} changed before it could be closed", waiting.id(), changedMeanwhile);
+            }
+        }
+    }
+
+    /** A consultation nobody finished is over once the clinic has closed. */
+    public void closeConsultations() {
+        for (Appointment open : appointments.findStillInConsultation(WaitingRoom.closedBefore(clock))) {
+            try {
+                change(open, Appointment::completeConsultation, null,
+                        "Closed automatically when the clinic day ended");
+            } catch (SlotUnavailableException changedMeanwhile) {
+                log.debug("The consultation {} changed before it could be closed", open.id(), changedMeanwhile);
             }
         }
     }

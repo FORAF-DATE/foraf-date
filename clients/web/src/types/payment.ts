@@ -3,6 +3,8 @@ export interface Payment {
   amount: string
   currency: string
   status: string
+  /** `ONLINE` by card, `COUNTER` in cash at the clinic. */
+  method?: string
 }
 
 export interface MyPayment extends Payment {

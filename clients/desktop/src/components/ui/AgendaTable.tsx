@@ -3,14 +3,14 @@ import { appointmentStatusLabel } from '../../utils/appointmentStatus'
 import { formatTime } from '../../utils/clinicTime'
 import Button from './Button'
 
-export type AgendaAction = 'checkIn' | 'reschedule' | 'notAttended' | 'start' | 'complete' | 'cancel'
+export type AgendaAction = 'checkIn' | 'reschedule' | 'notAttended' | 'left' | 'start' | 'complete' | 'cancel'
 
 type Actions = Record<string, [AgendaAction, string][]>
 
 const RECEPTION: Actions = {
   CONFIRMED: [['checkIn', 'Check-in'], ['reschedule', 'Reprogramar']],
-  CHECKED_IN: [['notAttended', 'No atendida']],
-  NOT_ATTENDED: [['reschedule', 'Reprogramar']],
+  CHECKED_IN: [['notAttended', 'No atendida'], ['left', 'Se retiró']],
+  NOT_ATTENDED: [['reschedule', 'Reprogramar'], ['cancel', 'Cancelar']],
 }
 
 /** What the specialist does with their own appointments. */
@@ -22,6 +22,7 @@ export const CONSULTATION: Actions = {
 /** Changes administration may authorize past the deadline. */
 export const EXCEPTIONS: Actions = {
   CONFIRMED: [['reschedule', 'Reprogramar'], ['cancel', 'Cancelar']],
+  NOT_ATTENDED: [['reschedule', 'Reprogramar'], ['cancel', 'Cancelar']],
 }
 
 interface AgendaTableProps {

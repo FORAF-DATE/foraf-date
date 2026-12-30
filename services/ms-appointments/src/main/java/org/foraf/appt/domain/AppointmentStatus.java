@@ -10,8 +10,8 @@ public enum AppointmentStatus {
         return switch (this) {
             case HELD -> Set.of(CONFIRMED, EXPIRED, CANCELLED).contains(next);
             case CONFIRMED -> Set.of(CHECKED_IN, CANCELLED, NO_SHOW).contains(next);
-            case CHECKED_IN -> Set.of(IN_CONSULTATION, NOT_ATTENDED).contains(next);
-            case NOT_ATTENDED -> next == CONFIRMED;
+            case CHECKED_IN -> Set.of(IN_CONSULTATION, NOT_ATTENDED, NO_SHOW).contains(next);
+            case NOT_ATTENDED -> Set.of(CONFIRMED, CANCELLED).contains(next);
             case IN_CONSULTATION -> next == COMPLETED;
             case COMPLETED, CANCELLED, EXPIRED, NO_SHOW -> false;
         };

@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PATHS } from '../config/paths'
+import { withdrawSpecialist } from '../services/specialistAccountService'
 import { setStaffAccountEnabled } from '../services/staffAccountsService'
 import type { StaffAccount } from '../types/staffAccount'
 import { describeStaffAccountError } from '../utils/staffAccountErrors'
@@ -30,8 +31,9 @@ export function useStaffStatusChange({ currentPassword, replaceAccount, lock }: 
       const password = currentPassword()
       if (password === null) return
       const enable = !target.enabled
-      replaceAccount(await setStaffAccountEnabled(target.username, enable, password))
-      setNotice(enable ? 'Cuenta activada correctamente.' : 'Cuenta desactivada. Su sesión se cerró.')
+      const changed = await setStaffAccountEnabled(target.username, enable, password)
+      replaceAccount(changed)
+      setNotice(enable ? 'Cuenta activada correctamente.' : await withdrawSpecialist(changed))
     }, (error) => {
       const described = describeStaffAccountError(error)
       if (described.sessionExpired) navigate(PATHS.signIn, { replace: true })

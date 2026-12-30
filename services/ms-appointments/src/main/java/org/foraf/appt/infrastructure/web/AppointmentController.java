@@ -178,7 +178,7 @@ public class AppointmentController {
     }
 
     private HoldView view(Appointment hold) {
-        return HoldView.from(hold, clock.instant(), commands.paymentRequired());
+        return HoldView.from(hold, clock.instant(), commands.paymentRequired(), queries.changeDeadline(hold));
     }
 
     private static UUID callerId(JwtAuthenticationToken caller) {
@@ -198,14 +198,17 @@ public class AppointmentController {
     }
 
     public record HoldView(UUID id, UUID patientId, UUID specialistId, UUID serviceId, Instant startAt, Instant endAt,
-                           String status, Instant holdExpiresAt, long secondsToConfirm, boolean paymentRequired) {
+                           String status, Instant holdExpiresAt, long secondsToConfirm, boolean paymentRequired,
+                           int changeDeadlineHours, boolean deadlinePassed) {
 
         /** The seconds left do not depend on the clock of the device that counts them down. */
-        static HoldView from(Appointment appointment, Instant now, boolean paymentRequired) {
+        static HoldView from(Appointment appointment, Instant now, boolean paymentRequired,
+                             AppointmentQueryHandler.ChangeDeadline deadline) {
             return new HoldView(appointment.id(), appointment.patientId(), appointment.specialistId(),
                     appointment.serviceId(), appointment.slot().start(), appointment.slot().end(),
                     appointment.status().name(), appointment.holdExpiresAt(),
-                    Math.max(0, Duration.between(now, appointment.holdExpiresAt()).toSeconds()), paymentRequired);
+                    Math.max(0, Duration.between(now, appointment.holdExpiresAt()).toSeconds()), paymentRequired,
+                    deadline.hours(), deadline.passed());
         }
     }
 

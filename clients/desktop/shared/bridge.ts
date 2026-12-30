@@ -1,7 +1,7 @@
 /** The contract of the preload bridge: what the renderer asks the Electron main process and what it gets back. */
 
 /** Microservices the renderer may reach through the main process. */
-export type ApiService = 'auth' | 'catalog' | 'medp' | 'appointments'
+export type ApiService = 'auth' | 'catalog' | 'medp' | 'appointments' | 'payments'
 
 export type ApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 

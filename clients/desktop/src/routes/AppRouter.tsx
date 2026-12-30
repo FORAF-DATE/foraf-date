@@ -5,13 +5,15 @@ import AgendaPage from '../pages/agenda/AgendaPage'
 import StaffSignInPage from '../pages/auth/StaffSignInPage'
 import CatalogPage from '../pages/catalog/CatalogPage'
 import PricePage from '../pages/catalog/PricePage'
+import AuthorizationsPage from '../pages/cash/AuthorizationsPage'
+import CashDeskPage from '../pages/cash/CashDeskPage'
 import ProfilePage from '../pages/ophthalmologist/ProfilePage'
 import ReceptionPage from '../pages/reception/ReceptionPage'
 import RulesPage from '../pages/rules/RulesPage'
 import SpecialistsPage from '../pages/specialists/SpecialistsPage'
 import StaffAccountsPage from '../pages/staff/StaffAccountsPage'
 import StaffDashboardPage from '../pages/StaffDashboardPage'
-import { canManageAppointments, canReadCatalog, canSeeAgenda, isAdministrator, isOphthalmologist } from '../utils/roles'
+import { canManageAppointments, canReadCatalog, canSeeAgenda, canUseCashDesk, isAdministrator, isOphthalmologist } from '../utils/roles'
 import RoleGuard from './RoleGuard'
 import StaffLayout from './StaffLayout'
 
@@ -29,6 +31,12 @@ export default function AppRouter() {
         </Route>
         <Route element={<RoleGuard allows={canSeeAgenda} title="Agenda" detail="Solo está disponible para el personal de la clínica." />}>
           <Route path={PATHS.agenda} element={<AgendaPage />} />
+        </Route>
+        <Route element={<RoleGuard allows={canUseCashDesk} title="Caja" detail="Solo está disponible para administración y recepción." />}>
+          <Route path={PATHS.cashDesk} element={<CashDeskPage />} />
+        </Route>
+        <Route element={<RoleGuard allows={isAdministrator} title="Reembolsos por autorizar" detail="Solo el administrador puede autorizar reembolsos." />}>
+          <Route path={PATHS.authorizations} element={<AuthorizationsPage />} />
         </Route>
         <Route element={<RoleGuard allows={canReadCatalog} title="Servicios" detail="Solo está disponible para administración y recepción." />}>
           <Route path={PATHS.catalog} element={<CatalogPage />} />

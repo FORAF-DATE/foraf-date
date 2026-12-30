@@ -3,6 +3,7 @@ import { useOutletContext } from 'react-router-dom'
 import { BOARD_STREAM } from '../../../shared/bridge'
 import AgendaTable, { EXCEPTIONS, type AgendaAction } from '../../components/ui/AgendaTable'
 import Button from '../../components/ui/Button'
+import ConfirmDialog from '../../components/ui/ConfirmDialog'
 import { FormError, Loading, SuccessNotice } from '../../components/ui/Feedback'
 import LoadError from '../../components/ui/LoadError'
 import PageHeader from '../../components/ui/PageHeader'
@@ -13,7 +14,7 @@ import { useKept } from '../../hooks/useKept'
 import { useReceptionAction } from '../../hooks/useReceptionAction'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import {
-  cancelAppointment, checkInByCode, checkInById, listDayBoard, markNotAttended,
+  cancelAppointment, checkInByCode, checkInById, listDayBoard, markLeft, markNotAttended,
 } from '../../services/appointmentService'
 import type { BoardAppointment } from '../../types/appointment'
 import type { StaffSignInResponse } from '../../types/staff'
@@ -77,7 +78,7 @@ export default function ReceptionPage() {
   return (
     <section className="content-card">
       <PageHeader title="Gestión de citas" subtitle={exceptions
-        ? 'Reprograma o cancela citas aunque haya pasado el plazo del paciente.'
+        ? 'Reserva citas, o reprograma y cancela aunque haya pasado el plazo del paciente.'
         : 'Reserva, reprograma y registra la llegada de los pacientes.'} />
 
       {!exceptions && (
@@ -88,11 +89,9 @@ export default function ReceptionPage() {
       <div className="reception-toolbar">
         <TextField id="board-date" label="Fecha" type="date" value={date}
           onChange={(event) => setDate(event.target.value || todayInClinic())} />
-        {!exceptions && (
-          <Button className="btn btn-primary" onClick={() => { action.clear(); setSaved(null); setOpen({ kind: 'book' }) }}>
-            Nueva cita
-          </Button>
-        )}
+        <Button className="btn btn-primary" onClick={() => { action.clear(); setSaved(null); setOpen({ kind: 'book' }) }}>
+          Nueva cita
+        </Button>
       </div>
 
       <SuccessNotice message={action.notice || saved} />
@@ -104,7 +103,7 @@ export default function ReceptionPage() {
       {content()}
 
       {open?.kind === 'book' && (
-        <BookingDialog liveVersion={liveVersion} onClose={close} onBooked={() => done('Cita registrada.')} />
+        <BookingDialog liveVersion={liveVersion} onClose={close} onBooked={done} />
       )}
       {open?.kind === 'reschedule' && (
         <RescheduleDialog appointment={open.appointment} requireReason={exceptions} liveVersion={liveVersion}
@@ -114,6 +113,16 @@ export default function ReceptionPage() {
       {open?.kind === 'cancel' && (
         <ReasonDialog title="Cancelar cita" save={(reason) => cancelAppointment(open.appointment.id, reason)}
           onClose={close} onSaved={() => done('Cita cancelada.')} />
+      )}
+      {open?.kind === 'left' && (
+        <ConfirmDialog title="El paciente se retiró"
+          message={`${open.appointment.patientName ?? 'El paciente'} quedará como «No asistió» y podrá pedir el reembolso al administrador.`}
+          confirmLabel="Confirmar" busy={action.busy} error={action.error}
+          onConfirm={() => {
+            void action.run('correct', () => markLeft(open.appointment.id), 'Cambio registrado.')
+              .then((left) => { if (left) done('Cambio registrado.') })
+          }}
+          onCancel={close} />
       )}
       {open?.kind === 'notAttended' && (
         <ReasonDialog

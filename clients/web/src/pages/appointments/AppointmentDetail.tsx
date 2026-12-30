@@ -9,6 +9,9 @@ import FormError from '../../components/ui/FormError'
 import Modal from '../../components/ui/Modal'
 import { useKept } from '../../hooks/useKept'
 import { useWhenPaid } from '../../hooks/useWhenPaid'
+import { useLoaded } from '../../hooks/useLoaded'
+import { getPaymentOfAppointment } from '../../services/paymentService'
+import { placedLabel } from '../../utils/moneyStatus'
 import { useAppointmentChange } from '../../hooks/useAppointmentChange'
 import { deadlineMessage, MAX_RESCHEDULES_MESSAGE } from '../../utils/bookingError'
 import { isNotAttended, isUpcoming, NOT_ATTENDED_NOTICE, statusLabel } from '../../utils/appointmentStatus'
@@ -29,6 +32,13 @@ interface AppointmentDetailProps {
 /** One appointment with its check-in code and what can still be done with it. */
 export default function AppointmentDetail({ appointment, rescheduling, onBack, onChanged, onSessionLost, onPaymentCancelled }: AppointmentDetailProps) {
   const navigate = useNavigate()
+  // Where it was paid; without that answer the status alone is shown.
+  const { paymentStatus } = appointment
+  const paid = useLoaded(paymentStatus ? `${appointment.id}-${paymentStatus}` : null,
+    () => getPaymentOfAppointment(appointment.id).catch(() => null), onSessionLost)
+  const method = paid.data?.method
+  const payment = method && (paymentStatus === 'PAID' || paymentStatus === 'REFUNDED')
+    ? placedLabel(paymentStatus, method, 'Pagada') : paymentLabel(paymentStatus)
   // The live update may show the confirmed appointment before the payment form reports it.
   const [wasHeld] = useState(appointment.status === 'HELD')
   useWhenPaid(wasHeld && appointment.status === 'CONFIRMED', () => onChanged(PAYMENT_MESSAGES.approved))
@@ -57,7 +67,7 @@ export default function AppointmentDetail({ appointment, rescheduling, onBack, o
     if (!reason) setMode(next)
   }
   const confirmed = appointment.status === 'CONFIRMED' && isUpcoming(appointment)
-  // The clinic did not attend it, so it can be given a new time.
+  // The clinic did not attend it, so it can be given a new time or given up.
   const movable = confirmed || isNotAttended(appointment)
 
   if (mode === 'reschedule' && movable) {
@@ -73,6 +83,8 @@ export default function AppointmentDetail({ appointment, rescheduling, onBack, o
       id: appointment.id,
       startAt: appointment.startAt,
       secondsToConfirm: appointment.holdSecondsLeft ?? 0,
+      deadlinePassed: appointment.deadlinePassed,
+      changeDeadlineHours: appointment.changeDeadlineHours,
       requestedAt: { monotonic: performance.now(), wall: Date.now() },
     }
     return (
@@ -90,7 +102,8 @@ export default function AppointmentDetail({ appointment, rescheduling, onBack, o
       <p>{appointment.specialistName}</p>
       <p>{formatDay(appointment.startAt)}, {formatTime(appointment.startAt)}</p>
       <p>Estado: {statusLabel(appointment.status)}</p>
-      {paymentLabel(appointment.paymentStatus) && <p>Pago: {paymentLabel(appointment.paymentStatus)}</p>}
+      {method === 'COUNTER' && <p>Cita generada en la clínica</p>}
+      {payment && <p>Pago: {payment}</p>}
       {appointment.needsReschedule && confirmed && (
         <p className="reschedule-warning">Tu cita necesita reprogramarse por un cambio en la agenda.</p>
       )}
@@ -104,13 +117,15 @@ export default function AppointmentDetail({ appointment, rescheduling, onBack, o
       <FormError message={refusal} />
       <div className="button-row">
         {movable && <Button onClick={() => open('reschedule')}>Reprogramar</Button>}
-        {confirmed && <Button className="secondary-button" onClick={() => open('cancel')}>Cancelar cita</Button>}
+        {movable && <Button className="secondary-button" onClick={() => open('cancel')}>Cancelar cita</Button>}
         <Button className="secondary-button" onClick={onBack}>Volver</Button>
       </div>
-      {mode === 'cancel' && confirmed && (
+      {mode === 'cancel' && movable && (
         <Modal id="cancel-title" eyebrow="MIS CITAS" title="¿Cancelar esta cita?" busy={change.busy}
           onClose={() => open('view')}>
-          <p>El horario quedará libre para otra persona.</p>
+          <p>{!isNotAttended(appointment) ? 'El horario quedará libre para otra persona.'
+            : method === 'COUNTER' ? 'Podrás retirar tu dinero en recepción.'
+              : 'Si ya pagaste, el dinero volverá a tu tarjeta.'}</p>
           <FormError message={change.error} />
           <div className="button-row">
             <Button disabled={change.busy} onClick={() => change.cancel(appointment.id)}>

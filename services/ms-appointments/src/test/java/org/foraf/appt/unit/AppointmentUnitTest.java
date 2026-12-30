@@ -107,6 +107,16 @@ class AppointmentUnitTest {
     }
 
     @Test
+    void reschedulesMadeByStaffDoNotCount() {
+        Appointment confirmed = confirmed();
+
+        Appointment moved = confirmed.reschedule(confirmed.specialistId(), slotAt(START.plus(Duration.ofDays(1))),
+                ActorType.RECEPTIONIST, null, rules, START.minus(Duration.ofDays(3)));
+
+        assertEquals(0, moved.rescheduleCount());
+    }
+
+    @Test
     void reschedulingStopsAtTheLimit() {
         Appointment twice = moved(moved(confirmed(), 1), 2);
         RuleViolationException error = assertThrows(RuleViolationException.class, () -> moved(twice, 3));

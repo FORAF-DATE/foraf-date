@@ -30,10 +30,15 @@ public record AppointmentEvent(UUID eventId, String type, Instant occurredAt, UU
             } else if (after.status() == AppointmentStatus.NO_SHOW) {
                 type = "AppointmentNoShow";
             }
+        } else if (before.status() == AppointmentStatus.CHECKED_IN && after.status() == AppointmentStatus.NO_SHOW) {
+            type = "AppointmentNoShow";
         } else if (after.status() == AppointmentStatus.NOT_ATTENDED) {
             type = "AppointmentNotAttended";
         }
-        CancellationCause cause = "AppointmentCancelled".equals(type) ? causeOf(after, actorId) : null;
+        // Whoever asks, giving up an appointment the clinic did not attend is on the clinic's account.
+        CancellationCause cause = !"AppointmentCancelled".equals(type) ? null
+                : before.status() == AppointmentStatus.NOT_ATTENDED ? CancellationCause.CLINIC
+                : causeOf(after, actorId);
         return Optional.ofNullable(type).map(found -> of(found, after, cause));
     }
 

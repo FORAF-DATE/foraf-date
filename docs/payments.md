@@ -52,7 +52,7 @@ With `APPT_PAYMENT_REQUIRED=true` choosing a time opens the appointment in «Mis
 - An online refund is a RabbitMQ job (`payments.refunds`) that calls the gateway and ends as `REFUNDED`. After 5 failed attempts it stays `REFUND_PENDING` and the job goes to `payments.refunds.dlq`. Stripe also reports a refund that finishes later (`refund.updated`): the webhook must be subscribed to it.
 - An online refund still pending is asked for again every `PAY_REFUND_RETRY_INTERVAL` (15 minutes), so it finishes by itself after a longer gateway outage; its old job stays in the dead letter queue as a record.
 - A cash refund stays `REFUND_PENDING` until reception delivers it.
-- `AppointmentNoShow` keeps the payment `PAID` until `PAY_REFUND_WINDOW` (2 days) after the appointment time; then it becomes `FORFEITED` (checked every `PAY_FORFEIT_INTERVAL`, 5 minutes).
+- `AppointmentNoShow` keeps the payment `PAID` until `PAY_REFUND_WINDOW` (3 days) after the appointment time; then it becomes `FORFEITED` (checked every `PAY_FORFEIT_INTERVAL`, 5 minutes).
 
 ## Dependencies
 
@@ -61,3 +61,13 @@ MS-Appointments (`PAY_APPOINTMENTS_BASE_URL`, secret `APPT_INTERNAL_SHARED_SECRE
 At start MS-Payments touches its database, MS-Appointments, the catalog and the gateway with reads that change nothing, so the first payment does not pay for opening them.
 
 Patients see their payments and refunds in «Mis movimientos» (Web and Android), open each receipt and download its PDF; on Android the app offers the file through the system sheet. The QR of a receipt opens the public route `/verify/{code}`, whose base address is `RECEIPT_VERIFY_BASE_URL`.
+
+On Desktop, reception and administration charge in cash inside the booking window, hand cash refunds out in «Caja», where the movements and totals of a day also show, and only the administrator authorizes refunds of missed appointments. The build reads `VITE_PAYMENTS_API_BASE_URL`. Web and Android say when an appointment or a movement was paid at the clinic.
+
+A not-attended appointment can be rescheduled or cancelled by the patient, reception or administration, with no deadline. Cancelling it counts as the clinic's cancellation, so the refund is automatic.
+
+A patient who checks in and goes away before being seen is recorded by reception («Se retiró») and counts as a no-show, so there is no automatic refund. A consultation nobody finishes is closed as attended when the clinic day ends.
+
+## Changes the clinic makes
+
+Pending appointments are flagged to be rescheduled (no deadline, refunded if nobody moves them) when a schedule is blocked, a day or a specialist is deactivated, the hours of a day are shortened, a specialist stops performing a service, or a service is deactivated. Disabling a specialist's account on Desktop also deactivates their profile. MS-Medical-Professionals tells MS-Appointments through `medp.schedule.events`, only with `MEDP_SCHEDULE_EVENTS_ENABLED=true`. Reschedules made by staff do not use up the patient's two. Web, Android and Desktop warn before booking an appointment that can no longer be changed.

@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.foraf.medp.application.port.AvailabilityCache;
+import org.foraf.medp.application.port.ScheduleEventPublisher;
 import org.foraf.medp.application.port.SpecialistEventPublisher;
 import org.foraf.medp.application.port.SpecialistRepository;
 import org.foraf.medp.domain.Specialist;
@@ -43,12 +44,13 @@ public class SpecialistCommandHandler {
     private final TransactionOperations transaction;
     private final SpecialtyServiceQueryHandler offeredServices;
     private final WeeklyScheduleRepository schedules;
+    private final ScheduleEventPublisher appointments;
 
     public SpecialistCommandHandler(SpecialistRepository specialists, SpecialtyQueryHandler specialties,
                                     AvailabilityCache availabilityCache, SpecialistEventPublisher eventPublisher,
                                     AgendaUpdateNotifier agendaNotifier, TransactionOperations transaction,
                                     SpecialtyServiceQueryHandler offeredServices,
-                                    WeeklyScheduleRepository schedules) {
+                                    WeeklyScheduleRepository schedules, ScheduleEventPublisher appointments) {
         this.specialists = specialists;
         this.specialties = specialties;
         this.availabilityCache = availabilityCache;
@@ -57,6 +59,7 @@ public class SpecialistCommandHandler {
         this.transaction = transaction;
         this.offeredServices = offeredServices;
         this.schedules = schedules;
+        this.appointments = appointments;
     }
 
     public Specialist register(RegisterSpecialistCommand command) {
@@ -89,9 +92,11 @@ public class SpecialistCommandHandler {
                 currentSpecialtyIds, specialtiesChanged, command.bearerToken()));
         // Both the specialties and the selected services decide which services the specialist is compatible with.
         boolean compatibilityChanged = specialtiesChanged || !current.serviceIds().equals(saved.serviceIds());
+        Set<UUID> performed = compatibilityChanged ? performedServices(saved, command.bearerToken()) : Set.of();
         transaction.executeWithoutResult(status -> {
             specialists.update(saved);
             if (compatibilityChanged) {
+                appointments.publishServicesChanged(saved.id(), performed);
                 eventPublisher.publishSpecialtiesChanged(new SpecialistSpecialtiesChangedEvent(saved.id(),
                         currentSpecialtyIds, saved.updatedAt()));
             }
@@ -128,6 +133,16 @@ public class SpecialistCommandHandler {
      * The selection to store. Without a requested one the current selection is kept, minus the services the new
      * specialties no longer cover. The catalog is only asked when the selection or the specialties change.
      */
+    /** An empty selection means every service of the specialties. */
+    private Set<UUID> performedServices(Specialist specialist, String bearerToken) {
+        if (!specialist.serviceIds().isEmpty()) {
+            return specialist.serviceIds();
+        }
+        return offeredServices.find(specialtyIds(specialist), bearerToken).stream()
+                .map(OfferedService::id)
+                .collect(Collectors.toSet());
+    }
+
     private Set<UUID> resolveServices(Set<UUID> requested, Set<UUID> current, Set<UUID> specialtyIds,
                                       boolean specialtiesChanged, String bearerToken) {
         Set<UUID> wanted = requested == null ? current : requested;

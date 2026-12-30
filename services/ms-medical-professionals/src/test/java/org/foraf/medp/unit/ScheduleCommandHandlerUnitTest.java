@@ -113,6 +113,7 @@ class ScheduleCommandHandlerUnitTest {
         handler.replaceWeeklySchedule(replace(owner, mondayMorning()));
 
         verify(eventPublisher).publishDaysDeactivated(specialist.id(), java.util.Set.of(2));
+        verify(eventPublisher).publishHoursChanged(any());
     }
 
     @Test

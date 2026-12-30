@@ -30,7 +30,7 @@ class RefundUnitTest {
 
     private final PaymentRepository payments = mock(PaymentRepository.class);
     private final PaymentGateway gateway = mock(PaymentGateway.class);
-    private final RefundHandler refunds = new RefundHandler(payments, gateway, Duration.ofDays(2));
+    private final RefundHandler refunds = new RefundHandler(payments, gateway, Duration.ofDays(3));
 
     @Test
     void aCancellationAsksForTheWholeAmountBack() {
@@ -108,7 +108,7 @@ class RefundUnitTest {
         refunds.noShow(payment.appointmentId(), NOW);
 
         assertEquals(PaymentStatus.PAID, saved().status());
-        assertEquals(NOW.plus(Duration.ofDays(2)), saved().refund().deadline());
+        assertEquals(NOW.plus(Duration.ofDays(3)), saved().refund().deadline());
     }
 
     @Test
