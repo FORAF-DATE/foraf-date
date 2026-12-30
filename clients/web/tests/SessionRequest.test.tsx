@@ -66,3 +66,14 @@ it('declares JSON on a native request that changes data and has no body', async 
     headers: { 'content-type': 'application/json', 'x-session-request': '1' },
   }))
 })
+
+it('waits longer for a payment than for the other native requests', async () => {
+  vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true)
+  vi.mocked(CapacitorHttp.request).mockClear()
+  vi.mocked(CapacitorHttp.request).mockResolvedValue({ status: 200, data: {}, url: '', headers: {} })
+
+  await sessionRequest('/api/v1/payments/intents', { method: 'POST' })
+  await sessionRequest('/api/v1/appointments/me')
+
+  expect(vi.mocked(CapacitorHttp.request).mock.calls.map(([options]) => options.readTimeout)).toEqual([30000, 10000])
+})

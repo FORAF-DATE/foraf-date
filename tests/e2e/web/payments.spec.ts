@@ -31,6 +31,9 @@ async function holdSlot(page: Page, patient: Patient) {
   await page.getByRole('button', { name: new RegExp(service.name) }).click()
   await page.getByRole('button', { name: specialist.fullName }).click()
   await page.getByLabel('Desde').fill(daysFromToday(3))
+  // FOR-357: reloading stays on the same step, with what was chosen.
+  await page.reload()
+  await expect(page.getByLabel('Desde')).toHaveValue(daysFromToday(3))
   await page.locator('.booking-time').first().click()
 }
 
@@ -48,6 +51,8 @@ test('un paciente paga su cita y queda confirmada', async ({ page }) => {
   // The slot is paid on its appointment, in «Mis citas».
   await expect(page).toHaveURL(/\/bienvenida\/mis-citas/)
   await expect(page.getByText(/^Total: /)).toBeVisible()
+  await page.reload()
+  await expect(page.getByText(/^Total: /)).toBeVisible()
 
   await payWith(page, '4000 0000 0000 0002')
   await expect(page.getByText('Tu pago fue rechazado. Intenta con otra tarjeta.')).toBeVisible({ timeout: 30000 })
@@ -56,7 +61,10 @@ test('un paciente paga su cita y queda confirmada', async ({ page }) => {
   await expect(page.getByText('Pago aprobado. Tu cita está confirmada.')).toBeVisible({ timeout: 40000 })
   await expect(page.getByText('Estado: Confirmada')).toBeVisible()
   await expect(page.getByText('Muestra este código al llegar.')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Estado: Confirmada')).toBeVisible()
   await page.getByRole('button', { name: 'Volver' }).click()
+  await page.reload()
   await expect(page.getByRole('heading', { name: 'Próximas' })).toBeVisible()
 })
 

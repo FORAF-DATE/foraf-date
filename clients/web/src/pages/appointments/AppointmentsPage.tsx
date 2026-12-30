@@ -6,6 +6,7 @@ import Button from '../../components/ui/Button'
 import FormError from '../../components/ui/FormError'
 import Notice from '../../components/ui/Notice'
 import { useAvailabilityNotices } from '../../hooks/useAvailabilityNotices'
+import { useKept } from '../../hooks/useKept'
 import { useLoaded } from '../../hooks/useLoaded'
 import { getAppointment, getMyAppointments } from '../../services/bookingService'
 import { isNotAttended, isUpcoming } from '../../utils/appointmentStatus'
@@ -22,8 +23,8 @@ export default function AppointmentsPage() {
   }
   // A slot just taken in «Reservar» opens here to be paid.
   const fresh = (useLocation().state as { fresh?: BookingPoint & { id: string } } | null)?.fresh
-  const [selectedId, setSelectedId] = useState<string | null>(fresh?.id ?? null)
-  const [rescheduling, setRescheduling] = useState(false)
+  const [selectedId, setSelectedId] = useKept<string | null>('appointment', fresh?.id ?? null)
+  const [rescheduling, setRescheduling] = useKept('rescheduling', false)
   const [done, setDone] = useState('')
   const list = useLoaded('mine', getMyAppointments, onSessionLost)
   const detail = useLoaded(selectedId, () => getAppointment(selectedId ?? ''), onSessionLost)

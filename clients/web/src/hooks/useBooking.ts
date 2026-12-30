@@ -2,17 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { confirmAppointment, holdSlot, releaseHold } from '../services/bookingService'
 import { BookingError, bookingMessage } from '../utils/bookingError'
 import { newRequestKey } from '../utils/requestKey'
+import { useKept } from './useKept'
 import type { BookingPoint, CatalogService, Hold, Slot, Specialist } from '../types/booking'
 
 /** The choices of a booking and the hold taken for them. A hold left behind is released. */
 export function useBooking(onSessionLost: () => void, onSlotLost: () => void, start?: BookingPoint) {
-  const [service, setService] = useState<CatalogService | null>(start?.service ?? null)
-  const [specialist, setSpecialist] = useState<Specialist | null>(start?.specialist ?? null)
-  const [hold, setHold] = useState<Hold | null>(null)
-  const [confirmed, setConfirmed] = useState(false)
+  const [service, setService] = useKept<CatalogService | null>('service', start?.service ?? null)
+  const [specialist, setSpecialist] = useKept<Specialist | null>('specialist', start?.specialist ?? null)
+  const [hold, setHold] = useKept<Hold | null>('hold', null)
+  const [confirmed, setConfirmed] = useKept('confirmed', false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const pending = useRef<string | null>(null)
+  // A hold restored after a reload is still the patient's to confirm or give up.
+  const pending = useRef<string | null>(hold && !hold.paymentRequired && !confirmed ? hold.id : null)
   const key = useRef({ slot: '', value: '' })
 
   const open = useRef(true)
@@ -21,7 +23,10 @@ export function useBooking(onSessionLost: () => void, onSlotLost: () => void, st
     open.current = true
     return () => {
       open.current = false
-      if (pending.current) void releaseHold(pending.current).catch(() => undefined)
+      // Deferred: React may remount at once, and then the patient has not left.
+      window.setTimeout(() => {
+        if (!open.current && pending.current) void releaseHold(pending.current).catch(() => undefined)
+      })
     }
   }, [])
 

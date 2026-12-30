@@ -57,3 +57,5 @@ With `APPT_PAYMENT_REQUIRED=true` choosing a time opens the appointment in «Mis
 ## Dependencies
 
 MS-Appointments (`PAY_APPOINTMENTS_BASE_URL`, secret `APPT_INTERNAL_SHARED_SECRET`), Service Catalog price over gRPC (`PAY_CATALOG_GRPC_ADDRESS`, with the user's token), MS-Patients (`PAY_PATIENTS_BASE_URL`, secret `PATIENTS_INTERNAL_SHARED_SECRET`), MS-Auth, DynamoDB, S3 (`PAY_S3_ENDPOINT`, `PAY_S3_BUCKET`, `PAY_S3_CREATE_BUCKET`), Kafka and RabbitMQ.
+
+At start MS-Payments touches its database, MS-Appointments, the catalog and the gateway with reads that change nothing, so the first payment does not pay for opening them.

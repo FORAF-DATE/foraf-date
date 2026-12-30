@@ -1,8 +1,8 @@
-import { useState } from 'react'
 import Button from '../../components/ui/Button'
 import FormError from '../../components/ui/FormError'
 import OptionList from '../../components/ui/OptionList'
 import { useAvailabilityNotices } from '../../hooks/useAvailabilityNotices'
+import { useKept } from '../../hooks/useKept'
 import { useLoaded } from '../../hooks/useLoaded'
 import { getAvailability, getSpecialists } from '../../services/bookingService'
 import { addDays, todayInClinic } from '../../utils/clinicTime'
@@ -24,9 +24,9 @@ interface RescheduleSectionProps {
 /** The new time of an appointment, with the same or another specialist of its service. */
 export default function RescheduleSection(props: RescheduleSectionProps) {
   const { appointment, busy, error, onError, onConfirm, onClose, onSessionLost } = props
-  const [specialistId, setSpecialistId] = useState(appointment.specialistId)
-  const [from, setFrom] = useState(todayInClinic)
-  const [startAt, setStartAt] = useState('')
+  const [specialistId, setSpecialistId] = useKept(`specialist:${appointment.id}`, appointment.specialistId)
+  const [from, setFrom] = useKept(`from:${appointment.id}`, todayInClinic)
+  const [startAt, setStartAt] = useKept(`startAt:${appointment.id}`, '')
   const specialists = useLoaded(appointment.serviceId, () => getSpecialists(appointment.serviceId), onSessionLost)
   const slots = useLoaded(
     from ? `${specialistId}|${from}` : null,
