@@ -7,6 +7,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import Button from '../../components/ui/Button'
 import FormError from '../../components/ui/FormError'
 import Modal from '../../components/ui/Modal'
+import { useKept } from '../../hooks/useKept'
 import { useWhenPaid } from '../../hooks/useWhenPaid'
 import { useAppointmentChange } from '../../hooks/useAppointmentChange'
 import { deadlineMessage, MAX_RESCHEDULES_MESSAGE } from '../../utils/bookingError'
@@ -31,8 +32,15 @@ export default function AppointmentDetail({ appointment, rescheduling, onBack, o
   // The live update may show the confirmed appointment before the payment form reports it.
   const [wasHeld] = useState(appointment.status === 'HELD')
   useWhenPaid(wasHeld && appointment.status === 'CONFIRMED', () => onChanged(PAYMENT_MESSAGES.approved))
-  const [mode, setMode] = useState<'view' | 'cancel' | 'reschedule'>(
-    rescheduling && !appointment.deadlinePassed && !appointment.reschedulesExhausted ? 'reschedule' : 'view')
+  // Only the reschedule survives a reload: a question to confirm a cancellation has to be asked again.
+  const [moving, setMoving] = useKept(`moving:${appointment.id}`,
+    rescheduling && !appointment.deadlinePassed && !appointment.reschedulesExhausted)
+  const [cancelling, setCancelling] = useState(false)
+  const mode = moving ? 'reschedule' : cancelling ? 'cancel' : 'view'
+  const setMode = (next: 'view' | 'cancel' | 'reschedule') => {
+    setMoving(next === 'reschedule')
+    setCancelling(next === 'cancel')
+  }
   // Pressing a change the clinic rules no longer allow explains why instead of opening it.
   const blocked = {
     cancel: appointment.deadlinePassed ? deadlineMessage(appointment.changeDeadlineHours) : '',
@@ -42,7 +50,7 @@ export default function AppointmentDetail({ appointment, rescheduling, onBack, o
   const [refusal, setRefusal] = useState(rescheduling ? blocked.reschedule : '')
   const change = useAppointmentChange((message) => { setMode('view'); onChanged(message) }, onSessionLost,
     appointment.changeDeadlineHours)
-  const open = (next: typeof mode) => {
+  const open = (next: 'view' | 'cancel' | 'reschedule') => {
     change.setError('')
     const reason = next === 'view' ? '' : blocked[next]
     setRefusal(reason)

@@ -16,7 +16,8 @@ export async function sessionRequest(url: string, options: RequestInit = {}): Pr
     data: typeof options.body === 'string' ? JSON.parse(options.body) : undefined,
     disableRedirects: true,
     connectTimeout: 5000,
-    readTimeout: 10000,
+    // A payment waits for the gateway too, so giving up early would report a working service as unavailable.
+    readTimeout: url.includes('/api/v1/payments') ? 30000 : 10000,
   })
   // Only `application/json` arrives parsed; other bodies, such as `application/problem+json`, arrive as text.
   const body = typeof result.data === 'string' ? result.data : JSON.stringify(result.data ?? null)
