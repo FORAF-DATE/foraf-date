@@ -26,7 +26,8 @@ Errors: 400, 401, 403, 404, 409 (not payable, already being paid or price not se
 ## Receipts
 
 - Every charge gets a payment receipt and every refund a voucher, saved as `receipts/{paymentId}-CHARGE.json` (or `-REFUND.json`) in S3. A job saves the missing ones every 5 seconds, so nothing is lost while S3 or MS-Appointments is down.
-- `GET /{paymentId}/receipt` and `/receipt.pdf` (`?type=REFUND` for the voucher): the patient sees their own, reception and administrator any. While it does not exist they answer 202 with `"code":"BEING_GENERATED"`. The PDF is drawn by a function (FOR-349).
+- `GET /{paymentId}/receipt` and `/receipt.pdf` (`?type=REFUND` for the voucher): the patient sees their own, reception and administrator any. While it does not exist they answer 202 with `"code":"BEING_GENERATED"`. The PDF is drawn by the function below.
+- The function (`functions/receipt-pdf`) takes each `.json` announced by S3 through SQS and writes the `.pdf` next to it. Its QR opens `RECEIPT_VERIFY_BASE_URL/verify/{code}` (default `http://localhost:5173`); that page is built in FOR-354. In AWS the handler is `src/handler.handler`. Locally `ms-pay-receipt-pdf` in Compose runs it against Moto and retries a failed message after 30 seconds. Tests: `npm test` in its folder (needs Docker).
 - `GET /receipts/verify/{code}` is public: number, type, date and `VALID` or `REFUNDED`.
 - Locally S3 is Moto (`ms-pay-s3` in Compose). It keeps files in memory: they are gone when it restarts.
 
