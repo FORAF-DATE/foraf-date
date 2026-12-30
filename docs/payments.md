@@ -61,3 +61,5 @@ MS-Appointments (`PAY_APPOINTMENTS_BASE_URL`, secret `APPT_INTERNAL_SHARED_SECRE
 At start MS-Payments touches its database, MS-Appointments, the catalog and the gateway with reads that change nothing, so the first payment does not pay for opening them.
 
 Patients see their payments and refunds in «Mis movimientos» (Web and Android), open each receipt and download its PDF; on Android the app offers the file through the system sheet. The QR of a receipt opens the public route `/verify/{code}`, whose base address is `RECEIPT_VERIFY_BASE_URL`.
+
+On Desktop, reception and administration charge in cash inside the booking window, hand cash refunds out in «Caja», where the movements and totals of a day also show, and only the administrator authorizes refunds of missed appointments. The build reads `VITE_PAYMENTS_API_BASE_URL`. Web and Android say when an appointment or a movement was paid at the clinic.

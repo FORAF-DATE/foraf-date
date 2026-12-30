@@ -35,14 +35,16 @@ describe('what happened with the money', () => {
   const now = new Date('2030-01-05T00:00:00Z')
 
   it.each([
-    [{}, 'Pagado', undefined],
+    [{}, 'Pagado en línea', undefined],
+    [{ method: 'COUNTER' }, 'Pagado en la clínica', undefined],
+    [{ status: 'REFUNDED', method: 'COUNTER' }, 'Reembolsado en la clínica', undefined],
     [{ status: 'REFUND_PENDING' }, 'Reembolso en proceso', undefined],
     [{ status: 'REFUND_PENDING', method: 'COUNTER' }, 'Reembolso en proceso', 'Acércate a recepción con tu cédula.'],
-    [{ status: 'REFUNDED' }, 'Reembolsado', undefined],
-    [{ refundDeadline: '2030-01-06T00:00:00Z' }, 'Pagado',
+    [{ status: 'REFUNDED' }, 'Reembolsado a tu tarjeta', undefined],
+    [{ refundDeadline: '2030-01-06T00:00:00Z' }, 'Pagado en línea',
       'Tienes 2 días para solicitar el reembolso con el administrador.'],
-    [{ refundDeadline: '2030-01-04T00:00:00Z' }, 'Pagado', 'El plazo para solicitar el reembolso terminó.'],
-    [{ status: 'FORFEITED' }, 'Pagado', 'El plazo para solicitar el reembolso terminó.'],
+    [{ refundDeadline: '2030-01-04T00:00:00Z' }, 'Pagado en línea', 'El plazo para solicitar el reembolso terminó.'],
+    [{ status: 'FORFEITED' }, 'Pagado en línea', 'El plazo para solicitar el reembolso terminó.'],
   ])('%o', (change, label, hint) => {
     expect(moneyStatus({ ...paid, ...change } as MyPayment, now)).toEqual(hint ? { label, hint } : { label })
   })

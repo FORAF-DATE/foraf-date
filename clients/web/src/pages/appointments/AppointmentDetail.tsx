@@ -9,6 +9,9 @@ import FormError from '../../components/ui/FormError'
 import Modal from '../../components/ui/Modal'
 import { useKept } from '../../hooks/useKept'
 import { useWhenPaid } from '../../hooks/useWhenPaid'
+import { useLoaded } from '../../hooks/useLoaded'
+import { getPaymentOfAppointment } from '../../services/paymentService'
+import { placedLabel } from '../../utils/moneyStatus'
 import { useAppointmentChange } from '../../hooks/useAppointmentChange'
 import { deadlineMessage, MAX_RESCHEDULES_MESSAGE } from '../../utils/bookingError'
 import { isNotAttended, isUpcoming, NOT_ATTENDED_NOTICE, statusLabel } from '../../utils/appointmentStatus'
@@ -29,6 +32,13 @@ interface AppointmentDetailProps {
 /** One appointment with its check-in code and what can still be done with it. */
 export default function AppointmentDetail({ appointment, rescheduling, onBack, onChanged, onSessionLost, onPaymentCancelled }: AppointmentDetailProps) {
   const navigate = useNavigate()
+  // Where it was paid; without that answer the status alone is shown.
+  const { paymentStatus } = appointment
+  const paid = useLoaded(paymentStatus ? `${appointment.id}-${paymentStatus}` : null,
+    () => getPaymentOfAppointment(appointment.id).catch(() => null), onSessionLost)
+  const method = paid.data?.method
+  const payment = method && (paymentStatus === 'PAID' || paymentStatus === 'REFUNDED')
+    ? placedLabel(paymentStatus, method, 'Pagada') : paymentLabel(paymentStatus)
   // The live update may show the confirmed appointment before the payment form reports it.
   const [wasHeld] = useState(appointment.status === 'HELD')
   useWhenPaid(wasHeld && appointment.status === 'CONFIRMED', () => onChanged(PAYMENT_MESSAGES.approved))
@@ -90,7 +100,8 @@ export default function AppointmentDetail({ appointment, rescheduling, onBack, o
       <p>{appointment.specialistName}</p>
       <p>{formatDay(appointment.startAt)}, {formatTime(appointment.startAt)}</p>
       <p>Estado: {statusLabel(appointment.status)}</p>
-      {paymentLabel(appointment.paymentStatus) && <p>Pago: {paymentLabel(appointment.paymentStatus)}</p>}
+      {method === 'COUNTER' && <p>Cita generada en la clínica</p>}
+      {payment && <p>Pago: {payment}</p>}
       {appointment.needsReschedule && confirmed && (
         <p className="reschedule-warning">Tu cita necesita reprogramarse por un cambio en la agenda.</p>
       )}

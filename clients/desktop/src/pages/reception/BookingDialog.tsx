@@ -1,23 +1,28 @@
 import { useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import { PATHS } from '../../config/paths'
 import Button from '../../components/ui/Button'
 import Dialog from '../../components/ui/Dialog'
 import { FormError } from '../../components/ui/Feedback'
 import SelectField from '../../components/ui/SelectField'
 import TextField from '../../components/ui/TextField'
 import { useCatalog } from '../../hooks/useCatalog'
+import { usePaymentAction } from '../../hooks/usePaymentAction'
 import { useReceptionAction } from '../../hooks/useReceptionAction'
 import { useTimeChoice } from '../../hooks/useTimeChoice'
-import { bookAppointment, searchPatients } from '../../services/appointmentService'
+import { confirmHold, holdSlot, releaseHold, searchPatients } from '../../services/appointmentService'
+import { getStandardPrice } from '../../services/catalogService'
+import { chargeAtCounter } from '../../services/paymentService'
 import type { PatientMatch } from '../../types/appointment'
 import TimeFields from './TimeFields'
 
 interface BookingDialogProps {
   liveVersion: number
-  onBooked: () => void
+  onBooked: (message: string) => void
   onClose: () => void
 }
 
-/** A new appointment for a patient: search, service, specialist and time. */
+/** A new appointment for a patient: search, service, specialist, time and, when it has a price, its cash payment. */
 export default function BookingDialog({ liveVersion, onBooked, onClose }: BookingDialogProps) {
   const [term, setTerm] = useState('')
   const [matches, setMatches] = useState<PatientMatch[] | null>(null)
@@ -27,6 +32,11 @@ export default function BookingDialog({ liveVersion, onBooked, onClose }: Bookin
   const catalog = useCatalog()
   const choice = useTimeChoice(serviceId, '', liveVersion, undefined, { patientId: patient?.patientId })
   const attempt = useRef({ request: '', key: '' })
+  const payment = usePaymentAction()
+  /** Set once the slot is held and only its cash payment is missing. */
+  const [charge, setCharge] = useState<{ appointmentId: string; amount: string } | null>(null)
+  const [unpriced, setUnpriced] = useState(false)
+  const chargeKey = useRef('')
 
   async function search(event: FormEvent) {
     event.preventDefault()
@@ -45,9 +55,67 @@ export default function BookingDialog({ liveVersion, onBooked, onClose }: Bookin
     }
     const request = `${patient.patientId}|${choice.specialistId}|${choice.startAt}`
     if (attempt.current.request !== request) attempt.current = { request, key: crypto.randomUUID() }
-    const booked = await action.run('book', () =>
-      bookAppointment(patient.patientId, choice.specialistId, serviceId, choice.startAt, attempt.current.key), '')
-    if (booked) onBooked()
+    let toPay: typeof charge = null
+    let free = false
+    const booked = await action.run('book', async () => {
+      const hold = await holdSlot(patient.patientId, choice.specialistId, serviceId, choice.startAt,
+        attempt.current.key)
+      if (hold.paymentRequired) {
+        const { price } = await getStandardPrice()
+        toPay = { appointmentId: hold.id, amount: price.toFixed(2) }
+        return
+      }
+      await confirmHold(hold.id)
+      // Without a price nothing can be charged, which whoever books should know.
+      free = await getStandardPrice().then(({ price }) => price === 0, () => false)
+    }, '')
+    if (!booked) return
+    if (toPay) {
+      chargeKey.current = crypto.randomUUID()
+      setCharge(toPay)
+    } else if (free) setUnpriced(true)
+    else onBooked('Cita registrada.')
+  }
+
+  async function collect() {
+    if (!charge) return
+    const paid = await payment.run('charge', () => chargeAtCounter(charge.appointmentId, chargeKey.current), '')
+    if (paid) onBooked('Pago registrado. La cita está confirmada.')
+  }
+
+  /** Leaving without charging frees the slot; if that fails, the hold ends by itself. */
+  function abandon() {
+    if (charge) void releaseHold(charge.appointmentId).catch(() => undefined)
+    onClose()
+  }
+
+  if (unpriced) {
+    return (
+      <Dialog title="Nueva cita" busy={false} onClose={() => onBooked('Cita registrada.')}>
+        <p>La cita quedó registrada sin cobro porque los servicios no tienen precio.</p>
+        <div className="dialog-actions">
+          <Link className="btn btn-secondary" to={PATHS.price}>Configura el precio</Link>
+          <Button className="btn btn-primary" onClick={() => onBooked('Cita registrada.')}>Aceptar</Button>
+        </div>
+      </Dialog>
+    )
+  }
+
+  if (charge) {
+    return (
+      <Dialog title="Agendar y cobrar en efectivo" busy={payment.busy} onClose={abandon}>
+        <p>{patient?.fullName}</p>
+        <p><strong>Total: {charge.amount} USD</strong></p>
+        <p className="field-hint">Recibe el dinero antes de confirmar.</p>
+        <FormError message={payment.error} />
+        <div className="dialog-actions">
+          <Button className="btn btn-secondary" disabled={payment.busy} onClick={abandon}>Cancelar</Button>
+          <Button className="btn btn-primary" disabled={payment.busy} onClick={() => void collect()}>
+            {payment.busy ? 'Registrando...' : 'Confirmar cobro'}
+          </Button>
+        </div>
+      </Dialog>
+    )
   }
 
   return (
