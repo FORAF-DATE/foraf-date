@@ -16,6 +16,8 @@
   "dependencies": {
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.3",
+    "@capacitor/filesystem": "^8.1.7",
+    "@capacitor/share": "^8.0.4",
     "@stripe/react-stripe-js": "^8.0.1",
     "@stripe/stripe-js": "^10.5.1",
     "qrcode.react": "^4.2.0",

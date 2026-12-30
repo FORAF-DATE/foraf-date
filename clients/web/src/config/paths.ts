@@ -7,4 +7,7 @@ export const PATHS = {
   profile: '/bienvenida/mis-datos',
   booking: '/bienvenida/reservar',
   appointments: '/bienvenida/mis-citas',
+  money: '/bienvenida/mi-dinero',
+  /** Public: the QR of every receipt opens it, followed by the receipt's code. */
+  verify: '/verify',
 } as const

@@ -1,14 +1,9 @@
 import { apiRequest, resolveBaseUrl } from './apiClient'
+import { saveReceiptFile } from './receiptFile'
+import type { MyPayment, Payment, Receipt, ReceiptType, Verification } from '../types/payment'
 import { BookingError } from '../utils/bookingError'
 
 const PAYMENTS = resolveBaseUrl(import.meta.env.VITE_PAYMENTS_API_BASE_URL, '/api/v1/payments')
-
-export interface Payment {
-  paymentId: string
-  amount: string
-  currency: string
-  status: string
-}
 
 export interface Intent {
   payment: Payment
@@ -36,3 +31,21 @@ export const cancelPayment = (paymentId: string) =>
 
 export const getPaymentOfAppointment = (appointmentId: string) =>
   read<Payment>(`${PAYMENTS}/appointments/${appointmentId}`)
+
+export const getMyPayments = () => read<MyPayment[]>(`${PAYMENTS}/me`)
+
+/** Null while the receipt is being generated. */
+export async function getReceipt(paymentId: string, type: ReceiptType): Promise<Receipt | null> {
+  const response = await apiRequest(`${PAYMENTS}/${paymentId}/receipt?type=${type}`).catch(() => {
+    throw new BookingError(0)
+  })
+  if (response.status === 202) return null
+  if (!response.ok) throw new BookingError(response.status)
+  return await response.json() as Receipt
+}
+
+export const downloadReceipt = (paymentId: string, type: ReceiptType, number: string) =>
+  saveReceiptFile(`${PAYMENTS}/${paymentId}/receipt.pdf?type=${type}`, `${number}.pdf`)
+
+export const verifyReceipt = (code: string) =>
+  read<Verification>(`${PAYMENTS}/receipts/verify/${encodeURIComponent(code)}`)
