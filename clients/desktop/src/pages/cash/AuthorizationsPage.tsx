@@ -9,9 +9,7 @@ import { useAgendaVersion } from '../../hooks/useAgendaVersion'
 import { usePaymentAction } from '../../hooks/usePaymentAction'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import { authorizeRefund, listPendingAuthorizations } from '../../services/paymentService'
-import { dayInClinic, formatTime } from '../../utils/clinicTime'
-
-const when = (instant: string) => `${dayInClinic(instant)} ${formatTime(instant)}`
+import { dateTimeInClinic } from '../../utils/clinicTime'
 
 /** "Reembolsos por autorizar": missed appointments that can still be paid back. */
 export default function AuthorizationsPage() {
@@ -37,7 +35,7 @@ export default function AuthorizationsPage() {
         {pending.state.data.map((item) => (
           <li key={item.paymentId}>
             <p><strong>{item.patientName ?? 'Sin nombre'}</strong> · {item.amount} {item.currency}</p>
-            <p className="field-hint">Cita: {when(item.appointmentAt)} · Se puede autorizar hasta {when(item.deadline)}</p>
+            <p className="field-hint">Cita: {dateTimeInClinic(item.appointmentAt)} · Se puede autorizar hasta {dateTimeInClinic(item.deadline)}</p>
             <TextField id={`reason-${item.paymentId}`} label="Razón del reembolso" maxLength={500}
               value={reasons[item.paymentId] ?? ''}
               onChange={(event) => setReasons((all) => ({ ...all, [item.paymentId]: event.target.value }))} />

@@ -1,5 +1,5 @@
 import type { FlaggedAppointment } from '../../types/appointment'
-import { dayInClinic, formatTime } from '../../utils/clinicTime'
+import { dateTimeInClinic } from '../../utils/clinicTime'
 import Button from './Button'
 
 interface FlaggedTableProps {
@@ -26,7 +26,7 @@ export default function FlaggedTable({ appointments, onReschedule, onCancel }: F
         <tbody>
           {appointments.map((appointment) => (
             <tr key={appointment.id}>
-              <td className="mono">{dayInClinic(appointment.startAt)} {formatTime(appointment.startAt)}</td>
+              <td className="mono">{dateTimeInClinic(appointment.startAt)}</td>
               <td>{appointment.patientName ?? '—'}</td>
               <td>{appointment.specialistName ?? '—'}</td>
               <td>{appointment.serviceName ?? '—'}</td>
