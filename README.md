@@ -41,7 +41,7 @@ docker compose --profile load-test run --rm ms-auth-k6
 docker compose --profile patients --profile load-test run --rm ms-patients-k6
 ```
 
-**🔗 QA Platforms Available:** Web URL: `terraform -chdir=terraform/environments/qa output -raw frontend_site_url` | [Android APK](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/android/app.apk) | [Desktop Installer](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/desktop/installer.exe)
+**🔗 QA platforms:** the web, APK and installer addresses change every time QA is re-created. A full deployment writes them to the `QA_WEB_URL`, `QA_APK_URL` and `QA_DESKTOP_URL` variables of the GitHub `QA` environment.
 
 ## Documentation
 
@@ -51,6 +51,7 @@ docker compose --profile patients --profile load-test run --rm ms-patients-k6
 - [MS-MedicalProfessionals](#ms-medicalprofessionals)
 - [MS-Service-Catalog](#ms-service-catalog)
 - [MS-Appointments](#ms-appointments)
+- [MS-Payments](#ms-payments)
 - [MS-Patients](#ms-patients)
 - [React Web Client](#react-web-client)
 - [Electron Desktop Client](#electron-desktop-client)
@@ -312,7 +313,7 @@ Flyway applies the migration on startup. The service listens on `SRVC_PORT` (def
 
 A specialist may narrow what they attend: profile create and update accept an optional `serviceIds` (each an active service of the selected specialties, otherwise `400`), stored in `specialist_services` (`V6__create_specialist_services.sql`). Omitting it keeps the current selection, except for services the new specialties no longer cover; an empty list, the default, means every service of their specialties, including ones added later. Specialist responses carry `services` (`id`, `name`; the name is null when the catalog cannot provide it). The selection decides catalog compatibility, gRPC validation, and available slots, and changing it publishes `medp.specialist.specialties.changed` and evicts the cached slots. Desktop offers the checkboxes in the profile and shows a "Servicios" column in the specialist directory.
 
-MS-Service-Catalog offers them `GET /internal/v1/services/{id}`, the details of a service even when it is deactivated, and `GET /internal/v1/services/{id}/specialists`, the active specialists that can attend a service (`SRVC_INTERNAL_SHARED_SECRET`; it asks medical professionals with `SRVC_MEDP_INTERNAL_SHARED_SECRET`).
+MS-Service-Catalog offers them `GET /internal/v1/services/{id}`, the details of a service even when it is deactivated, and `GET /internal/v1/services/{id}/specialists`, the active specialists that can attend a service (`SRVC_INTERNAL_SHARED_SECRET`; it asks medical professionals with `SRVC_MEDP_INTERNAL_SHARED_SECRET`). When a specialist's status or specialties change, it drops what it cached and then announces it on `GET /api/v1/services/stream`, so open booking screens read the specialists again.
 
 Other services of the platform read `GET /internal/v1/medical-professionals/specialists?ids=` and `.../specialists/{id}/available-slots` with the `X-Internal-Secret` header (`MEDP_INTERNAL_SHARED_SECRET`; empty turns them off). With `MEDP_SCHEDULE_EVENTS_ENABLED=true`, a new schedule block and a deactivation are also published to the Kafka topic `medp.schedule.events` for MS-Appointments.
 
@@ -359,7 +360,15 @@ Fill the `APPT_*` names and the shared secrets `SRVC_INTERNAL_SHARED_SECRET`, `M
 docker compose --profile patients --profile medp --profile srvc --profile appt up --build -d --wait
 ```
 
-Services can take a few minutes to become healthy the first time; if the command stops on an unhealthy one, run it again. Check `http://localhost:8084/actuator/health`.
+Starting everything at once loads the machine, and the first build takes several minutes. If the command stops on an unhealthy service, start the slowest ones first and then the rest:
+
+```powershell
+$P = "--profile","patients","--profile","medp","--profile","srvc","--profile","appt"
+docker compose @P up -d --wait kafka ms-medp-rabbitmq n8n
+docker compose @P up -d --wait
+```
+
+Add `"--profile","pay"` to run MS-Payments too. Check `http://localhost:8084/actuator/health`.
 
 MS-Appointments keeps the payment status published on the Kafka topic `payments.events` (each event once) and shows it in its views. A payment confirms the held appointment; one that arrives after the slot was released is published as `AppointmentPaymentNotApplied`, to be refunded. With `APPT_PAYMENT_REQUIRED=true` (default `false`) an appointment with a price above 0.00 is confirmed only by its payment.
 
@@ -367,7 +376,9 @@ MS-Payments uses, with `APPT_INTERNAL_SHARED_SECRET` in `X-Internal-Secret` (emp
 
 ## MS-Payments
 
-MS-Payments (`services/ms-payments`, port `8085`) is being built for online and counter payments, refunds and receipts. It uses Java 21 and Amazon DynamoDB, and is not deployed yet.
+MS-Payments (`services/ms-payments`, port `8085`) handles online and counter payments, refunds and receipts. It uses Java 21, Amazon DynamoDB, S3 and a Lambda function that draws the receipt PDF. In QA it runs as one ECS Fargate task (see the [Terraform guide](terraform/environments/qa/README.md#payments)). Its endpoints and rules are in [docs/payments.md](docs/payments.md).
+
+Web and Android patients pay by card inside `Mis citas` and see their receipts in `Mi dinero`; reception charges and returns cash in `Caja`, and the administrator approves refunds of missed appointments in `Reembolsos por autorizar`.
 
 Requests need an MS-Auth token; each route under `/api/v1/payments` accepts only its roles, and only the Stripe webhook and the receipt check are public. Kafka and RabbitMQ are shared with the other services.
 

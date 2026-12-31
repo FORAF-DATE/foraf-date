@@ -3,7 +3,7 @@
 # Usage: bash terraform/environments/qa/scripts/ci/publish-broker-image.sh SOURCE_IMAGE REPOSITORY TAG
 set -euo pipefail
 
-usage='Pass the source image, the ECR repository and the tag, e.g. rabbitmq foraf-date-qa-rabbitmq 3.13-alpine'
+usage='Pass the source image, the ECR repository and the tag, e.g. rabbitmq foraf-date-qa-rabbitmq 3.13-management-alpine'
 source_image="${1:?$usage}"
 repository="${2:?$usage}"
 tag="${3:?$usage}"

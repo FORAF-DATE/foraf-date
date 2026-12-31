@@ -42,7 +42,7 @@ umask 077
 } > "$work_dir/env"
 
 docker run --detach --restart unless-stopped --name rabbitmq --hostname rabbitmq \
-    --memory 768m --env-file "$work_dir/env" --publish 5672:5672 \
+    --memory 768m --env-file "$work_dir/env" --publish 5672:5672 --publish 15672:15672 \
     --volume rabbitmq-data:/var/lib/rabbitmq "$image"
 
 if retry docker exec rabbitmq rabbitmq-diagnostics -q ping; then

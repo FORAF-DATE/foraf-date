@@ -256,3 +256,20 @@ variable "pay_stripe_credentials_version" {
   type        = number
   default     = 1
 }
+
+variable "bastion_allowed_cidrs" {
+  description = "Administrator addresses allowed to SSH into the bastion, as x.x.x.x/32. Empty creates no bastion."
+  type        = set(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for cidr in var.bastion_allowed_cidrs : can(cidrhost(cidr, 0)) && !endswith(cidr, "/0")])
+    error_message = "Use specific CIDR blocks; the bastion is never open to the whole internet."
+  }
+}
+
+variable "bastion_public_key" {
+  description = "SSH public key of the bastion administrator. Empty creates no bastion."
+  type        = string
+  default     = ""
+}
