@@ -33,6 +33,12 @@ on:
         required: false
       N8N_OUTLOOK_HOTMAIL_BOOTSTRAP_CREDENTIAL:
         required: false
+      PAY_STRIPE_SECRET_KEY:
+        required: false
+      PAY_STRIPE_WEBHOOK_SECRET:
+        required: false
+      VITE_STRIPE_PUBLISHABLE_KEY:
+        required: false
       QA_JWT_ISSUER:
         required: false
       QA_JWT_AUDIENCE:
@@ -396,6 +402,8 @@ jobs:
   package-windows:
     needs: deploy
     runs-on: windows-latest
+    # The Stripe publishable key is a secret of this environment.
+    environment: QA
     timeout-minutes: 30
     env:
       VITE_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/auth
