@@ -14,6 +14,7 @@ forward 8081 "${E2E_PATIENTS_HOST:-ms-patients}"
 forward 8082 "${E2E_MEDP_HOST:-ms-medical-professionals}"
 forward 8083 "${E2E_CATALOG_HOST:-ms-service-catalog}"
 forward 8084 "${E2E_APPT_HOST:-ms-appointments}"
+forward 8085 "${E2E_PAY_HOST:-ms-payments}"
 
 status=0
 case "$suite" in

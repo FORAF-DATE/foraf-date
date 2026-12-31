@@ -3,3 +3,6 @@ tests/load/**/run-k6.sh text eol=lf
 
 # The test directory is built into a Linux image, so its scripts must keep LF line endings on Windows too.
 services/ms-auth/ldap/* text eol=lf
+
+# The E2E image runs its entrypoint on Linux.
+tests/e2e/*.sh text eol=lf

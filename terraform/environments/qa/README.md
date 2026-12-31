@@ -10,7 +10,7 @@ The QA environment is defined in this folder (`terraform/environments/qa/`). It 
 |-----------|-------------|
 | **VPC** | Single VPC in `us-east-1` with public and private subnets |
 | **RDS** | Five PostgreSQL 16.16 instances for `ms_auth`, `ms_patients`, `ms_medp`, `ms_srvc` and `ms_appt` |
-| **ECR** | Docker registries for the five backend service images and the RabbitMQ and Kafka images |
+| **ECR** | Docker registries for the six backend service images and the RabbitMQ and Kafka images |
 | **ECS Fargate** | One service per backend (`ms-auth`, `ms-patients`, `ms-medical-professionals`, `ms-service-catalog`, `ms-appointments`); two tasks each, scaling between one and two, except `ms-appointments` with one |
 | **EC2** | RabbitMQ, Kafka, n8n (optional) and Nginx (when published) instances |
 | **ElastiCache** | One Redis 7 node shared by the services that need it |
@@ -161,7 +161,7 @@ An apply replaces a backend task only when its task definition changes: a new im
 
 ### Backends on ECS Fargate
 
-The five backends run on ECS Fargate. `fargate.tf` creates the `foraf-date-qa-fargate` cluster and one `modules/fargate-service` per backend; ECS reads every secret at start, and the tasks register in the `ip` target groups of the ingress (`-ip-tg`, plus the gRPC group of the catalog). The tasks use `LabRole` as execution and task role. The signing key policy admits requests that come through this VPC (`aws:SourceVpc`), so the `ms-auth` task can read it. The private network has no NAT, so the VPC endpoints (`ecr.api`, `ecr.dkr`, `secretsmanager`, `logs` and S3) carry every call the tasks make. Logs go to `/ecs/foraf-date-qa-<service>` for seven days. RabbitMQ, n8n and the web server remain EC2 instances.
+The six backends run on ECS Fargate. `fargate.tf` creates the `foraf-date-qa-fargate` cluster and one `modules/fargate-service` per backend; ECS reads every secret at start, and the tasks register in the `ip` target groups of the ingress (`-ip-tg`, plus the gRPC group of the catalog). The tasks use `LabRole` as execution and task role. The signing key policy admits requests that come through this VPC (`aws:SourceVpc`), so the `ms-auth` task can read it. The private network has no NAT, so the VPC endpoints (`ecr.api`, `ecr.dkr`, `secretsmanager`, `logs` and S3) carry every call the tasks make. Logs go to `/ecs/foraf-date-qa-<service>` for seven days. RabbitMQ, n8n and the web server remain EC2 instances.
 
 #### Autoscaling
 
@@ -203,7 +203,7 @@ Everything next to `modules/` and `scripts/` is the root of the QA stack: Terraf
 | Base | `outputs.tf` | The values printed after an apply and read by the workflow |
 | Infrastructure | `main.tf` | The calls to the `network`, `database`, `shared`, `n8n`, `frontend`, `directory` and `directory_events` modules |
 | Infrastructure | `ingress.tf` | The call to the `ingress` module (load balancers and API Gateway routes) |
-| Backends | `fargate.tf` | The ECS cluster and the five backend services on Fargate (`fargate_service` module) |
+| Backends | `fargate.tf` | The ECS cluster and the six backend services on Fargate (`fargate_service` module) |
 | Backends | `jwt.tf` | The policy that lets the services read the JWT signing key secret (the key itself is created by `scripts/ci/configure-qa-jwt.sh`) |
 | Operation | `alarms.tf` | The alerts topic and the CloudWatch alarms |
 | Operation | `moved.tf` | `moved` blocks that keep the state valid after a resource changed address |
@@ -329,7 +329,7 @@ If the query returns no options, verify a compatible class and pass `"-var=db_in
 terraform plan "-out=qa.tfplan"
 ```
 
-With empty state and backend compute disabled, the first plan should add the VPC, six subnets, seven ECR repositories, five RDS instances with `publicly_accessible = false`, and the frontend artifact and download buckets. The web artifact bucket is private; no S3 website endpoint is created. `start.sh` ignores configured image tags during this bootstrap; a manual plan with `backend.auto.tfvars` must override `backend_image_tags`, `backend_image_tag`, and `n8n_enabled`. If QA already contains the original VPC and RDS resources in Terraform state, verify that the plan adds the missing resources without replacing the existing ones. If the plan matches, apply the saved plan.
+With empty state and backend compute disabled, the first plan should add the VPC, six subnets, eight ECR repositories, five RDS instances with `publicly_accessible = false`, and the frontend artifact and download buckets. The web artifact bucket is private; no S3 website endpoint is created. `start.sh` ignores configured image tags during this bootstrap; a manual plan with `backend.auto.tfvars` must override `backend_image_tags`, `backend_image_tag`, and `n8n_enabled`. If QA already contains the original VPC and RDS resources in Terraform state, verify that the plan adds the missing resources without replacing the existing ones. If the plan matches, apply the saved plan.
 
 ```powershell
 terraform apply "qa.tfplan"
@@ -377,11 +377,11 @@ n8n_gmail_app_password = "your-gmail-app-password"
 n8n_hotmail_outlook_sender_email = "your-sender@hotmail.com"
 ```
 
-The plan adds a `t3.small` EC2 instance with a public IPv4 address in a public subnet, so it can pull the n8n image and reach mail providers (Gmail SMTP `465` or Microsoft Graph over HTTPS). Its security group has **no internet-facing ingress**: TCP `5678` is accepted only from `ms-patients`, and egress is limited to HTTPS `443` and SMTP `465`. The n8n editor is not exposed publicly (access it via Session Manager port forwarding when needed). Terraform uses the existing `LabInstanceProfile`, which must permit `secretsmanager:GetSecretValue` for the n8n runtime secret.
+The plan adds a `t3.small` EC2 instance in a private subnet; it pulls the n8n image and reaches the mail providers through the NAT gateway (Gmail SMTP `465` or Microsoft Graph over HTTPS). Its security group has **no internet-facing ingress**: TCP `5678` is accepted only from `ms-patients`, and egress is limited to HTTPS `443` and SMTP `465`. The n8n editor is not exposed publicly (access it via Session Manager port forwarding when needed). Terraform uses the existing `LabInstanceProfile`, which must permit `secretsmanager:GetSecretValue` for the n8n runtime secret.
 
 Terraform writes the Gmail app password and a generated webhook token to Secrets Manager using a write-only argument. Protect the local tfvars file, which contains the Gmail app password. Increment `n8n_credentials_version` when rotating Gmail/webhook credentials. This also rotates the webhook token and replaces the backend tasks and the n8n instance so they reload matching values.
 
-n8n stores its database and encryption key on a separate encrypted EBS volume. Use a Nitro-based EC2 instance type, such as the default `t3.small`, so boot can identify the volume by its NVMe serial. Before the first apply against an existing QA instance, back up its n8n data directory if you need to preserve existing credentials or history. The first apply replaces the original instance and starts with a fresh volume. Later instance replacements reattach that volume. Disabling `n8n_enabled` or destroying QA deletes the volume. The volume takes its availability zone from the `public_subnet_azs` output rather than from a subnet data source, so a subnet change in the same apply no longer appears as an availability-zone change and does not replace the volume. Because the attachment uses `skip_destroy`, Terraform can drop it from state without detaching the volume; the QA deploy workflow detaches a volume that is still attached to an instance but no longer tracked in state before each apply.
+n8n stores its database and encryption key on a separate encrypted EBS volume. Use a Nitro-based EC2 instance type, such as the default `t3.small`, so boot can identify the volume by its NVMe serial. Before the first apply against an existing QA instance, back up its n8n data directory if you need to preserve existing credentials or history. The first apply replaces the original instance and starts with a fresh volume. Later instance replacements reattach that volume. Disabling `n8n_enabled` or destroying QA deletes the volume. The volume takes its availability zone from the `application_subnet_azs` output rather than from a subnet data source, so a subnet change in the same apply no longer appears as an availability-zone change and does not replace the volume. Because the attachment uses `skip_destroy`, Terraform can drop it from state without detaching the volume; the QA deploy workflow detaches a volume that is still attached to an instance but no longer tracked in state before each apply.
 
 #### Seed the Microsoft sender in QA
 
@@ -400,7 +400,21 @@ Gmail and Outlook/Hotmail are both configured; the workflow picks one by the rec
 
 The credential is imported only when n8n does not already have it. Later deploys, instance replacements, and container restarts leave the stored credential alone, so a token that n8n refreshes is never overwritten. For a direct Terraform deployment, set `n8n_outlook_bootstrap_credential` to the exported JSON.
 
-The n8n instance, public IPv4 address, EBS storage, Secrets Manager secret and outbound data can incur charges.
+The NAT gateway (billed by the hour while it exists, also with the lab stopped) and its public IPv4 address, the n8n instance, EBS storage, Secrets Manager secret and outbound data can incur charges.
+
+## Payments
+
+`payments.tf` creates what MS-Payments needs besides its Fargate task: the DynamoDB tables, the private receipts bucket, the SQS queue (with a dead letter queue) and the Lambda function that draws each receipt PDF, and the secrets. The service runs as a single task because its scheduled jobs are not shared out between tasks. Its calls to Stripe leave through the NAT gateway.
+
+Before `terraform plan`, `apply` or `destroy`, run `bash scripts/ci/build-receipt-pdf.sh` (it needs Node and npm), and create the bucket with `bash scripts/ci/ensure-bucket.sh foraf-date-qa-receipts-<account> --private`. The deploy workflow and `scripts/local/start.sh` do both.
+
+Stripe runs in test mode. Set these secrets in the `QA` GitHub environment before deploying:
+
+| Secret | Value |
+|---|---|
+| `PAY_STRIPE_SECRET_KEY` | Test secret key (`sk_test_...`) |
+| `VITE_STRIPE_PUBLISHABLE_KEY` | Test publishable key (`pk_test_...`) |
+| `PAY_STRIPE_WEBHOOK_SECRET` | Signing secret (`whsec_...`) of a Stripe webhook that points to `<public API>/qa/api/v1/payments/webhooks/stripe` |
 
 View the public API address and the target groups:
 

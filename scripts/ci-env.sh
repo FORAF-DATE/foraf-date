@@ -37,6 +37,7 @@ MEDP_INTERNAL_SHARED_SECRET=$password
 SRVC_MEDP_INTERNAL_SHARED_SECRET=$password
 SRVC_INTERNAL_SHARED_SECRET=$password
 PATIENTS_INTERNAL_SHARED_SECRET=$password
+APPT_INTERNAL_SHARED_SECRET=$password
 PATIENTS_PORT=8081
 WEB_PORT=4173
 AUTH_CORS_ALLOWED_ORIGINS=http://localhost,https://localhost,http://localhost:4173,http://localhost:5173,http://127.0.0.1:4173,http://127.0.0.1:5173,capacitor://localhost,android-app://org.forafdate.patient

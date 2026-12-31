@@ -127,7 +127,46 @@ resource "aws_route_table_association" "public" {
   route_table_id = aws_route_table.public.id
 }
 
+# The private subnets reach the internet only through this gateway, which accepts no connection from outside:
+# MS-Payments calls Stripe and n8n sends the e-mails.
+resource "aws_eip" "nat" {
+  domain = "vpc"
+
+  tags = {
+    Name = "${var.name}-nat-ip"
+  }
+}
+
+resource "aws_nat_gateway" "public" {
+  allocation_id = aws_eip.nat.id
+  subnet_id     = aws_subnet.public[0].id
+
+  tags = {
+    Name = "${var.name}-nat"
+  }
+
+  depends_on = [aws_internet_gateway.public]
+}
+
+resource "aws_route" "application_default" {
+  route_table_id         = aws_route_table.application.id
+  destination_cidr_block = "0.0.0.0/0"
+  nat_gateway_id         = aws_nat_gateway.public.id
+}
+
 data "aws_region" "current" {}
+
+# Free, and keeps the calls of MS-Payments to its tables off the NAT gateway.
+resource "aws_vpc_endpoint" "dynamodb" {
+  vpc_id            = aws_vpc.qa.id
+  service_name      = "com.amazonaws.${data.aws_region.current.region}.dynamodb"
+  vpc_endpoint_type = "Gateway"
+  route_table_ids   = [aws_route_table.application.id]
+
+  tags = {
+    Name = "${var.name}-dynamodb-endpoint"
+  }
+}
 
 resource "aws_security_group" "endpoints" {
   name        = "${var.name}-vpce"

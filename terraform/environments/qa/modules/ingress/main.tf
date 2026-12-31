@@ -6,6 +6,7 @@ locals {
     ms-medical-professionals = "ms-medp"
     ms-service-catalog       = "ms-srvc"
     ms-appointments          = "ms-appt"
+    ms-payments              = "ms-pay"
   }
 }
 
@@ -218,7 +219,7 @@ resource "aws_lb_target_group" "backend" {
   # liveness keeps an outage there from replacing their instances over and over.
   health_check {
     enabled             = true
-    path                = contains(["ms-medical-professionals", "ms-service-catalog"], each.key) ? "/actuator/health/liveness" : var.health_check_path
+    path                = contains(["ms-medical-professionals", "ms-service-catalog", "ms-payments"], each.key) ? "/actuator/health/liveness" : var.health_check_path
     protocol            = "HTTP"
     matcher             = "200"
     interval            = 30
@@ -496,6 +497,70 @@ resource "aws_lb_listener_rule" "service_catalog" {
   }
 }
 
+resource "aws_lb_listener_rule" "payments" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 28
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.backend["ms-payments"].arn
+  }
+
+  condition {
+    path_pattern {
+      values = ["/api/v1/payments", "/api/v1/payments/*"]
+    }
+  }
+
+  tags = {
+    Name = "${var.name}-pay-route"
+  }
+}
+
+# MS-Appointments asks whether payments are up before it requires one.
+resource "aws_lb_listener_rule" "payments_health" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 21
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.backend["ms-payments"].arn
+  }
+
+  condition {
+    path_pattern {
+      values = ["/internal/v1/payments-health/actuator/health"]
+    }
+  }
+
+  transform {
+    type = "url-rewrite"
+
+    url_rewrite_config {
+      rewrite {
+        regex   = "^/internal/v1/payments-health/actuator/health$"
+        replace = "/actuator/health"
+      }
+    }
+  }
+
+  tags = {
+    Name = "${var.name}-pay-health-route"
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "alb_from_payments" {
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = var.backend_security_group_ids["ms-payments"]
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+
+  tags = {
+    Name = "${var.name}-alb-from-pay"
+  }
+}
+
 resource "aws_lb_listener_rule" "appointments" {
   listener_arn = aws_lb_listener.http.arn
   priority     = 27
@@ -522,6 +587,7 @@ resource "aws_lb_listener_rule" "internal_services" {
     ms-patients              = { priority = 16, path = "/internal/v1/patients/*" }
     ms-medical-professionals = { priority = 17, path = "/internal/v1/medical-professionals/*" }
     ms-service-catalog       = { priority = 18, path = "/internal/v1/services/*" }
+    ms-appointments          = { priority = 19, path = "/internal/v1/appointments/*" }
   }
 
   listener_arn = aws_lb_listener.http.arn

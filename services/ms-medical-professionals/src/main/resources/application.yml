@@ -92,14 +92,14 @@ medp:
     grpc-ca-certificate-b64: ${MEDP_SERVICE_CATALOG_GRPC_CA_B64:}
     grpc-authority: ${MEDP_SERVICE_CATALOG_GRPC_AUTHORITY:}
     connect-timeout: 1s
-    read-timeout: 1500ms
+    read-timeout: 3s
     fallback-ttl: 10m
 
 resilience4j:
   timelimiter:
     instances:
       serviceCatalogGrpc:
-        timeout-duration: 2s
+        timeout-duration: 3500ms
         cancel-running-future: true
       serviceCatalog:
         timeout-duration: 2s

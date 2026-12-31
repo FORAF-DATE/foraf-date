@@ -71,3 +71,18 @@ A patient who checks in and goes away before being seen is recorded by reception
 ## Changes the clinic makes
 
 Pending appointments are flagged to be rescheduled (no deadline, refunded if nobody moves them) when a schedule is blocked, a day or a specialist is deactivated, the hours of a day are shortened, a specialist stops performing a service, or a service is deactivated. Disabling a specialist's account on Desktop also deactivates their profile. MS-Medical-Professionals tells MS-Appointments through `medp.schedule.events`, only with `MEDP_SCHEDULE_EVENTS_ENABLED=true`. Reschedules made by staff do not use up the patient's two. Web, Android and Desktop warn before booking an appointment that can no longer be changed.
+
+## End-to-end tests
+
+`tests/e2e/web/payments.spec.ts` and `tests/e2e/desktop/payments.spec.ts` cover the six payment stories. They run only with `E2E_PAYMENTS=true`, `APPT_PAYMENT_REQUIRED=true`, `PAY_GATEWAY=stripe`, test keys and, for Web, `stripe listen`; CI leaves payments off, so run them locally. The authorization of a missed appointment needs a check-in and is skipped outside 05:00–13:00 of a weekday.
+
+## Load tests
+
+`tests/load/ms-payments/` (k6, fake gateway): several requests charge the same appointment at once, one online
+attempt is asked for again and again, the reading endpoints are ramped, and each cash refund is delivered three
+times at once. The 95th percentile must stay under 1 s for reads and 2 s for payments. It fails on a second charge, a second online payment or a second delivery. The refund
+authorization is not covered: it needs a checked-in appointment.
+
+```bash
+docker compose --profile '*' run --rm --no-deps ms-pay-k6
+```

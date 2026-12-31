@@ -75,6 +75,9 @@ pay:
     secret: ${PATIENTS_INTERNAL_SHARED_SECRET:}
   catalog:
     grpc-address: ${PAY_CATALOG_GRPC_ADDRESS:localhost:9093}
+    # Only behind a TLS load balancer: the certificate to trust and the name it was made for.
+    grpc-ca-certificate-b64: ${PAY_CATALOG_GRPC_CA_B64:}
+    grpc-authority: ${PAY_CATALOG_GRPC_AUTHORITY:}
   jwt:
     issuer: ${PAY_JWT_ISSUER:ms-auth}
     audience: ${PAY_JWT_AUDIENCE:foraf-date}

@@ -32,11 +32,11 @@ The services must be running and the `AUTH_SEED_*` values of `.env` must be expo
 
 ## Notes
 
-- `web/payments.spec.ts` is skipped unless `E2E_PAYMENTS=true`. It needs `APPT_PAYMENT_REQUIRED=true`, `PAY_GATEWAY=stripe`, the Stripe test keys (with `VITE_STRIPE_PUBLISHABLE_KEY`), a price, the `pay` profile and `stripe listen` forwarding to `localhost:8085/api/v1/payments/webhooks/stripe`. The other booking journeys expect payments off.
+- `web/payments.spec.ts` and `desktop/payments.spec.ts` are skipped unless `E2E_PAYMENTS=true` (the agent's `run_e2e` does not set it). They need `APPT_PAYMENT_REQUIRED=true`, `PAY_GATEWAY=stripe`, the Stripe test keys (with `VITE_STRIPE_PUBLISHABLE_KEY`), a price, the `pay` profile and `stripe listen` forwarding to `localhost:8085/api/v1/payments/webhooks/stripe`. The other booking journeys expect payments off.
 
 - The Web run first waits until MS-Auth and MS-Patients answer through the site (`web/global-setup.ts`), so it can be started right after the stack.
 - Each test creates its own data and restores what it changes. A run that is stopped halfway can leave an account disabled (`ACCOUNT_DISABLED` on sign-in); enable it again from the Desktop or start from an empty stack with `docker compose down -v`.
-- The container forwards `localhost:8080-8084` to the services, because the built Desktop app calls them on `localhost`.
+- The container forwards `localhost:8080-8085` to the services, because the built Desktop app calls them on `localhost`.
 - The appointment journeys that block a schedule need `MEDP_SCHEDULE_EVENTS_ENABLED=true`; `tests/compose.ci.yml` sets it.
 
 ## Agent (MCP)

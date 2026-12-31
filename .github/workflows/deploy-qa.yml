@@ -269,10 +269,20 @@ jobs:
           aws ec2 wait volume-available --volume-ids "$volume_id"
           echo "The n8n data volume $volume_id is available for the apply."
 
+      - name: Build the receipt PDF function
+        run: bash terraform/environments/qa/scripts/ci/build-receipt-pdf.sh
+
+      # The lab does not let Terraform read a bucket, so it is created like the frontend ones.
+      - name: Prepare the receipts bucket
+        run: bash terraform/environments/qa/scripts/ci/ensure-bucket.sh "foraf-date-qa-receipts-$TF_VAR_aws_account_id" --private
+
       - name: Deploy QA infrastructure and web
         working-directory: terraform/environments/qa
         env:
           TF_VAR_alarm_email: ${{ vars.ALARM_EMAIL }}
+          TF_VAR_pay_stripe_secret_key: ${{ secrets.PAY_STRIPE_SECRET_KEY }}
+          TF_VAR_pay_stripe_webhook_secret: ${{ secrets.PAY_STRIPE_WEBHOOK_SECRET }}
+          TF_VAR_pay_stripe_publishable_key: ${{ secrets.VITE_STRIPE_PUBLISHABLE_KEY }}
           TF_VAR_n8n_enabled: ${{ vars.N8N_ENABLED || 'false' }}
           TF_VAR_enable_directory: ${{ vars.ENABLE_DIRECTORY || 'false' }}
           TF_VAR_n8n_outlook_bootstrap_credential: ${{ secrets.N8N_OUTLOOK_HOTMAIL_BOOTSTRAP_CREDENTIAL }}
@@ -290,6 +300,9 @@ jobs:
             "$TF_VAR_n8n_gmail_sender_email" "$TF_VAR_n8n_gmail_app_password" \
             "$TF_VAR_n8n_hotmail_outlook_sender_email" | sha256sum | cut -c1-7)
           export TF_VAR_n8n_credentials_version=$((16#$n8n_inputs_hash + 1))
+          stripe_inputs_hash=$(printf '%s\n' "$TF_VAR_pay_stripe_secret_key" "$TF_VAR_pay_stripe_webhook_secret" |
+            sha256sum | cut -c1-7)
+          export TF_VAR_pay_stripe_credentials_version=$((16#$stripe_inputs_hash + 1))
           terraform apply -input=false -auto-approve -lock-timeout=5m
 
       - name: Wait for the backend services to be stable
@@ -389,6 +402,8 @@ jobs:
       VITE_MEDP_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/v1/medical-professionals
       VITE_CATALOG_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/v1
       VITE_APPOINTMENTS_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/v1/appointments
+      VITE_PAYMENTS_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/v1/payments
+      VITE_STRIPE_PUBLISHABLE_KEY: ${{ secrets.VITE_STRIPE_PUBLISHABLE_KEY }}
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - uses: actions/checkout@v6
