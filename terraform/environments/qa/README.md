@@ -416,6 +416,7 @@ administrator --22/tcp, allowed CIDRs--> bastion (public subnet, Elastic IP)
                                             |-- 22/tcp   --> n8n, RabbitMQ, Kafka (EC2)
                                             |-- 5678, 15672, 9092/tcp --> n8n editor, RabbitMQ panel, Kafka
                                             |-- 80/tcp   --> internal load balancer
+                                            |-- 389/tcp  --> Active Directory (when enabled)
                                             |-- 5432/tcp --> PostgreSQL (RDS)
                                             '-- 6379/tcp --> Redis (ElastiCache)
 ```
@@ -446,6 +447,109 @@ aws ec2-instance-connect send-ssh-public-key --instance-id <id> --instance-os-us
 ssh -i ~/.ssh/foraf_bastion -o ProxyCommand="ssh -i ~/.ssh/foraf_bastion -W %h:%p ec2-user@<bastion_public_ip>" \
     ec2-user@<private ip>
 ```
+
+### Test it step by step (easiest to hardest)
+
+Needs: the QA deployment that includes the bastion (green), valid AWS credentials in the terminal and the private key `~/.ssh/foraf_bastion`. All commands are PowerShell. Not run yet: the bastion was not deployed when this was written.
+
+### 0. Get the values (window 1)
+
+```powershell
+$key = "$HOME\.ssh\foraf_bastion"
+function ip($name) { aws ec2 describe-instances --filters "Name=tag:Name,Values=$name" "Name=instance-state-name,Values=running" --query "Reservations[0].Instances[0].PublicIpAddress" --output text }
+$bastion = ip "foraf-date-qa-bastion-ec2"
+$db = aws rds describe-db-instances --db-instance-identifier foraf-date-qa-ms-appointments --query "DBInstances[0].Endpoint.Address" --output text
+$redis = aws elasticache describe-cache-clusters --cache-cluster-id foraf-date-qa-redis --show-cache-node-info --query "CacheClusters[0].CacheNodes[0].Endpoint.Address" --output text
+aws elbv2 describe-load-balancers --query "LoadBalancers[].[Type,Scheme,DNSName]" --output table
+$alb = "PASTE_THE_INTERNAL_APPLICATION_DNS"
+```
+
+### 1. Sign in to the bastion
+
+```powershell
+ssh -i $key ec2-user@$bastion      # answer yes the first time; leave with exit
+ssh -i $key root@$bastion          # must be refused
+```
+
+### Open the tunnels (for steps 2 to 6)
+
+The command stays silent while it works. Stop it with Ctrl+C.
+
+```powershell
+ssh -i $key -N -L 25678:10.42.2.12:5678 -L 25672:10.42.2.10:15672 -L 28088:${alb}:80 -L 25432:${db}:5432 -L 26379:${redis}:6379 ec2-user@$bastion
+```
+
+### 2. n8n
+
+Open `http://localhost:25678`. The first visit creates the owner account.
+
+### 3. RabbitMQ panel
+
+Open `http://localhost:25672`. User and password, in another window:
+
+```powershell
+aws secretsmanager get-secret-value --secret-id foraf-date-qa/rabbitmq --query SecretString --output text
+```
+
+### 4. Internal load balancer
+
+Open `http://localhost:28088/actuator/health`. Any answer from a service, even 404, proves the tunnel works.
+
+### 5. PostgreSQL (DBeaver or pgAdmin)
+
+Host `localhost`, port `25432`, database `ms_appt`, SSL `require`. User and password:
+
+```powershell
+$s = aws rds describe-db-instances --db-instance-identifier foraf-date-qa-ms-appointments --query "DBInstances[0].MasterUserSecret.SecretArn" --output text
+aws secretsmanager get-secret-value --secret-id $s --query SecretString --output text
+```
+
+Other databases: change `ms-appointments` and `ms_appt` (`ms-auth`/`ms_auth`, `ms-patients`/`ms_patients`, `ms-medical-professionals`/`ms_medp`, `ms-service-catalog`/`ms_srvc`).
+
+### 6. Redis
+
+```powershell
+Test-NetConnection localhost -Port 26379
+```
+
+`TcpTestSucceeded : True` means the local port is open. To read keys, use Redis Insight on `localhost:26379`.
+
+### 7. Shell on n8n, RabbitMQ or Kafka
+
+```powershell
+$name = "foraf-date-qa-rabbitmq"   # or foraf-date-qa-n8n-ec2, or foraf-date-qa-kafka
+$i = aws ec2 describe-instances --filters "Name=tag:Name,Values=$name" "Name=instance-state-name,Values=running" --query "Reservations[0].Instances[0].[InstanceId,PrivateIpAddress]" --output text
+$id, $private = $i -split "\s+"
+aws ec2-instance-connect send-ssh-public-key --instance-id $id --instance-os-user ec2-user --ssh-public-key "file://$key.pub"
+ssh -i $key -o "ProxyCommand=ssh -i $key -W %h:%p ec2-user@$bastion" ec2-user@$private
+```
+
+Run the last two together: the sent key lasts 60 seconds. Inside, try `sudo docker ps`.
+
+### 8. Kafka
+
+Sign in as in step 7 with `foraf-date-qa-kafka`:
+
+```bash
+sudo docker exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server 10.42.2.11:9092 --list
+```
+
+`medp.schedule.events` and `appointments.events` should appear.
+
+### If it fails
+
+- `Connection timed out`: your public IP changed; update `BASTION_ALLOWED_CIDRS` and deploy again.
+- `Permission denied (publickey)`: the key is not the one in `BASTION_PUBLIC_KEY`.
+
+### Active Directory (LDAP)
+
+Tunnel to a domain controller (`aws ds describe-directories` lists their addresses), then point an LDAP browser such as Apache Directory Studio at `localhost:10389`, without TLS:
+
+```powershell
+ssh -i $HOME\.ssh\foraf_bastion -N -L 10389:<domain controller ip>:389 ec2-user@<bastion_public_ip>
+```
+
+The read-only account is in the `foraf-date-qa/directory/reader` secret. The domain is `foraf.local`. LDAP without TLS is protected here only by the SSH tunnel.
 
 ## Payments
 
