@@ -24,6 +24,10 @@ locals {
     kafka        = { security_group_id = module.network.application_security_group_ids["kafka"], port = 9092 }
     internal-alb = { security_group_id = module.ingress[0].alb_security_group_id, port = 80 }
   }
+
+  bastion_directory_targets = var.enable_directory ? {
+    ldap = { security_group_id = module.directory[0].security_group_id, port = 389 }
+  } : {}
 }
 
 module "bastion" {
@@ -35,5 +39,6 @@ module "bastion" {
   subnet_id     = module.network.public_subnet_ids[0]
   allowed_cidrs = var.bastion_allowed_cidrs
   public_key    = var.bastion_public_key
-  targets       = merge(local.bastion_database_targets, local.bastion_n8n_targets, local.bastion_shared_targets)
+  targets = merge(local.bastion_database_targets, local.bastion_n8n_targets, local.bastion_shared_targets,
+  local.bastion_directory_targets)
 }
