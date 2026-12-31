@@ -1,4 +1,4 @@
-# The five backends on ECS Fargate. ECS reads each secret at start, so no secret value reaches the
+# The six backends on ECS Fargate. ECS reads each secret at start, so no secret value reaches the
 # Terraform state.
 
 locals {
@@ -119,6 +119,30 @@ locals {
       APPT_CATALOG_BASE_URL        = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
       APPT_MEDP_BASE_URL           = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
       APPT_PATIENTS_BASE_URL       = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
+      # Only the health of MS-Payments is asked for; the load balancer rewrites this path to it.
+      APPT_PAYMENTS_BASE_URL = local.fargate_enabled ? "${module.ingress[0].internal_auth_base_url}/internal/v1/payments-health" : ""
+      APPT_PAYMENT_REQUIRED  = "true"
+    })
+
+    ms-payments = merge(local.fargate_java, {
+      PAY_PORT                    = tostring(local.backend_ports["ms-payments"])
+      PAY_JWT_PUBLIC_KEY_B64      = try(var.jwt.public_key_b64, "")
+      PAY_JWT_ISSUER              = try(var.jwt.issuer, "")
+      PAY_JWT_AUDIENCE            = try(var.jwt.audience, "")
+      PAY_AUTH_BASE_URL           = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
+      PAY_APPOINTMENTS_BASE_URL   = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
+      PAY_PATIENTS_BASE_URL       = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
+      PAY_CATALOG_GRPC_ADDRESS    = local.fargate_enabled ? module.ingress[0].grpc_address : ""
+      PAY_CATALOG_GRPC_CA_B64     = local.fargate_enabled ? module.ingress[0].grpc_ca_certificate_b64 : ""
+      PAY_CATALOG_GRPC_AUTHORITY  = local.fargate_enabled ? module.ingress[0].grpc_authority : ""
+      PAY_KAFKA_BOOTSTRAP_SERVERS = local.fargate_enabled ? module.shared[0].kafka_bootstrap_servers : ""
+      PAY_RABBITMQ_HOST           = local.fargate_enabled ? module.shared[0].rabbitmq_host : ""
+      PAY_RABBITMQ_PORT           = "5672"
+      PAY_S3_BUCKET               = local.receipts_bucket
+      PAY_GATEWAY                 = "stripe"
+      AWS_REGION                  = var.aws_region
+      # ECS reads the Stripe keys only when a task starts: a new version replaces the task.
+      PAY_STRIPE_CREDENTIALS_VERSION = tostring(var.pay_stripe_credentials_version)
     })
   }
 
@@ -172,6 +196,16 @@ locals {
       SRVC_INTERNAL_SHARED_SECRET     = "${aws_secretsmanager_secret.internal.arn}:srvc::"
       MEDP_INTERNAL_SHARED_SECRET     = "${aws_secretsmanager_secret.internal.arn}:medp::"
       PATIENTS_INTERNAL_SHARED_SECRET = "${aws_secretsmanager_secret.internal.arn}:patients::"
+      APPT_INTERNAL_SHARED_SECRET     = "${aws_secretsmanager_secret.appointments_internal.arn}:appointments::"
+    }
+
+    ms-payments = {
+      PAY_RABBITMQ_USER               = "${try(module.shared[0].rabbitmq_secret_arn, "")}:username::"
+      PAY_RABBITMQ_PASSWORD           = "${try(module.shared[0].rabbitmq_secret_arn, "")}:password::"
+      APPT_INTERNAL_SHARED_SECRET     = "${aws_secretsmanager_secret.appointments_internal.arn}:appointments::"
+      PATIENTS_INTERNAL_SHARED_SECRET = "${aws_secretsmanager_secret.internal.arn}:patients::"
+      PAY_STRIPE_SECRET_KEY           = "${aws_secretsmanager_secret.stripe.arn}:secret_key::"
+      PAY_STRIPE_WEBHOOK_SECRET       = "${aws_secretsmanager_secret.stripe.arn}:webhook_secret::"
     }
   }
 }
@@ -226,8 +260,9 @@ module "fargate_service" {
   target_group_arn      = module.ingress[0].target_group_arns[each.key]
   grpc_target_group_arn = each.key == "ms-service-catalog" ? module.ingress[0].grpc_target_group_arn : ""
 
-  routing_ready            = module.ingress[0].routing_ready
-  desired_count            = each.key == "ms-appointments" ? 1 : 2
+  routing_ready = module.ingress[0].routing_ready
+  # One task of MS-Payments too: its scheduled jobs (reconciliation, expiry, outbox) are not shared out.
+  desired_count            = contains(["ms-appointments", "ms-payments"], each.key) ? 1 : 2
   autoscaling_max_capacity = lookup(local.fargate_max_tasks, each.key, 0)
 
   alarm_topic_arn          = aws_sns_topic.alerts.arn
@@ -242,5 +277,11 @@ module "fargate_service" {
 
   # ms-auth reads its signing key only after the key policy admits requests from this VPC, and the tasks need
   # the value of the internal secrets to start.
-  depends_on = [aws_secretsmanager_secret_policy.jwt_signing_key, aws_secretsmanager_secret_version.internal]
+  depends_on = [
+    aws_secretsmanager_secret_policy.jwt_signing_key,
+    aws_secretsmanager_secret_version.internal,
+    aws_secretsmanager_secret_version.appointments_internal,
+    aws_secretsmanager_secret_version.stripe,
+    aws_dynamodb_table.payments,
+  ]
 }

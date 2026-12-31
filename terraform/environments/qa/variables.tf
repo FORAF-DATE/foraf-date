@@ -52,7 +52,7 @@ variable "backend_image_tags" {
         for tag in values(var.backend_image_tags) : can(regex("^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$", tag))
       ])
     )
-    error_message = "Provide a valid Docker tag for each backend service (ms-auth, ms-patients, ms-medical-professionals, ms-service-catalog and ms-appointments)."
+    error_message = "Provide a valid Docker tag for each backend service (ms-auth, ms-patients, ms-medical-professionals, ms-service-catalog, ms-appointments and ms-payments)."
   }
 }
 
@@ -227,4 +227,32 @@ variable "login_throttling_burst_limit" {
   description = "Extra requests accepted at once above the rate limit on each sign-in route."
   type        = number
   default     = 10
+}
+
+variable "pay_stripe_secret_key" {
+  description = "Stripe test secret key (sk_test_...). Written only to Secrets Manager."
+  type        = string
+  default     = ""
+  sensitive   = true
+  ephemeral   = true
+}
+
+variable "pay_stripe_webhook_secret" {
+  description = "Signing secret of the Stripe webhook that calls QA (whsec_...). Written only to Secrets Manager."
+  type        = string
+  default     = ""
+  sensitive   = true
+  ephemeral   = true
+}
+
+variable "pay_stripe_publishable_key" {
+  description = "Stripe test publishable key (pk_test_...), baked into the web build. It is public."
+  type        = string
+  default     = ""
+}
+
+variable "pay_stripe_credentials_version" {
+  description = "Raise it to write the Stripe keys again. The deploy workflow derives it from the keys."
+  type        = number
+  default     = 1
 }

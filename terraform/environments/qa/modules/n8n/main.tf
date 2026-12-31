@@ -14,7 +14,7 @@ data "aws_ami" "amazon_linux" {
 }
 
 resource "aws_ebs_volume" "n8n_data" {
-  availability_zone = var.public_subnet_availability_zone
+  availability_zone = var.subnet_availability_zone
   encrypted         = true
   type              = "gp3"
   size              = 8
@@ -35,17 +35,15 @@ resource "aws_volume_attachment" "n8n_data" {
 resource "aws_instance" "n8n" {
   ami                         = data.aws_ami.amazon_linux.id
   instance_type               = var.instance_type
-  subnet_id                   = var.public_subnet_id
+  subnet_id                   = var.subnet_id
   private_ip                  = var.private_ip
-  associate_public_ip_address = true
+  associate_public_ip_address = false
   vpc_security_group_ids      = [aws_security_group.n8n.id]
   iam_instance_profile        = var.instance_profile_name
   user_data_replace_on_change = true
 
   lifecycle {
-    # A stopped instance has no public IP, so Terraform would read false and replace the instance
-    # instead of starting it. The setting never changes after creation.
-    ignore_changes = [ami, associate_public_ip_address]
+    ignore_changes = [ami]
   }
 
   metadata_options {

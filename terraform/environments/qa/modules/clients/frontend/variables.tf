@@ -101,3 +101,15 @@ variable "desktop_installer_path" {
   type        = string
   default     = ""
 }
+
+variable "payments_api_base_url" {
+  description = "Relative path or absolute URL of the payments API, baked into the web build as VITE_PAYMENTS_API_BASE_URL."
+  type        = string
+  default     = ""
+}
+
+variable "stripe_publishable_key" {
+  description = "Stripe publishable key, baked into the web build as VITE_STRIPE_PUBLISHABLE_KEY. It is public."
+  type        = string
+  default     = ""
+}

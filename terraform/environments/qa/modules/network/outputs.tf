@@ -9,7 +9,11 @@ output "database_subnet_ids" {
 
 output "application_subnet_ids" {
   value      = aws_subnet.application[*].id
-  depends_on = [aws_route_table_association.application]
+  depends_on = [aws_route_table_association.application, aws_route.application_default]
+}
+
+output "application_subnet_azs" {
+  value = aws_subnet.application[*].availability_zone
 }
 
 output "application_subnet_cidrs" {
@@ -19,14 +23,6 @@ output "application_subnet_cidrs" {
 output "public_subnet_ids" {
   value      = aws_subnet.public[*].id
   depends_on = [aws_route_table_association.public]
-}
-
-output "public_subnet_cidrs" {
-  value = aws_subnet.public[*].cidr_block
-}
-
-output "public_subnet_azs" {
-  value = aws_subnet.public[*].availability_zone
 }
 
 output "application_security_group_ids" {
