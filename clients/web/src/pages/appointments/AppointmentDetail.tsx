@@ -7,6 +7,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import Button from '../../components/ui/Button'
 import FormError from '../../components/ui/FormError'
 import Modal from '../../components/ui/Modal'
+import { useBackToSpecialists } from '../../hooks/useBackToSpecialists'
 import { useKept } from '../../hooks/useKept'
 import { useWhenPaid } from '../../hooks/useWhenPaid'
 import { useLoaded } from '../../hooks/useLoaded'
@@ -45,6 +46,7 @@ export default function AppointmentDetail({ appointment, rescheduling, onBack, o
     ? placedLabel(paymentStatus, method, 'Pagada') : paymentLabel(paymentStatus)
   // The live update may show the confirmed appointment before the payment form reports it.
   const [wasHeld] = useState(appointment.status === 'HELD')
+  useBackToSpecialists(appointment, wasHeld)
   useWhenPaid(wasHeld && appointment.status === 'CONFIRMED', () => onChanged(PAYMENT_MESSAGES.approved))
   // Only the reschedule survives a reload: a question to confirm a cancellation has to be asked again.
   const [moving, setMoving] = useKept(`moving:${appointment.id}`,
