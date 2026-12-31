@@ -6,8 +6,8 @@ Electron app for clinic staff (administrators, reception and ophthalmologists). 
 
 | Role | Sections |
 | --- | --- |
-| Administrator | Inicio, Gestión de citas, Agenda del día, Servicios, Precio de los servicios, Reglas de citas, Especialistas, Personal |
-| Receptionist | Inicio, Gestión de citas, Agenda del día, Servicios, Precio de los servicios |
+| Administrator | Inicio, Gestión de citas, Agenda del día, Caja, Reembolsos por autorizar, Servicios, Precio de los servicios, Reglas de citas, Especialistas, Personal |
+| Receptionist | Inicio, Gestión de citas, Agenda del día, Caja, Servicios, Precio de los servicios |
 | Ophthalmologist | Inicio, Mi agenda, Perfil |
 
 ## Scripts

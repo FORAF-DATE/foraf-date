@@ -115,8 +115,9 @@ services:
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 15s
-      timeout: 10s
+      timeout: 30s
       retries: 5
+      start_period: 240s
 
   ms-appt-db:
     image: postgres:16-alpine
@@ -161,8 +162,9 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
       interval: 15s
-      timeout: 10s
+      timeout: 30s
       retries: 10
+      start_period: 240s
 
   ms-appointments:
     profiles: [appt]
@@ -205,6 +207,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 240s
 
   n8n:
     profiles: [patients]
@@ -238,7 +241,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
-      start_period: 30s
+      start_period: 240s
 
   # Test directory that stands in for Active Directory. The accounts come from the AUTH_SEED_* variables.
   ms-auth-ldap:
@@ -385,6 +388,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 240s
 
   ms-service-catalog:
     profiles: [srvc]
@@ -431,6 +435,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 240s
 
   ms-auth-k6:
     profiles: [load-test]
