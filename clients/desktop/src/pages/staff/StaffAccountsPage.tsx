@@ -32,8 +32,12 @@ export default function StaffAccountsPage() {
         <ConfirmDialog
           title={confirmation.target.enabled ? 'Confirmar desactivación' : 'Confirmar activación'}
           message={confirmation.target.enabled
-            ? `${confirmation.target.displayName}: su sesión se cerrará y no podrá iniciar sesión hasta que la actives de nuevo.`
-            : `${confirmation.target.displayName}: podrá iniciar sesión de nuevo.`}
+            ? `${confirmation.target.displayName}: su sesión se cerrará y no podrá iniciar sesión hasta que la actives de nuevo.${
+              confirmation.target.role === 'OPHTHALMOLOGIST'
+                ? ' También dejará de recibir reservas: sus citas deberán reprogramarse y las de servicios que nadie más atienda se cancelarán, devolviendo lo pagado.'
+                : ''}`
+            : `${confirmation.target.displayName}: podrá iniciar sesión de nuevo.${
+              confirmation.target.role === 'OPHTHALMOLOGIST' ? ' También volverá a aparecer al agendar.' : ''}`}
           confirmLabel={confirmation.target.enabled ? 'Desactivar' : 'Activar'}
           busy={confirmation.busy}
           error={confirmation.error}

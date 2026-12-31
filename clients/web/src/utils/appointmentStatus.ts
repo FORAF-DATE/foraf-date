@@ -19,6 +19,19 @@ export const isNotAttended = (appointment: Appointment) => appointment.status ==
 
 export const NOT_ATTENDED_NOTICE = 'No pudimos atenderte. Elige un nuevo horario o cancela la cita.'
 
+const CLINIC_CANCELLATIONS = {
+  SERVICE_DEACTIVATED: 'La clínica canceló tu cita porque el servicio ya no se ofrece.',
+  NO_SPECIALIST: 'La clínica canceló tu cita porque no hay especialistas que la atiendan.',
+}
+
+/** Why the clinic cancelled it, and what happens with the money; empty when somebody else did. */
+export const clinicCancellationNotice = ({ clinicCancellation }: Appointment) =>
+  clinicCancellation ? `${CLINIC_CANCELLATIONS[clinicCancellation]} Si ya pagaste, se te devolverá el dinero.` : ''
+
+/** Only a confirmed appointment can still be moved, whatever was flagged before it ended. */
+export const needsNewTime = (appointment: Appointment) =>
+  appointment.needsReschedule && appointment.status === 'CONFIRMED'
+
 export const statusLabel = (status: string) => LABELS[status] ?? status
 
 /** Still to happen or happening: not over, and not cancelled or closed. */

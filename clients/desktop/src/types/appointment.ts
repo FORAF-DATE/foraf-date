@@ -24,6 +24,7 @@ export interface BoardAppointment {
   startAt: string
   status: string
   needsReschedule: boolean
+  clinicCancellation?: 'SERVICE_DEACTIVATED' | 'NO_SPECIALIST' | null
 }
 
 export interface AppointmentRules {

@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.foraf.appt.domain.ClinicCancellation;
 import org.foraf.appt.domain.Appointment;
 import org.foraf.appt.domain.AppointmentRules;
 import org.foraf.appt.domain.PaymentStatus;
@@ -48,6 +49,12 @@ public interface AppointmentRepository {
 
     /** Confirmed appointments waiting to be rescheduled, by time. */
     List<Appointment> findFlagged();
+
+    /** Flagged or not attended: waiting for someone to choose another time. */
+    List<Appointment> findAwaitingNewTime();
+
+    /** Why the clinic cancelled those of these appointments that it cancelled by itself. */
+    Map<UUID, ClinicCancellation> findClinicCancellations(Collection<UUID> appointmentIds);
 
     /** Held and confirmed appointments of a specialist that overlap a period. */
     List<Appointment> findUpcoming(UUID specialistId, Instant from, Instant to);

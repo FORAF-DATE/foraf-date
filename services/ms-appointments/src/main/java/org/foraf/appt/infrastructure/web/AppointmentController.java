@@ -18,6 +18,7 @@ import org.foraf.appt.application.port.Specialist;
 import org.foraf.appt.application.query.AppointmentQueryHandler;
 import org.foraf.appt.application.query.AvailabilityQueryHandler;
 import org.foraf.appt.domain.ActorType;
+import org.foraf.appt.domain.ClinicCancellation;
 import org.foraf.appt.domain.Appointment;
 import org.foraf.appt.domain.TimeSlot;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -222,7 +223,8 @@ public class AppointmentController {
                                   String serviceName, Instant startAt, Instant endAt, String status,
                                   String paymentStatus, boolean needsReschedule, int rescheduleCount,
                                   int changeDeadlineHours, boolean deadlinePassed,
-                                  boolean reschedulesExhausted, UUID checkInToken, Long holdSecondsLeft) {
+                                  boolean reschedulesExhausted, UUID checkInToken, Long holdSecondsLeft,
+                                  ClinicCancellation clinicCancellation) {
 
         static AppointmentView from(AppointmentQueryHandler.Named named, boolean withToken) {
             Appointment appointment = named.appointment();
@@ -231,7 +233,8 @@ public class AppointmentController {
                     appointment.slot().end(), appointment.status().name(), named.paymentStatus().name(),
                     appointment.needsReschedule(),
                     appointment.rescheduleCount(), named.changeDeadlineHours(), named.deadlinePassed(),
-                    named.reschedulesExhausted(), withToken ? appointment.checkInToken() : null, named.holdSecondsLeft());
+                    named.reschedulesExhausted(), withToken ? appointment.checkInToken() : null, named.holdSecondsLeft(),
+                    named.clinicCancellation());
         }
     }
 }

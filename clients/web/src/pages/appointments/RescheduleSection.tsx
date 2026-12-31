@@ -58,12 +58,17 @@ export default function RescheduleSection(props: RescheduleSectionProps) {
           />
         )}
       </section>
-      <SlotSection title="Nuevo horario" slots={slots.data} error={slots.error} onRetry={slots.reload} from={from}
-        onFromChange={setFrom} disabled={busy} selected={chosen}
-        onSelect={(slot) => { setStartAt(slot.start); onError('') }} />
+      {/* Without specialists there are no times to offer, and the reason is already above. */}
+      {!specialists.error && (
+        <SlotSection title="Nuevo horario" slots={slots.data} error={slots.error} onRetry={slots.reload} from={from}
+          onFromChange={setFrom} disabled={busy} selected={chosen}
+          onSelect={(slot) => { setStartAt(slot.start); onError('') }} />
+      )}
       <FormError message={error} />
       <div className="button-row">
-        <Button disabled={busy} onClick={confirm}>{busy ? 'Reprogramando…' : 'Confirmar nuevo horario'}</Button>
+        {!specialists.error && (
+          <Button disabled={busy} onClick={confirm}>{busy ? 'Reprogramando…' : 'Confirmar nuevo horario'}</Button>
+        )}
         <Button className="secondary-button" disabled={busy} onClick={onClose}>Volver</Button>
       </div>
     </>

@@ -50,7 +50,7 @@ export default function SpecialistsPage() {
         <ConfirmDialog
           title={confirmation.target.status === 'ACTIVE' ? 'Confirmar desactivación' : 'Confirmar activación'}
           message={confirmation.target.status === 'ACTIVE'
-            ? `${confirmation.target.fullName}: dejará de aparecer al agendar y no recibirá citas nuevas.`
+            ? `${confirmation.target.fullName}: dejará de aparecer al agendar y no recibirá citas nuevas. Sus citas deberán reprogramarse; las de servicios que nadie más atienda se cancelarán y lo pagado se devolverá.`
             : `${confirmation.target.fullName}: volverá a aparecer al agendar.`}
           confirmLabel={confirmation.target.status === 'ACTIVE' ? 'Desactivar' : 'Activar'}
           busy={confirmation.busy}

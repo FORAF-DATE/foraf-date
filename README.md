@@ -335,7 +335,7 @@ It asks MS-Service-Catalog which specialists attend a service, MS-MedicalProfess
 | Desktop | Ophthalmologist | `Mi agenda` | Their own appointments; start and finish each consultation |
 | Desktop | Administrator | `Reglas de citas` | Hold time, notice, booking horizon, change deadline, reschedules and check-in window |
 
-Each specialist attends Monday to Friday from 08:00 to 15:00 and can deactivate days, shorten hours or block them. Booked appointments affected by those changes, by a deactivated specialist or service, or by a service the specialist no longer performs, are flagged so they can be rescheduled. A consultation nobody finishes is closed when the clinic day ends. An appointment keeps the name of its service after the service is deactivated.
+Each specialist attends Monday to Friday from 08:00 to 15:00 and can deactivate days, shorten hours or block them. Booked appointments affected by those changes, or by a service the specialist no longer performs, are flagged so they can be rescheduled. The same happens with a deactivated specialist while somebody else attends the service. The appointments of a deactivated service, or of a service nobody attends any more, are cancelled by the clinic: what was paid is refunded and the patient is told why (`clinicCancellation`). A consultation nobody finishes is closed when the clinic day ends. An appointment keeps the name of its service after the service is deactivated.
 
 ### API
 

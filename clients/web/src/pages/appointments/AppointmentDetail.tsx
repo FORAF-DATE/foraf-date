@@ -14,7 +14,9 @@ import { getPaymentOfAppointment } from '../../services/paymentService'
 import { placedLabel } from '../../utils/moneyStatus'
 import { useAppointmentChange } from '../../hooks/useAppointmentChange'
 import { deadlineMessage, MAX_RESCHEDULES_MESSAGE } from '../../utils/bookingError'
-import { isNotAttended, isUpcoming, NOT_ATTENDED_NOTICE, statusLabel } from '../../utils/appointmentStatus'
+import {
+  clinicCancellationNotice, isNotAttended, isUpcoming, NOT_ATTENDED_NOTICE, statusLabel,
+} from '../../utils/appointmentStatus'
 import { formatDay, formatTime } from '../../utils/clinicTime'
 import type { Appointment } from '../../types/booking'
 import RescheduleSection from './RescheduleSection'
@@ -108,6 +110,9 @@ export default function AppointmentDetail({ appointment, rescheduling, onBack, o
       {payment && <p>Pago: {payment}</p>}
       {appointment.needsReschedule && confirmed && (
         <p className="reschedule-warning">Tu cita necesita reprogramarse por un cambio en la agenda.</p>
+      )}
+      {appointment.clinicCancellation && (
+        <p className="reschedule-warning">{clinicCancellationNotice(appointment)}</p>
       )}
       {isNotAttended(appointment) && <p className="reschedule-warning">{NOT_ATTENDED_NOTICE}</p>}
       {confirmed && !appointment.needsReschedule && appointment.checkInToken && (

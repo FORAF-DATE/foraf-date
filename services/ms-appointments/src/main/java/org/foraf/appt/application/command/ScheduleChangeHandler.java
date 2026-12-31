@@ -3,20 +3,26 @@ package org.foraf.appt.application.command;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalTime;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.foraf.appt.application.port.AppointmentRepository;
+import org.foraf.appt.application.port.NotFoundException;
+import org.foraf.appt.application.port.ServiceCatalog;
 import org.foraf.appt.domain.ActorType;
 import org.foraf.appt.domain.Appointment;
 import org.foraf.appt.domain.AppointmentStatus;
+import org.foraf.appt.domain.ClinicCancellation;
 import org.foraf.appt.domain.TimeSlot;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Reacts to a specialist who can no longer attend. Confirmed appointments are flagged, never cancelled; holds are
- * released so they cannot be confirmed.
+ * Reacts to what the clinic can no longer attend. A confirmed appointment is flagged so it can be moved, and its hold is
+ * released; when nothing could take it, because the service or everybody who performs it is gone, it is cancelled.
  */
 @Service
 public class ScheduleChangeHandler {
@@ -24,10 +30,12 @@ public class ScheduleChangeHandler {
     private static final Instant NO_END = Instant.parse("9999-01-01T00:00:00Z");
 
     private final AppointmentRepository appointments;
+    private final ServiceCatalog catalog;
     private final Clock clock;
 
-    public ScheduleChangeHandler(AppointmentRepository appointments, Clock clock) {
+    public ScheduleChangeHandler(AppointmentRepository appointments, ServiceCatalog catalog, Clock clock) {
         this.appointments = appointments;
+        this.catalog = catalog;
         this.clock = clock;
     }
 
@@ -42,8 +50,32 @@ public class ScheduleChangeHandler {
     @Transactional
     public void specialistDeactivated(UUID eventId, UUID specialistId) {
         if (appointments.registerEvent(eventId)) {
-            affect(specialistId, clock.instant(), NO_END, "The specialist was deactivated");
+            Map<UUID, Appointment> found = new LinkedHashMap<>();
+            appointments.findUpcoming(specialistId, clock.instant(), NO_END).forEach(one -> found.put(one.id(), one));
+            // Those already waiting for a new time may have lost the last one who could take them.
+            appointments.findAwaitingNewTime().forEach(one -> found.putIfAbsent(one.id(), one));
+            Map<UUID, Boolean> attended = new HashMap<>();
+            for (Appointment one : found.values()) {
+                if (!attended.computeIfAbsent(one.serviceId(), service -> anyoneElseAttends(service, specialistId))) {
+                    cancel(one, ClinicCancellation.NO_SPECIALIST);
+                } else if (one.specialistId().equals(specialistId)) {
+                    affect(List.of(one), "The specialist was deactivated");
+                }
+            }
         }
+    }
+
+    private boolean anyoneElseAttends(UUID serviceId, UUID deactivated) {
+        try {
+            return catalog.specialistsFor(serviceId).stream().anyMatch(other -> !other.id().equals(deactivated));
+        } catch (NotFoundException inactiveService) {
+            return false;
+        }
+    }
+
+    private void cancel(Appointment found, ClinicCancellation why) {
+        appointments.update(found, found.cancel(ActorType.ADMINISTRATOR, why.name(), appointments.rules(),
+                clock.instant()), ClinicCancellation.ACTOR, why.name());
     }
 
     /** The appointments on those days of the week (1 is Monday) stay flagged even if the day is activated again. */
@@ -82,7 +114,8 @@ public class ScheduleChangeHandler {
     @Transactional
     public void serviceDeactivated(UUID eventId, UUID serviceId) {
         if (appointments.registerEvent(eventId)) {
-            affect(appointments.findUpcomingForService(serviceId, clock.instant()), "The service was deactivated");
+            appointments.findUpcomingForService(serviceId, clock.instant())
+                    .forEach(found -> cancel(found, ClinicCancellation.SERVICE_DEACTIVATED));
         }
     }
 
