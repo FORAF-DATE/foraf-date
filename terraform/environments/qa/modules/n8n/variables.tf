@@ -18,11 +18,11 @@ variable "vpc_id" {
   type = string
 }
 
-variable "public_subnet_id" {
+variable "subnet_id" {
   type = string
 }
 
-variable "public_subnet_availability_zone" {
+variable "subnet_availability_zone" {
   type = string
 }
 

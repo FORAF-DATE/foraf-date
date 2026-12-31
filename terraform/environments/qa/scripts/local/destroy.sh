@@ -59,4 +59,5 @@ n8n_enabled                       = false
 frontend_native_downloads_enabled = false
 VARS
 
+bash "$(dirname "${BASH_SOURCE[0]}")/../ci/build-receipt-pdf.sh"
 terraform destroy -var-file="$destroy_vars"

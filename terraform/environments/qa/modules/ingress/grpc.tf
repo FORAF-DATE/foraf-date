@@ -102,6 +102,30 @@ resource "aws_vpc_security_group_ingress_rule" "service_catalog_from_grpc" {
   }
 }
 
+resource "aws_vpc_security_group_ingress_rule" "grpc_from_payments" {
+  security_group_id            = aws_security_group.grpc.id
+  referenced_security_group_id = var.backend_security_group_ids["ms-payments"]
+  ip_protocol                  = "tcp"
+  from_port                    = var.grpc_port
+  to_port                      = var.grpc_port
+
+  tags = {
+    Name = "${var.name}-grpc-from-pay"
+  }
+}
+
+resource "aws_vpc_security_group_egress_rule" "payments_to_grpc" {
+  security_group_id            = var.backend_security_group_ids["ms-payments"]
+  referenced_security_group_id = aws_security_group.grpc.id
+  ip_protocol                  = "tcp"
+  from_port                    = var.grpc_port
+  to_port                      = var.grpc_port
+
+  tags = {
+    Name = "${var.name}-pay-to-grpc"
+  }
+}
+
 resource "aws_lb" "grpc" {
   name               = "${var.name}-grpc"
   internal           = true

@@ -17,15 +17,16 @@ locals {
     ms-medical-professionals = 8082
     ms-service-catalog       = 8083
     ms-appointments          = 8084
+    ms-payments              = 8085
   }
 
   # Services that use the shared Redis node and RabbitMQ broker.
-  messaging_services = toset(["ms-medical-professionals", "ms-service-catalog"])
+  messaging_services = toset(["ms-medical-professionals", "ms-service-catalog", "ms-payments"])
 
   rabbitmq_image_tag = "3.13-alpine"
 
   # MS-MedicalProfessionals publishes schedule changes to Kafka and MS-Appointments reads them.
-  kafka_clients   = toset(["ms-medical-professionals", "ms-appointments"])
+  kafka_clients   = toset(["ms-medical-professionals", "ms-appointments", "ms-payments"])
   kafka_image_tag = "3.9.1"
 
   backend_image_tags = var.backend_image_tags != null ? var.backend_image_tags : (
@@ -44,7 +45,7 @@ module "network" {
 
   name                 = local.name
   vpc_cidr             = "10.42.0.0/16"
-  application_services = toset(concat(keys(local.databases), ["rabbitmq", "kafka"]))
+  application_services = toset(concat(keys(local.databases), ["ms-payments", "rabbitmq", "kafka"]))
 
   # The directory administration instance reaches SSM through these endpoints.
   extra_interface_endpoints = var.enable_directory ? ["ssm", "ssmmessages", "ec2messages"] : []
@@ -141,20 +142,20 @@ module "n8n" {
   count  = var.n8n_enabled ? 1 : 0
   source = "./modules/n8n"
 
-  name                            = local.name
-  aws_region                      = var.aws_region
-  instance_type                   = var.n8n_instance_type
-  instance_profile_name           = var.backend_instance_profile_name
-  vpc_id                          = module.network.vpc_id
-  public_subnet_id                = module.network.public_subnet_ids[0]
-  public_subnet_availability_zone = module.network.public_subnet_azs[0]
-  private_ip                      = cidrhost(module.network.public_subnet_cidrs[0], 10)
-  ms_patients_security_group_id   = module.network.application_security_group_ids["ms-patients"]
-  gmail_sender_email              = var.n8n_gmail_sender_email
-  gmail_app_password              = var.n8n_gmail_app_password
-  outlook_sender_email            = var.n8n_hotmail_outlook_sender_email
-  outlook_bootstrap_credential    = var.n8n_outlook_bootstrap_credential
-  credentials_version             = var.n8n_credentials_version
+  name                          = local.name
+  aws_region                    = var.aws_region
+  instance_type                 = var.n8n_instance_type
+  instance_profile_name         = var.backend_instance_profile_name
+  vpc_id                        = module.network.vpc_id
+  subnet_id                     = module.network.application_subnet_ids[0]
+  subnet_availability_zone      = module.network.application_subnet_azs[0]
+  private_ip                    = cidrhost(module.network.application_subnet_cidrs[0], 12)
+  ms_patients_security_group_id = module.network.application_security_group_ids["ms-patients"]
+  gmail_sender_email            = var.n8n_gmail_sender_email
+  gmail_app_password            = var.n8n_gmail_app_password
+  outlook_sender_email          = var.n8n_hotmail_outlook_sender_email
+  outlook_bootstrap_credential  = var.n8n_outlook_bootstrap_credential
+  credentials_version           = var.n8n_credentials_version
 
   depends_on = [module.network]
 }
@@ -222,6 +223,33 @@ resource "aws_vpc_security_group_egress_rule" "appointments_to_internal_alb" {
   }
 }
 
+resource "aws_vpc_security_group_egress_rule" "payments_to_internal_alb" {
+  count = local.backend_image_tags == null ? 0 : 1
+
+  security_group_id            = module.network.application_security_group_ids["ms-payments"]
+  referenced_security_group_id = module.ingress[0].alb_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+
+  tags = {
+    Name = "${local.name}-pay-to-internal-alb"
+  }
+}
+
+# Stripe, and the AWS APIs without a private endpoint, through the NAT gateway.
+resource "aws_vpc_security_group_egress_rule" "payments_https" {
+  security_group_id = module.network.application_security_group_ids["ms-payments"]
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+
+  tags = {
+    Name = "${local.name}-pay-https"
+  }
+}
+
 resource "aws_vpc_security_group_egress_rule" "patients_to_n8n" {
   count = var.n8n_enabled ? 1 : 0
 
@@ -267,6 +295,8 @@ module "frontend" {
 
   catalog_api_base_url      = "/qa/api/v1"
   appointments_api_base_url = "/qa/api/v1/appointments"
+  payments_api_base_url     = "/qa/api/v1/payments"
+  stripe_publishable_key    = var.pay_stripe_publishable_key
 
   upload_android_apk       = var.frontend_native_downloads_enabled
   upload_desktop_installer = var.frontend_native_downloads_enabled
