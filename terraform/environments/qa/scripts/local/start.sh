@@ -34,7 +34,7 @@ if [[ -z "${state_list//$'\r'/}" ]]; then
     printf '%s\n' 'Empty QA state: bootstrapping network, RDS, ECR, and frontend bucket without backend images.'
     printf '%s\n' 'After it finishes, build and push each image with: bash terraform/environments/qa/scripts/ci/images.sh <service> <tag> --write-tfvars'
     printf '%s\n' 'One per service: ms-auth, ms-patients, ms-medical-professionals, ms-service-catalog, ms-appointments and ms-payments, e.g. ms-auth qa-v1'
-    printf '%s\n' 'Also copy the broker images with scripts/ci/publish-broker-image.sh: rabbitmq foraf-date-qa-rabbitmq 3.13-alpine and apache/kafka foraf-date-qa-kafka 3.9.1'
+    printf '%s\n' 'Also copy the broker images with scripts/ci/publish-broker-image.sh: rabbitmq foraf-date-qa-rabbitmq 3.13-management-alpine and apache/kafka foraf-date-qa-kafka 3.9.1'
     cat > "$bootstrap_file" <<'EOF'
 backend_image_tags = null
 backend_image_tag  = null

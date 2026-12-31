@@ -14,3 +14,9 @@ output "databases" {
     aws_vpc_security_group_egress_rule.application_to_database,
   ]
 }
+
+output "security_group_ids" {
+  value = {
+    for service, group in aws_security_group.database : service => group.id
+  }
+}
