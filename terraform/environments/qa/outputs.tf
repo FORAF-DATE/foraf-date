@@ -46,6 +46,10 @@ output "frontend_publish_active" {
   value = var.frontend_upload_enabled && local.backend_image_tags != null
 }
 
+output "internal_alb_url" {
+  value = try(module.ingress[0].internal_auth_base_url, null)
+}
+
 output "bastion_public_ip" {
   value = try(module.bastion[0].public_ip, null)
 }

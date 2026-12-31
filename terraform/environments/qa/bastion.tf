@@ -9,15 +9,20 @@ locals {
     }
   }
 
-  # n8n, RabbitMQ and Kafka run on EC2 and take SSH; Redis takes a tunnel. The Fargate tasks have no SSH.
+  # n8n, RabbitMQ and Kafka run on EC2 and take SSH and tunnels to their ports; Redis and the internal load balancer
+  # take tunnels. The Fargate tasks have no SSH.
   bastion_n8n_targets = var.n8n_enabled ? {
     n8n-ssh = { security_group_id = module.n8n[0].security_group_id, port = 22 }
+    n8n-web = { security_group_id = module.n8n[0].security_group_id, port = 5678 }
   } : {}
 
   bastion_shared_targets = local.backend_image_tags == null ? {} : {
     rabbitmq-ssh = { security_group_id = module.network.application_security_group_ids["rabbitmq"], port = 22 }
     kafka-ssh    = { security_group_id = module.network.application_security_group_ids["kafka"], port = 22 }
     redis        = { security_group_id = module.shared[0].redis_security_group_id, port = 6379 }
+    rabbitmq-web = { security_group_id = module.network.application_security_group_ids["rabbitmq"], port = 15672 }
+    kafka        = { security_group_id = module.network.application_security_group_ids["kafka"], port = 9092 }
+    internal-alb = { security_group_id = module.ingress[0].alb_security_group_id, port = 80 }
   }
 }
 

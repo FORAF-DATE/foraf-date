@@ -351,7 +351,7 @@ bash terraform/environments/qa/scripts/ci/images.sh ms-patients qa-v2 --write-tf
 bash terraform/environments/qa/scripts/ci/images.sh ms-medical-professionals qa-v1 --write-tfvars
 bash terraform/environments/qa/scripts/ci/images.sh ms-service-catalog qa-v1 --write-tfvars
 bash terraform/environments/qa/scripts/ci/images.sh ms-appointments qa-v1 --write-tfvars
-bash terraform/environments/qa/scripts/ci/publish-broker-image.sh rabbitmq foraf-date-qa-rabbitmq 3.13-alpine
+bash terraform/environments/qa/scripts/ci/publish-broker-image.sh rabbitmq foraf-date-qa-rabbitmq 3.13-management-alpine
 bash terraform/environments/qa/scripts/ci/publish-broker-image.sh apache/kafka foraf-date-qa-kafka 3.9.1
 ```
 
@@ -414,6 +414,8 @@ The only SSH entry to the private network. It is created only when both values a
 ```text
 administrator --22/tcp, allowed CIDRs--> bastion (public subnet, Elastic IP)
                                             |-- 22/tcp   --> n8n, RabbitMQ, Kafka (EC2)
+                                            |-- 5678, 15672, 9092/tcp --> n8n editor, RabbitMQ panel, Kafka
+                                            |-- 80/tcp   --> internal load balancer
                                             |-- 5432/tcp --> PostgreSQL (RDS)
                                             '-- 6379/tcp --> Redis (ElastiCache)
 ```
@@ -425,6 +427,16 @@ Tunnel to a database (then connect to `localhost:15432`):
 ```bash
 ssh -i ~/.ssh/foraf_bastion -N -L 15432:<rds endpoint>:5432 ec2-user@<bastion_public_ip>
 ```
+
+The same `-L` option reaches the other services. Private addresses are fixed; the load balancer is `terraform output internal_alb_url`:
+
+| Service | Tunnel | Then open |
+|---|---|---|
+| n8n editor | `-L 5678:10.42.2.12:5678` | `http://localhost:5678` (the first visit creates the owner account) |
+| RabbitMQ panel | `-L 15672:10.42.2.10:15672` | `http://localhost:15672`, with the user of the `foraf-date-qa/rabbitmq` secret |
+| Internal load balancer | `-L 8088:<internal alb dns>:80` | `http://localhost:8088/...`; internal routes still ask for their secret |
+| Redis | `-L 16379:<redis endpoint>:6379` | a Redis client on `localhost:16379` |
+| Kafka | `-L 9092:10.42.2.11:9092` | Kafka answers with its private address: your client also needs `10.42.2.11` mapped to this computer. The tools inside the instance are simpler |
 
 Shell on a private instance. Its key is sent with EC2 Instance Connect and lasts 60 seconds, so connect right away:
 

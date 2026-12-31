@@ -23,7 +23,7 @@ locals {
   # Services that use the shared Redis node and RabbitMQ broker.
   messaging_services = toset(["ms-medical-professionals", "ms-service-catalog", "ms-payments"])
 
-  rabbitmq_image_tag = "3.13-alpine"
+  rabbitmq_image_tag = "3.13-management-alpine"
 
   # MS-MedicalProfessionals publishes schedule changes to Kafka and MS-Appointments reads them.
   kafka_clients   = toset(["ms-medical-professionals", "ms-appointments", "ms-payments"])
