@@ -416,6 +416,7 @@ administrator --22/tcp, allowed CIDRs--> bastion (public subnet, Elastic IP)
                                             |-- 22/tcp   --> n8n, RabbitMQ, Kafka (EC2)
                                             |-- 5678, 15672, 9092/tcp --> n8n editor, RabbitMQ panel, Kafka
                                             |-- 80/tcp   --> internal load balancer
+                                            |-- 389/tcp  --> Active Directory (when enabled)
                                             |-- 5432/tcp --> PostgreSQL (RDS)
                                             '-- 6379/tcp --> Redis (ElastiCache)
 ```
@@ -539,6 +540,16 @@ sudo docker exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server 10.42.2
 
 - `Connection timed out`: your public IP changed; update `BASTION_ALLOWED_CIDRS` and deploy again.
 - `Permission denied (publickey)`: the key is not the one in `BASTION_PUBLIC_KEY`.
+
+### Active Directory (LDAP)
+
+Tunnel to a domain controller (`aws ds describe-directories` lists their addresses), then point an LDAP browser such as Apache Directory Studio at `localhost:10389`, without TLS:
+
+```powershell
+ssh -i $HOME\.ssh\foraf_bastion -N -L 10389:<domain controller ip>:389 ec2-user@<bastion_public_ip>
+```
+
+The read-only account is in the `foraf-date-qa/directory/reader` secret. The domain is `foraf.local`. LDAP without TLS is protected here only by the SSH tunnel.
 
 ## Payments
 
