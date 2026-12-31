@@ -123,6 +123,15 @@ function createSpecialist(adminToken) {
     return created.id;
 }
 
+/** A new database starts with a price of zero, and nothing can be charged until it has one. */
+function ensurePrice(adminToken) {
+    const price = `${config.catalogBaseUrl}/api/v1/catalog/price`;
+    if (expect(http.get(price, authorized(adminToken)), 200, 'Price lookup').json('price') > 0) {
+        return;
+    }
+    expect(http.put(price, JSON.stringify({ price: 15 }), authorized(adminToken)), 200, 'Price setup');
+}
+
 /** Holds one slot for a new patient: an appointment waiting to be paid. */
 function awaitingPayment(data, index, startAt) {
     const patient = createPatient(index);
@@ -149,6 +158,7 @@ export function prepare() {
     if (!service) {
         throw new Error('No active seeded service matches the specialty');
     }
+    ensurePrice(adminToken);
     const data = { adminToken, receptionToken, serviceId: service.id, specialistId: createSpecialist(adminToken) };
     // From the third day on, so that the patient is still in time to cancel and get the money back.
     const query = `specialistId=${data.specialistId}&serviceId=${service.id}&from=${isoDate(3)}&to=${isoDate(9)}`;
