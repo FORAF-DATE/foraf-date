@@ -291,6 +291,8 @@ jobs:
           TF_VAR_pay_stripe_publishable_key: ${{ secrets.VITE_STRIPE_PUBLISHABLE_KEY }}
           TF_VAR_n8n_enabled: ${{ vars.N8N_ENABLED || 'false' }}
           TF_VAR_enable_directory: ${{ vars.ENABLE_DIRECTORY || 'false' }}
+          TF_VAR_bastion_allowed_cidrs: ${{ vars.BASTION_ALLOWED_CIDRS || '[]' }}
+          TF_VAR_bastion_public_key: ${{ vars.BASTION_PUBLIC_KEY }}
           TF_VAR_n8n_outlook_bootstrap_credential: ${{ secrets.N8N_OUTLOOK_HOTMAIL_BOOTSTRAP_CREDENTIAL }}
           TF_VAR_n8n_gmail_sender_email: ${{ secrets.N8N_GMAIL_SENDER_EMAIL }}
           TF_VAR_n8n_gmail_app_password: ${{ secrets.N8N_GMAIL_BOOTSTRAP_CREDENTIAL }}

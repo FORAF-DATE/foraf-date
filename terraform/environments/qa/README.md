@@ -402,6 +402,39 @@ The credential is imported only when n8n does not already have it. Later deploys
 
 The NAT gateway (billed by the hour while it exists, also with the lab stopped) and its public IPv4 address, the n8n instance, EBS storage, Secrets Manager secret and outbound data can incur charges.
 
+## Bastion host
+
+The only SSH entry to the private network. It is created only when both values are set, as variables of the `QA` GitHub environment (or in Terraform for a direct deployment):
+
+| Variable | Value |
+|---|---|
+| `BASTION_ALLOWED_CIDRS` | Administrator addresses, such as `["203.0.113.7/32"]` |
+| `BASTION_PUBLIC_KEY` | Public key, such as the content of `~/.ssh/foraf_bastion.pub` (create it with `ssh-keygen -t ed25519 -f ~/.ssh/foraf_bastion`) |
+
+```text
+administrator --22/tcp, allowed CIDRs--> bastion (public subnet, Elastic IP)
+                                            |-- 22/tcp   --> n8n, RabbitMQ, Kafka (EC2)
+                                            |-- 5432/tcp --> PostgreSQL (RDS)
+                                            '-- 6379/tcp --> Redis (ElastiCache)
+```
+
+The Fargate backends take no SSH. Passwords and root login are refused, idle shells close after 10 minutes and logins are in `journalctl -u sshd` on the bastion. The private key never leaves your machine.
+
+Tunnel to a database (then connect to `localhost:15432`):
+
+```bash
+ssh -i ~/.ssh/foraf_bastion -N -L 15432:<rds endpoint>:5432 ec2-user@<bastion_public_ip>
+```
+
+Shell on a private instance. Its key is sent with EC2 Instance Connect and lasts 60 seconds, so connect right away:
+
+```bash
+aws ec2-instance-connect send-ssh-public-key --instance-id <id> --instance-os-user ec2-user \
+    --ssh-public-key file://~/.ssh/foraf_bastion.pub
+ssh -i ~/.ssh/foraf_bastion -o ProxyCommand="ssh -i ~/.ssh/foraf_bastion -W %h:%p ec2-user@<bastion_public_ip>" \
+    ec2-user@<private ip>
+```
+
 ## Payments
 
 `payments.tf` creates what MS-Payments needs besides its Fargate task: the DynamoDB tables, the private receipts bucket, the SQS queue (with a dead letter queue) and the Lambda function that draws each receipt PDF, and the secrets. The service runs as a single task because its scheduled jobs are not shared out between tasks. Its calls to Stripe leave through the NAT gateway.

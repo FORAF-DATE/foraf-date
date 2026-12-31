@@ -45,3 +45,7 @@ output "frontend_desktop_download_url" {
 output "frontend_publish_active" {
   value = var.frontend_upload_enabled && local.backend_image_tags != null
 }
+
+output "bastion_public_ip" {
+  value = try(module.bastion[0].public_ip, null)
+}
