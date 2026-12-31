@@ -83,7 +83,7 @@ export default function CatalogPage() {
         <ConfirmDialog
           title={confirmation.target.active ? 'Confirmar desactivación' : 'Confirmar activación'}
           message={confirmation.target.active
-            ? `${confirmation.target.name}: dejará de mostrarse al agendar y no se podrá reservar.`
+            ? `${confirmation.target.name}: dejará de mostrarse al agendar y no se podrá reservar. Sus citas pendientes se cancelarán y lo pagado se devolverá; reactivarlo no las recupera.`
             : `${confirmation.target.name}: volverá a mostrarse al agendar.`}
           confirmLabel={confirmation.target.active ? 'Desactivar' : 'Activar'}
           busy={confirmation.busy}

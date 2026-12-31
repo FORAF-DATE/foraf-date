@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.UUID;
 import org.foraf.appt.application.port.NotFoundException;
 import org.foraf.appt.application.query.DayBoardQueryHandler;
+import org.foraf.appt.domain.ClinicCancellation;
 import org.foraf.appt.domain.Appointment;
 import org.foraf.appt.domain.AppointmentStatus;
 import org.foraf.appt.domain.PaymentStatus;
@@ -64,7 +65,8 @@ public class DayBoardController {
     public record AppointmentNode(UUID id, UUID patientId, String patientName, UUID specialistId,
                                   String specialistName, UUID serviceId, String serviceName, String startAt,
                                   String endAt, AppointmentStatus status, String checkedInAt,
-                                  boolean needsReschedule, PaymentStatus paymentStatus) {
+                                  boolean needsReschedule, PaymentStatus paymentStatus,
+                                  ClinicCancellation clinicCancellation) {
 
         static AppointmentNode from(DayBoardQueryHandler.Entry entry) {
             Appointment appointment = entry.named().appointment();
@@ -73,7 +75,8 @@ public class DayBoardController {
                     entry.named().serviceName(), appointment.slot().start().toString(),
                     appointment.slot().end().toString(), appointment.status(),
                     appointment.checkedInAt() == null ? null : appointment.checkedInAt().toString(),
-                    appointment.needsReschedule(), entry.named().paymentStatus());
+                    appointment.needsReschedule(), entry.named().paymentStatus(),
+                    entry.named().clinicCancellation());
         }
     }
 }

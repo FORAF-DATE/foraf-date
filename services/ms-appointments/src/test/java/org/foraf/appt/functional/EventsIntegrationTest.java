@@ -75,13 +75,38 @@ class EventsIntegrationTest extends AbstractApiIntegrationTest {
     }
 
     @Test
-    void flagsTheAppointmentsOfADeactivatedService() throws Exception {
+    void cancelsTheAppointmentsOfADeactivatedService() throws Exception {
         UUID id = confirmed(slotIn(Duration.ofDays(3)));
         UUID service = jdbc.queryForObject("SELECT service_id FROM appointments WHERE id = ?", UUID.class, id);
 
         send("ServiceDeactivated", Map.of("serviceId", service));
 
+        await(() -> "CANCELLED".equals(statusOf(id)));
+        assertEquals("SERVICE_DEACTIVATED", get("/" + id, patient).text("clinicCancellation"));
+        var events = published(id, 2);
+        assertEquals("CLINIC", events.get(events.size() - 1).path("cause").asText());
+    }
+
+    @Test
+    void cancelsTheAppointmentsWhenNobodyElseAttendsTheService() throws Exception {
+        UUID id = confirmed(slotIn(Duration.ofDays(3)));
+
+        send("SpecialistDeactivated", Map.of("specialistId", specialistId));
+
+        await(() -> "CANCELLED".equals(statusOf(id)));
+        assertEquals("NO_SPECIALIST", get("/" + id, patient).text("clinicCancellation"));
+    }
+
+    @Test
+    void flagsTheAppointmentsWhenAnotherSpecialistAttendsTheService() throws Exception {
+        UUID id = confirmed(slotIn(Duration.ofDays(3)));
+        UUID service = jdbc.queryForObject("SELECT service_id FROM appointments WHERE id = ?", UUID.class, id);
+        PLATFORM.attends(UUID.randomUUID(), service);
+
+        send("SpecialistDeactivated", Map.of("specialistId", specialistId));
+
         await(() -> get("/flagged", receptionist).body().size() == 1);
+        assertEquals("CONFIRMED", statusOf(id));
     }
 
     private void send(String type, Map<String, Object> fields) throws Exception {
