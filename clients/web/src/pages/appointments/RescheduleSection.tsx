@@ -2,7 +2,7 @@ import Button from '../../components/ui/Button'
 import FormError from '../../components/ui/FormError'
 import Notice from '../../components/ui/Notice'
 import OptionList from '../../components/ui/OptionList'
-import { useAvailabilityNotices } from '../../hooks/useAvailabilityNotices'
+import { useAvailabilityNotices, useServiceNotices } from '../../hooks/useAvailabilityNotices'
 import { useKept } from '../../hooks/useKept'
 import { useLoaded } from '../../hooks/useLoaded'
 import { getAvailability, getSpecialists } from '../../services/bookingService'
@@ -36,10 +36,13 @@ export default function RescheduleSection(props: RescheduleSectionProps) {
     () => getAvailability(appointment.serviceId, specialistId, from, addDays(from, DAYS_SHOWN - 1), appointment.id),
     onSessionLost,
   )
-  useAvailabilityNotices(() => {
+  const reloadOffer = () => {
     specialists.reload()
     slots.reload()
-  })
+  }
+  useAvailabilityNotices(reloadOffer)
+  // Also sent once the catalog has applied a specialist's change, which the notice above can come before.
+  useServiceNotices(reloadOffer)
   // A time that is no longer offered cannot stay chosen.
   const chosen = slots.data?.some((slot) => slot.start === startAt) ? startAt : ''
 

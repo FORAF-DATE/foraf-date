@@ -14,7 +14,7 @@ describe('withdrawSpecialist', () => {
   })
 
   it('stops the bookings of a disabled specialist', async () => {
-    expect(await withdrawSpecialist(account)).toContain('Ya no recibe reservas')
+    expect(await withdrawSpecialist(account)).toContain('Dra. Vera ya no recibe reservas')
     expect(changeSpecialistStatus).toHaveBeenCalledWith('s1', 'INACTIVE')
   })
 
@@ -38,7 +38,7 @@ describe('restoreSpecialist', () => {
   })
 
   it('offers an enabled specialist again', async () => {
-    expect(await restoreSpecialist({ ...account, enabled: true })).toContain('Vuelve a aparecer')
+    expect(await restoreSpecialist({ ...account, enabled: true })).toContain('Dra. Vera vuelve a aparecer')
     expect(changeSpecialistStatus).toHaveBeenCalledWith('s1', 'ACTIVE')
   })
 
