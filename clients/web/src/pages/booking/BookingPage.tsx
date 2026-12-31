@@ -39,11 +39,16 @@ export default function BookingPage() {
     () => getAvailability(service?.id ?? '', specialist?.id ?? '', from, addDays(from, DAYS_SHOWN - 1)),
     onSessionLost,
   )
-  useAvailabilityNotices(() => {
+  const reloadOffer = () => {
     specialists.reload()
     slots.reload()
+  }
+  useAvailabilityNotices(reloadOffer)
+  // Also sent once the catalog has applied a specialist's change, which the notice above can come before.
+  useServiceNotices(() => {
+    services.reload()
+    reloadOffer()
   })
-  useServiceNotices(services.reload)
   usePayOnAppointment(hold, service, specialist, from, keep)
   const withdrawal = useWithdrawn(service, services.data, () => {
     if (!hold && !booking.confirmed) booking.restart(null, null)

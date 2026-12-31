@@ -96,7 +96,7 @@ describe('Personal en Electron Desktop (INFRA-DIR-01-05)', () => {
     await user.click(await screen.findByRole('button', { name: 'Desactivar la cuenta de oftalmologia1.foraf' }))
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Desactivar' }))
 
-    expect(await screen.findByText('Cuenta desactivada. Su sesión se cerró.')).toBeInTheDocument()
+    expect(await screen.findByText(`Desactivaste la cuenta de ${SPECIALIST.displayName} y se cerró la sesión de esa cuenta.`)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Activar la cuenta de oftalmologia1.foraf' })).toBeInTheDocument()
     expect(calls.find((call) => call.url.endsWith('/oftalmologia1.foraf/disable'))?.body)
       .toEqual({ password: 'Contraseña correcta 42' })
@@ -113,7 +113,7 @@ describe('Personal en Electron Desktop (INFRA-DIR-01-05)', () => {
     await user.click(await screen.findByRole('button', { name: 'Activar la cuenta de recepcion.foraf' }))
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Activar' }))
 
-    expect(await screen.findByText('Cuenta activada correctamente.')).toBeInTheDocument()
+    expect(await screen.findByText(`Activaste la cuenta de ${RECEPTIONIST.displayName}.`)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Desactivar la cuenta de recepcion.foraf' })).toBeInTheDocument()
   })
 
