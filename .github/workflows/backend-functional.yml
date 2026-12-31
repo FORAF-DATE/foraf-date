@@ -33,3 +33,18 @@ jobs:
         with:
           name: backend-functional-${{ matrix.service }}
           path: services/${{ matrix.service }}/target/surefire-reports/
+
+  # The receipt PDF function, run against containers that stand in for S3 and SQS.
+  receipt-pdf:
+    name: receipt-pdf
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set up Node
+        uses: ./.github/actions/setup-foraf
+        with:
+          node: 'true'
+      - name: Run FT tests
+        run: |
+          npm ci --workspace receipt-pdf
+          npm test --workspace receipt-pdf
