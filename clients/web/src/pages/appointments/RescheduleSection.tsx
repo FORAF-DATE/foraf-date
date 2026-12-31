@@ -1,5 +1,6 @@
 import Button from '../../components/ui/Button'
 import FormError from '../../components/ui/FormError'
+import Notice from '../../components/ui/Notice'
 import OptionList from '../../components/ui/OptionList'
 import { useAvailabilityNotices } from '../../hooks/useAvailabilityNotices'
 import { useKept } from '../../hooks/useKept'
@@ -28,8 +29,10 @@ export default function RescheduleSection(props: RescheduleSectionProps) {
   const [from, setFrom] = useKept(`from:${appointment.id}`, todayInClinic)
   const [startAt, setStartAt] = useKept(`startAt:${appointment.id}`, '')
   const specialists = useLoaded(appointment.serviceId, () => getSpecialists(appointment.serviceId), onSessionLost)
+  // The specialist of the appointment may have been deactivated: then another has to be chosen first.
+  const available = specialists.data?.some(({ id }) => id === specialistId) ?? false
   const slots = useLoaded(
-    from ? `${specialistId}|${from}` : null,
+    available && from ? `${specialistId}|${from}` : null,
     () => getAvailability(appointment.serviceId, specialistId, from, addDays(from, DAYS_SHOWN - 1), appointment.id),
     onSessionLost,
   )
@@ -50,6 +53,10 @@ export default function RescheduleSection(props: RescheduleSectionProps) {
       <section className="profile-overview">
         <h2>Especialista</h2>
         {specialists.error && <FormError message={specialists.error} />}
+        {specialists.data?.length === 0 && <p>No hay especialistas para este servicio.</p>}
+        {specialists.data && specialists.data.length > 0 && !available && (
+          <Notice>El especialista de tu cita ya no está disponible. Elige otro.</Notice>
+        )}
         {specialists.data && (
           <OptionList
             options={specialists.data.map(({ id, fullName }) => ({ id, label: fullName }))}
@@ -58,15 +65,15 @@ export default function RescheduleSection(props: RescheduleSectionProps) {
           />
         )}
       </section>
-      {/* Without specialists there are no times to offer, and the reason is already above. */}
-      {!specialists.error && (
+      {/* Without a specialist there are no times to offer, and the reason is already above. */}
+      {available && (
         <SlotSection title="Nuevo horario" slots={slots.data} error={slots.error} onRetry={slots.reload} from={from}
           onFromChange={setFrom} disabled={busy} selected={chosen}
           onSelect={(slot) => { setStartAt(slot.start); onError('') }} />
       )}
       <FormError message={error} />
       <div className="button-row">
-        {!specialists.error && (
+        {available && (
           <Button disabled={busy} onClick={confirm}>{busy ? 'Reprogramando…' : 'Confirmar nuevo horario'}</Button>
         )}
         <Button className="secondary-button" disabled={busy} onClick={onClose}>Volver</Button>

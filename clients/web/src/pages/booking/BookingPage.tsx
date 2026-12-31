@@ -10,7 +10,7 @@ import { useKept } from '../../hooks/useKept'
 import { useLoaded } from '../../hooks/useLoaded'
 import { usePayOnAppointment } from '../../hooks/usePayOnAppointment'
 import { usePatientProfile } from '../../hooks/usePatientProfile'
-import { useWithdrawnService } from '../../hooks/useWithdrawnService'
+import { useWithdrawn } from '../../hooks/useWithdrawn'
 import { getAvailability, getServices, getSpecialists } from '../../services/bookingService'
 import { addDays, todayInClinic } from '../../utils/clinicTime'
 import { PAYMENT_MESSAGES } from '../../utils/paymentMessages'
@@ -45,8 +45,12 @@ export default function BookingPage() {
   })
   useServiceNotices(services.reload)
   usePayOnAppointment(hold, service, specialist, from, keep)
-  const withdrawal = useWithdrawnService(service, services.data, () => {
+  const withdrawal = useWithdrawn(service, services.data, () => {
     if (!hold && !booking.confirmed) booking.restart(null, null)
+  })
+  // A specialist deactivated meanwhile sends the patient back to choose another, without their times.
+  const gone = useWithdrawn(specialist, specialists.data, () => {
+    if (!hold && !booking.confirmed) booking.restart(service, null)
   })
 
   function content() {
@@ -114,6 +118,7 @@ export default function BookingPage() {
         <section className="profile-overview">
           <h2>2. Especialista</h2>
           <p className="booking-chosen">{service.name}</p>
+          {gone.withdrawn && <Notice>El especialista que elegiste ya no está disponible.</Notice>}
           {specialists.error && (
             <>
               <FormError message={specialists.error} />
@@ -125,16 +130,24 @@ export default function BookingPage() {
           {specialists.data && (
             <OptionList
               options={specialists.data.map(({ id, fullName }) => ({ id, label: fullName }))}
-              onSelect={(id) => booking.restart(service, specialists.data?.find((item) => item.id === id) ?? null)}
+              onSelect={(id) => {
+                gone.dismiss()
+                booking.restart(service, specialists.data?.find((item) => item.id === id) ?? null)
+              }}
             />
           )}
-          <Button className="secondary-button booking-back" onClick={() => booking.restart(null, null)}>Atrás</Button>
+          <Button className="secondary-button booking-back" onClick={() => {
+            gone.dismiss()
+            booking.restart(null, null)
+          }}>Atrás</Button>
         </section>
       )
     }
     return (
       <>
-        {back && !hold && <Notice>{PAYMENT_MESSAGES.cancelled}</Notice>}
+        {back && !hold && specialists.data?.some(({ id }) => id === specialist.id) && (
+          <Notice>{PAYMENT_MESSAGES.cancelled}</Notice>
+        )}
         <FormError message={booking.error} />
         <SlotSection title="3. Horario" slots={slots.data} error={slots.error} onRetry={slots.reload} from={from}
           onFromChange={setFrom} disabled={booking.busy} onSelect={booking.take}
