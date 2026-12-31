@@ -5,14 +5,25 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 import io.grpc.ConnectivityState;
 import io.grpc.ManagedChannel;
+import io.grpc.Server;
+import io.grpc.ServerBuilder;
+import io.grpc.Status;
+import io.grpc.stub.StreamObserver;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import org.foraf.medp.infrastructure.client.proto.ListSpecialtiesResponse;
+import org.foraf.medp.infrastructure.client.proto.CatalogValidationServiceGrpc;
+import org.foraf.medp.infrastructure.client.proto.ListSpecialtiesRequest;
 import org.foraf.medp.infrastructure.config.ServiceCatalogClientConfig;
 import org.foraf.medp.infrastructure.config.ServiceCatalogProperties;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 class ServiceCatalogClientConfigTest {
@@ -44,6 +55,31 @@ class ServiceCatalogClientConfigTest {
             assertThat(context).hasNotFailed();
             assertThat(context.getBean(ManagedChannel.class).getState(false)).isNotEqualTo(ConnectivityState.IDLE);
         })).doesNotThrowAnyException();
+    }
+
+    @Test
+    void makesOneCallToTheCatalogAtStartup() throws Exception {
+        CountDownLatch called = new CountDownLatch(1);
+        Server catalog = ServerBuilder.forPort(0)
+                .addService(new CatalogValidationServiceGrpc.CatalogValidationServiceImplBase() {
+                    @Override
+                    public void listSpecialties(ListSpecialtiesRequest request,
+                                                StreamObserver<ListSpecialtiesResponse> response) {
+                        called.countDown();
+                        response.onError(Status.UNAUTHENTICATED.asRuntimeException());
+                    }
+                })
+                .build()
+                .start();
+        try {
+            startedWith(catalog.getPort()).run(context -> {
+                context.getBean(ApplicationRunner.class).run(new DefaultApplicationArguments());
+
+                assertThat(called.await(5, TimeUnit.SECONDS)).isTrue();
+            });
+        } finally {
+            catalog.shutdownNow();
+        }
     }
 
     private ApplicationContextRunner startedWith(int port) {
