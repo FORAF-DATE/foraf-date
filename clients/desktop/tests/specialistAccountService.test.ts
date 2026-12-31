@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { withdrawSpecialist } from '../src/services/specialistAccountService'
+import { restoreSpecialist, withdrawSpecialist } from '../src/services/specialistAccountService'
 import { changeSpecialistStatus, listSpecialists } from '../src/services/specialistService'
 import type { Specialist } from '../src/types/specialist'
 
@@ -28,5 +28,23 @@ describe('withdrawSpecialist', () => {
     vi.mocked(changeSpecialistStatus).mockRejectedValue(new Error('down'))
 
     expect(await withdrawSpecialist(account)).toContain('desactívalo en «Especialistas»')
+  })
+})
+
+describe('restoreSpecialist', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(listSpecialists).mockResolvedValue([{ id: 's1', authUserId: 'u1' } as Specialist])
+  })
+
+  it('offers an enabled specialist again', async () => {
+    expect(await restoreSpecialist({ ...account, enabled: true })).toContain('Vuelve a aparecer')
+    expect(changeSpecialistStatus).toHaveBeenCalledWith('s1', 'ACTIVE')
+  })
+
+  it('says what to do when it could not be done', async () => {
+    vi.mocked(changeSpecialistStatus).mockRejectedValue(new Error('down'))
+
+    expect(await restoreSpecialist(account)).toContain('actívalo en «Especialistas»')
   })
 })

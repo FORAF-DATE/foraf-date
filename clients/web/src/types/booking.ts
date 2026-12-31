@@ -24,6 +24,7 @@ export interface Appointment {
   endAt: string
   status: string
   needsReschedule: boolean
+  clinicCancellation?: 'SERVICE_DEACTIVATED' | 'NO_SPECIALIST' | null
   changeDeadlineHours: number
   deadlinePassed: boolean
   reschedulesExhausted: boolean

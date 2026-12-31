@@ -111,7 +111,7 @@ export async function readDayAgenda(date: string): Promise<DayAgenda> {
 }
 
 const BOARD_QUERY = `query Board($date: String!) { dayBoard(date: $date) {
-  id patientName specialistId specialistName serviceId serviceName startAt status needsReschedule } }`
+  id patientName specialistId specialistName serviceId serviceName startAt status needsReschedule clinicCancellation } }`
 
 export async function listDayBoard(date: string): Promise<BoardAppointment[]> {
   const result = await apiRequest<{ data?: { dayBoard: BoardAppointment[] } | null }>(

@@ -34,6 +34,13 @@ type Appointment {
     checkedInAt: String
     needsReschedule: Boolean!
     paymentStatus: PaymentStatus!
+    "Set when the clinic cancelled it by itself"
+    clinicCancellation: ClinicCancellation
+}
+
+enum ClinicCancellation {
+    SERVICE_DEACTIVATED
+    NO_SPECIALIST
 }
 
 enum PaymentStatus {

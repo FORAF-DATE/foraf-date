@@ -21,6 +21,7 @@ import org.foraf.appt.domain.PaymentStatus;
 import org.foraf.appt.application.port.SlotHeld;
 import org.foraf.appt.application.port.SlotUnavailableException;
 import org.foraf.appt.application.port.SlotUnavailableException.Code;
+import org.foraf.appt.domain.ClinicCancellation;
 import org.foraf.appt.domain.Appointment;
 import org.foraf.appt.domain.AppointmentRules;
 import org.foraf.appt.domain.AppointmentStatus;
@@ -104,6 +105,27 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
                         + " WHERE status = 'CONFIRMED' AND needs_reschedule ORDER BY start_at")
                 .query(JdbcAppointmentRepository::map)
                 .list();
+    }
+
+    @Override
+    public List<Appointment> findAwaitingNewTime() {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM appointments"
+                        + " WHERE (status = 'CONFIRMED' AND needs_reschedule) OR status = 'NOT_ATTENDED'")
+                .query(JdbcAppointmentRepository::map)
+                .list();
+    }
+
+    @Override
+    public Map<UUID, ClinicCancellation> findClinicCancellations(Collection<UUID> appointmentIds) {
+        return jdbc.sql("SELECT appointment_id, reason FROM appointment_history"
+                        + " WHERE appointment_id IN (:ids) AND to_status = 'CANCELLED' AND actor_id = :clinic")
+                .param("ids", appointmentIds)
+                .param("clinic", ClinicCancellation.ACTOR)
+                .query((row, index) -> Map.entry(row.getObject("appointment_id", UUID.class),
+                        ClinicCancellation.valueOf(row.getString("reason"))))
+                .list()
+                .stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     @Override
@@ -290,7 +312,8 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
     @Override
     public List<Appointment> findUpcomingForService(UUID serviceId, Instant from) {
         return jdbc.sql("SELECT " + COLUMNS + " FROM appointments"
-                        + " WHERE service_id = :serviceId AND status IN ('HELD', 'CONFIRMED') AND end_at > :from")
+                        + " WHERE service_id = :serviceId"
+                        + " AND (status = 'NOT_ATTENDED' OR (status IN ('HELD', 'CONFIRMED') AND end_at > :from))")
                 .param("serviceId", serviceId)
                 .param("from", Timestamp.from(from))
                 .query(JdbcAppointmentRepository::map)

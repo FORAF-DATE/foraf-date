@@ -17,6 +17,7 @@ import org.foraf.appt.application.port.PatientMatch;
 import org.foraf.appt.application.port.ServiceCatalog;
 import org.foraf.appt.application.port.SpecialistDirectory;
 import org.foraf.appt.domain.ActorType;
+import org.foraf.appt.domain.ClinicCancellation;
 import org.foraf.appt.domain.Appointment;
 import org.foraf.appt.domain.AppointmentStatus;
 import org.foraf.appt.domain.PaymentStatus;
@@ -62,7 +63,7 @@ public class AppointmentQueryHandler {
 
     public record Named(Appointment appointment, String specialistName, String serviceName, int changeDeadlineHours,
                         boolean deadlinePassed, boolean reschedulesExhausted, PaymentStatus paymentStatus,
-                        Long holdSecondsLeft) {
+                        Long holdSecondsLeft, ClinicCancellation clinicCancellation) {
     }
 
     /** A patient only reaches their own appointments; another one is reported as missing. */
@@ -117,6 +118,8 @@ public class AppointmentQueryHandler {
         AppointmentRules rules = appointments.rules();
         Map<UUID, PaymentStatus> payments =
                 appointments.findPaymentStatuses(found.stream().map(Appointment::id).toList());
+        Map<UUID, ClinicCancellation> cancelledByClinic =
+                appointments.findClinicCancellations(found.stream().map(Appointment::id).toList());
         Instant now = clock.instant();
         return found.stream()
                 .map(appointment -> new Named(appointment, specialistNames.get(appointment.specialistId()),
@@ -124,7 +127,8 @@ public class AppointmentQueryHandler {
                         !appointment.movedForTheClinic() && rules.deadlinePassed(appointment.slot().start(), now),
                         appointment.reschedulesExhausted(rules), payments.get(appointment.id()),
                         appointment.status() == AppointmentStatus.HELD
-                                ? Math.max(0, Duration.between(now, appointment.holdExpiresAt()).toSeconds()) : null))
+                                ? Math.max(0, Duration.between(now, appointment.holdExpiresAt()).toSeconds()) : null,
+                        cancelledByClinic.get(appointment.id())))
                 .toList();
     }
 

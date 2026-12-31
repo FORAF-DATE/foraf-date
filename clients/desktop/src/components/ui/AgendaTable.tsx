@@ -32,6 +32,11 @@ interface AgendaTableProps {
   onAction: (action: AgendaAction, appointment: BoardAppointment) => void
 }
 
+const CLINIC_CANCELLATIONS = {
+  SERVICE_DEACTIVATED: 'La clínica la canceló: el servicio ya no se ofrece.',
+  NO_SPECIALIST: 'La clínica la canceló: no hay especialistas que la atiendan.',
+}
+
 export default function AgendaTable({ appointments, busy, onAction, actions = RECEPTION }: AgendaTableProps) {
   return (
     <div className="table-wrap">
@@ -57,7 +62,8 @@ export default function AgendaTable({ appointments, busy, onAction, actions = RE
               <td>
                 {appointmentStatusLabel(appointment.status)}
                 {appointment.status === 'NO_SHOW' && '. Debe crear una nueva cita.'}
-                {appointment.needsReschedule && ' · Requiere reprogramación'}
+                {appointment.needsReschedule && appointment.status === 'CONFIRMED' && ' · Requiere reprogramación'}
+                {appointment.clinicCancellation && `. ${CLINIC_CANCELLATIONS[appointment.clinicCancellation]}`}
               </td>
               <td className="row-actions">
                 {(actions[appointment.status] ?? [])

@@ -1,5 +1,7 @@
 import Button from './Button'
-import { isNotAttended, isUpcoming, NOT_ATTENDED_NOTICE, statusLabel } from '../../utils/appointmentStatus'
+import {
+  clinicCancellationNotice, isNotAttended, isUpcoming, needsNewTime, NOT_ATTENDED_NOTICE, statusLabel,
+} from '../../utils/appointmentStatus'
 import { formatDay, formatTime } from '../../utils/clinicTime'
 import type { Appointment } from '../../types/booking'
 
@@ -21,10 +23,13 @@ export default function AppointmentList({ title, appointments, onSelect, onResch
             <Button className="booking-option" onClick={() => onSelect(appointment.id)}>
               <strong>{formatDay(appointment.startAt)}, {formatTime(appointment.startAt)}</strong>
               <span>{appointment.serviceName} con {appointment.specialistName}</span>
-              <span>{statusLabel(appointment.status)}{appointment.needsReschedule && ' · Requiere reprogramación'}</span>
+              <span>{statusLabel(appointment.status)}{needsNewTime(appointment) && ' · Requiere reprogramación'}</span>
             </Button>
+            {appointment.clinicCancellation && (
+              <p className="reschedule-warning">{clinicCancellationNotice(appointment)}</p>
+            )}
             {(isNotAttended(appointment)
-              || (appointment.needsReschedule && appointment.status === 'CONFIRMED' && isUpcoming(appointment))) && (
+              || (needsNewTime(appointment) && isUpcoming(appointment))) && (
               <>
                 <p className="reschedule-warning">
                   {isNotAttended(appointment) ? NOT_ATTENDED_NOTICE
