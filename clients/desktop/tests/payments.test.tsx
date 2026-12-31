@@ -134,6 +134,12 @@ describe('Reembolsos por autorizar', () => {
     expect(await screen.findByText('No hay reembolsos por autorizar.')).toBeInTheDocument()
   })
 
+  it('shows the dates as day, month and year in clinic time', async () => {
+    show(<AuthorizationsPage />)
+
+    expect(await screen.findByText('Cita: 01/01/2030 10:00 · Se puede autorizar hasta 03/01/2030 10:00')).toBeInTheDocument()
+  })
+
   it('requires the reason and then authorizes', async () => {
     show(<AuthorizationsPage />)
     await userEvent.click(await screen.findByRole('button', { name: 'Autorizar reembolso' }))
