@@ -7,6 +7,7 @@ locals {
     ms-service-catalog       = "ms-srvc"
     ms-appointments          = "ms-appt"
     ms-payments              = "ms-pay"
+    ms-medical-records       = "ms-mrec"
   }
 }
 
@@ -578,6 +579,38 @@ resource "aws_lb_listener_rule" "appointments" {
 
   tags = {
     Name = "${var.name}-appt-route"
+  }
+}
+
+resource "aws_lb_listener_rule" "medical_records" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 29
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.backend["ms-medical-records"].arn
+  }
+
+  condition {
+    path_pattern {
+      values = ["/api/v1/records", "/api/v1/records/*"]
+    }
+  }
+
+  tags = {
+    Name = "${var.name}-mrec-route"
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "alb_from_medical_records" {
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = var.backend_security_group_ids["ms-medical-records"]
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+
+  tags = {
+    Name = "${var.name}-alb-from-mrec"
   }
 }
 

@@ -56,6 +56,12 @@ variable "appointments_api_base_url" {
   default     = ""
 }
 
+variable "records_api_base_url" {
+  description = "Relative path or absolute URL of the medical records API, baked into the web build as VITE_RECORDS_API_BASE_URL."
+  type        = string
+  default     = ""
+}
+
 variable "patients_api_base_url" {
   description = "Relative path or absolute URL of the patients API, baked into the web build as VITE_PATIENTS_API_BASE_URL."
   type        = string

@@ -196,6 +196,7 @@ locals {
       "catalog:${var.catalog_api_base_url}",
       "appointments:${var.appointments_api_base_url}",
       "payments:${var.payments_api_base_url}",
+      "records:${var.records_api_base_url}",
       "stripe:${var.stripe_publishable_key}",
     ],
     [
@@ -242,6 +243,7 @@ resource "terraform_data" "publish" {
       $env:VITE_CATALOG_API_BASE_URL = "${var.catalog_api_base_url}"
       $env:VITE_APPOINTMENTS_API_BASE_URL = "${var.appointments_api_base_url}"
       $env:VITE_PAYMENTS_API_BASE_URL = "${var.payments_api_base_url}"
+      $env:VITE_RECORDS_API_BASE_URL = "${var.records_api_base_url}"
       $env:VITE_STRIPE_PUBLISHABLE_KEY = "${var.stripe_publishable_key}"
 
       Write-Output "Building web frontend..."
