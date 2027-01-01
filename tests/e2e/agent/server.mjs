@@ -12,7 +12,7 @@ import { z } from 'zod'
 
 const run = promisify(execFile)
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
-const PROFILES = ['--profile', 'patients', '--profile', 'medp', '--profile', 'srvc', '--profile', 'appt', '--profile', 'pay', '--profile', 'e2e']
+const PROFILES = ['--profile', 'patients', '--profile', 'medp', '--profile', 'srvc', '--profile', 'appt', '--profile', 'pay', '--profile', 'mrec', '--profile', 'e2e']
 const MAX_OUTPUT = 20_000
 
 const SERVICES = {
@@ -21,6 +21,7 @@ const SERVICES = {
   'ms-medical-professionals': { port: process.env.MEDP_PORT || 8082, path: '/actuator/health' },
   'ms-service-catalog': { port: process.env.SRVC_PORT || 8083, path: '/actuator/health' },
   'ms-appointments': { port: process.env.APPT_PORT || 8084, path: '/actuator/health' },
+  'ms-medical-records': { port: process.env.MREC_PORT || 8086, path: '/actuator/health' },
   'ms-payments': { port: process.env.PAY_PORT || 8085, path: '/actuator/health' },
   web: { port: process.env.WEB_PORT || 4173, path: '/' },
 }
