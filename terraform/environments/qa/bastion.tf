@@ -2,9 +2,10 @@
 locals {
   bastion_enabled = length(var.bastion_allowed_cidrs) > 0 && var.bastion_public_key != ""
 
+  # A new database is not in the state when "terraform console" runs, before the apply (see fargate.tf).
   bastion_database_targets = {
     for service in keys(local.databases) : "${service}-db" => {
-      security_group_id = module.database.security_group_ids[service]
+      security_group_id = try(module.database.security_group_ids[service], "")
       port              = 5432
     }
   }
