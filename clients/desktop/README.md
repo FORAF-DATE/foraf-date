@@ -10,6 +10,10 @@ Electron app for clinic staff (administrators, reception and ophthalmologists). 
 | Receptionist | Inicio, Gestión de citas, Agenda del día, Caja, Servicios, Precio de los servicios |
 | Ophthalmologist | Inicio, Mi agenda, Perfil |
 
+From an appointment in «Mi agenda» the ophthalmologist opens «Historia clínica»: the patient's appointments, newest
+first, and the record of each one (MS-Medical-Records, `VITE_RECORDS_API_BASE_URL`, local port 8086). The record is
+written only while the appointment is in consultation; once signed it only takes added notes. The screen updates live.
+
 ## Scripts
 
 Run them from `clients/desktop`:
