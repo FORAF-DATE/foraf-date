@@ -36,8 +36,8 @@ jobs:
         run: |
           export AUTH_JWT_PRIVATE_KEY_B64="$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | base64 -w0)"
           export AUTH_JWT_PUBLIC_KEY_B64="$(printf '%s' "$AUTH_JWT_PRIVATE_KEY_B64" | base64 -d | openssl pkey -pubout | base64 -w0)"
-          compose=(docker compose --env-file .env.ci -f compose.yml -f tests/compose.ci.yml --profile patients --profile medp --profile srvc --profile appt --profile pay --profile mrec --profile load-test)
-          "${compose[@]}" up --build --wait --wait-timeout 180 ms-auth ms-patients ms-medical-professionals ms-service-catalog ms-appointments ms-payments ms-pay-receipt-pdf ms-medical-records
+          compose=(docker compose --env-file .env.ci -f compose.yml -f tests/compose.ci.yml --profile patients --profile medp --profile srvc --profile appt --profile pay --profile mrec --profile cord --profile load-test)
+          "${compose[@]}" up --build --wait --wait-timeout 180 ms-auth ms-patients ms-medical-professionals ms-service-catalog ms-appointments ms-payments ms-pay-receipt-pdf ms-medical-records ms-clinical-orders
           failed=0
           "${compose[@]}" run --rm --no-deps ms-auth-k6 || failed=1
           "${compose[@]}" run --rm --no-deps ms-patients-k6 || failed=1
@@ -49,10 +49,11 @@ jobs:
           "${compose[@]}" run --rm --no-deps ms-appt-k6 || failed=1
           "${compose[@]}" run --rm --no-deps ms-pay-k6 || failed=1
           "${compose[@]}" run --rm --no-deps ms-mrec-k6 || failed=1
+          "${compose[@]}" run --rm --no-deps ms-cord-k6 || failed=1
           exit "$failed"
       - name: Show service logs on failure
         if: failure()
-        run: docker compose --env-file .env.ci -f compose.yml -f tests/compose.ci.yml --profile patients --profile medp --profile srvc --profile appt --profile pay --profile mrec logs --no-color
+        run: docker compose --env-file .env.ci -f compose.yml -f tests/compose.ci.yml --profile patients --profile medp --profile srvc --profile appt --profile pay --profile mrec --profile cord logs --no-color
       - name: Upload k6 report
         if: always()
         uses: actions/upload-artifact@v4
