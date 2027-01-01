@@ -14,6 +14,14 @@ docker compose @P up -d --build --wait
 
 Swagger UI: <http://localhost:8086/swagger-ui.html>. Tests (Docker required): `npm run test -w @foraf-date/ms-medical-records`.
 
+## Load test
+
+`tests/load/ms-medical-records` reads the history and the records as the ophthalmologist and the patient, and expects `409` for a draft outside a consultation (writing needs a consultation in progress). It books one appointment per patient and cancels them at the end. Settings are `MREC_LOAD_*`; the summary goes to `artifacts/load-tests/ms-medical-records/summary.json`. With the services running:
+
+```powershell
+docker compose @P --profile load-test run --rm --no-deps ms-mrec-k6
+```
+
 ## API (`/api/v1/records`)
 
 | Method and route | Who | Use |
