@@ -26,6 +26,15 @@ export async function sessionRequest(url: string, options: RequestInit = {}): Pr
   })
 }
 
+/** Sends a file to a storage link from the Android app: the native layer takes it as base64 and is not bound by CORS. */
+export async function nativeUpload(url: string, contentType: string, base64: string): Promise<number> {
+  const result = await CapacitorHttp.request({
+    url, method: 'PUT', headers: { 'Content-Type': contentType }, data: base64, dataType: 'file',
+    connectTimeout: 5000, readTimeout: 60000,
+  })
+  return result.status
+}
+
 /** A binary response in the Android app, where the native layer hands it over as base64. */
 export async function nativeFile(url: string): Promise<{ status: number; base64: string }> {
   const result = await CapacitorHttp.get({
