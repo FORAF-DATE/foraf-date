@@ -11,6 +11,7 @@
 #   3. The protected API routes answer 401 (not 404 or 502): that proves API
 #      Gateway reaches each microservice and that authentication is enforced.
 #   4. The public catalog route answers 200, and the session cookies are set safely.
+#   5. The trigger of the receipt PDF function is enabled.
 #
 # Outputs, used by the packaging jobs that run after the deployment:
 #   api_base_url, aws_account_id and aws_region, written to $GITHUB_OUTPUT.
@@ -101,6 +102,14 @@ fi
 # Reading the catalog is public, so a 200 proves the route reaches MS-Service-Catalog.
 curl --fail --silent --show-error --retry 5 --output /dev/null "$api_base_url/api/v1/specialties"
 python3 "$script_dir/session_cookies.py" "$site"
+# Without this trigger every service looks healthy but no receipt gets its PDF.
+trigger=$(aws lambda list-event-source-mappings --function-name foraf-date-qa-receipt-pdf \
+  --query 'EventSourceMappings[0].State' --output text)
+trigger=${trigger%$'\r'}
+if [[ "$trigger" != Enabled && "$trigger" != Enabling ]]; then
+  printf '::error::The receipt PDF trigger is not enabled (state: %s)\n' "$trigger"
+  exit 1
+fi
 printf 'QA website: %s\nQA API: %s\n' "$site" "$api_base_url" >> "$GITHUB_STEP_SUMMARY"
 {
   printf 'api_base_url=%s\n' "$api_base_url"
