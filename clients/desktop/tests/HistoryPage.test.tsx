@@ -26,6 +26,7 @@ beforeEach(() => {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined
     calls.push({ call, body })
     if (forbidden) return answer(403, { detail: 'You have no access' })
+    if (call.includes('/orders/')) return answer(200, [])
     if (call.includes('/history')) return answer(200, history)
     if (call.includes('specialists/me')) return answer(200, { id: 'me' })
     if (call.includes('/sign')) return answer(200, {})
@@ -97,5 +98,21 @@ describe('Historia clínica', () => {
     expect(allows('POST', `consultations/${id}/sign`)).toBe(true)
     expect(allows('DELETE', `consultations/${id}`)).toBe(false)
     expect(allows('GET', 'me')).toBe(false)
+  })
+})
+
+describe('Historia clínica: detalle y lista', () => {
+  it('opens on the appointment and goes back to the list of appointments', async () => {
+    show()
+    await screen.findByRole('button', { name: 'Firmar consulta' })
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+
+    await press('Volver al historial')
+    expect(screen.getByRole('table')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Firmar consulta' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Volver a mi agenda' })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /Ver detalle/ }))
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 })

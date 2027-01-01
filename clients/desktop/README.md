@@ -14,6 +14,10 @@ From an appointment in «Mi agenda» the ophthalmologist opens «Historia clíni
 first, and the record of each one (MS-Medical-Records, `VITE_RECORDS_API_BASE_URL`, local port 8086). The record is
 written only while the appointment is in consultation; once signed it only takes added notes. The screen updates live.
 
+In that screen the ophthalmologist also issues exam and referral orders while the appointment is in consultation,
+and sees the patient's orders. «Órdenes por revisar» lists the results waiting: open the files, return them with a
+reason or mark them reviewed (MS-Clinical-Orders, `VITE_ORDERS_API_BASE_URL`, local port 8087). Both update live.
+
 ## Scripts
 
 Run them from `clients/desktop`:

@@ -15,6 +15,7 @@ import { dateTimeInClinic } from '../../utils/clinicTime'
 import { ApiProblemError } from '../../utils/errors'
 import ConsultationDetail from './ConsultationDetail'
 import ConsultationForm from './ConsultationForm'
+import PatientOrders from './PatientOrders'
 
 /** The patient of an appointment: their appointments, newest first, and the record of the chosen one. */
 async function read(appointmentId: string) {
@@ -37,13 +38,14 @@ function recordState({ record }: HistoryEntry) {
 
 export default function HistoryPage() {
   const { appointmentId = '' } = useParams()
-  const [chosen, setChosen] = useState(appointmentId)
+  // The appointment whose detail is shown, or null while the list of appointments is.
+  const [chosen, setChosen] = useState<string | null>(appointmentId)
   // `refresh` reads again without hiding what is on screen.
   const { version, refresh } = useLiveRecords()
   const [signed, setSigned] = useState(false)
   const history = useRemoteData(() => read(appointmentId), appointmentId, version)
 
-  const show = (id: string) => {
+  const show = (id: string | null) => {
     setChosen(id)
     setSigned(false)
   }
@@ -59,8 +61,8 @@ export default function HistoryPage() {
     const selected = entries.find((entry) => entry.appointment.appointmentId === chosen)
     // A draft left behind when the consultation ended can still be signed by its author.
     const pending = selected?.record && !selected.record.signed && selected.record.specialistId === own
-    return (
-      <>
+    if (!selected) {
+      return (
         <div className="table-wrap">
           <table className="data-table">
             <caption className="visually-hidden">Citas del paciente</caption>
@@ -76,8 +78,7 @@ export default function HistoryPage() {
             </thead>
             <tbody>
               {entries.map((entry) => (
-                <tr key={entry.appointment.appointmentId}
-                  className={entry.appointment.appointmentId === chosen ? 'row-selected' : undefined}>
+                <tr key={entry.appointment.appointmentId}>
                   <td>{dateTimeInClinic(entry.appointment.startAt)}</td>
                   <td>{entry.appointment.serviceName ?? '—'}</td>
                   <td>{entry.appointment.specialistName ?? '—'}</td>
@@ -95,20 +96,29 @@ export default function HistoryPage() {
             </tbody>
           </table>
         </div>
-        {selected && (
-          <section className="profile-section">
-            <h2>Detalle de la cita</h2>
-            {selected.editable || pending ? (
-              <ConsultationForm key={selected.appointment.appointmentId} entry={selected}
-                onSaved={() => { setSigned(true); refresh() }} />
-            ) : selected.record ? (
-              <ConsultationDetail record={selected.record} canAddNotes={selected.record.specialistId === own}
-                onSaved={refresh} />
-            ) : (
-              <p className="field-hint">Esta cita no tiene consulta registrada.</p>
-            )}
-          </section>
-        )}
+      )
+    }
+    return (
+      <>
+        <section className="profile-section">
+          <h2>Detalle de la cita</h2>
+          <p className="field-hint">
+            {dateTimeInClinic(selected.appointment.startAt)} · {selected.appointment.serviceName ?? '—'} ·{' '}
+            {appointmentStatusLabel(selected.appointment.status)}
+          </p>
+          {selected.editable || pending ? (
+            <ConsultationForm key={selected.appointment.appointmentId} entry={selected}
+              onSaved={() => { setSigned(true); refresh() }} />
+          ) : selected.record ? (
+            <ConsultationDetail record={selected.record} canAddNotes={selected.record.specialistId === own}
+              onSaved={refresh} />
+          ) : (
+            <p className="field-hint">Esta cita no tiene consulta registrada.</p>
+          )}
+        </section>
+        <PatientOrders patientId={selected.appointment.patientId}
+          appointmentId={selected.editable && selected.appointment.status === 'IN_CONSULTATION'
+            ? selected.appointment.appointmentId : null} />
       </>
     )
   }
@@ -116,7 +126,9 @@ export default function HistoryPage() {
   return (
     <section className="content-card">
       <PageHeader title="Historia clínica" subtitle="Las citas del paciente y el detalle de cada consulta."
-        action={<Link className="btn btn-secondary" to={PATHS.agenda}>Volver a mi agenda</Link>} />
+        action={chosen === null
+          ? <Link className="btn btn-secondary" to={PATHS.agenda}>Volver a mi agenda</Link>
+          : <Button className="btn btn-secondary" onClick={() => show(null)}>Volver al historial</Button>} />
       <SuccessNotice message={signed ? 'Consulta firmada.' : null} />
       {content()}
     </section>

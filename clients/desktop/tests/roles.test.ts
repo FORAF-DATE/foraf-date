@@ -12,10 +12,11 @@ describe('Menú por rol en Electron Desktop (MEDP-FE-01)', () => {
     expect(labels('RECEPTIONIST')).toEqual(['Inicio', 'Gestión de citas', 'Agenda del día', 'Caja', 'Servicios', 'Precio de los servicios'])
   })
 
-  it('muestra al oftalmólogo Inicio, su agenda y Perfil', () => {
+  it('muestra al oftalmólogo Inicio, su agenda, las órdenes y Perfil', () => {
     expect(getNavigation('OPHTHALMOLOGIST')).toEqual([
       { to: '/panel', label: 'Inicio' },
       { to: '/agenda', label: 'Mi agenda' },
+      { to: '/ordenes', label: 'Órdenes por revisar' },
       { to: '/perfil', label: 'Perfil' },
     ])
   })
