@@ -5,6 +5,7 @@ const LOCAL_PORTS: [string, number][] = [
   ['/api/v1/appointments', 8084],
   ['/api/v1/payments', 8085],
   ['/api/v1/records', 8086],
+  ['/api/v1/orders', 8087],
 ]
 
 /**

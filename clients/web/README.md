@@ -21,8 +21,8 @@ End-to-end tests live in the root `tests/e2e` and run through Docker Compose (se
 | --- | --- |
 | `main.tsx` | Application entry |
 | `app/` | `App`, the root component |
-| `routes/` | `AppRouter`, the route table; each dashboard section is its own URL (`/bienvenida`, `/bienvenida/mis-datos`, `/bienvenida/reservar`, `/bienvenida/mis-citas`, `/bienvenida/mi-dinero`, `/bienvenida/mi-historial`) and the public `/verify/{code}` that the receipts' QR opens |
-| `pages/` | One file per screen: `auth/SignInPage`, `auth/RegisterPage`, `DashboardPage`, `profile/ProfilePage`, `booking/` (step by step booking), `appointments/` (list, detail, payment and rescheduling), `money/` (movements, receipts and their public verification), `history/` (the patient's signed consultations, live, from MS-Medical-Records), `NotFoundPage` |
+| `routes/` | `AppRouter`, the route table; each dashboard section is its own URL (`/bienvenida`, `/bienvenida/mis-datos`, `/bienvenida/reservar`, `/bienvenida/mis-citas`, `/bienvenida/mi-dinero`, `/bienvenida/mi-historial`, `/bienvenida/mis-ordenes`), the public `/verify-order/{code}` that the orders' QR opens, and the public `/verify/{code}` that the receipts' QR opens |
+| `pages/` | One file per screen: `auth/SignInPage`, `auth/RegisterPage`, `DashboardPage`, `profile/ProfilePage`, `booking/` (step by step booking), `appointments/` (list, detail, payment and rescheduling), `money/` (movements, receipts and their public verification), `history/` (the patient's signed consultations, live, from MS-Medical-Records), `orders/` (exam and referral orders: PDF, result upload and removal, live, and their public verification, from MS-Clinical-Orders on port 8087; on an Android emulator the local file storage also needs `adb reverse tcp:4570 tcp:4570`), `NotFoundPage` |
 | `components/ui/` | Visual pieces without effects or API calls (`Button`, `TextField`, `Modal`, `SignOutButton`, `ProfileForm`, ...) |
 | `components/layout/` | What frames the pages: `AuthCard`, `Sidebar`, `SidebarLink` |
 | `hooks/` | State and effects (`useCurrentPatient`, `useSignOut`, `useProfileForm`, `useNativeBackButton`, ...) |
