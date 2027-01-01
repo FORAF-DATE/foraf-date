@@ -124,6 +124,45 @@ resource "aws_sqs_queue_policy" "receipt_pdf" {
   })
 }
 
+# A disabled trigger raises no error anywhere: the only sign is that the requests for PDFs get old.
+resource "aws_cloudwatch_metric_alarm" "receipt_pdf_waiting" {
+  alarm_name          = "${local.name}-receipt-pdf-waiting"
+  alarm_description   = "A receipt has waited more than 5 minutes for its PDF"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 1
+  metric_name         = "ApproximateAgeOfOldestMessage"
+  namespace           = "AWS/SQS"
+  period              = 300
+  statistic           = "Maximum"
+  threshold           = 300
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    QueueName = aws_sqs_queue.receipt_pdf.name
+  }
+
+  alarm_actions = [aws_sns_topic.alerts.arn]
+}
+
+resource "aws_cloudwatch_metric_alarm" "receipt_pdf_failed" {
+  alarm_name          = "${local.name}-receipt-pdf-failed"
+  alarm_description   = "A receipt PDF failed 5 times and waits in the dead-letter queue"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  evaluation_periods  = 1
+  metric_name         = "ApproximateNumberOfMessagesVisible"
+  namespace           = "AWS/SQS"
+  period              = 300
+  statistic           = "Maximum"
+  threshold           = 1
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    QueueName = aws_sqs_queue.receipt_pdf_dead.name
+  }
+
+  alarm_actions = [aws_sns_topic.alerts.arn]
+}
+
 # Only the .json documents announce themselves: the PDF written next to them must not start the function again.
 resource "aws_s3_bucket_notification" "receipts" {
   bucket = local.receipts_bucket
