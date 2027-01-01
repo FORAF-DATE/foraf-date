@@ -84,6 +84,27 @@ public class AppointmentQueryHandler {
         return new ReceiptDetails(found.serviceName(), found.specialistName(), found.appointment().slot().start());
     }
 
+    /** What MS-Medical-Records needs of an appointment; the names are null when their service does not answer. */
+    public record ClinicalContext(UUID appointmentId, UUID patientId, UUID specialistId, String serviceName,
+                                  String specialistName, Instant startAt, AppointmentStatus status) {
+    }
+
+    public ClinicalContext clinicalContext(UUID appointmentId) {
+        return clinical(view(appointments.findById(appointmentId)
+                .orElseThrow(() -> new NotFoundException("The appointment does not exist"))));
+    }
+
+    public List<ClinicalContext> clinicalHistory(UUID patientId) {
+        return named(appointments.findConfirmedByPatient(patientId)).stream()
+                .map(AppointmentQueryHandler::clinical).toList();
+    }
+
+    private static ClinicalContext clinical(Named found) {
+        Appointment appointment = found.appointment();
+        return new ClinicalContext(appointment.id(), appointment.patientId(), appointment.specialistId(),
+                found.serviceName(), found.specialistName(), appointment.slot().start(), appointment.status());
+    }
+
     public Named detail(UUID appointmentId, UUID callerId, ActorType actor) {
         return view(require(appointmentId, callerId, actor));
     }

@@ -1,0 +1,85 @@
+spring:
+  application:
+    name: ms-medical-records
+  datasource:
+    url: jdbc:postgresql://${MREC_DB_HOST}:${MREC_DB_PORT}/${MREC_DB_NAME}
+    username: ${MREC_DB_USER}
+    password: ${MREC_DB_PASSWORD}
+  rabbitmq:
+    host: ${MREC_RABBITMQ_HOST}
+    port: ${MREC_RABBITMQ_PORT}
+    username: ${MREC_RABBITMQ_USER}
+    password: ${MREC_RABBITMQ_PASSWORD}
+    virtual-host: ${MREC_RABBITMQ_VHOST:/}
+    # The outbox marks an event as published only after the broker confirms it.
+    publisher-confirm-type: simple
+    connection-timeout: 5s
+  task:
+    scheduling:
+      pool:
+        # A slow broker must not delay the stream heartbeats.
+        size: 2
+
+server:
+  port: ${MREC_PORT:8086}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+
+mrec:
+  jwt:
+    issuer: ${MREC_JWT_ISSUER:ms-auth}
+    audience: ${MREC_JWT_AUDIENCE:foraf-date}
+    public-key-b64: ${MREC_JWT_PUBLIC_KEY_B64:}
+    cookie-name: ${MREC_JWT_COOKIE_NAME:foraf_session}
+  auth:
+    base-url: ${MREC_AUTH_BASE_URL:http://localhost:8080}
+    session-cache-ttl: ${MREC_AUTH_SESSION_CACHE_TTL:3s}
+  appointments:
+    base-url: ${MREC_APPOINTMENTS_BASE_URL:http://localhost:8084}
+    secret: ${APPT_INTERNAL_SHARED_SECRET:}
+  medp:
+    base-url: ${MREC_MEDP_BASE_URL:http://localhost:8082}
+
+resilience4j:
+  retry:
+    configs:
+      default:
+        max-attempts: 3
+        wait-duration: 200ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        # An answer such as "not found" is final: only failures are worth repeating.
+        ignore-exceptions:
+          - org.foraf.mrec.model.NotFoundException
+          - org.springframework.web.client.HttpClientErrorException
+    instances:
+      appointments:
+        base-config: default
+      medicalProfessionals:
+        base-config: default
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 15s
+        ignore-exceptions:
+          - org.foraf.mrec.model.NotFoundException
+    instances:
+      appointments:
+        base-config: default
+      medicalProfessionals:
+        base-config: default
