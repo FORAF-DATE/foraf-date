@@ -67,6 +67,9 @@ export function getNavigation(role: string): NavigationItem[] {
     items.push({ to: PATHS.specialists, label: 'Especialistas' })
     items.push({ to: PATHS.staffAccounts, label: 'Personal' })
   }
-  if (isOphthalmologist(role)) items.push({ to: PATHS.profile, label: 'Perfil' })
+  if (isOphthalmologist(role)) {
+    items.push({ to: PATHS.orders, label: 'Órdenes por revisar' })
+    items.push({ to: PATHS.profile, label: 'Perfil' })
+  }
   return items
 }
