@@ -166,7 +166,9 @@ test('an ophthalmologist keeps their profile, weekly schedule and blocks, and se
   const startTime = dialog.getByLabel('Hora de inicio')
   await startTime.selectOption(await startTime.locator('option').nth(-2).getAttribute('value'))
   await dialog.getByLabel('Hasta').fill('2030-01-07')
-  await dialog.getByLabel('Hora de fin').selectOption('15:00')
+  // The last end offered is the clinic's closing time.
+  const endTime = dialog.getByLabel('Hora de fin')
+  await endTime.selectOption(await endTime.locator('option').last().getAttribute('value'))
   await dialog.getByLabel('Motivo (opcional)').fill(blockReason)
   await dialog.getByRole('button', { name: 'Crear bloqueo' }).click()
   await expect(page.getByText('Bloqueo creado correctamente.')).toBeVisible()

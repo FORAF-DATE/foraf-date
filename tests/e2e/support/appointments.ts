@@ -94,10 +94,12 @@ export const clinicHours = (cookie: string) =>
   request<{ opening: string; closing: string }>(`${MEDP_URL}/clinic-hours`, 'GET', cookie)
 
 /** Every weekday of the clinic's working hours, so that a journey finds a time. */
-export const openWeek = (cookie: string, specialistId: string) =>
-  request(`${MEDP_URL}/specialists/${specialistId}/schedules`, 'PUT', cookie, {
-    schedules: [1, 2, 3, 4, 5].map((dayOfWeek) => ({ dayOfWeek, startTime: '08:00', endTime: '15:00' })),
+export async function openWeek(cookie: string, specialistId: string) {
+  const { opening, closing } = await clinicHours(cookie)
+  return request(`${MEDP_URL}/specialists/${specialistId}/schedules`, 'PUT', cookie, {
+    schedules: [1, 2, 3, 4, 5].map((dayOfWeek) => ({ dayOfWeek, startTime: opening, endTime: closing })),
   })
+}
 
 /**
  * Check-in needs an appointment a few hours away at most, and the clinic only attends on weekdays within its hours:
