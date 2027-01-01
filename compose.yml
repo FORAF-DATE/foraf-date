@@ -717,6 +717,38 @@ services:
       MREC_LOAD_ERROR_RATE_THRESHOLD: ${MREC_LOAD_ERROR_RATE_THRESHOLD:-0.01}
       TEST_CANDIDATE_SHA: ${TEST_CANDIDATE_SHA:-local}
 
+  ms-cord-k6:
+    profiles: [load-test]
+    build:
+      context: .
+      dockerfile: tests/load/Dockerfile
+      args:
+        SERVICE: ms-clinical-orders
+    depends_on:
+      ms-clinical-orders:
+        condition: service_healthy
+    volumes:
+      - ./artifacts/load-tests/ms-clinical-orders:/results
+    environment:
+      CORD_LOAD_BASE_URL: ${CORD_LOAD_BASE_URL:-http://ms-clinical-orders:8087}
+      CORD_LOAD_AUTH_BASE_URL: ${CORD_LOAD_AUTH_BASE_URL:-http://ms-auth:8080}
+      CORD_LOAD_PATIENTS_BASE_URL: ${CORD_LOAD_PATIENTS_BASE_URL:-http://ms-patients:8081}
+      CORD_LOAD_MEDP_BASE_URL: ${CORD_LOAD_MEDP_BASE_URL:-http://ms-medical-professionals:8082}
+      CORD_LOAD_CATALOG_BASE_URL: ${CORD_LOAD_CATALOG_BASE_URL:-http://ms-service-catalog:8083}
+      CORD_LOAD_APPT_BASE_URL: ${CORD_LOAD_APPT_BASE_URL:-http://ms-appointments:8084}
+      CORD_LOAD_PAYMENTS_BASE_URL: ${CORD_LOAD_PAYMENTS_BASE_URL:-http://ms-payments:8085}
+      CORD_LOAD_ADMIN_USERNAME: ${CORD_LOAD_ADMIN_USERNAME:-${AUTH_SEED_ADMIN_USERNAME:-admin.test}}
+      CORD_LOAD_ADMIN_PASSWORD: ${CORD_LOAD_ADMIN_PASSWORD:-${AUTH_SEED_ADMIN_PASSWORD:-}}
+      CORD_LOAD_OPHTHALMOLOGIST_USERNAME: ${CORD_LOAD_OPHTHALMOLOGIST_USERNAME:-${AUTH_SEED_OPHTHALMOLOGIST_USERNAME:-ophthalmologist.test}}
+      CORD_LOAD_OPHTHALMOLOGIST_PASSWORD: ${CORD_LOAD_OPHTHALMOLOGIST_PASSWORD:-${AUTH_SEED_OPHTHALMOLOGIST_PASSWORD:-}}
+      CORD_LOAD_PATIENT_PASSWORD: ${CORD_LOAD_PATIENT_PASSWORD:-${PATIENTS_LOAD_AUTH_PASSWORD:-}}
+      CORD_LOAD_MAX_VUS: ${CORD_LOAD_MAX_VUS:-5}
+      CORD_LOAD_RAMP_DURATION: ${CORD_LOAD_RAMP_DURATION:-5s}
+      CORD_LOAD_STEADY_DURATION: ${CORD_LOAD_STEADY_DURATION:-10s}
+      CORD_LOAD_P95_THRESHOLD_MS: ${CORD_LOAD_P95_THRESHOLD_MS:-1000}
+      CORD_LOAD_ERROR_RATE_THRESHOLD: ${CORD_LOAD_ERROR_RATE_THRESHOLD:-0.01}
+      TEST_CANDIDATE_SHA: ${TEST_CANDIDATE_SHA:-local}
+
   ms-appt-k6:
     profiles: [load-test]
     build:
