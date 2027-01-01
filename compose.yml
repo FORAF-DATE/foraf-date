@@ -609,6 +609,38 @@ services:
       SRVC_LOAD_RUN_ID: ${SRVC_LOAD_RUN_ID:-}
       TEST_CANDIDATE_SHA: ${TEST_CANDIDATE_SHA:-local}
 
+  ms-mrec-k6:
+    profiles: [load-test]
+    build:
+      context: .
+      dockerfile: tests/load/Dockerfile
+      args:
+        SERVICE: ms-medical-records
+    depends_on:
+      ms-medical-records:
+        condition: service_healthy
+    volumes:
+      - ./artifacts/load-tests/ms-medical-records:/results
+    environment:
+      MREC_LOAD_BASE_URL: ${MREC_LOAD_BASE_URL:-http://ms-medical-records:8086}
+      MREC_LOAD_AUTH_BASE_URL: ${MREC_LOAD_AUTH_BASE_URL:-http://ms-auth:8080}
+      MREC_LOAD_PATIENTS_BASE_URL: ${MREC_LOAD_PATIENTS_BASE_URL:-http://ms-patients:8081}
+      MREC_LOAD_MEDP_BASE_URL: ${MREC_LOAD_MEDP_BASE_URL:-http://ms-medical-professionals:8082}
+      MREC_LOAD_CATALOG_BASE_URL: ${MREC_LOAD_CATALOG_BASE_URL:-http://ms-service-catalog:8083}
+      MREC_LOAD_APPT_BASE_URL: ${MREC_LOAD_APPT_BASE_URL:-http://ms-appointments:8084}
+      MREC_LOAD_PAYMENTS_BASE_URL: ${MREC_LOAD_PAYMENTS_BASE_URL:-http://ms-payments:8085}
+      MREC_LOAD_ADMIN_USERNAME: ${MREC_LOAD_ADMIN_USERNAME:-${AUTH_SEED_ADMIN_USERNAME:-admin.test}}
+      MREC_LOAD_ADMIN_PASSWORD: ${MREC_LOAD_ADMIN_PASSWORD:-${AUTH_SEED_ADMIN_PASSWORD:-}}
+      MREC_LOAD_OPHTHALMOLOGIST_USERNAME: ${MREC_LOAD_OPHTHALMOLOGIST_USERNAME:-${AUTH_SEED_OPHTHALMOLOGIST_USERNAME:-ophthalmologist.test}}
+      MREC_LOAD_OPHTHALMOLOGIST_PASSWORD: ${MREC_LOAD_OPHTHALMOLOGIST_PASSWORD:-${AUTH_SEED_OPHTHALMOLOGIST_PASSWORD:-}}
+      MREC_LOAD_PATIENT_PASSWORD: ${MREC_LOAD_PATIENT_PASSWORD:-${PATIENTS_LOAD_AUTH_PASSWORD:-}}
+      MREC_LOAD_MAX_VUS: ${MREC_LOAD_MAX_VUS:-5}
+      MREC_LOAD_RAMP_DURATION: ${MREC_LOAD_RAMP_DURATION:-5s}
+      MREC_LOAD_STEADY_DURATION: ${MREC_LOAD_STEADY_DURATION:-10s}
+      MREC_LOAD_P95_THRESHOLD_MS: ${MREC_LOAD_P95_THRESHOLD_MS:-1000}
+      MREC_LOAD_ERROR_RATE_THRESHOLD: ${MREC_LOAD_ERROR_RATE_THRESHOLD:-0.01}
+      TEST_CANDIDATE_SHA: ${TEST_CANDIDATE_SHA:-local}
+
   ms-appt-k6:
     profiles: [load-test]
     build:
