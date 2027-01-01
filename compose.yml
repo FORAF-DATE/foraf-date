@@ -103,7 +103,7 @@ services:
   # MS-Medical-Professionals.
   ms-medp-rabbitmq:
     image: rabbitmq:3.13-alpine
-    profiles: [medp, srvc, pay, mrec]
+    profiles: [medp, srvc, pay, mrec, cord]
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: ${MEDP_RABBITMQ_USER}
@@ -177,6 +177,82 @@ services:
       retries: 10
       start_period: 240s
 
+  ms-cord-db:
+    image: postgres:16-alpine
+    profiles: [cord]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${CORD_DB_NAME}
+      POSTGRES_USER: ${CORD_DB_USER}
+      POSTGRES_PASSWORD: ${CORD_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:${CORD_DB_PORT:-5440}:5432"
+    volumes:
+      - ms_cord_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Stands in for S3 on a developer machine. The clients reach it on the published port to send and open files.
+  ms-cord-s3:
+    image: motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219
+    profiles: [cord]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${CORD_S3_PORT:-4570}:5000"
+
+  ms-clinical-orders:
+    profiles: [cord]
+    build:
+      context: .
+      dockerfile: services/ms-clinical-orders/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      ms-auth:
+        condition: service_healthy
+      ms-cord-db:
+        condition: service_healthy
+      ms-cord-s3:
+        condition: service_started
+      ms-medp-rabbitmq:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    environment:
+      CORD_DB_HOST: ms-cord-db
+      CORD_DB_PORT: "5432"
+      CORD_DB_NAME: ${CORD_DB_NAME}
+      CORD_DB_USER: ${CORD_DB_USER}
+      CORD_DB_PASSWORD: ${CORD_DB_PASSWORD}
+      CORD_RABBITMQ_HOST: ms-medp-rabbitmq
+      CORD_RABBITMQ_PORT: "5672"
+      CORD_RABBITMQ_USER: ${MEDP_RABBITMQ_USER}
+      CORD_RABBITMQ_PASSWORD: ${MEDP_RABBITMQ_PASSWORD}
+      CORD_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      CORD_PORT: "8087"
+      CORD_JWT_ISSUER: ${AUTH_JWT_ISSUER:-ms-auth}
+      CORD_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-foraf-date}
+      CORD_JWT_PUBLIC_KEY_B64: ${AUTH_JWT_PUBLIC_KEY_B64:-}
+      CORD_AUTH_BASE_URL: http://ms-auth:8080
+      CORD_PATIENTS_BASE_URL: http://ms-patients:8081
+      CORD_MEDP_BASE_URL: http://ms-medical-professionals:8082
+      CORD_APPOINTMENTS_BASE_URL: http://ms-appointments:8084
+      APPT_INTERNAL_SHARED_SECRET: ${APPT_INTERNAL_SHARED_SECRET:-}
+      PATIENTS_INTERNAL_SHARED_SECRET: ${PATIENTS_INTERNAL_SHARED_SECRET:-}
+      CORD_S3_ENDPOINT: http://ms-cord-s3:5000
+      CORD_S3_PUBLIC_ENDPOINT: http://localhost:${CORD_S3_PORT:-4570}
+      CORD_S3_CREATE_BUCKET: "true"
+    ports:
+      - "127.0.0.1:${CORD_PORT:-8087}:8087"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8087/actuator/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 240s
+
   ms-appt-db:
     image: postgres:16-alpine
     profiles: [appt]
@@ -198,7 +274,7 @@ services:
   # Single KRaft broker. Containers use kafka:9092; a local JVM uses localhost on the published port.
   kafka:
     image: apache/kafka:3.9.1
-    profiles: [appt, pay]
+    profiles: [appt, pay, cord]
     restart: unless-stopped
     environment:
       KAFKA_NODE_ID: "1"
@@ -863,6 +939,7 @@ volumes:
   ms_srvc_pgdata:
   ms_srvc_redisdata:
   ms_mrec_pgdata:
+  ms_cord_pgdata:
   ms_appt_pgdata:
   ms_appt_kafkadata:
   n8n_data:
