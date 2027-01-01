@@ -429,6 +429,12 @@ Tunnel to a database (then connect to `localhost:15432`):
 ssh -i ~/.ssh/foraf_bastion -N -L 15432:<rds endpoint>:5432 ec2-user@<bastion_public_ip>
 ```
 
+`scripts/qa-tunnel.ps1` does this without copying any address: it reads them from AWS and opens the tunnels. Use `all`, one or several of `postgres`, `redis`, `n8n`, `rabbitmq`, `balancer` and `directory`, or `shell-bastion`, `shell-n8n`, `shell-rabbitmq` and `shell-kafka` for a terminal:
+
+```powershell
+.\scripts\qa-tunnel.ps1 all
+```
+
 The same `-L` option reaches the other services. Private addresses are fixed; the load balancer is `terraform output internal_alb_url`:
 
 | Service | Tunnel | Then open |
