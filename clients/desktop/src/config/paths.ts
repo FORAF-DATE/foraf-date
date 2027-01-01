@@ -6,6 +6,7 @@ export const PATHS = {
   management: '/gestion-de-citas',
   agenda: '/agenda',
   history: '/historial',
+  orders: '/ordenes',
   rules: '/reglas-de-citas',
   catalog: '/catalogo',
   price: '/precio',
