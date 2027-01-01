@@ -11,11 +11,12 @@ import AppointmentsPage from './appointments/AppointmentsPage'
 import BookingPage from './booking/BookingPage'
 import HistoryPage from './history/HistoryPage'
 import MoneyPage from './money/MoneyPage'
+import OrdersPage from './orders/OrdersPage'
 import ProfilePage from './profile/ProfilePage'
 
 /** Each section of the dashboard is a route, so the browser and the Android back button move between them. */
 const SECTION_PATHS: Record<Section, string> = { home: PATHS.home, booking: PATHS.booking, appointments: PATHS.appointments,
-  money: PATHS.money, history: PATHS.history, profile: PATHS.profile }
+  money: PATHS.money, history: PATHS.history, orders: PATHS.orders, profile: PATHS.profile }
 const SECTIONS = Object.keys(SECTION_PATHS) as Section[]
 
 export default function DashboardPage() {
@@ -78,6 +79,7 @@ export default function DashboardPage() {
           {activeSection === 'appointments' && <AppointmentsPage />}
           {activeSection === 'money' && <MoneyPage />}
           {activeSection === 'history' && <HistoryPage />}
+          {activeSection === 'orders' && <OrdersPage />}
           {activeSection === 'home' && (
             <header className="patient-welcome">
               <h1>Bienvenido/a</h1>

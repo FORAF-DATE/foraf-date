@@ -27,6 +27,9 @@ export default defineConfig(({ mode }) => {
         '/api/v1/records': {
           target: `http://localhost:${env.MREC_PORT || '8086'}`,
         },
+        '/api/v1/orders': {
+          target: `http://localhost:${env.CORD_PORT || '8087'}`,
+        },
         '/api': {
           target: 'http://localhost:8080',
         },
