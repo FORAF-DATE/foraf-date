@@ -4,16 +4,16 @@ Playwright tests that drive the real clients against the real services of the Do
 
 | Folder | Client | What it covers |
 | --- | --- | --- |
-| `web/` | Web (Chromium); the mobile app is the same Web build, so it has no tests of its own | Patient registration, sign-in, private access and sign-out; patient profile completion and edition; duplicate identity numbers; booking, rescheduling, cancelling and «Mis citas» |
-| `desktop/` | Desktop (Electron) | Administrator, ophthalmologist and receptionist journeys: catalog and price, profile, weekly schedule and blocks, services attended, live updates, specialist activation; appointment management (booking, check-in by patient name, administrator exceptions), today's board and consultation, appointment rules and flagged appointments |
+| `web/` | Web (Chromium); the mobile app is the same Web build, so it has no tests of its own | Patient registration, sign-in, private access and sign-out; patient profile completion and edition; duplicate identity numbers; booking, rescheduling, cancelling and «Mis citas»; «Mi historial» with live updates |
+| `desktop/` | Desktop (Electron) | Administrator, ophthalmologist and receptionist journeys: catalog and price, profile, weekly schedule and blocks, services attended, live updates, specialist activation; appointment management (booking, check-in by patient name, administrator exceptions), today's board and consultation, appointment rules and flagged appointments; the ophthalmologist's clinical history and consultation record |
 
 ## Run in the container (same as CI)
 
 `tests/e2e/Dockerfile` builds the Playwright image with the Desktop app built inside it. The `e2e` service of `compose.yml` reads the `E2E_*` and `AUTH_SEED_*` values from the repository-root `.env` (see `.env.example`).
 
 ```bash
-docker compose --profile patients --profile medp --profile srvc --profile appt --profile e2e up --build --wait ms-auth ms-patients ms-medical-professionals ms-service-catalog ms-appointments web
-docker compose --profile patients --profile medp --profile srvc --profile appt --profile e2e run --build --rm --no-deps e2e [web|desktop|all]
+docker compose --profile patients --profile medp --profile srvc --profile appt --profile mrec --profile e2e up --build --wait ms-auth ms-patients ms-medical-professionals ms-service-catalog ms-appointments ms-medical-records web
+docker compose --profile patients --profile medp --profile srvc --profile appt --profile mrec --profile e2e run --build --rm --no-deps e2e [web|desktop|all]
 ```
 
 Reports and traces are written to `artifacts/e2e/`. A failing test makes the container exit with a non-zero code. In CI the containers are isolated from any developer data: `scripts/ci-env.sh` writes a fresh `.env.ci`, and `tests/compose.ci.yml` adds the webhook sink used by MS-Patients.
@@ -28,15 +28,16 @@ npm run build:desktop --workspace foraf-date-e2e
 npm run test:desktop --workspace foraf-date-e2e
 ```
 
-The services must be running and the `AUTH_SEED_*` values of `.env` must be exported in the shell. The Desktop case that sends a directory notice is skipped unless `AUTH_INTERNAL_SHARED_SECRET` (the secret `ms-auth` was started with) is exported too; `E2E_AUTH_NOTICE_URL` overrides its address. `E2E_AUTH_URL`, `E2E_PATIENTS_URL`, `E2E_CATALOG_URL`, `E2E_MEDP_URL`, `E2E_APPT_URL` and `E2E_DESKTOP_APP_DIR` override the defaults used by the Desktop tests.
+The services must be running and the `AUTH_SEED_*` values of `.env` must be exported in the shell. The Desktop case that sends a directory notice is skipped unless `AUTH_INTERNAL_SHARED_SECRET` (the secret `ms-auth` was started with) is exported too; `E2E_AUTH_NOTICE_URL` overrides its address. `E2E_AUTH_URL`, `E2E_PATIENTS_URL`, `E2E_CATALOG_URL`, `E2E_MEDP_URL`, `E2E_APPT_URL`, `E2E_MREC_URL` and `E2E_DESKTOP_APP_DIR` override the defaults used by the Desktop tests.
 
 ## Notes
 
+- The consultation journeys of `records.spec.ts` need a check-in, so outside clinic hours they are skipped.
 - `web/payments.spec.ts` and `desktop/payments.spec.ts` are skipped unless `E2E_PAYMENTS=true` (the agent's `run_e2e` does not set it). They need `APPT_PAYMENT_REQUIRED=true`, `PAY_GATEWAY=stripe`, the Stripe test keys (with `VITE_STRIPE_PUBLISHABLE_KEY`), a price, the `pay` profile and `stripe listen` forwarding to `localhost:8085/api/v1/payments/webhooks/stripe`. The other booking journeys expect payments off.
 
 - The Web run first waits until MS-Auth and MS-Patients answer through the site (`web/global-setup.ts`), so it can be started right after the stack.
 - Each test creates its own data and restores what it changes. A run that is stopped halfway can leave an account disabled (`ACCOUNT_DISABLED` on sign-in); enable it again from the Desktop or start from an empty stack with `docker compose down -v`.
-- The container forwards `localhost:8080-8085` to the services, because the built Desktop app calls them on `localhost`.
+- The container forwards `localhost:8080-8086` to the services, because the built Desktop app calls them on `localhost`.
 - The appointment journeys that block a schedule need `MEDP_SCHEDULE_EVENTS_ENABLED=true`; `tests/compose.ci.yml` sets it.
 
 ## Agent (MCP)
