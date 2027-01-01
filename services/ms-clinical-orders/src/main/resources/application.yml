@@ -1,0 +1,105 @@
+spring:
+  application:
+    name: ms-clinical-orders
+  datasource:
+    url: jdbc:postgresql://${CORD_DB_HOST}:${CORD_DB_PORT}/${CORD_DB_NAME}
+    username: ${CORD_DB_USER}
+    password: ${CORD_DB_PASSWORD}
+  rabbitmq:
+    host: ${CORD_RABBITMQ_HOST}
+    port: ${CORD_RABBITMQ_PORT}
+    username: ${CORD_RABBITMQ_USER}
+    password: ${CORD_RABBITMQ_PASSWORD}
+    virtual-host: ${CORD_RABBITMQ_VHOST:/}
+    # The outbox marks an event as published only after the broker confirms it.
+    publisher-confirm-type: simple
+    connection-timeout: 5s
+  kafka:
+    bootstrap-servers: ${CORD_KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
+    consumer:
+      # Choices made before this service existed or while it was down still apply.
+      auto-offset-reset: earliest
+  task:
+    scheduling:
+      pool:
+        # A slow broker must not delay the stream heartbeats.
+        size: 2
+
+server:
+  port: ${CORD_PORT:8087}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+
+cord:
+  jwt:
+    issuer: ${CORD_JWT_ISSUER:ms-auth}
+    audience: ${CORD_JWT_AUDIENCE:foraf-date}
+    public-key-b64: ${CORD_JWT_PUBLIC_KEY_B64:}
+    cookie-name: ${CORD_JWT_COOKIE_NAME:foraf_session}
+  auth:
+    base-url: ${CORD_AUTH_BASE_URL:http://localhost:8080}
+    session-cache-ttl: ${CORD_AUTH_SESSION_CACHE_TTL:3s}
+  appointments:
+    base-url: ${CORD_APPOINTMENTS_BASE_URL:http://localhost:8084}
+    secret: ${APPT_INTERNAL_SHARED_SECRET:}
+  medp:
+    base-url: ${CORD_MEDP_BASE_URL:http://localhost:8082}
+  patients:
+    base-url: ${CORD_PATIENTS_BASE_URL:http://localhost:8081}
+    secret: ${PATIENTS_INTERNAL_SHARED_SECRET:}
+  s3:
+    region: ${AWS_REGION:us-east-1}
+    endpoint: ${CORD_S3_ENDPOINT:}
+    public-endpoint: ${CORD_S3_PUBLIC_ENDPOINT:}
+    bucket: ${CORD_S3_BUCKET:foraf-date-clinical-orders}
+    create-bucket: ${CORD_S3_CREATE_BUCKET:false}
+  verify-base-url: ${CORD_VERIFY_BASE_URL:http://localhost:5173/verify-order}
+  zone: ${CORD_ZONE:America/Guayaquil}
+
+resilience4j:
+  retry:
+    configs:
+      default:
+        max-attempts: 3
+        wait-duration: 200ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        # An answer such as "not found" is final: only failures are worth repeating.
+        ignore-exceptions:
+          - org.foraf.cord.domain.NotFoundException
+          - org.springframework.web.client.HttpClientErrorException
+    instances:
+      appointments:
+        base-config: default
+      medicalProfessionals:
+        base-config: default
+      patients:
+        base-config: default
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 15s
+        ignore-exceptions:
+          - org.foraf.cord.domain.NotFoundException
+    instances:
+      appointments:
+        base-config: default
+      medicalProfessionals:
+        base-config: default
+      patients:
+        base-config: default
