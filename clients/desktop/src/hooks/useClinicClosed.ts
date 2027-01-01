@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react'
 import { timeInClinic } from '../utils/clinicTime'
-import { CLOSING } from '../utils/scheduleForm'
+import { useClinicHours } from './useClinicHours'
 
 const CHECK_MS = 15000
-const isClosed = () => timeInClinic() >= CLOSING
 
 /** Turns true when the clinic closes for the day, even with the screen already open. */
-export function useClinicClosed(): boolean {
-  const [closed, setClosed] = useState(isClosed)
+export function useClinicClosed(liveVersion: number): boolean {
+  const { closing } = useClinicHours(liveVersion)
+  const [now, setNow] = useState(timeInClinic)
   useEffect(() => {
-    const timer = setInterval(() => setClosed(isClosed()), CHECK_MS)
+    const timer = setInterval(() => setNow(timeInClinic()), CHECK_MS)
     return () => clearInterval(timer)
   }, [])
-  return closed
+  return now >= closing
 }

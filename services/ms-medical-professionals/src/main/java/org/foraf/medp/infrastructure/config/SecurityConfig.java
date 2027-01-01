@@ -33,7 +33,7 @@ public class SecurityConfig {
     private static final String SPECIALISTS_BASE = "/api/v1/medical-professionals/specialists";
     private static final String SPECIALISTS_PATH = SPECIALISTS_BASE + "/**";
     private static final String AUTH_ADMINISTRATOR_ROLE = "ADMINISTRATOR";
-    private static final Set<String> ROLES = Set.of("ADMIN", "OPHTHALMOLOGIST");
+    private static final Set<String> ROLES = Set.of("ADMIN", "OPHTHALMOLOGIST", "RECEPTIONIST");
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, BearerTokenResolver bearerTokenResolver,
@@ -50,6 +50,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()
                         // Other services authenticate with a shared secret, checked by the controller.
                         .requestMatchers(HttpMethod.GET, "/internal/v1/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/medical-professionals/clinic-hours")
+                                .hasAnyRole("ADMIN", "OPHTHALMOLOGIST", "RECEPTIONIST")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/medical-professionals/clinic-hours")
+                                .hasRole("ADMIN")
                         // Ownership (an ophthalmologist only reads their own agenda) is checked in the handlers.
                         .requestMatchers(HttpMethod.GET, SPECIALISTS_BASE + "/*/schedules", SPECIALISTS_BASE + "/*/blocks")
                                 .hasAnyRole("ADMIN", "OPHTHALMOLOGIST")

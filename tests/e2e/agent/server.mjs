@@ -33,6 +33,7 @@ const DATABASES = {
   medp: 'ms-medp-db',
   srvc: 'ms-srvc-db',
   appt: 'ms-appt-db',
+  mrec: 'ms-mrec-db',
 }
 
 const text = (value) => ({ content: [{ type: 'text', text: value }] })
@@ -115,7 +116,7 @@ server.registerTool('service_logs', {
 server.registerTool('db_query', {
   description: 'Runs one read-only SQL statement (SELECT, WITH, EXPLAIN or SHOW) on a service database.',
   inputSchema: {
-    database: z.enum(Object.keys(DATABASES)).describe('auth, patients, medp, srvc or appt'),
+    database: z.enum(Object.keys(DATABASES)).describe('auth, patients, medp, srvc, appt or mrec'),
     sql: z.string().min(1).max(4000),
   },
 }, async ({ database, sql }) => {
@@ -136,7 +137,7 @@ server.registerTool('db_query', {
 
 server.registerTool('db_tables', {
   description: 'Lists the tables and columns of a service database.',
-  inputSchema: { database: z.enum(Object.keys(DATABASES)).describe('auth, patients, medp, srvc or appt') },
+  inputSchema: { database: z.enum(Object.keys(DATABASES)).describe('auth, patients, medp, srvc, appt or mrec') },
 }, async ({ database }) => {
   const sql = "select table_name, string_agg(column_name, ', ' order by ordinal_position) as columns from information_schema.columns where table_schema = 'public' group by table_name order by table_name"
   const { code, output } = await exec('docker', ['compose', ...PROFILES, 'exec', '-T', DATABASES[database], 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'], { input: `BEGIN READ ONLY;\n${sql};\nROLLBACK;\n` })

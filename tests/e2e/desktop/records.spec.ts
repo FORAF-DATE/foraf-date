@@ -60,7 +60,7 @@ test('the ophthalmologist opens the history from their agenda', async () => {
 
 // FOR-367: the main journey.
 test('the ophthalmologist records, signs and complements a consultation', async () => {
-  test.skip(!canCheckInNow(), OUTSIDE_HOURS)
+  test.skip(!(await canCheckInNow()), OUTSIDE_HOURS)
   const rules = await readRules(admin)
   await saveRules(admin, { ...rules, checkInOpensMinutes: 240 })
   try {

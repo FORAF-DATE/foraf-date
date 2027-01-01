@@ -12,7 +12,7 @@ import { weekDates, weekFromSlots } from '../../utils/scheduleForm'
 /** The weekly attention hours of a specialist: shown read-only and edited on demand. */
 export default function WeeklyScheduleSection({ specialistId, version, readOnly }: { specialistId: string; version: number; readOnly: boolean }) {
   const schedule = useWeeklySchedule(specialistId, version)
-  const editor = useScheduleEditor(specialistId, readOnly, schedule.saved)
+  const editor = useScheduleEditor(specialistId, readOnly, schedule.saved, version)
   const { load } = schedule
   const saved = weekFromSlots(load.status === 'ready' ? load.schedule.schedules : [])
 
@@ -28,7 +28,7 @@ export default function WeeklyScheduleSection({ specialistId, version, readOnly 
       <PageHeader
         sectionId="schedule-title"
         title="Horario semanal"
-        subtitle="Atiendes de lunes a viernes, de 08:00 a 15:00. Desactiva los días que no vas y bloquea las horas sueltas."
+        subtitle={`Atiendes de lunes a viernes, de ${editor.hours.opening} a ${editor.hours.closing}. Desactiva los días que no vas y bloquea las horas sueltas.`}
         action={load.status === 'ready' && !editor.editing && !readOnly && (
           <Button className="btn btn-primary" onClick={startEditing}>Editar horario</Button>
         )}
@@ -51,6 +51,7 @@ export default function WeeklyScheduleSection({ specialistId, version, readOnly 
 
       {load.status === 'ready' && editor.editing && !readOnly && (
         <ScheduleForm
+          hours={editor.hours}
           week={editor.week}
           dates={dates}
           formError={editor.formError}

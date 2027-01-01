@@ -1,9 +1,11 @@
 import type { FormEvent } from 'react'
-import { CLOSING, DAYS, OPENING, type DayRanges } from '../../utils/scheduleForm'
+import type { ClinicHours } from '../../types/schedule'
+import { DAYS, type DayRanges } from '../../utils/scheduleForm'
 import Button from './Button'
 import { FormError } from './Feedback'
 
 interface ScheduleFormProps {
+  hours: ClinicHours
   week: DayRanges
   dates: Record<number, string>
   formError: string | null
@@ -14,7 +16,7 @@ interface ScheduleFormProps {
   onCancel: () => void
 }
 
-export default function ScheduleForm({ week, dates, formError, saving, changedElsewhere, onToggleDay, onSubmit, onCancel }: ScheduleFormProps) {
+export default function ScheduleForm({ hours, week, dates, formError, saving, changedElsewhere, onToggleDay, onSubmit, onCancel }: ScheduleFormProps) {
   return (
     <form onSubmit={onSubmit} noValidate>
       <FormError message={formError} />
@@ -22,7 +24,7 @@ export default function ScheduleForm({ week, dates, formError, saving, changedEl
         <p className="field-error" role="status">El horario cambió en otro equipo. Si guardas, reemplazarás esos cambios.</p>
       )}
       <fieldset className="schedule-day">
-        <legend>Días que atiendes, de {OPENING} a {CLOSING}</legend>
+        <legend>Días que atiendes, de {hours.opening} a {hours.closing}</legend>
         {DAYS.map(({ day, label }) => (
           <label key={day} className="schedule-range">
             <input type="checkbox" checked={week[day].length > 0} onChange={() => onToggleDay(day)} />

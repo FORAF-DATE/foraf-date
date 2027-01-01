@@ -190,7 +190,7 @@ test('reception has no refunds to authorize', async () => {
 
 // FOR-330: a patient who did not attend is refunded only with the administrator's reason.
 test('the administrator authorizes the refund of a missed appointment', async () => {
-  test.skip(!canCheckInNow(), 'Check-in only works around the clinic hours of a weekday')
+  test.skip(!(await canCheckInNow()), 'Check-in only works around the clinic hours of a weekday')
   test.setTimeout(180000)
   const patient = await newPatient()
   let rules: Rules | undefined

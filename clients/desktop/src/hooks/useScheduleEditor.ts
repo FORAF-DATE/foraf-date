@@ -1,12 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { replaceWeeklySchedule } from '../services/scheduleService'
 import type { WeeklySchedule } from '../types/schedule'
-import { slotsFromWeek, weekFromSlots, WORKING_DAY, type DayRanges } from '../utils/scheduleForm'
+import { slotsFromWeek, weekFromSlots, workingDay, type DayRanges } from '../utils/scheduleForm'
 import { useApiError } from './useApiError'
+import { useClinicHours } from './useClinicHours'
 
 /** The edition of the weekly hours, saved as a whole; it closes if the profile is deactivated meanwhile. */
-export function useScheduleEditor(specialistId: string, readOnly: boolean, onSaved: (schedule: WeeklySchedule) => void) {
+export function useScheduleEditor(specialistId: string, readOnly: boolean, onSaved: (schedule: WeeklySchedule) => void,
+  liveVersion: number) {
   const describeError = useApiError()
+  const hours = useClinicHours(liveVersion)
   const [editing, setEditing] = useState(false)
   const [week, setWeek] = useState<DayRanges>(() => weekFromSlots([]))
   const [formError, setFormError] = useState<string | null>(null)
@@ -25,7 +28,7 @@ export function useScheduleEditor(specialistId: string, readOnly: boolean, onSav
   }
 
   function toggleDay(day: number) {
-    setWeek((current) => ({ ...current, [day]: current[day].length > 0 ? [] : [{ ...WORKING_DAY }] }))
+    setWeek((current) => ({ ...current, [day]: current[day].length > 0 ? [] : [workingDay(hours)] }))
   }
 
   async function save(event: FormEvent) {
@@ -43,5 +46,5 @@ export function useScheduleEditor(specialistId: string, readOnly: boolean, onSav
     }
   }
 
-  return { editing, week, formError, notice, saving, start, cancel: () => setEditing(false), toggleDay, save }
+  return { hours, editing, week, formError, notice, saving, start, cancel: () => setEditing(false), toggleDay, save }
 }

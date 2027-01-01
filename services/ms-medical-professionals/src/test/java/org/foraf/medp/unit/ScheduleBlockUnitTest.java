@@ -131,7 +131,7 @@ class ScheduleBlockUnitTest {
                     java.time.Instant.parse(outside[0]), java.time.Instant.parse(outside[1]), null,
                     java.util.UUID.randomUUID(), java.time.Instant.now());
             org.junit.jupiter.api.Assertions.assertThrows(org.foraf.medp.domain.InvalidBlockException.class,
-                    () -> block.requireWorkingHours(zone));
+                    () -> block.requireWorkingHours(zone, org.foraf.medp.domain.ClinicHours.DEFAULT));
         }
     }
 }

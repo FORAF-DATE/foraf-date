@@ -3,6 +3,7 @@ package org.foraf.medp.application.port;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
+import org.foraf.medp.domain.ClinicHours;
 import org.foraf.medp.domain.ScheduleBlock;
 import org.foraf.medp.domain.WeeklySchedule;
 
@@ -20,6 +21,9 @@ public interface ScheduleEventPublisher {
 
     /** The weekly hours are now these. Must be called in the transaction that replaces the schedule. */
     void publishHoursChanged(WeeklySchedule schedule);
+
+    /** The clinic opens and closes at these times now. Must be called in the transaction that changes them. */
+    void publishClinicHoursChanged(ClinicHours hours);
 
     /** `serviceIds` are all the specialist performs now. Must be called in the transaction that updates the profile. */
     void publishServicesChanged(UUID specialistId, Set<UUID> serviceIds);

@@ -90,22 +90,29 @@ export async function newPatient(withProfile = true): Promise<Patient> {
   return patient
 }
 
+export const clinicHours = (cookie: string) =>
+  request<{ opening: string; closing: string }>(`${MEDP_URL}/clinic-hours`, 'GET', cookie)
+
 /** Every weekday of the clinic's working hours, so that a journey finds a time. */
-export const openWeek = (cookie: string, specialistId: string) =>
-  request(`${MEDP_URL}/specialists/${specialistId}/schedules`, 'PUT', cookie, {
-    schedules: [1, 2, 3, 4, 5].map((dayOfWeek) => ({ dayOfWeek, startTime: '08:00', endTime: '15:00' })),
+export async function openWeek(cookie: string, specialistId: string) {
+  const { opening, closing } = await clinicHours(cookie)
+  return request(`${MEDP_URL}/specialists/${specialistId}/schedules`, 'PUT', cookie, {
+    schedules: [1, 2, 3, 4, 5].map((dayOfWeek) => ({ dayOfWeek, startTime: opening, endTime: closing })),
   })
+}
 
 /**
- * Check-in needs an appointment a few hours away at most, and the clinic only attends on weekdays from 08:00 to
- * 15:00: journeys that check in can run from 05:00 to 13:00 of a weekday, clinic time.
+ * Check-in needs an appointment a few hours away at most, and the clinic only attends on weekdays within its hours:
+ * journeys that check in can run from three hours before it opens to two hours before it closes, clinic time.
  */
-export function canCheckInNow(): boolean {
+export async function canCheckInNow(): Promise<boolean> {
+  const { opening, closing } = await clinicHours(await staffCookie('ADMIN'))
   const now = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Guayaquil', weekday: 'short', hour: '2-digit', hourCycle: 'h23' })
     .formatToParts(new Date())
   const part = (type: string) => now.find((item) => item.type === type)?.value ?? ''
   const hour = Number(part('hour'))
-  return !['Sat', 'Sun'].includes(part('weekday')) && hour >= 5 && hour < 13
+  return !['Sat', 'Sun'].includes(part('weekday')) && hour >= Number(opening.slice(0, 2)) - 3
+    && hour < Number(closing.slice(0, 2)) - 2
 }
 
 /** The catalog learns about a new specialist through an event, so booking is possible a moment later. */
