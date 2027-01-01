@@ -617,10 +617,10 @@ resource "aws_vpc_security_group_ingress_rule" "alb_from_medical_records" {
 # The calls the services make to each other. API Gateway refuses /internal, so only the services reach them.
 resource "aws_lb_listener_rule" "internal_services" {
   for_each = {
-    ms-patients              = { priority = 16, path = "/internal/v1/patients/*" }
-    ms-medical-professionals = { priority = 17, path = "/internal/v1/medical-professionals/*" }
-    ms-service-catalog       = { priority = 18, path = "/internal/v1/services/*" }
-    ms-appointments          = { priority = 19, path = "/internal/v1/appointments/*" }
+    ms-patients              = { priority = 16, paths = ["/internal/v1/patients/*"] }
+    ms-medical-professionals = { priority = 17, paths = ["/internal/v1/medical-professionals/*"] }
+    ms-service-catalog       = { priority = 18, paths = ["/internal/v1/services/*", "/internal/v1/price"] }
+    ms-appointments          = { priority = 19, paths = ["/internal/v1/appointments/*"] }
   }
 
   listener_arn = aws_lb_listener.http.arn
@@ -633,7 +633,7 @@ resource "aws_lb_listener_rule" "internal_services" {
 
   condition {
     path_pattern {
-      values = [each.value.path]
+      values = each.value.paths
     }
   }
 
