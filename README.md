@@ -52,6 +52,7 @@ docker compose --profile patients --profile load-test run --rm ms-patients-k6
 - [MS-Service-Catalog](#ms-service-catalog)
 - [MS-Appointments](#ms-appointments)
 - [MS-Payments](#ms-payments)
+- [MS-Medical-Records](#ms-medical-records)
 - [MS-Patients](#ms-patients)
 - [React Web Client](#react-web-client)
 - [Electron Desktop Client](#electron-desktop-client)
@@ -89,7 +90,8 @@ foraf-date/
 │   ├── ms-medical-professionals/ # Medical staff and availability
 │   ├── ms-service-catalog/       # Ophthalmic services and standard price
 │   ├── ms-appointments/          # Agenda and appointments
-│   └── ms-payments/              # Payments, refunds and receipts
+│   ├── ms-payments/              # Payments, refunds and receipts
+│   └── ms-medical-records/       # Clinical record of each consultation
 ├── terraform/
 │   ├── environments/qa/  # QA configuration, modules, and publication scripts
 │   └── README.md         # Infrastructure and deployment guide
@@ -395,6 +397,10 @@ Online payments go through a gateway chosen with `PAY_GATEWAY`: `fake` (default,
 ```bash
 stripe listen --forward-to localhost:8085/api/v1/payments/webhooks/stripe --events payment_intent.succeeded,payment_intent.payment_failed,payment_intent.canceled
 ```
+
+## MS-Medical-Records
+
+MS-Medical-Records (`services/ms-medical-records`, port `8086`) keeps the clinical record of each consultation, with its own PostgreSQL database. It runs locally with the `mrec` Compose profile and is not deployed to QA yet. Its routes and rules are in its [README](services/ms-medical-records/README.md).
 
 ## MS-Patients
 
@@ -961,7 +967,7 @@ cd services/ms-auth
 
 On Windows use `mvnw.cmd compile`. The root `pom.xml` remains the monorepo aggregator for builds with Maven installed.
 
-Its modules are `ms-auth`, `ms-patients`, `ms-medical-professionals`, `ms-service-catalog`, `ms-appointments` and `ms-payments`.
+Its modules are `ms-auth`, `ms-patients`, `ms-medical-professionals`, `ms-service-catalog`, `ms-appointments`, `ms-payments` and `ms-medical-records`.
 
 ## MS-Auth: Docker Compose, PostgreSQL, Flyway, and Health Check
 

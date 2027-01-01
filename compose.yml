@@ -103,7 +103,7 @@ services:
   # MS-Medical-Professionals.
   ms-medp-rabbitmq:
     image: rabbitmq:3.13-alpine
-    profiles: [medp, srvc, pay]
+    profiles: [medp, srvc, pay, mrec]
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: ${MEDP_RABBITMQ_USER}
@@ -117,6 +117,64 @@ services:
       interval: 15s
       timeout: 30s
       retries: 5
+      start_period: 240s
+
+  ms-mrec-db:
+    image: postgres:16-alpine
+    profiles: [mrec]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${MREC_DB_NAME}
+      POSTGRES_USER: ${MREC_DB_USER}
+      POSTGRES_PASSWORD: ${MREC_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:${MREC_DB_PORT:-5439}:5432"
+    volumes:
+      - ms_mrec_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ms-medical-records:
+    profiles: [mrec]
+    build:
+      context: .
+      dockerfile: services/ms-medical-records/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      ms-auth:
+        condition: service_healthy
+      ms-mrec-db:
+        condition: service_healthy
+      ms-medp-rabbitmq:
+        condition: service_healthy
+    environment:
+      MREC_DB_HOST: ms-mrec-db
+      MREC_DB_PORT: "5432"
+      MREC_DB_NAME: ${MREC_DB_NAME}
+      MREC_DB_USER: ${MREC_DB_USER}
+      MREC_DB_PASSWORD: ${MREC_DB_PASSWORD}
+      MREC_RABBITMQ_HOST: ms-medp-rabbitmq
+      MREC_RABBITMQ_PORT: "5672"
+      MREC_RABBITMQ_USER: ${MEDP_RABBITMQ_USER}
+      MREC_RABBITMQ_PASSWORD: ${MEDP_RABBITMQ_PASSWORD}
+      MREC_PORT: "8086"
+      MREC_JWT_ISSUER: ${AUTH_JWT_ISSUER:-ms-auth}
+      MREC_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-foraf-date}
+      MREC_JWT_PUBLIC_KEY_B64: ${AUTH_JWT_PUBLIC_KEY_B64:-}
+      MREC_AUTH_BASE_URL: http://ms-auth:8080
+      MREC_APPOINTMENTS_BASE_URL: http://ms-appointments:8084
+      MREC_MEDP_BASE_URL: http://ms-medical-professionals:8082
+      APPT_INTERNAL_SHARED_SECRET: ${APPT_INTERNAL_SHARED_SECRET:-}
+    ports:
+      - "127.0.0.1:${MREC_PORT:-8086}:8086"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8086/actuator/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
       start_period: 240s
 
   ms-appt-db:
@@ -769,6 +827,7 @@ volumes:
   ms_medp_rabbitmqdata:
   ms_srvc_pgdata:
   ms_srvc_redisdata:
+  ms_mrec_pgdata:
   ms_appt_pgdata:
   ms_appt_kafkadata:
   n8n_data:
