@@ -1,6 +1,7 @@
 import { apiRequest, resolveBaseUrl } from './apiClient'
 import { BookingError } from '../utils/bookingError'
 import type { Appointment, CatalogService, Hold, Slot, Specialist } from '../types/booking'
+import { watch } from './liveNotices'
 
 const CATALOG = resolveBaseUrl(import.meta.env.VITE_CATALOG_API_BASE_URL, '/api/v1')
 const APPOINTMENTS = resolveBaseUrl(import.meta.env.VITE_APPOINTMENTS_API_BASE_URL, '/api/v1/appointments')
@@ -32,18 +33,6 @@ export function watchAvailability(onChange: () => void): () => void {
 /** Like `watchAvailability`, for the services administration activates or deactivates. */
 export function watchServices(onChange: () => void): () => void {
   return watch(`${CATALOG}/services/stream`, 'service-update', onChange)
-}
-
-function watch(url: string, event: string, onChange: () => void): () => void {
-  if (typeof EventSource === 'undefined') return () => undefined
-  const stream = new EventSource(url, { withCredentials: true })
-  let connected = false
-  stream.addEventListener('open', () => {
-    if (connected) onChange()
-    connected = true
-  })
-  stream.addEventListener(event, onChange)
-  return () => stream.close()
 }
 
 export const getServices = () => read<CatalogService[]>(`${CATALOG}/services`)
