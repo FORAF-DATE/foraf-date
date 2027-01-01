@@ -31,5 +31,6 @@
         <module>services/ms-appointments</module>
         <module>services/ms-payments</module>
         <module>services/ms-medical-records</module>
+        <module>services/ms-clinical-orders</module>
     </modules>
 </project>
