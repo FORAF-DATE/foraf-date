@@ -10,6 +10,10 @@ const staffApi: StaffBridges['staffApi'] = {
   request: (request) => ipcRenderer.invoke('staff-api', request),
 }
 
+const staffFiles: StaffBridges['staffFiles'] = {
+  open: (orderId, fileId) => ipcRenderer.invoke('staff-order-file', orderId, fileId),
+}
+
 let streamCount = 0
 
 const staffStream: StaffBridges['staffStream'] = {
@@ -29,4 +33,5 @@ const staffStream: StaffBridges['staffStream'] = {
 
 contextBridge.exposeInMainWorld('staffSession', staffSession)
 contextBridge.exposeInMainWorld('staffApi', staffApi)
+contextBridge.exposeInMainWorld('staffFiles', staffFiles)
 contextBridge.exposeInMainWorld('staffStream', staffStream)

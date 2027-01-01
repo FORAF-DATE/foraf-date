@@ -8,7 +8,7 @@ interface Rule {
 }
 
 /** Paths are relative to the API base of each service (`/api/auth/` for MS-Auth, `/api/v1/` for the catalog, `/api/v1/medical-professionals/` for medp,
- * `/api/v1/appointments/` for appointments, `/api/v1/payments/` for payments, `/api/v1/records/` for records). */
+ * `/api/v1/appointments/` for appointments, `/api/v1/payments/` for payments, `/api/v1/records/` for records, `/api/v1/` for orders). */
 const RULES: Record<ApiService, Rule[]> = {
   auth: [
     { method: 'POST', pattern: /^staff\/accounts\/list$/ },
@@ -48,6 +48,13 @@ const RULES: Record<ApiService, Rule[]> = {
     { method: 'GET', pattern: new RegExp(`^consultations/by-appointment/${UUID}$`) },
     { method: 'PUT', pattern: new RegExp(`^consultations/by-appointment/${UUID}$`) },
     { method: 'POST', pattern: new RegExp(`^consultations/${UUID}/(sign|addenda)$`) },
+  ],
+  orders: [
+    { method: 'GET', pattern: /^orders\/pending-review$/ },
+    { method: 'GET', pattern: new RegExp(`^orders/patients/${UUID}$`) },
+    { method: 'GET', pattern: new RegExp(`^orders/${UUID}(/files/${UUID})?$`) },
+    { method: 'POST', pattern: /^orders$/ },
+    { method: 'PATCH', pattern: new RegExp(`^orders/${UUID}/(review|return|cancel)$`) },
   ],
   medp: [
     { method: 'GET', pattern: /^clinic-hours$/ },
