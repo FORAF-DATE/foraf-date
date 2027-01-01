@@ -7,6 +7,7 @@ import CatalogPage from '../pages/catalog/CatalogPage'
 import PricePage from '../pages/catalog/PricePage'
 import AuthorizationsPage from '../pages/cash/AuthorizationsPage'
 import CashDeskPage from '../pages/cash/CashDeskPage'
+import HistoryPage from '../pages/ophthalmologist/HistoryPage'
 import ProfilePage from '../pages/ophthalmologist/ProfilePage'
 import ReceptionPage from '../pages/reception/ReceptionPage'
 import RulesPage from '../pages/rules/RulesPage'
@@ -55,6 +56,9 @@ export default function AppRouter() {
         </Route>
         <Route element={<RoleGuard allows={isOphthalmologist} title="Perfil" detail="Solo está disponible para los oftalmólogos." />}>
           <Route path={PATHS.profile} element={<ProfilePage />} />
+        </Route>
+        <Route element={<RoleGuard allows={isOphthalmologist} title="Historia clínica" detail="Solo está disponible para los oftalmólogos." />}>
+          <Route path={`${PATHS.history}/:appointmentId`} element={<HistoryPage />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to={PATHS.signIn} replace />} />

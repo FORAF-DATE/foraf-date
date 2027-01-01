@@ -2,7 +2,7 @@ import { ipcMain } from 'electron'
 import { pathToFileURL } from 'node:url'
 import { API_TIMEOUT_MS, apiBase, devUrl } from './apiBase'
 import { isAllowedApiRequest } from './apiRoutes'
-import { BOARD_STREAM, PRICE_STREAM, SESSION_STREAM } from '../shared/bridge'
+import { BOARD_STREAM, PRICE_STREAM, RECORDS_STREAM, SESSION_STREAM } from '../shared/bridge'
 import { isSpecialistId } from './streamReader'
 import { agendaStreams, openAgendaStream } from './streams'
 import { getMainWindow, rendererFile } from './window'
@@ -61,7 +61,7 @@ export function registerIpcHandlers() {
   })
   ipcMain.handle('staff-stream-open', (event, streamId: unknown, target: unknown) => {
     if (!isTrustedSender(event) || typeof streamId !== 'string'
-        || (target !== null && target !== PRICE_STREAM && target !== SESSION_STREAM && target !== BOARD_STREAM
+        || (target !== null && target !== PRICE_STREAM && target !== SESSION_STREAM && target !== BOARD_STREAM && target !== RECORDS_STREAM
             && !isSpecialistId(target))) {
       throw new Error('Unsupported staff stream request')
     }
