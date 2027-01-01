@@ -1,4 +1,4 @@
-# The six backends on ECS Fargate. ECS reads each secret at start, so no secret value reaches the
+# The seven backends on ECS Fargate. ECS reads each secret at start, so no secret value reaches the
 # Terraform state.
 
 locals {
@@ -25,8 +25,8 @@ locals {
 
   fargate_java = { JAVA_TOOL_OPTIONS = "-XX:MaxRAMPercentage=50" }
 
-  # Maximum tasks per service when CPU scaling is on (the minimum is 1). Four services at two tasks
-  # use 8 vCPU. MS-Appointments is not listed: its live updates are kept in the memory of one task, so it
+  # Maximum tasks per service when CPU scaling is on (the minimum is 1). Five services at two tasks
+  # use 10 vCPU. MS-Appointments is not listed: its live updates are kept in the memory of one task, so it
   # runs exactly one (1 vCPU more). The catalog gRPC calls go through an Application Load
   # Balancer, which balances each call, so a new catalog task receives calls as soon as it is healthy.
   fargate_max_tasks = {
@@ -34,6 +34,7 @@ locals {
     ms-patients              = 2
     ms-medical-professionals = 2
     ms-service-catalog       = 2
+    ms-medical-records       = 2
   }
 
 
@@ -124,6 +125,22 @@ locals {
       APPT_PAYMENT_REQUIRED  = "true"
     })
 
+    ms-medical-records = merge(local.fargate_java, {
+      MREC_DB_HOST               = local.database["ms-medical-records"].host
+      MREC_DB_PORT               = "5432"
+      MREC_DB_NAME               = local.databases["ms-medical-records"]
+      SPRING_DATASOURCE_URL      = local.fargate_database_url["ms-medical-records"]
+      MREC_PORT                  = tostring(local.backend_ports["ms-medical-records"])
+      MREC_RABBITMQ_HOST         = local.fargate_enabled ? module.shared[0].rabbitmq_host : ""
+      MREC_RABBITMQ_PORT         = "5672"
+      MREC_JWT_PUBLIC_KEY_B64    = try(var.jwt.public_key_b64, "")
+      MREC_JWT_ISSUER            = try(var.jwt.issuer, "")
+      MREC_JWT_AUDIENCE          = try(var.jwt.audience, "")
+      MREC_AUTH_BASE_URL         = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
+      MREC_APPOINTMENTS_BASE_URL = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
+      MREC_MEDP_BASE_URL         = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
+    })
+
     ms-payments = merge(local.fargate_java, {
       PAY_PORT                    = tostring(local.backend_ports["ms-payments"])
       PAY_JWT_PUBLIC_KEY_B64      = try(var.jwt.public_key_b64, "")
@@ -197,6 +214,15 @@ locals {
       MEDP_INTERNAL_SHARED_SECRET     = "${aws_secretsmanager_secret.internal.arn}:medp::"
       PATIENTS_INTERNAL_SHARED_SECRET = "${aws_secretsmanager_secret.internal.arn}:patients::"
       APPT_INTERNAL_SHARED_SECRET     = "${aws_secretsmanager_secret.appointments_internal.arn}:appointments::"
+    }
+
+    ms-medical-records = {
+      MREC_DB_USER           = "${local.database["ms-medical-records"].master_secret_arn}:username::"
+      MREC_DB_PASSWORD       = "${local.database["ms-medical-records"].master_secret_arn}:password::"
+      MREC_RABBITMQ_USER     = "${try(module.shared[0].rabbitmq_secret_arn, "")}:username::"
+      MREC_RABBITMQ_PASSWORD = "${try(module.shared[0].rabbitmq_secret_arn, "")}:password::"
+
+      APPT_INTERNAL_SHARED_SECRET = "${aws_secretsmanager_secret.appointments_internal.arn}:appointments::"
     }
 
     ms-payments = {

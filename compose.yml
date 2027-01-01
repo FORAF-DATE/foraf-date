@@ -103,7 +103,7 @@ services:
   # MS-Medical-Professionals.
   ms-medp-rabbitmq:
     image: rabbitmq:3.13-alpine
-    profiles: [medp, srvc, pay]
+    profiles: [medp, srvc, pay, mrec]
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: ${MEDP_RABBITMQ_USER}
@@ -117,6 +117,64 @@ services:
       interval: 15s
       timeout: 30s
       retries: 5
+      start_period: 240s
+
+  ms-mrec-db:
+    image: postgres:16-alpine
+    profiles: [mrec]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${MREC_DB_NAME}
+      POSTGRES_USER: ${MREC_DB_USER}
+      POSTGRES_PASSWORD: ${MREC_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:${MREC_DB_PORT:-5439}:5432"
+    volumes:
+      - ms_mrec_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ms-medical-records:
+    profiles: [mrec]
+    build:
+      context: .
+      dockerfile: services/ms-medical-records/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      ms-auth:
+        condition: service_healthy
+      ms-mrec-db:
+        condition: service_healthy
+      ms-medp-rabbitmq:
+        condition: service_healthy
+    environment:
+      MREC_DB_HOST: ms-mrec-db
+      MREC_DB_PORT: "5432"
+      MREC_DB_NAME: ${MREC_DB_NAME}
+      MREC_DB_USER: ${MREC_DB_USER}
+      MREC_DB_PASSWORD: ${MREC_DB_PASSWORD}
+      MREC_RABBITMQ_HOST: ms-medp-rabbitmq
+      MREC_RABBITMQ_PORT: "5672"
+      MREC_RABBITMQ_USER: ${MEDP_RABBITMQ_USER}
+      MREC_RABBITMQ_PASSWORD: ${MEDP_RABBITMQ_PASSWORD}
+      MREC_PORT: "8086"
+      MREC_JWT_ISSUER: ${AUTH_JWT_ISSUER:-ms-auth}
+      MREC_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-foraf-date}
+      MREC_JWT_PUBLIC_KEY_B64: ${AUTH_JWT_PUBLIC_KEY_B64:-}
+      MREC_AUTH_BASE_URL: http://ms-auth:8080
+      MREC_APPOINTMENTS_BASE_URL: http://ms-appointments:8084
+      MREC_MEDP_BASE_URL: http://ms-medical-professionals:8082
+      APPT_INTERNAL_SHARED_SECRET: ${APPT_INTERNAL_SHARED_SECRET:-}
+    ports:
+      - "127.0.0.1:${MREC_PORT:-8086}:8086"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8086/actuator/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
       start_period: 240s
 
   ms-appt-db:
@@ -551,6 +609,38 @@ services:
       SRVC_LOAD_RUN_ID: ${SRVC_LOAD_RUN_ID:-}
       TEST_CANDIDATE_SHA: ${TEST_CANDIDATE_SHA:-local}
 
+  ms-mrec-k6:
+    profiles: [load-test]
+    build:
+      context: .
+      dockerfile: tests/load/Dockerfile
+      args:
+        SERVICE: ms-medical-records
+    depends_on:
+      ms-medical-records:
+        condition: service_healthy
+    volumes:
+      - ./artifacts/load-tests/ms-medical-records:/results
+    environment:
+      MREC_LOAD_BASE_URL: ${MREC_LOAD_BASE_URL:-http://ms-medical-records:8086}
+      MREC_LOAD_AUTH_BASE_URL: ${MREC_LOAD_AUTH_BASE_URL:-http://ms-auth:8080}
+      MREC_LOAD_PATIENTS_BASE_URL: ${MREC_LOAD_PATIENTS_BASE_URL:-http://ms-patients:8081}
+      MREC_LOAD_MEDP_BASE_URL: ${MREC_LOAD_MEDP_BASE_URL:-http://ms-medical-professionals:8082}
+      MREC_LOAD_CATALOG_BASE_URL: ${MREC_LOAD_CATALOG_BASE_URL:-http://ms-service-catalog:8083}
+      MREC_LOAD_APPT_BASE_URL: ${MREC_LOAD_APPT_BASE_URL:-http://ms-appointments:8084}
+      MREC_LOAD_PAYMENTS_BASE_URL: ${MREC_LOAD_PAYMENTS_BASE_URL:-http://ms-payments:8085}
+      MREC_LOAD_ADMIN_USERNAME: ${MREC_LOAD_ADMIN_USERNAME:-${AUTH_SEED_ADMIN_USERNAME:-admin.test}}
+      MREC_LOAD_ADMIN_PASSWORD: ${MREC_LOAD_ADMIN_PASSWORD:-${AUTH_SEED_ADMIN_PASSWORD:-}}
+      MREC_LOAD_OPHTHALMOLOGIST_USERNAME: ${MREC_LOAD_OPHTHALMOLOGIST_USERNAME:-${AUTH_SEED_OPHTHALMOLOGIST_USERNAME:-ophthalmologist.test}}
+      MREC_LOAD_OPHTHALMOLOGIST_PASSWORD: ${MREC_LOAD_OPHTHALMOLOGIST_PASSWORD:-${AUTH_SEED_OPHTHALMOLOGIST_PASSWORD:-}}
+      MREC_LOAD_PATIENT_PASSWORD: ${MREC_LOAD_PATIENT_PASSWORD:-${PATIENTS_LOAD_AUTH_PASSWORD:-}}
+      MREC_LOAD_MAX_VUS: ${MREC_LOAD_MAX_VUS:-5}
+      MREC_LOAD_RAMP_DURATION: ${MREC_LOAD_RAMP_DURATION:-5s}
+      MREC_LOAD_STEADY_DURATION: ${MREC_LOAD_STEADY_DURATION:-10s}
+      MREC_LOAD_P95_THRESHOLD_MS: ${MREC_LOAD_P95_THRESHOLD_MS:-1000}
+      MREC_LOAD_ERROR_RATE_THRESHOLD: ${MREC_LOAD_ERROR_RATE_THRESHOLD:-0.01}
+      TEST_CANDIDATE_SHA: ${TEST_CANDIDATE_SHA:-local}
+
   ms-appt-k6:
     profiles: [load-test]
     build:
@@ -632,6 +722,8 @@ services:
         condition: service_healthy
       ms-appointments:
         condition: service_healthy
+      ms-medical-records:
+        condition: service_healthy
     volumes:
       - ./artifacts/e2e/playwright-report:/app/tests/e2e/playwright-report
       - ./artifacts/e2e/test-results:/app/tests/e2e/test-results
@@ -641,6 +733,7 @@ services:
       E2E_AUTH_URL: ${E2E_AUTH_URL:-http://ms-auth:8080/api/auth}
       E2E_AUTH_NOTICE_URL: ${E2E_AUTH_NOTICE_URL:-http://ms-auth:8080/internal/directory-notices}
       AUTH_INTERNAL_SHARED_SECRET: ${AUTH_INTERNAL_SHARED_SECRET:-}
+      E2E_MREC_URL: ${E2E_MREC_URL:-http://ms-medical-records:8086/api/v1/records}
       E2E_CATALOG_URL: ${E2E_CATALOG_URL:-http://ms-service-catalog:8083/api/v1}
       E2E_MEDP_URL: ${E2E_MEDP_URL:-http://ms-medical-professionals:8082/api/v1/medical-professionals}
       AUTH_SEED_ADMIN_USERNAME: ${AUTH_SEED_ADMIN_USERNAME:-admin.test}
@@ -769,6 +862,7 @@ volumes:
   ms_medp_rabbitmqdata:
   ms_srvc_pgdata:
   ms_srvc_redisdata:
+  ms_mrec_pgdata:
   ms_appt_pgdata:
   ms_appt_kafkadata:
   n8n_data:

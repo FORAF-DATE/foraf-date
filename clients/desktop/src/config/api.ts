@@ -19,6 +19,11 @@ const BASE_URLS = {
     local: 'http://localhost:8085/api/v1/payments',
     proxied: '/api/v1/payments',
   },
+  records: {
+    configured: import.meta.env.VITE_RECORDS_API_BASE_URL,
+    local: 'http://localhost:8086/api/v1/records',
+    proxied: '/api/v1/records',
+  },
 } as const
 
 /** Base URL used when the renderer runs without the Electron bridge (browser development). */

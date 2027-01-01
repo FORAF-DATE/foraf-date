@@ -8,7 +8,7 @@ interface Rule {
 }
 
 /** Paths are relative to the API base of each service (`/api/auth/` for MS-Auth, `/api/v1/` for the catalog, `/api/v1/medical-professionals/` for medp,
- * `/api/v1/appointments/` for appointments, `/api/v1/payments/` for payments). */
+ * `/api/v1/appointments/` for appointments, `/api/v1/payments/` for payments, `/api/v1/records/` for records). */
 const RULES: Record<ApiService, Rule[]> = {
   auth: [
     { method: 'POST', pattern: /^staff\/accounts\/list$/ },
@@ -42,6 +42,12 @@ const RULES: Record<ApiService, Rule[]> = {
     { method: 'GET', pattern: /^refunds\/lookup\?identification=\d{10}$/ },
     { method: 'POST', pattern: new RegExp(`^${UUID}/refunds/(authorization|delivery)$`) },
     { method: 'GET', pattern: /^movements(\/daily-closing)?\?date=\d{4}-\d{2}-\d{2}$/ },
+  ],
+  records: [
+    { method: 'GET', pattern: new RegExp(`^patients/${UUID}/history$`) },
+    { method: 'GET', pattern: new RegExp(`^consultations/by-appointment/${UUID}$`) },
+    { method: 'PUT', pattern: new RegExp(`^consultations/by-appointment/${UUID}$`) },
+    { method: 'POST', pattern: new RegExp(`^consultations/${UUID}/(sign|addenda)$`) },
   ],
   medp: [
     { method: 'GET', pattern: /^specialists$/ },

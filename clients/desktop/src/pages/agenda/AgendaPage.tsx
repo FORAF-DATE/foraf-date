@@ -1,4 +1,4 @@
-import { useOutletContext } from 'react-router-dom'
+import { useNavigate, useOutletContext } from 'react-router-dom'
 import AgendaTable, { CONSULTATION, type AgendaAction } from '../../components/ui/AgendaTable'
 import { FormError, Loading, SuccessNotice } from '../../components/ui/Feedback'
 import LoadError from '../../components/ui/LoadError'
@@ -6,6 +6,7 @@ import PageHeader from '../../components/ui/PageHeader'
 import SelectField from '../../components/ui/SelectField'
 import TextField from '../../components/ui/TextField'
 import WaitingQueue from '../../components/ui/WaitingQueue'
+import { PATHS } from '../../config/paths'
 import { useKept } from '../../hooks/useKept'
 import { useLiveBoard } from '../../hooks/useLiveBoard'
 import { useReceptionAction } from '../../hooks/useReceptionAction'
@@ -47,9 +48,14 @@ export default function AgendaPage() {
   const live = useLiveBoard()
   const agenda = useRemoteData(() => readAgenda(date, own), date, live.version)
   const action = useReceptionAction()
+  const navigate = useNavigate()
 
   async function act(next: AgendaAction, appointment: BoardAppointment) {
     action.clear()
+    if (next === 'record') {
+      navigate(`${PATHS.history}/${appointment.id}`)
+      return
+    }
     const starting = next === 'start'
     const done = await action.run('consult',
       () => (starting ? startConsultation : completeConsultation)(appointment.id),

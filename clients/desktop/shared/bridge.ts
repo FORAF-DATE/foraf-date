@@ -1,7 +1,7 @@
 /** The contract of the preload bridge: what the renderer asks the Electron main process and what it gets back. */
 
 /** Microservices the renderer may reach through the main process. */
-export type ApiService = 'auth' | 'catalog' | 'medp' | 'appointments' | 'payments'
+export type ApiService = 'auth' | 'catalog' | 'medp' | 'appointments' | 'payments' | 'records'
 
 export type ApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
@@ -31,6 +31,8 @@ export type AgendaStreamMessage = { type: 'open' } | { type: 'update' } | { type
 export const PRICE_STREAM = 'price'
 /** The stream of MS-Appointments that announces changes of the day board: its event is `board-changed`. */
 export const BOARD_STREAM = 'board'
+/** The stream of MS-Medical-Records that announces changes of records: its event is `records-changed`. */
+export const RECORDS_STREAM = 'records'
 /** The stream of MS-Auth that announces the end of the signed-in session: its only event is `session-ended`. */
 export const SESSION_STREAM = 'session'
 
