@@ -24,6 +24,9 @@ export default defineConfig(({ mode }) => {
         '/api/v1/payments': {
           target: `http://localhost:${env.PAY_PORT || '8085'}`,
         },
+        '/api/v1/records': {
+          target: `http://localhost:${env.MREC_PORT || '8086'}`,
+        },
         '/api': {
           target: 'http://localhost:8080',
         },

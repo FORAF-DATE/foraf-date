@@ -21,12 +21,12 @@ End-to-end tests live in the root `tests/e2e` and run through Docker Compose (se
 | --- | --- |
 | `main.tsx` | Application entry |
 | `app/` | `App`, the root component |
-| `routes/` | `AppRouter`, the route table; each dashboard section is its own URL (`/bienvenida`, `/bienvenida/mis-datos`, `/bienvenida/reservar`, `/bienvenida/mis-citas`, `/bienvenida/mi-dinero`) and the public `/verify/{code}` that the receipts' QR opens |
-| `pages/` | One file per screen: `auth/SignInPage`, `auth/RegisterPage`, `DashboardPage`, `profile/ProfilePage`, `booking/` (step by step booking), `appointments/` (list, detail, payment and rescheduling), `money/` (movements, receipts and their public verification), `NotFoundPage` |
+| `routes/` | `AppRouter`, the route table; each dashboard section is its own URL (`/bienvenida`, `/bienvenida/mis-datos`, `/bienvenida/reservar`, `/bienvenida/mis-citas`, `/bienvenida/mi-dinero`, `/bienvenida/mi-historial`) and the public `/verify/{code}` that the receipts' QR opens |
+| `pages/` | One file per screen: `auth/SignInPage`, `auth/RegisterPage`, `DashboardPage`, `profile/ProfilePage`, `booking/` (step by step booking), `appointments/` (list, detail, payment and rescheduling), `money/` (movements, receipts and their public verification), `history/` (the patient's signed consultations, live, from MS-Medical-Records), `NotFoundPage` |
 | `components/ui/` | Visual pieces without effects or API calls (`Button`, `TextField`, `Modal`, `SignOutButton`, `ProfileForm`, ...) |
 | `components/layout/` | What frames the pages: `AuthCard`, `Sidebar`, `SidebarLink` |
 | `hooks/` | State and effects (`useCurrentPatient`, `useSignOut`, `useProfileForm`, `useNativeBackButton`, ...) |
-| `services/` | `apiClient`, `authService`, `patientProfileService`, `bookingService` (with its live updates), `paymentService`, `receiptFile` and the session request helper |
+| `services/` | `apiClient`, `authService`, `patientProfileService`, `bookingService` (with its live updates), `paymentService`, `recordService`, `liveNotices`, `receiptFile` and the session request helper |
 | `utils/` | Pure helpers: validation, request building, API error classes and save-error interpretation |
 | `types/`, `config/` | Shared types, the app URLs (`paths.ts`) and native API configuration |
 | `index.css`, `styles/` | Stylesheet entry that imports one file per area (layout, dashboard, profile, responsive, forms, mobile) |
