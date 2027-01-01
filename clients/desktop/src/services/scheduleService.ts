@@ -1,4 +1,4 @@
-import type { ScheduleBlock, ScheduleBlockInput, ScheduleSlotInput, WeeklySchedule } from '../types/schedule'
+import type { ClinicHours, ScheduleBlock, ScheduleBlockInput, ScheduleSlotInput, WeeklySchedule } from '../types/schedule'
 import { apiRequest } from './apiClient'
 
 export function getWeeklySchedule(specialistId: string): Promise<WeeklySchedule> {
@@ -35,4 +35,12 @@ export function releaseBlock(specialistId: string, blockId: string): Promise<Sch
     method: 'DELETE',
     path: `specialists/${specialistId}/blocks/${blockId}`,
   })
+}
+
+export function getClinicHours(): Promise<ClinicHours> {
+  return apiRequest<ClinicHours>({ service: 'medp', method: 'GET', path: 'clinic-hours' })
+}
+
+export function saveClinicHours(hours: ClinicHours): Promise<ClinicHours> {
+  return apiRequest<ClinicHours>({ service: 'medp', method: 'PUT', path: 'clinic-hours', body: hours })
 }

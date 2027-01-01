@@ -42,6 +42,8 @@ describe('Llamadas permitidas al proceso principal (SRVC-FE-01)', () => {
     ['POST', 'specialists'],
     ['PUT', `specialists/${ID}`],
     ['PATCH', `specialists/${ID}/status`],
+    ['GET', 'clinic-hours'],
+    ['PUT', 'clinic-hours'],
     ['GET', `specialists/${ID}/schedules`],
     ['PUT', `specialists/${ID}/schedules`],
     ['GET', `specialists/${ID}/blocks`],

@@ -41,3 +41,9 @@ export interface ScheduleBlockInput {
   endAt: string
   reason: string | null
 }
+
+/** When the clinic opens and closes, Monday to Friday, as `HH:mm`. */
+export interface ClinicHours {
+  opening: string
+  closing: string
+}

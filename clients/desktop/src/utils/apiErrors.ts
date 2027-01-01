@@ -33,7 +33,9 @@ export function describeApiError(error: unknown): DescribedError {
         }
       }
       if (/within working hours/i.test(error.detail ?? '')) {
-        return { message: 'El horario debe estar entre lunes y viernes, de 08:00 a 15:00.' }
+        const [, opening, closing] = /(\d{2}:\d{2}) to (\d{2}:\d{2})/.exec(error.detail ?? '') ?? []
+        const range = opening ? `, de ${opening} a ${closing}` : ''
+        return { message: `El horario debe estar entre lunes y viernes${range}.` }
       }
       const rejected = /^(\w+) /.exec(error.detail ?? '')?.[1]
       const field = rejected && ERROR_FIELDS.includes(rejected) ? (rejected as ErrorField) : undefined

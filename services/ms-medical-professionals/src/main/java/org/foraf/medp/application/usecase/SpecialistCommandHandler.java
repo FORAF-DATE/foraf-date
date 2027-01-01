@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.foraf.medp.application.port.AvailabilityCache;
+import org.foraf.medp.application.port.ClinicHoursRepository;
 import org.foraf.medp.application.port.ScheduleEventPublisher;
 import org.foraf.medp.application.port.SpecialistEventPublisher;
 import org.foraf.medp.application.port.SpecialistRepository;
@@ -44,13 +45,15 @@ public class SpecialistCommandHandler {
     private final TransactionOperations transaction;
     private final SpecialtyServiceQueryHandler offeredServices;
     private final WeeklyScheduleRepository schedules;
+    private final ClinicHoursRepository clinicHours;
     private final ScheduleEventPublisher appointments;
 
     public SpecialistCommandHandler(SpecialistRepository specialists, SpecialtyQueryHandler specialties,
                                     AvailabilityCache availabilityCache, SpecialistEventPublisher eventPublisher,
                                     AgendaUpdateNotifier agendaNotifier, TransactionOperations transaction,
                                     SpecialtyServiceQueryHandler offeredServices,
-                                    WeeklyScheduleRepository schedules, ScheduleEventPublisher appointments) {
+                                    WeeklyScheduleRepository schedules, ScheduleEventPublisher appointments,
+                                    ClinicHoursRepository clinicHours) {
         this.specialists = specialists;
         this.specialties = specialties;
         this.availabilityCache = availabilityCache;
@@ -59,6 +62,7 @@ public class SpecialistCommandHandler {
         this.transaction = transaction;
         this.offeredServices = offeredServices;
         this.schedules = schedules;
+        this.clinicHours = clinicHours;
         this.appointments = appointments;
     }
 
@@ -71,7 +75,7 @@ public class SpecialistCommandHandler {
                 specialtyIds(profile), true, command.bearerToken()));
         transaction.executeWithoutResult(status -> {
             specialists.create(specialist);
-            schedules.replace(WeeklySchedule.fullWeek(specialist.id()));
+            schedules.replace(WeeklySchedule.fullWeek(specialist.id(), clinicHours.current()));
             // A new specialist changes who can perform the services of those specialties.
             eventPublisher.publishSpecialtiesChanged(new SpecialistSpecialtiesChangedEvent(specialist.id(),
                     specialtyIds(specialist), specialist.createdAt()));

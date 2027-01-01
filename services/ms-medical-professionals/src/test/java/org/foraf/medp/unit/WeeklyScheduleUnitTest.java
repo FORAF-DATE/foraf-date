@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
+import org.foraf.medp.domain.ClinicHours;
 import org.foraf.medp.domain.InvalidScheduleException;
 import org.foraf.medp.domain.OverlappingScheduleException;
 import org.foraf.medp.domain.WeeklySchedule;
@@ -27,8 +28,26 @@ class WeeklyScheduleUnitTest {
         for (SlotDefinition outside : List.of(slot(6, "08:00", "12:00"), slot(7, "08:00", "12:00"),
                 slot(1, "07:00", "12:00"), slot(1, "08:00", "15:30"))) {
             WeeklySchedule schedule = WeeklySchedule.of(SPECIALIST, List.of(outside));
-            assertThrows(InvalidScheduleException.class, schedule::requireWorkingHours);
+            assertThrows(InvalidScheduleException.class, () -> schedule.requireWorkingHours(ClinicHours.DEFAULT));
         }
+    }
+
+    @Test
+    void newClinicHoursMoveFullDaysAndCutTheRest() {
+        WeeklySchedule schedule = WeeklySchedule.of(SPECIALIST, List.of(slot(1, "08:00", "15:00"),
+                slot(2, "09:00", "12:00"), slot(3, "14:00", "14:30")));
+
+        WeeklySchedule moved = schedule.movedTo(ClinicHours.DEFAULT,
+                new ClinicHours(LocalTime.parse("10:00"), LocalTime.parse("13:00")));
+
+        assertEquals(List.of("1 10:00-13:00", "2 10:00-12:00"), moved.slots().stream()
+                .map(one -> one.dayOfWeek() + " " + one.startTime() + "-" + one.endTime()).toList());
+    }
+
+    @Test
+    void aClinicMustOpenBeforeItCloses() {
+        assertThrows(InvalidScheduleException.class,
+                () -> new ClinicHours(LocalTime.parse("15:00"), LocalTime.parse("15:00")));
     }
 
     @Test

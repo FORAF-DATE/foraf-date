@@ -10,9 +10,6 @@ import java.util.stream.IntStream;
 /** The complete weekly schedule of a specialist; slots of the same day never overlap (touching is allowed). */
 public record WeeklySchedule(UUID specialistId, List<WeeklyScheduleSlot> slots) {
 
-    private static final LocalTime OPENING = LocalTime.of(8, 0);
-    private static final LocalTime CLOSING = LocalTime.of(15, 0);
-
     public WeeklySchedule {
         Objects.requireNonNull(specialistId, "specialistId");
         if (slots == null) {
@@ -42,22 +39,46 @@ public record WeeklySchedule(UUID specialistId, List<WeeklyScheduleSlot> slots) 
                 .toList());
     }
 
-    /** The clinic attends Monday to Friday, 08:00 to 15:00: a schedule being saved must fit inside. */
     /** What a specialist attends until they deactivate days: Monday to Friday, the whole working day. */
-    public static WeeklySchedule fullWeek(UUID specialistId) {
+    public static WeeklySchedule fullWeek(UUID specialistId, ClinicHours hours) {
         return of(specialistId, IntStream.rangeClosed(1, 5)
-                .mapToObj(day -> new SlotDefinition(day, OPENING, CLOSING))
+                .mapToObj(day -> new SlotDefinition(day, hours.opening(), hours.closing()))
                 .toList());
     }
 
-    public WeeklySchedule requireWorkingHours() {
+    /** The clinic attends Monday to Friday, within its hours: a schedule being saved must fit inside. */
+    public WeeklySchedule requireWorkingHours(ClinicHours hours) {
         boolean outside = slots.stream().anyMatch(slot -> slot.dayOfWeek() > 5
-                || slot.startTime().isBefore(OPENING) || slot.endTime().isAfter(CLOSING));
+                || slot.startTime().isBefore(hours.opening()) || slot.endTime().isAfter(hours.closing()));
         if (outside) {
-            throw new InvalidScheduleException(
-                    "The schedule must be within working hours: Monday to Friday, 08:00 to 15:00");
+            throw new InvalidScheduleException("The schedule must be within working hours: " + hours);
         }
         return this;
+    }
+
+    /**
+     * The schedule under new clinic hours. A slot that reached the opening or the closing time follows it; the others
+     * are cut to fit, and those left without time are dropped.
+     */
+    public WeeklySchedule movedTo(ClinicHours previous, ClinicHours hours) {
+        return of(specialistId, slots.stream()
+                .map(slot -> {
+                    LocalTime start = slot.startTime().equals(previous.opening()) ? hours.opening()
+                            : later(slot.startTime(), hours.opening());
+                    LocalTime end = slot.endTime().equals(previous.closing()) ? hours.closing()
+                            : earlier(slot.endTime(), hours.closing());
+                    return start.isBefore(end) ? new SlotDefinition(slot.dayOfWeek(), start, end) : null;
+                })
+                .filter(Objects::nonNull)
+                .toList());
+    }
+
+    private static LocalTime later(LocalTime one, LocalTime other) {
+        return one.isAfter(other) ? one : other;
+    }
+
+    private static LocalTime earlier(LocalTime one, LocalTime other) {
+        return one.isBefore(other) ? one : other;
     }
 
     public record SlotDefinition(int dayOfWeek, LocalTime startTime, LocalTime endTime) {

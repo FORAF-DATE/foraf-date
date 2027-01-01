@@ -50,6 +50,8 @@ const RULES: Record<ApiService, Rule[]> = {
     { method: 'POST', pattern: new RegExp(`^consultations/${UUID}/(sign|addenda)$`) },
   ],
   medp: [
+    { method: 'GET', pattern: /^clinic-hours$/ },
+    { method: 'PUT', pattern: /^clinic-hours$/ },
     { method: 'GET', pattern: /^specialists$/ },
     { method: 'GET', pattern: new RegExp(`^specialty-services\\?specialtyIds=${UUID}(,${UUID})*$`) },
     { method: 'GET', pattern: /^specialists\/me$/ },

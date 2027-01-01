@@ -74,7 +74,7 @@ class ScheduleCommandHandlerUnitTest {
         eventPublisher = mock(ScheduleEventPublisher.class);
         handler = new ScheduleCommandHandler(specialists, schedules, blocks, cache, agendaNotifier,
                 TransactionOperations.withoutTransaction(), eventPublisher,
-                java.time.ZoneId.of("America/Guayaquil"));
+                java.time.ZoneId.of("America/Guayaquil"), clinicHours());
         ownerUserId = UUID.randomUUID();
         specialist = TestData.specialist(ownerUserId, SpecialistStatus.ACTIVE);
         admin = new Caller(UUID.randomUUID(), CallerRole.ADMIN);
@@ -275,5 +275,11 @@ class ScheduleCommandHandlerUnitTest {
 
         verify(blocks, never()).update(any());
         verifyNoInteractions(cache);
+    }
+
+    private static org.foraf.medp.application.port.ClinicHoursRepository clinicHours() {
+        var repository = mock(org.foraf.medp.application.port.ClinicHoursRepository.class);
+        org.mockito.Mockito.when(repository.current()).thenReturn(org.foraf.medp.domain.ClinicHours.DEFAULT);
+        return repository;
     }
 }

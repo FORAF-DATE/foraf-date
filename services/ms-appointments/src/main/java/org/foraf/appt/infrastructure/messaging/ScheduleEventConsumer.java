@@ -3,6 +3,7 @@ package org.foraf.appt.infrastructure.messaging;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -31,7 +32,7 @@ public class ScheduleEventConsumer {
     }
 
     record ScheduleEvent(UUID eventId, String type, UUID specialistId, Instant startAt, Instant endAt, Set<Integer> days,
-                         List<ScheduleChangeHandler.Window> windows, Set<UUID> serviceIds, UUID serviceId) {
+                         List<ScheduleChangeHandler.Window> windows, Set<UUID> serviceIds, UUID serviceId, LocalTime closing) {
     }
 
     /** A message that cannot be read is dropped; any other failure is retried until it can be applied. */
@@ -47,8 +48,11 @@ public class ScheduleEventConsumer {
             return;
         }
         boolean aboutService = "ServiceDeactivated".equals(event.type()) && event.serviceId() != null;
-        if (event.eventId() == null || (event.specialistId() == null && !aboutService)) {
+        boolean aboutClinic = "ClinicHoursChanged".equals(event.type()) && event.closing() != null;
+        if (event.eventId() == null || (event.specialistId() == null && !aboutService && !aboutClinic)) {
             log.error("A schedule event is incomplete: {}", event.type());
+        } else if (aboutClinic) {
+            changes.clinicHoursChanged(event.eventId(), event.closing());
         } else if (aboutService) {
             changes.serviceDeactivated(event.eventId(), event.serviceId());
         } else if ("HoursChanged".equals(event.type()) && event.windows() != null) {

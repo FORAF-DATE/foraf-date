@@ -40,6 +40,16 @@ public class JdbcWeeklyScheduleRepository implements WeeklyScheduleRepository {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<WeeklySchedule> findAll() {
+        return jdbc.sql("SELECT DISTINCT specialist_id FROM weekly_schedules")
+                .query(UUID.class)
+                .list().stream()
+                .map(this::findBySpecialist)
+                .toList();
+    }
+
+    @Override
     public void replace(WeeklySchedule schedule) {
         // Locking the specialist row serializes concurrent replacements of the same schedule.
         boolean exists = jdbc.sql("SELECT 1 FROM specialists WHERE id = :id FOR UPDATE")

@@ -80,7 +80,7 @@ public class ClinicCommandHandler {
     /** Whoever checked in and was never seen is not attended once the clinic has closed. */
     public void closeWaiting() {
         String reason = "The clinic closed before the patient was attended";
-        for (Appointment waiting : appointments.findStillWaiting(WaitingRoom.closedBefore(clock))) {
+        for (Appointment waiting : appointments.findStillWaiting(WaitingRoom.closedBefore(clock, appointments.closingTime()))) {
             try {
                 change(waiting, found -> found.markNotAttended(reason), null, reason);
             } catch (SlotUnavailableException changedMeanwhile) {
@@ -91,7 +91,7 @@ public class ClinicCommandHandler {
 
     /** A consultation nobody finished is over once the clinic has closed. */
     public void closeConsultations() {
-        for (Appointment open : appointments.findStillInConsultation(WaitingRoom.closedBefore(clock))) {
+        for (Appointment open : appointments.findStillInConsultation(WaitingRoom.closedBefore(clock, appointments.closingTime()))) {
             try {
                 change(open, Appointment::completeConsultation, null,
                         "Closed automatically when the clinic day ended");

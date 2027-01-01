@@ -24,7 +24,7 @@ test('un paciente sin consultas ve su historial vacío', async ({ page }) => {
 
 // FOR-369: main journey, privacy and real time.
 test('el paciente ve la consulta firmada y las notas nuevas sin recargar', async ({ page }) => {
-  test.skip(!canCheckInNow(), OUTSIDE_HOURS)
+  test.skip(!(await canCheckInNow()), OUTSIDE_HOURS)
   const admin = await staffCookie('ADMIN')
   const service = await generalService(admin)
   const specialist = await ownSpecialist(admin, service.id)

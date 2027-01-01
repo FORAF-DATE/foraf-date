@@ -8,6 +8,7 @@ import java.util.stream.Collectors;
 import java.util.UUID;
 import org.foraf.medp.application.port.AgendaUpdateNotifier;
 import org.foraf.medp.application.port.AvailabilityCache;
+import org.foraf.medp.application.port.ClinicHoursRepository;
 import org.foraf.medp.application.port.ScheduleBlockRepository;
 import org.foraf.medp.application.port.ScheduleEventPublisher;
 import org.foraf.medp.application.port.SpecialistRepository;
@@ -39,11 +40,13 @@ public class ScheduleCommandHandler {
     private final TransactionOperations transaction;
     private final ScheduleEventPublisher eventPublisher;
     private final ZoneId clinicZone;
+    private final ClinicHoursRepository clinicHours;
 
     public ScheduleCommandHandler(SpecialistRepository specialists, WeeklyScheduleRepository schedules,
                                   ScheduleBlockRepository blocks, AvailabilityCache availabilityCache,
                                   AgendaUpdateNotifier agendaNotifier, TransactionOperations transaction,
-                                  ScheduleEventPublisher eventPublisher, ZoneId clinicZone) {
+                                  ScheduleEventPublisher eventPublisher, ZoneId clinicZone,
+                                  ClinicHoursRepository clinicHours) {
         this.specialists = specialists;
         this.schedules = schedules;
         this.blocks = blocks;
@@ -52,13 +55,14 @@ public class ScheduleCommandHandler {
         this.transaction = transaction;
         this.eventPublisher = eventPublisher;
         this.clinicZone = clinicZone;
+        this.clinicHours = clinicHours;
     }
 
     /** Replaces the whole weekly schedule; an empty list clears it. */
     public WeeklySchedule replaceWeeklySchedule(ReplaceWeeklyScheduleCommand command) {
         authorize(command.caller(), command.specialistId());
         WeeklySchedule schedule = WeeklySchedule.of(command.specialistId(), command.slots())
-                .requireWorkingHours();
+                .requireWorkingHours(clinicHours.current());
         transaction.executeWithoutResult(status -> {
             Set<Integer> deactivated = days(schedules.findBySpecialist(schedule.specialistId()));
             deactivated.removeAll(days(schedule));
@@ -78,7 +82,7 @@ public class ScheduleCommandHandler {
         authorize(command.caller(), command.specialistId());
         ScheduleBlock block = ScheduleBlock.create(command.specialistId(), command.type(), command.startAt(),
                 command.endAt(), command.reason(), command.caller().userId(), Instant.now())
-                .requireWorkingHours(clinicZone)
+                .requireWorkingHours(clinicZone, clinicHours.current())
                 .requireAttendedTime(schedules.findBySpecialist(command.specialistId()), clinicZone);
         transaction.executeWithoutResult(status -> {
             blocks.create(block);

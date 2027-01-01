@@ -1,6 +1,7 @@
 package org.foraf.appt.application.port;
 
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.Map;
 import java.util.Collection;
 import java.time.Duration;
@@ -16,6 +17,11 @@ import org.foraf.appt.domain.TimeSlot;
 public interface AppointmentRepository {
 
     AppointmentRules rules();
+
+    /** When the clinic closes. */
+    LocalTime closingTime();
+
+    void saveClosingTime(LocalTime closes);
 
     Optional<Appointment> findById(UUID id);
 

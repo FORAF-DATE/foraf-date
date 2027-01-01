@@ -71,7 +71,7 @@ class SpecialistCommandHandlerUnitTest {
         offered = mock(SpecialtyServiceQueryHandler.class);
         handler = new SpecialistCommandHandler(specialists, specialties, cache, events, notifier,
                 TransactionOperations.withoutTransaction(), offered,
-                mock(org.foraf.medp.application.port.WeeklyScheduleRepository.class), scheduleEvents);
+                mock(org.foraf.medp.application.port.WeeklyScheduleRepository.class), scheduleEvents, clinicHours());
         retina = new Specialty(UUID.randomUUID(), "Retina", true);
     }
 
@@ -366,5 +366,11 @@ class SpecialistCommandHandlerUnitTest {
 
     private static List<Specialty> specialtiesOf(Specialist specialist) {
         return specialist.specialtyIds().stream().map(id -> new Specialty(id, "Specialty", true)).toList();
+    }
+
+    private static org.foraf.medp.application.port.ClinicHoursRepository clinicHours() {
+        var repository = mock(org.foraf.medp.application.port.ClinicHoursRepository.class);
+        org.mockito.Mockito.when(repository.current()).thenReturn(org.foraf.medp.domain.ClinicHours.DEFAULT);
+        return repository;
     }
 }
