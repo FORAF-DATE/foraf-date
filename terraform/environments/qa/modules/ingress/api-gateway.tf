@@ -269,6 +269,50 @@ resource "aws_api_gateway_integration" "appointments_proxy" {
   depends_on = [aws_lb_listener_rule.appointments]
 }
 
+# Its own path so the live streams of the records are not buffered.
+resource "aws_api_gateway_resource" "records" {
+  rest_api_id = aws_api_gateway_rest_api.qa.id
+  parent_id   = aws_api_gateway_resource.v1.id
+  path_part   = "records"
+}
+
+resource "aws_api_gateway_resource" "records_proxy" {
+  rest_api_id = aws_api_gateway_rest_api.qa.id
+  parent_id   = aws_api_gateway_resource.records.id
+  path_part   = "{proxy+}"
+}
+
+resource "aws_api_gateway_method" "records_proxy" {
+  rest_api_id   = aws_api_gateway_rest_api.qa.id
+  resource_id   = aws_api_gateway_resource.records_proxy.id
+  http_method   = "ANY"
+  authorization = "NONE"
+
+  request_parameters = {
+    "method.request.path.proxy" = true
+  }
+}
+
+resource "aws_api_gateway_integration" "records_proxy" {
+  rest_api_id             = aws_api_gateway_rest_api.qa.id
+  resource_id             = aws_api_gateway_resource.records_proxy.id
+  http_method             = aws_api_gateway_method.records_proxy.http_method
+  integration_http_method = "ANY"
+  type                    = "HTTP_PROXY"
+  connection_type         = "VPC_LINK"
+  connection_id           = aws_apigatewayv2_vpc_link.qa.id
+  integration_target      = aws_lb.alb.arn
+  uri                     = "http://${aws_lb.alb.dns_name}/api/v1/records/{proxy}"
+  response_transfer_mode  = "STREAM"
+  timeout_milliseconds    = 900000
+
+  request_parameters = {
+    "integration.request.path.proxy" = "method.request.path.proxy"
+  }
+
+  depends_on = [aws_lb_listener_rule.medical_records]
+}
+
 # The two live streams that sit under the shared /api proxy, which buffers and would answer 504. Only the stream paths
 # get their own integration: the other requests under these paths keep falling back to /api/{proxy+}.
 resource "aws_api_gateway_resource" "services" {
@@ -401,6 +445,9 @@ resource "aws_api_gateway_deployment" "qa" {
       aws_api_gateway_resource.appointments_proxy.path,
       aws_api_gateway_method.appointments_proxy,
       aws_api_gateway_integration.appointments_proxy,
+      aws_api_gateway_resource.records_proxy.path,
+      aws_api_gateway_method.records_proxy,
+      aws_api_gateway_integration.records_proxy,
       aws_api_gateway_resource.internal_proxy.path,
       aws_api_gateway_method.internal_proxy,
       aws_api_gateway_integration.internal_proxy,

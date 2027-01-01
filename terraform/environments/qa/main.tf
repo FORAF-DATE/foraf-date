@@ -8,6 +8,7 @@ locals {
     ms-medical-professionals = "ms_medp"
     ms-service-catalog       = "ms_srvc"
     ms-appointments          = "ms_appt"
+    ms-medical-records       = "ms_mrec"
   }
 
   backend_ports = {
@@ -18,10 +19,11 @@ locals {
     ms-service-catalog       = 8083
     ms-appointments          = 8084
     ms-payments              = 8085
+    ms-medical-records       = 8086
   }
 
   # Services that use the shared Redis node and RabbitMQ broker.
-  messaging_services = toset(["ms-medical-professionals", "ms-service-catalog", "ms-payments"])
+  messaging_services = toset(["ms-medical-professionals", "ms-service-catalog", "ms-payments", "ms-medical-records"])
 
   rabbitmq_image_tag = "3.13-management-alpine"
 
@@ -237,6 +239,20 @@ resource "aws_vpc_security_group_egress_rule" "payments_to_internal_alb" {
   }
 }
 
+resource "aws_vpc_security_group_egress_rule" "medical_records_to_internal_alb" {
+  count = local.backend_image_tags == null ? 0 : 1
+
+  security_group_id            = module.network.application_security_group_ids["ms-medical-records"]
+  referenced_security_group_id = module.ingress[0].alb_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+
+  tags = {
+    Name = "${local.name}-mrec-to-internal-alb"
+  }
+}
+
 # Stripe, and the AWS APIs without a private endpoint, through the NAT gateway.
 resource "aws_vpc_security_group_egress_rule" "payments_https" {
   security_group_id = module.network.application_security_group_ids["ms-payments"]
@@ -296,6 +312,7 @@ module "frontend" {
   catalog_api_base_url      = "/qa/api/v1"
   appointments_api_base_url = "/qa/api/v1/appointments"
   payments_api_base_url     = "/qa/api/v1/payments"
+  records_api_base_url      = "/qa/api/v1/records"
   stripe_publishable_key    = var.pay_stripe_publishable_key
 
   upload_android_apk       = var.frontend_native_downloads_enabled

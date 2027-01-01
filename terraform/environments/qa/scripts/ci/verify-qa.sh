@@ -85,7 +85,7 @@ for asset in manifest.webmanifest sw.js; do
 done
 # A request with no session must be rejected with 401. A 404 or 502 would mean the route
 # does not reach its microservice.
-for path in /api/auth/patients/me /api/patients/me /api/v1/medical-professionals/specialists /api/v1/catalog/price /api/v1/appointments/me; do
+for path in /api/auth/patients/me /api/patients/me /api/v1/medical-professionals/specialists /api/v1/catalog/price /api/v1/appointments/me /api/v1/records/me; do
   status=$(curl --silent --show-error --retry 5 --output /dev/null --write-out '%{http_code}' "$api_base_url$path")
   if [[ "$status" != 401 ]]; then
     printf '::error::Expected HTTP 401 from API Gateway for %s, got %s\n' "$path" "$status"
