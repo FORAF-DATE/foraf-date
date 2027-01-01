@@ -6,9 +6,11 @@ import PageHeader from '../../components/ui/PageHeader'
 import { useLiveBoard } from '../../hooks/useLiveBoard'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import { cancelAppointment, getRules, listFlagged } from '../../services/appointmentService'
+import { getClinicHours } from '../../services/scheduleService'
 import type { FlaggedAppointment } from '../../types/appointment'
 import ReasonDialog from '../reception/ReasonDialog'
 import RescheduleDialog from '../reception/RescheduleDialog'
+import ClinicHoursForm from './ClinicHoursForm'
 import RulesForm from './RulesForm'
 
 type Open = { kind: 'reschedule' | 'cancel'; appointment: FlaggedAppointment } | null
@@ -19,6 +21,7 @@ export default function RulesPage() {
   const [done, setDone] = useState<string | null>(null)
   const live = useLiveBoard()
   const rules = useRemoteData(getRules, '', live.version)
+  const hours = useRemoteData(getClinicHours, '', live.version)
   const flagged = useRemoteData(listFlagged, '', live.version)
 
   function finished(message: string) {
@@ -35,6 +38,11 @@ export default function RulesPage() {
       {rules.state.status === 'loading' && <Loading />}
       {rules.state.status === 'error' && <LoadError message={rules.state.message} onRetry={rules.reload} />}
       {rules.state.status === 'ready' && <RulesForm rules={rules.state.data} />}
+
+      <h2 className="rules-flagged-title">Horario de atención</h2>
+      {hours.state.status === 'loading' && <Loading />}
+      {hours.state.status === 'error' && <LoadError message={hours.state.message} onRetry={hours.reload} />}
+      {hours.state.status === 'ready' && <ClinicHoursForm hours={hours.state.data} />}
 
       <h2 className="rules-flagged-title">Citas que requieren reprogramación</h2>
       <SuccessNotice message={done} />

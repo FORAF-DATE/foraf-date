@@ -102,6 +102,14 @@ public class ScheduleChangeHandler {
         }
     }
 
+    /** The appointments left outside new hours are flagged by the change of each specialist's schedule. */
+    @Transactional
+    public void clinicHoursChanged(UUID eventId, LocalTime closes) {
+        if (appointments.registerEvent(eventId)) {
+            appointments.saveClosingTime(closes);
+        }
+    }
+
     @Transactional
     public void servicesChanged(UUID eventId, UUID specialistId, Set<UUID> serviceIds) {
         if (appointments.registerEvent(eventId)) {

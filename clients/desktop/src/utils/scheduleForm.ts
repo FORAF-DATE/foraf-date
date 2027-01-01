@@ -1,4 +1,4 @@
-import type { ScheduleSlot, ScheduleSlotInput, WeeklySchedule } from '../types/schedule'
+import type { ClinicHours, ScheduleSlot, ScheduleSlotInput, WeeklySchedule } from '../types/schedule'
 
 export const DAYS: ReadonlyArray<{ day: number; label: string }> = [
   { day: 1, label: 'Lunes' },
@@ -8,9 +8,8 @@ export const DAYS: ReadonlyArray<{ day: number; label: string }> = [
   { day: 5, label: 'Viernes' },
 ]
 
-/** The clinic's working hours; the service refuses anything outside them. */
-export const OPENING = '08:00'
-export const CLOSING = '15:00'
+/** The hours shown while the clinic's are being read; the service refuses anything outside the real ones. */
+export const DEFAULT_HOURS: ClinicHours = { opening: '08:00', closing: '15:00' }
 
 interface TimeRange {
   start: string
@@ -21,7 +20,7 @@ interface TimeRange {
 export type DayRanges = Record<number, TimeRange[]>
 
 /** An attended day covers the whole working day; the hours off are blocked. */
-export const WORKING_DAY: TimeRange = { start: OPENING, end: CLOSING }
+export const workingDay = ({ opening, closing }: ClinicHours): TimeRange => ({ start: opening, end: closing })
 
 /** The service answers `HH:mm:ss`; the time fields work with `HH:mm`. */
 function hourMinute(time: string): string {

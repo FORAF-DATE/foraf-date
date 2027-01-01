@@ -2,7 +2,6 @@ package org.foraf.medp.domain;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Objects;
@@ -51,19 +50,16 @@ public record ScheduleBlock(
                 BlockStatus.ACTIVE, createdBy, null, now, now);
     }
 
-    /** A block being created must start and end on a weekday, between 08:00 and 15:00 of the clinic. */
-    public ScheduleBlock requireWorkingHours(ZoneId clinicZone) {
-        if (outsideWorkingHours(startAt.atZone(clinicZone)) || outsideWorkingHours(endAt.atZone(clinicZone))) {
-            throw new InvalidBlockException(
-                    "The block must be within working hours: Monday to Friday, 08:00 to 15:00");
+    /** A block being created must start and end on a weekday, within the clinic's hours. */
+    public ScheduleBlock requireWorkingHours(ZoneId clinicZone, ClinicHours hours) {
+        if (outside(startAt.atZone(clinicZone), hours) || outside(endAt.atZone(clinicZone), hours)) {
+            throw new InvalidBlockException("The block must be within working hours: " + hours);
         }
         return this;
     }
 
-    private static boolean outsideWorkingHours(ZonedDateTime moment) {
-        LocalTime time = moment.toLocalTime();
-        return moment.getDayOfWeek().getValue() > 5 || time.isBefore(LocalTime.of(8, 0))
-                || time.isAfter(LocalTime.of(15, 0));
+    private static boolean outside(ZonedDateTime moment, ClinicHours hours) {
+        return moment.getDayOfWeek().getValue() > 5 || hours.excludes(moment.toLocalTime());
     }
 
     /** A block being created must take away at least part of a range the specialist attends. */

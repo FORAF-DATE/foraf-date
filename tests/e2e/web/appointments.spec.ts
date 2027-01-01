@@ -82,7 +82,7 @@ test('un paciente reprograma y cancela su cita', async ({ page }) => {
 
 // FOR-358: whoever arrived and was not seen may give the appointment up.
 test('un paciente no atendido cancela su cita', async ({ page, request }) => {
-  test.skip(!canCheckInNow(), OUTSIDE_HOURS)
+  test.skip(!(await canCheckInNow()), OUTSIDE_HOURS)
   const patient = await newPatient()
   const { id } = await book(reception, patient.id, specialist.id, service.id)
   const headers = { Cookie: reception, 'X-Session-Request': '1' }

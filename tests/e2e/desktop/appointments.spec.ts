@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 import {
-  blockSchedule, book, canCheckInNow, clinicDate, daysFromToday, deactivate, generalService, newPatient,
+  blockSchedule, book, canCheckInNow, clinicDate, clinicHours, daysFromToday, deactivate, generalService, newPatient,
   newSpecialist, ownSpecialist, readRules,
   saveRules, staffAccount, staffCookie, type Rules, type Service, type Specialist,
 } from '../support/appointments'
@@ -72,7 +72,7 @@ const section = (name: string) =>
 // FOR-262: the main journey.
 test('reception books a patient and checks them in', async () => {
   test.skip(process.env.E2E_PAYMENTS === 'true', 'With payments on, booking charges in cash: see payments.spec.ts')
-  test.skip(!canCheckInNow(), OUTSIDE_HOURS)
+  test.skip(!(await canCheckInNow()), OUTSIDE_HOURS)
   const patient = await newPatient()
   await signIn('RECEPTIONIST')
   await section('Gestión de citas').click()
@@ -100,7 +100,7 @@ test('reception books a patient and checks them in', async () => {
 
 // FOR-262 and FOR-263: the open board follows a booking made elsewhere, found by the patient's name.
 test('a booking made elsewhere appears live and is found by name to check it in', async () => {
-  test.skip(!canCheckInNow(), OUTSIDE_HOURS)
+  test.skip(!(await canCheckInNow()), OUTSIDE_HOURS)
   const patient = await newPatient()
   await signIn('RECEPTIONIST')
   await section('Gestión de citas').click()
@@ -153,7 +153,7 @@ test('the administrator cancels from the management section, and today is only t
 
 // FOR-263: the main journey.
 test('the waiting queue and the specialist follow a patient through the consultation', async () => {
-  test.skip(!canCheckInNow(), OUTSIDE_HOURS)
+  test.skip(!(await canCheckInNow()), OUTSIDE_HOURS)
   const patient = await newPatient()
   const appointment = await book(reception, patient.id, ophthalmologist.id, service.id)
   const day = clinicDate(appointment.start)
@@ -210,6 +210,25 @@ test('the administrator changes the rules and solves a flagged appointment', asy
   await dialog.getByLabel('Motivo').fill('E2E agenda bloqueada')
   await dialog.getByRole('button', { name: 'Guardar' }).click()
   await expect(page.getByText('Cita cancelada.')).toBeVisible()
+})
+
+// FOR-381: the clinic hours, restored at the end.
+test('the administrator changes the clinic hours', async () => {
+  await signIn('ADMIN')
+  await section('Reglas de citas').click()
+  const closing = page.getByLabel('Hora de cierre')
+  const original = await closing.inputValue()
+  const save = page.getByRole('button', { name: 'Guardar horario de atención' })
+  await closing.fill('07:00')
+  await save.click()
+  await expect(page.getByText('La hora de apertura debe ser anterior a la de cierre.')).toBeVisible()
+  await closing.fill('16:00')
+  await save.click()
+  await expect(page.getByText('Horario de atención actualizado.')).toBeVisible()
+  expect((await clinicHours(admin)).closing).toBe('16:00')
+  await closing.fill(original)
+  await save.click()
+  await expect.poll(async () => (await clinicHours(admin)).closing).toBe(original)
 })
 
 // FOR-264: denied case.

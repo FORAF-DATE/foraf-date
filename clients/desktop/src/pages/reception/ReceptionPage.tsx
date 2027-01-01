@@ -42,7 +42,7 @@ export default function ReceptionPage() {
   const liveVersion = useAgendaVersion(BOARD_STREAM, true)
   const board = useRemoteData(() => listDayBoard(date), date, liveVersion)
   const action = useReceptionAction()
-  const closed = useClinicClosed()
+  const closed = useClinicClosed(liveVersion)
   const pendingReschedules = !exceptions && closed && date === todayInClinic()
     && board.state.status === 'ready' && board.state.data.some((item) => item.status === 'NOT_ATTENDED')
 

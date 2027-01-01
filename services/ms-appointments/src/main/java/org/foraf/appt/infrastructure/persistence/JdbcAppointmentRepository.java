@@ -7,6 +7,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.Collection;
@@ -75,6 +76,20 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
                         Duration.ofMinutes(row.getInt("check_in_opens_minutes")),
                         Duration.ofMinutes(row.getInt("check_in_closes_minutes"))))
                 .single();
+    }
+
+    @Override
+    public LocalTime closingTime() {
+        return jdbc.sql("SELECT clinic_closes_at FROM appointment_settings WHERE id = 1")
+                .query((row, index) -> row.getObject("clinic_closes_at", LocalTime.class))
+                .single();
+    }
+
+    @Override
+    public void saveClosingTime(LocalTime closes) {
+        jdbc.sql("UPDATE appointment_settings SET clinic_closes_at = :closes WHERE id = 1")
+                .param("closes", closes)
+                .update();
     }
 
     @Override
