@@ -1,8 +1,8 @@
-import { ipcMain } from 'electron'
+import { ipcMain, shell } from 'electron'
 import { pathToFileURL } from 'node:url'
 import { API_TIMEOUT_MS, apiBase, devUrl } from './apiBase'
 import { isAllowedApiRequest } from './apiRoutes'
-import { BOARD_STREAM, PRICE_STREAM, RECORDS_STREAM, SESSION_STREAM } from '../shared/bridge'
+import { BOARD_STREAM, ORDERS_STREAM, PRICE_STREAM, RECORDS_STREAM, SESSION_STREAM } from '../shared/bridge'
 import { isSpecialistId } from './streamReader'
 import { agendaStreams, openAgendaStream } from './streams'
 import { getMainWindow, rendererFile } from './window'
@@ -59,9 +59,25 @@ export function registerIpcHandlers() {
     })
     return { status: response.status, body: await response.text() }
   })
+  ipcMain.handle('staff-order-file', async (event, orderId: unknown, fileId: unknown) => {
+    const request = { service: 'orders', method: 'GET', path: `orders/${String(orderId)}/files/${String(fileId)}` }
+    if (!isTrustedSender(event) || !isAllowedApiRequest(request)) {
+      throw new Error('Unsupported staff file request')
+    }
+    const response = await event.sender.session.fetch(new URL(request.path, await apiBase('orders')).toString(), {
+      credentials: 'include', redirect: 'error', signal: AbortSignal.timeout(API_TIMEOUT_MS),
+    })
+    if (!response.ok) return { status: response.status, body: await response.text() }
+    const url = new URL(((await response.json()) as { url: string }).url)
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))) {
+      throw new Error('The file link requires HTTPS outside local development')
+    }
+    await shell.openExternal(url.toString())
+    return { status: 204, body: '' }
+  })
   ipcMain.handle('staff-stream-open', (event, streamId: unknown, target: unknown) => {
     if (!isTrustedSender(event) || typeof streamId !== 'string'
-        || (target !== null && target !== PRICE_STREAM && target !== SESSION_STREAM && target !== BOARD_STREAM && target !== RECORDS_STREAM
+        || (target !== null && target !== PRICE_STREAM && target !== SESSION_STREAM && target !== BOARD_STREAM && target !== RECORDS_STREAM && target !== ORDERS_STREAM
             && !isSpecialistId(target))) {
       throw new Error('Unsupported staff stream request')
     }
