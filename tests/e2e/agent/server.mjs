@@ -12,7 +12,7 @@ import { z } from 'zod'
 
 const run = promisify(execFile)
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
-const PROFILES = ['--profile', 'patients', '--profile', 'medp', '--profile', 'srvc', '--profile', 'appt', '--profile', 'pay', '--profile', 'mrec', '--profile', 'e2e']
+const PROFILES = ['--profile', 'patients', '--profile', 'medp', '--profile', 'srvc', '--profile', 'appt', '--profile', 'pay', '--profile', 'mrec', '--profile', 'cord', '--profile', 'e2e']
 const MAX_OUTPUT = 20_000
 
 const SERVICES = {
@@ -22,6 +22,7 @@ const SERVICES = {
   'ms-service-catalog': { port: process.env.SRVC_PORT || 8083, path: '/actuator/health' },
   'ms-appointments': { port: process.env.APPT_PORT || 8084, path: '/actuator/health' },
   'ms-medical-records': { port: process.env.MREC_PORT || 8086, path: '/actuator/health' },
+  'ms-clinical-orders': { port: process.env.CORD_PORT || 8087, path: '/actuator/health' },
   'ms-payments': { port: process.env.PAY_PORT || 8085, path: '/actuator/health' },
   web: { port: process.env.WEB_PORT || 4173, path: '/' },
 }
@@ -34,6 +35,7 @@ const DATABASES = {
   srvc: 'ms-srvc-db',
   appt: 'ms-appt-db',
   mrec: 'ms-mrec-db',
+  cord: 'ms-cord-db',
 }
 
 const text = (value) => ({ content: [{ type: 'text', text: value }] })
@@ -116,7 +118,7 @@ server.registerTool('service_logs', {
 server.registerTool('db_query', {
   description: 'Runs one read-only SQL statement (SELECT, WITH, EXPLAIN or SHOW) on a service database.',
   inputSchema: {
-    database: z.enum(Object.keys(DATABASES)).describe('auth, patients, medp, srvc, appt or mrec'),
+    database: z.enum(Object.keys(DATABASES)).describe('auth, patients, medp, srvc, appt, mrec or cord'),
     sql: z.string().min(1).max(4000),
   },
 }, async ({ database, sql }) => {
@@ -137,7 +139,7 @@ server.registerTool('db_query', {
 
 server.registerTool('db_tables', {
   description: 'Lists the tables and columns of a service database.',
-  inputSchema: { database: z.enum(Object.keys(DATABASES)).describe('auth, patients, medp, srvc, appt or mrec') },
+  inputSchema: { database: z.enum(Object.keys(DATABASES)).describe('auth, patients, medp, srvc, appt, mrec or cord') },
 }, async ({ database }) => {
   const sql = "select table_name, string_agg(column_name, ', ' order by ordinal_position) as columns from information_schema.columns where table_schema = 'public' group by table_name order by table_name"
   const { code, output } = await exec('docker', ['compose', ...PROFILES, 'exec', '-T', DATABASES[database], 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'], { input: `BEGIN READ ONLY;\n${sql};\nROLLBACK;\n` })

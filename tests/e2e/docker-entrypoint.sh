@@ -16,6 +16,9 @@ forward 8083 "${E2E_CATALOG_HOST:-ms-service-catalog}"
 forward 8084 "${E2E_APPT_HOST:-ms-appointments}"
 forward 8085 "${E2E_PAY_HOST:-ms-payments}"
 forward 8086 "${E2E_MREC_HOST:-ms-medical-records}"
+forward 8087 "${E2E_CORD_HOST:-ms-clinical-orders}"
+# Result files go straight to the storage, at the localhost address the service signs (it listens on 5000 inside).
+socat TCP-LISTEN:4570,fork,reuseaddr "TCP:${E2E_S3_HOST:-ms-cord-s3}:5000" &
 
 status=0
 case "$suite" in
