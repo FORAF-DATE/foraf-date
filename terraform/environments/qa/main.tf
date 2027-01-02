@@ -25,7 +25,7 @@ locals {
   }
 
   # Services that use the shared Redis node and RabbitMQ broker.
-  messaging_services = toset(["ms-medical-professionals", "ms-service-catalog", "ms-payments", "ms-medical-records", "ms-clinical-orders"])
+  messaging_services = toset(["ms-medical-professionals", "ms-service-catalog", "ms-appointments", "ms-payments", "ms-medical-records", "ms-clinical-orders"])
 
   rabbitmq_image_tag = "3.13-management-alpine"
 

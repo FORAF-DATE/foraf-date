@@ -1,5 +1,6 @@
 package org.foraf.pay.adapter.in.scheduling;
 
+import org.foraf.pay.application.port.JobLock;
 import org.foraf.pay.application.command.ReceiptHandler;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -9,13 +10,15 @@ import org.springframework.stereotype.Component;
 class ReceiptJob {
 
     private final ReceiptHandler receipts;
+    private final JobLock lock;
 
-    ReceiptJob(ReceiptHandler receipts) {
+    ReceiptJob(ReceiptHandler receipts, JobLock lock) {
         this.receipts = receipts;
+        this.lock = lock;
     }
 
     @Scheduled(fixedDelayString = "${pay.receipt-interval}")
     void save() {
-        receipts.saveMissing();
+        lock.runAlone("receipts", receipts::saveMissing);
     }
 }

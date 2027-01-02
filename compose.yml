@@ -103,7 +103,7 @@ services:
   # MS-Medical-Professionals.
   ms-medp-rabbitmq:
     image: rabbitmq:3.13-alpine
-    profiles: [medp, srvc, pay, mrec, cord]
+    profiles: [appt, medp, srvc, pay, mrec, cord]
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: ${MEDP_RABBITMQ_USER}
@@ -313,6 +313,8 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
+      ms-medp-rabbitmq:
+        condition: service_healthy
     environment:
       APPT_DB_HOST: ms-appt-db
       APPT_DB_PORT: "5432"
@@ -320,6 +322,10 @@ services:
       APPT_DB_USER: ${APPT_DB_USER}
       APPT_DB_PASSWORD: ${APPT_DB_PASSWORD}
       APPT_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      APPT_RABBITMQ_HOST: ms-medp-rabbitmq
+      APPT_RABBITMQ_PORT: "5672"
+      APPT_RABBITMQ_USER: ${MEDP_RABBITMQ_USER}
+      APPT_RABBITMQ_PASSWORD: ${MEDP_RABBITMQ_PASSWORD}
       APPT_PORT: "8084"
       APPT_JWT_ISSUER: ${AUTH_JWT_ISSUER:-ms-auth}
       APPT_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-foraf-date}
