@@ -3,7 +3,6 @@ package org.foraf.appt.infrastructure.web;
 import java.io.IOException;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import org.foraf.appt.application.port.AppointmentChanged;
 import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -11,11 +10,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Tells open screens that what they show changed, so they read it again: staff about the board and the queue,
- * anyone booking about the free times. The notices carry no data and reach the screens connected to this instance.
+ * anyone booking about the free times. The notices carry no data; each instance tells the screens connected to it.
  */
 @RestController
 @RequestMapping("/api/v1/appointments")
@@ -39,9 +37,7 @@ public class BoardStreamController {
         return open(bookings);
     }
 
-    /** `fallbackExecution`: a schedule change is announced outside a transaction. */
-    @TransactionalEventListener(fallbackExecution = true)
-    public void changed(AppointmentChanged change) {
+    public void changed() {
         boards.forEach(screen -> send(boards, screen, SseEmitter.event().name("board-changed").data("{}")));
         bookings.forEach(screen -> send(bookings, screen,
                 SseEmitter.event().name("availability-changed").data("{}")));

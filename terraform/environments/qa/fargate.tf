@@ -25,9 +25,8 @@ locals {
 
   fargate_java = { JAVA_TOOL_OPTIONS = "-XX:MaxRAMPercentage=50" }
 
-  # Maximum tasks per service when CPU scaling is on (the minimum is 1). Six services at two tasks
-  # use 12 vCPU. MS-Appointments is not listed: its live updates are kept in the memory of one task, so it
-  # runs exactly one (1 vCPU more). The catalog gRPC calls go through an Application Load
+  # Maximum tasks per service when CPU scaling is on (the minimum is 1). Eight services at two tasks
+  # use 16 vCPU. The catalog gRPC calls go through an Application Load
   # Balancer, which balances each call, so a new catalog task receives calls as soon as it is healthy.
   fargate_max_tasks = {
     ms-auth                  = 2
@@ -36,6 +35,8 @@ locals {
     ms-service-catalog       = 2
     ms-medical-records       = 2
     ms-clinical-orders       = 2
+    ms-appointments          = 2
+    ms-payments              = 2
   }
 
 
@@ -114,6 +115,8 @@ locals {
       SPRING_DATASOURCE_URL        = local.fargate_database_url["ms-appointments"]
       APPT_PORT                    = tostring(local.backend_ports["ms-appointments"])
       APPT_KAFKA_BOOTSTRAP_SERVERS = local.fargate_enabled ? module.shared[0].kafka_bootstrap_servers : ""
+      APPT_RABBITMQ_HOST           = local.fargate_enabled ? module.shared[0].rabbitmq_host : ""
+      APPT_RABBITMQ_PORT           = "5672"
       APPT_JWT_PUBLIC_KEY_B64      = try(var.jwt.public_key_b64, "")
       APPT_JWT_ISSUER              = try(var.jwt.issuer, "")
       APPT_JWT_AUDIENCE            = try(var.jwt.audience, "")
@@ -233,6 +236,9 @@ locals {
       APPT_DB_USER     = "${local.database["ms-appointments"].master_secret_arn}:username::"
       APPT_DB_PASSWORD = "${local.database["ms-appointments"].master_secret_arn}:password::"
 
+      APPT_RABBITMQ_USER     = "${try(module.shared[0].rabbitmq_secret_arn, "")}:username::"
+      APPT_RABBITMQ_PASSWORD = "${try(module.shared[0].rabbitmq_secret_arn, "")}:password::"
+
       SRVC_INTERNAL_SHARED_SECRET     = "${aws_secretsmanager_secret.internal.arn}:srvc::"
       MEDP_INTERNAL_SHARED_SECRET     = "${aws_secretsmanager_secret.internal.arn}:medp::"
       PATIENTS_INTERNAL_SHARED_SECRET = "${aws_secretsmanager_secret.internal.arn}:patients::"
@@ -319,9 +325,8 @@ module "fargate_service" {
   target_group_arn      = module.ingress[0].target_group_arns[each.key]
   grpc_target_group_arn = each.key == "ms-service-catalog" ? module.ingress[0].grpc_target_group_arn : ""
 
-  routing_ready = module.ingress[0].routing_ready
-  # One task of MS-Payments too: its scheduled jobs (reconciliation, expiry, outbox) are not shared out.
-  desired_count            = contains(["ms-appointments", "ms-payments"], each.key) ? 1 : 2
+  routing_ready            = module.ingress[0].routing_ready
+  desired_count            = 2
   autoscaling_max_capacity = lookup(local.fargate_max_tasks, each.key, 0)
 
   alarm_topic_arn          = aws_sns_topic.alerts.arn

@@ -3,6 +3,7 @@ package org.foraf.pay.adapter.out.messaging;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.foraf.pay.application.port.JobLock;
 import org.foraf.pay.application.port.EventOutbox;
 import org.foraf.pay.config.MessagingConfig;
 import org.slf4j.Logger;
@@ -20,14 +21,20 @@ class OutboxPublisher {
 
     private final EventOutbox outbox;
     private final KafkaTemplate<String, String> kafka;
+    private final JobLock lock;
 
-    OutboxPublisher(EventOutbox outbox, KafkaTemplate<String, String> kafka) {
+    OutboxPublisher(EventOutbox outbox, KafkaTemplate<String, String> kafka, JobLock lock) {
         this.outbox = outbox;
         this.kafka = kafka;
+        this.lock = lock;
     }
 
     @Scheduled(fixedDelayString = "${pay.outbox-interval}")
     void publish() {
+        lock.runAlone("outbox", this::publishPending);
+    }
+
+    private void publishPending() {
         for (EventOutbox.Pending event : outbox.pending()) {
             try {
                 kafka.send(MessagingConfig.PAYMENT_EVENTS_TOPIC, event.key(), event.payload())
