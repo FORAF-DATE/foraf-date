@@ -38,6 +38,7 @@ Build them first (from the repository root):
   `$env:VITE_MEDP_API_BASE_URL = "<QA_API_URL>/api/v1/medical-professionals"
   `$env:VITE_APPOINTMENTS_API_BASE_URL = "<QA_API_URL>/api/v1/appointments"
   `$env:VITE_RECORDS_API_BASE_URL = "<QA_API_URL>/api/v1/records"
+  `$env:VITE_ORDERS_API_BASE_URL = "<QA_API_URL>/api/v1"
   npm run build:installer --workspace foraf-date-desktop
 "@
 }
