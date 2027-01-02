@@ -329,6 +329,7 @@ module "frontend" {
   appointments_api_base_url = "/qa/api/v1/appointments"
   payments_api_base_url     = "/qa/api/v1/payments"
   records_api_base_url      = "/qa/api/v1/records"
+  orders_api_base_url       = "/qa/api/v1/orders"
   stripe_publishable_key    = var.pay_stripe_publishable_key
 
   upload_android_apk       = var.frontend_native_downloads_enabled

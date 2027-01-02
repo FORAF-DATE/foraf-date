@@ -181,7 +181,7 @@ else
     # The same answers scripts/ci/verify-qa.sh expects: 401 proves the route reaches its service.
     for check in '200 /' '200 /api/v1/specialties' '401 /api/auth/patients/me' '401 /api/patients/me' \
         '401 /api/v1/medical-professionals/specialists' '401 /api/v1/catalog/price' \
-        '401 /api/v1/appointments/me' '401 /api/v1/payments/me' '401 /api/v1/records/me'; do
+        '401 /api/v1/appointments/me' '401 /api/v1/payments/me' '401 /api/v1/records/me' '401 /api/v1/orders/me'; do
         code="$(curl --silent --output /dev/null --max-time 20 --write-out '%{http_code}' "$url${check#* }")" || true
         [[ "$code" == "${check% *}" ]] || problems+=("$url${check#* } answers $code instead of ${check% *}")
     done
