@@ -58,7 +58,8 @@ public class ScheduleChangeHandler {
             for (Appointment one : found.values()) {
                 if (!attended.computeIfAbsent(one.serviceId(), service -> anyoneElseAttends(service, specialistId))) {
                     cancel(one, ClinicCancellation.NO_SPECIALIST);
-                } else if (one.specialistId().equals(specialistId)) {
+                } else if (one.specialistId().equals(specialistId) && one.status() != AppointmentStatus.NOT_ATTENDED) {
+                    // One that was not attended is already waiting for a new time.
                     affect(List.of(one), "The specialist was deactivated");
                 }
             }
