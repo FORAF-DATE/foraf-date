@@ -39,7 +39,8 @@ final class PaymentTables {
             table("pending_receipts", "receiptId"),
             table(TTL_TABLE, "key"),
             table("processed_events", "eventId"),
-            table("outbox_events", "eventId"));
+            table("outbox_events", "eventId"),
+            table("job_locks", "job"));
 
     private record Index(String name, String partitionKey, String sortKey) {
     }

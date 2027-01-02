@@ -8,6 +8,14 @@ spring:
     url: jdbc:postgresql://${APPT_DB_HOST}:${APPT_DB_PORT}/${APPT_DB_NAME}
     username: ${APPT_DB_USER}
     password: ${APPT_DB_PASSWORD}
+  # Tells every instance what changed, so each one refreshes the screens connected to it.
+  rabbitmq:
+    host: ${APPT_RABBITMQ_HOST:localhost}
+    port: ${APPT_RABBITMQ_PORT:5672}
+    username: ${APPT_RABBITMQ_USER:guest}
+    password: ${APPT_RABBITMQ_PASSWORD:guest}
+    virtual-host: ${APPT_RABBITMQ_VHOST:/}
+    connection-timeout: 5s
   kafka:
     bootstrap-servers: ${APPT_KAFKA_BOOTSTRAP_SERVERS}
     consumer:
@@ -26,6 +34,10 @@ server:
   port: ${APPT_PORT:8084}
 
 management:
+  # Booking works without the broker: only the live updates between instances wait for it.
+  health:
+    rabbit:
+      enabled: false
   endpoints:
     web:
       exposure:

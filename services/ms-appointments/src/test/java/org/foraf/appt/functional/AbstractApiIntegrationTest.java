@@ -27,10 +27,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.containers.RabbitMQContainer;
 import org.testcontainers.kafka.KafkaContainer;
 
 /**
- * Starts the real service against isolated PostgreSQL and Kafka containers, shared by every functional test class,
+ * Starts the real service against isolated PostgreSQL, Kafka and RabbitMQ containers, shared by every functional test class,
  * and a stand-in for the services it calls.
  */
 @SpringBootTest
@@ -45,9 +46,12 @@ abstract class AbstractApiIntegrationTest {
     private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
     static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:3.9.1");
 
+    private static final RabbitMQContainer RABBIT = new RabbitMQContainer("rabbitmq:3.13-alpine");
+
     static {
         POSTGRES.start();
         KAFKA.start();
+        RABBIT.start();
     }
 
     @DynamicPropertySource
@@ -56,6 +60,10 @@ abstract class AbstractApiIntegrationTest {
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
+        registry.add("spring.rabbitmq.host", RABBIT::getHost);
+        registry.add("spring.rabbitmq.port", RABBIT::getAmqpPort);
+        registry.add("spring.rabbitmq.username", RABBIT::getAdminUsername);
+        registry.add("spring.rabbitmq.password", RABBIT::getAdminPassword);
         registry.add("appt.auth.base-url", PLATFORM::baseUrl);
         registry.add("appt.payments.base-url", PLATFORM::baseUrl);
         registry.add("appt.auth.session-cache-ttl", () -> "0s");

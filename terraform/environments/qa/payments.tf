@@ -37,6 +37,7 @@ locals {
     idempotency_keys = { key = "key", indexes = {} }
     processed_events = { key = "eventId", indexes = {} }
     outbox_events    = { key = "eventId", indexes = {} }
+    job_locks        = { key = "job", indexes = {} }
   }
 }
 
