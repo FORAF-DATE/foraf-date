@@ -42,7 +42,7 @@ jobs:
             exit 0
           fi
 
-          if git diff --name-only "$BASE_SHA...$HEAD_SHA" -- clients/web/ services/ms-appointments/ services/ms-medical-records/ tests/e2e/ compose.yml tests/compose.ci.yml .github/workflows/frontend-e2e.yml | grep -q .; then
+          if git diff --name-only "$BASE_SHA...$HEAD_SHA" -- clients/web/ services/ms-appointments/ services/ms-medical-records/ services/ms-clinical-orders/ tests/e2e/ compose.yml tests/compose.ci.yml .github/workflows/frontend-e2e.yml | grep -q .; then
             echo 'web_changed=true' >> "$GITHUB_OUTPUT"
           else
             echo 'web_changed=false' >> "$GITHUB_OUTPUT"
@@ -68,12 +68,12 @@ jobs:
           export AUTH_JWT_PRIVATE_KEY_B64="$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | base64 -w0)"
           export AUTH_JWT_PUBLIC_KEY_B64="$(printf '%s' "$AUTH_JWT_PRIVATE_KEY_B64" | base64 -d | openssl pkey -pubout | base64 -w0)"
           export PATIENTS_WEBHOOK_TOKEN=ci-only-webhook-token
-          docker compose --env-file .env.ci -f compose.yml -f tests/compose.ci.yml --profile patients --profile medp --profile srvc --profile appt --profile mrec --profile e2e up --build --wait --wait-timeout 240 ms-auth ms-patients ms-medical-professionals ms-service-catalog ms-appointments ms-medical-records web
+          docker compose --env-file .env.ci -f compose.yml -f tests/compose.ci.yml --profile patients --profile medp --profile srvc --profile appt --profile mrec --profile cord --profile e2e up --build --wait --wait-timeout 240 ms-auth ms-patients ms-medical-professionals ms-service-catalog ms-appointments ms-medical-records ms-clinical-orders web
       - name: Run Playwright in the E2E container
-        run: docker compose --env-file .env.ci -f compose.yml -f tests/compose.ci.yml --profile patients --profile medp --profile srvc --profile appt --profile mrec --profile e2e run --build --rm --no-deps e2e web
+        run: docker compose --env-file .env.ci -f compose.yml -f tests/compose.ci.yml --profile patients --profile medp --profile srvc --profile appt --profile mrec --profile cord --profile e2e run --build --rm --no-deps e2e web
       - name: Show service logs on failure
         if: failure()
-        run: docker compose --env-file .env.ci -f compose.yml -f tests/compose.ci.yml --profile patients --profile medp --profile srvc --profile appt --profile mrec --profile e2e logs --no-color
+        run: docker compose --env-file .env.ci -f compose.yml -f tests/compose.ci.yml --profile patients --profile medp --profile srvc --profile appt --profile mrec --profile cord --profile e2e logs --no-color
       - name: Upload Playwright reports
         if: always()
         uses: actions/upload-artifact@v4

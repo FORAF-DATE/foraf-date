@@ -109,6 +109,21 @@ class EventsIntegrationTest extends AbstractApiIntegrationTest {
         assertEquals("CONFIRMED", statusOf(id));
     }
 
+    @Test
+    void leavesAsTheyAreTheNotAttendedOnesOfADeactivatedSpecialist() throws Exception {
+        UUID missed = confirmed(slotIn(Duration.ofDays(3)));
+        jdbc.update("UPDATE appointments SET status = 'NOT_ATTENDED' WHERE id = ?", missed);
+        UUID pending = confirmed(slotIn(Duration.ofDays(4)));
+        UUID service = jdbc.queryForObject("SELECT service_id FROM appointments WHERE id = ?", UUID.class, missed);
+        PLATFORM.attends(UUID.randomUUID(), service);
+
+        send("SpecialistDeactivated", Map.of("specialistId", specialistId));
+
+        await(() -> jdbc.queryForObject("SELECT needs_reschedule FROM appointments WHERE id = ?", Boolean.class,
+                pending));
+        assertEquals("NOT_ATTENDED", statusOf(missed));
+    }
+
     private void send(String type, Map<String, Object> fields) throws Exception {
         var event = new java.util.HashMap<String, Object>(fields);
         event.put("eventId", UUID.randomUUID());

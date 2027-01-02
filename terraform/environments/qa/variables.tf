@@ -52,7 +52,7 @@ variable "backend_image_tags" {
         for tag in values(var.backend_image_tags) : can(regex("^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$", tag))
       ])
     )
-    error_message = "Provide a valid Docker tag for each backend service (ms-auth, ms-patients, ms-medical-professionals, ms-service-catalog, ms-appointments, ms-payments and ms-medical-records)."
+    error_message = "Provide a valid Docker tag for each backend service (ms-auth, ms-patients, ms-medical-professionals, ms-service-catalog, ms-appointments, ms-payments, ms-medical-records and ms-clinical-orders)."
   }
 }
 

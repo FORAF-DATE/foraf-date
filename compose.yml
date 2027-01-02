@@ -832,6 +832,8 @@ services:
         condition: service_healthy
       ms-medical-records:
         condition: service_healthy
+      ms-clinical-orders:
+        condition: service_healthy
     volumes:
       - ./artifacts/e2e/playwright-report:/app/tests/e2e/playwright-report
       - ./artifacts/e2e/test-results:/app/tests/e2e/test-results
@@ -842,6 +844,7 @@ services:
       E2E_AUTH_NOTICE_URL: ${E2E_AUTH_NOTICE_URL:-http://ms-auth:8080/internal/directory-notices}
       AUTH_INTERNAL_SHARED_SECRET: ${AUTH_INTERNAL_SHARED_SECRET:-}
       E2E_MREC_URL: ${E2E_MREC_URL:-http://ms-medical-records:8086/api/v1/records}
+      E2E_CORD_URL: ${E2E_CORD_URL:-http://ms-clinical-orders:8087/api/v1/orders}
       E2E_CATALOG_URL: ${E2E_CATALOG_URL:-http://ms-service-catalog:8083/api/v1}
       E2E_MEDP_URL: ${E2E_MEDP_URL:-http://ms-medical-professionals:8082/api/v1/medical-professionals}
       AUTH_SEED_ADMIN_USERNAME: ${AUTH_SEED_ADMIN_USERNAME:-admin.test}
