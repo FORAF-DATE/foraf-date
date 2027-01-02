@@ -417,6 +417,7 @@ jobs:
       VITE_APPOINTMENTS_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/v1/appointments
       VITE_PAYMENTS_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/v1/payments
       VITE_RECORDS_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/v1/records
+      VITE_ORDERS_API_BASE_URL: ${{ needs.deploy.outputs.api_base_url }}/api/v1
       VITE_STRIPE_PUBLISHABLE_KEY: ${{ secrets.VITE_STRIPE_PUBLISHABLE_KEY }}
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
