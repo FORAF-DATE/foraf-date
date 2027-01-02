@@ -63,6 +63,7 @@ output "routing_ready" {
     aws_lb_listener_rule.auth.arn,
     aws_lb_listener_rule.medical_professionals.arn,
     aws_lb_listener_rule.service_catalog.arn,
+    aws_lb_listener_rule.clinical_orders.arn,
     aws_lb_listener.grpc.arn,
   ]
 }
