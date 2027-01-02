@@ -25,8 +25,8 @@ locals {
 
   fargate_java = { JAVA_TOOL_OPTIONS = "-XX:MaxRAMPercentage=50" }
 
-  # Maximum tasks per service when CPU scaling is on (the minimum is 1). Five services at two tasks
-  # use 10 vCPU. MS-Appointments is not listed: its live updates are kept in the memory of one task, so it
+  # Maximum tasks per service when CPU scaling is on (the minimum is 1). Six services at two tasks
+  # use 12 vCPU. MS-Appointments is not listed: its live updates are kept in the memory of one task, so it
   # runs exactly one (1 vCPU more). The catalog gRPC calls go through an Application Load
   # Balancer, which balances each call, so a new catalog task receives calls as soon as it is healthy.
   fargate_max_tasks = {
@@ -35,6 +35,7 @@ locals {
     ms-medical-professionals = 2
     ms-service-catalog       = 2
     ms-medical-records       = 2
+    ms-clinical-orders       = 2
   }
 
 
@@ -141,6 +142,28 @@ locals {
       MREC_MEDP_BASE_URL         = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
     })
 
+    ms-clinical-orders = merge(local.fargate_java, {
+      CORD_DB_HOST                 = local.database["ms-clinical-orders"].host
+      CORD_DB_PORT                 = "5432"
+      CORD_DB_NAME                 = local.databases["ms-clinical-orders"]
+      SPRING_DATASOURCE_URL        = local.fargate_database_url["ms-clinical-orders"]
+      CORD_PORT                    = tostring(local.backend_ports["ms-clinical-orders"])
+      CORD_RABBITMQ_HOST           = local.fargate_enabled ? module.shared[0].rabbitmq_host : ""
+      CORD_RABBITMQ_PORT           = "5672"
+      CORD_KAFKA_BOOTSTRAP_SERVERS = local.fargate_enabled ? module.shared[0].kafka_bootstrap_servers : ""
+      CORD_JWT_PUBLIC_KEY_B64      = try(var.jwt.public_key_b64, "")
+      CORD_JWT_ISSUER              = try(var.jwt.issuer, "")
+      CORD_JWT_AUDIENCE            = try(var.jwt.audience, "")
+      CORD_AUTH_BASE_URL           = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
+      CORD_APPOINTMENTS_BASE_URL   = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
+      CORD_MEDP_BASE_URL           = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
+      CORD_PATIENTS_BASE_URL       = local.fargate_enabled ? module.ingress[0].internal_auth_base_url : ""
+      CORD_S3_BUCKET               = local.orders_bucket
+      # The web page the QR of an order opens.
+      CORD_VERIFY_BASE_URL = "${local.fargate_api_origin}/qa/verify-order"
+      AWS_REGION           = var.aws_region
+    })
+
     ms-payments = merge(local.fargate_java, {
       PAY_PORT                    = tostring(local.backend_ports["ms-payments"])
       PAY_JWT_PUBLIC_KEY_B64      = try(var.jwt.public_key_b64, "")
@@ -223,6 +246,16 @@ locals {
       MREC_RABBITMQ_PASSWORD = "${try(module.shared[0].rabbitmq_secret_arn, "")}:password::"
 
       APPT_INTERNAL_SHARED_SECRET = "${aws_secretsmanager_secret.appointments_internal.arn}:appointments::"
+    }
+
+    ms-clinical-orders = {
+      CORD_DB_USER           = "${local.database["ms-clinical-orders"].master_secret_arn}:username::"
+      CORD_DB_PASSWORD       = "${local.database["ms-clinical-orders"].master_secret_arn}:password::"
+      CORD_RABBITMQ_USER     = "${try(module.shared[0].rabbitmq_secret_arn, "")}:username::"
+      CORD_RABBITMQ_PASSWORD = "${try(module.shared[0].rabbitmq_secret_arn, "")}:password::"
+
+      APPT_INTERNAL_SHARED_SECRET     = "${aws_secretsmanager_secret.appointments_internal.arn}:appointments::"
+      PATIENTS_INTERNAL_SHARED_SECRET = "${aws_secretsmanager_secret.internal.arn}:patients::"
     }
 
     ms-payments = {

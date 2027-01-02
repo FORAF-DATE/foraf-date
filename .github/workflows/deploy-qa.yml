@@ -282,6 +282,9 @@ jobs:
       - name: Prepare the receipts bucket
         run: bash terraform/environments/qa/scripts/ci/ensure-bucket.sh "foraf-date-qa-receipts-$TF_VAR_aws_account_id" --private
 
+      - name: Prepare the orders bucket
+        run: bash terraform/environments/qa/scripts/ci/ensure-bucket.sh "foraf-date-qa-orders-$TF_VAR_aws_account_id" --private
+
       - name: Deploy QA infrastructure and web
         working-directory: terraform/environments/qa
         env:

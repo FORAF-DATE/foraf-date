@@ -9,7 +9,7 @@ The QA environment is defined in this folder (`terraform/environments/qa/`). It 
 | Component | Description |
 |-----------|-------------|
 | **VPC** | Single VPC in `us-east-1` with public and private subnets |
-| **RDS** | Five PostgreSQL 16.16 instances for `ms_auth`, `ms_patients`, `ms_medp`, `ms_srvc` and `ms_appt` |
+| **RDS** | Seven PostgreSQL 16.16 instances for `ms_auth`, `ms_patients`, `ms_medp`, `ms_srvc`, `ms_appt`, `ms_mrec` and `ms_cord` |
 | **ECR** | Docker registries for the six backend service images and the RabbitMQ and Kafka images |
 | **ECS Fargate** | One service per backend (`ms-auth`, `ms-patients`, `ms-medical-professionals`, `ms-service-catalog`, `ms-appointments`); two tasks each, scaling between one and two, except `ms-appointments` with one |
 | **EC2** | RabbitMQ, Kafka, n8n (optional) and Nginx (when published) instances |
@@ -161,7 +161,9 @@ An apply replaces a backend task only when its task definition changes: a new im
 
 ### Backends on ECS Fargate
 
-The six backends run on ECS Fargate. `fargate.tf` creates the `foraf-date-qa-fargate` cluster and one `modules/fargate-service` per backend; ECS reads every secret at start, and the tasks register in the `ip` target groups of the ingress (`-ip-tg`, plus the gRPC group of the catalog). The tasks use `LabRole` as execution and task role. The signing key policy admits requests that come through this VPC (`aws:SourceVpc`), so the `ms-auth` task can read it. The private network has no NAT, so the VPC endpoints (`ecr.api`, `ecr.dkr`, `secretsmanager`, `logs` and S3) carry every call the tasks make. Logs go to `/ecs/foraf-date-qa-<service>` for seven days. RabbitMQ, n8n and the web server remain EC2 instances.
+The eight backends run on ECS Fargate. `fargate.tf` creates the `foraf-date-qa-fargate` cluster and one `modules/fargate-service` per backend; ECS reads every secret at start, and the tasks register in the `ip` target groups of the ingress (`-ip-tg`, plus the gRPC group of the catalog). The tasks use `LabRole` as execution and task role. The signing key policy admits requests that come through this VPC (`aws:SourceVpc`), so the `ms-auth` task can read it. The private network has no NAT, so the VPC endpoints (`ecr.api`, `ecr.dkr`, `secretsmanager`, `logs` and S3) carry every call the tasks make. Logs go to `/ecs/foraf-date-qa-<service>` for seven days. RabbitMQ, n8n and the web server remain EC2 instances.
+
+MS-Clinical-Orders keeps the orders and their result files in the private bucket `foraf-date-qa-orders-<account>`, which the deploy workflow creates before the apply; `clinical-orders.tf` blocks public access and lets the web send and read files with signed addresses. It scales from 1 to 2 tasks: each task takes every order event on a RabbitMQ queue of its own, so live updates reach the screens of both.
 
 #### Autoscaling
 

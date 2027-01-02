@@ -94,7 +94,8 @@ $forwards = @(foreach ($item in $Target) {
             }
             'postgres' {
                 $port = 25432
-                foreach ($service in 'appointments', 'auth', 'patients', 'medical-professionals', 'service-catalog', 'medical-records') {
+                foreach ($service in 'appointments', 'auth', 'patients', 'medical-professionals', 'service-catalog', 'medical-records',
+                    'clinical-orders') {
                     $address = Invoke-Aws rds describe-db-instances --db-instance-identifier "$Name-ms-$service" `
                         --query 'DBInstances[0].Endpoint.Address' --output text
                     New-Forward $port $address 5432 "Database localhost:$port (ms-$service)"

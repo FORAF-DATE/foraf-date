@@ -313,6 +313,74 @@ resource "aws_api_gateway_integration" "records_proxy" {
   depends_on = [aws_lb_listener_rule.medical_records]
 }
 
+# Its own path so the live streams of the orders are not buffered. An order is issued on the path itself, so it has its
+# own method besides the one of the paths below it.
+resource "aws_api_gateway_resource" "orders" {
+  rest_api_id = aws_api_gateway_rest_api.qa.id
+  parent_id   = aws_api_gateway_resource.v1.id
+  path_part   = "orders"
+}
+
+resource "aws_api_gateway_resource" "orders_proxy" {
+  rest_api_id = aws_api_gateway_rest_api.qa.id
+  parent_id   = aws_api_gateway_resource.orders.id
+  path_part   = "{proxy+}"
+}
+
+resource "aws_api_gateway_method" "orders" {
+  rest_api_id   = aws_api_gateway_rest_api.qa.id
+  resource_id   = aws_api_gateway_resource.orders.id
+  http_method   = "ANY"
+  authorization = "NONE"
+}
+
+resource "aws_api_gateway_integration" "orders" {
+  rest_api_id             = aws_api_gateway_rest_api.qa.id
+  resource_id             = aws_api_gateway_resource.orders.id
+  http_method             = aws_api_gateway_method.orders.http_method
+  integration_http_method = "ANY"
+  type                    = "HTTP_PROXY"
+  connection_type         = "VPC_LINK"
+  connection_id           = aws_apigatewayv2_vpc_link.qa.id
+  integration_target      = aws_lb.alb.arn
+  uri                     = "http://${aws_lb.alb.dns_name}/api/v1/orders"
+  response_transfer_mode  = "STREAM"
+  timeout_milliseconds    = 900000
+
+  depends_on = [aws_lb_listener_rule.clinical_orders]
+}
+
+resource "aws_api_gateway_method" "orders_proxy" {
+  rest_api_id   = aws_api_gateway_rest_api.qa.id
+  resource_id   = aws_api_gateway_resource.orders_proxy.id
+  http_method   = "ANY"
+  authorization = "NONE"
+
+  request_parameters = {
+    "method.request.path.proxy" = true
+  }
+}
+
+resource "aws_api_gateway_integration" "orders_proxy" {
+  rest_api_id             = aws_api_gateway_rest_api.qa.id
+  resource_id             = aws_api_gateway_resource.orders_proxy.id
+  http_method             = aws_api_gateway_method.orders_proxy.http_method
+  integration_http_method = "ANY"
+  type                    = "HTTP_PROXY"
+  connection_type         = "VPC_LINK"
+  connection_id           = aws_apigatewayv2_vpc_link.qa.id
+  integration_target      = aws_lb.alb.arn
+  uri                     = "http://${aws_lb.alb.dns_name}/api/v1/orders/{proxy}"
+  response_transfer_mode  = "STREAM"
+  timeout_milliseconds    = 900000
+
+  request_parameters = {
+    "integration.request.path.proxy" = "method.request.path.proxy"
+  }
+
+  depends_on = [aws_lb_listener_rule.clinical_orders]
+}
+
 # The two live streams that sit under the shared /api proxy, which buffers and would answer 504. Only the stream paths
 # get their own integration: the other requests under these paths keep falling back to /api/{proxy+}.
 resource "aws_api_gateway_resource" "services" {
@@ -448,6 +516,11 @@ resource "aws_api_gateway_deployment" "qa" {
       aws_api_gateway_resource.records_proxy.path,
       aws_api_gateway_method.records_proxy,
       aws_api_gateway_integration.records_proxy,
+      aws_api_gateway_resource.orders_proxy.path,
+      aws_api_gateway_method.orders,
+      aws_api_gateway_integration.orders,
+      aws_api_gateway_method.orders_proxy,
+      aws_api_gateway_integration.orders_proxy,
       aws_api_gateway_resource.internal_proxy.path,
       aws_api_gateway_method.internal_proxy,
       aws_api_gateway_integration.internal_proxy,
